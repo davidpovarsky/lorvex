@@ -506,7 +506,7 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
   @MainActor
   private func revealTimelineChart(_ chart: XCUIElement, app: XCUIApplication) async throws {
     let scroll = app.scrollViews["task-workspace.timeline"]
-    XCTAssertTrue(scroll.waitForExistence(timeout: 10))
+    XCTAssertTrue(scroll.exists || scroll.waitForExistence(timeout: 10))
     for attempt in 0...4 {
       let frames = try await stableFrames([
         ("task-workspace.timeline", .scrollView), ("task-workspace.timeline.chart", .any)
@@ -583,7 +583,7 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
   @MainActor
   private func timelineVisibleRange(_ app: XCUIApplication, language: Language) throws -> TimelineRange {
     let range = app.staticTexts["task-workspace.timeline.visible-range"]
-    XCTAssertTrue(range.waitForExistence(timeout: 10))
+    XCTAssertTrue(range.exists || range.waitForExistence(timeout: 10))
     let label = range.label
     let endpoints = label.components(separatedBy: " – ")
     guard endpoints.count == 2 else {
@@ -609,7 +609,7 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
   private func moveTimelineToBoundary(_ direction: String, zoom: Double, fullRange: TimelineRange,
                                       app: XCUIApplication, language: Language) async throws -> TimelineRange {
     let control = app.buttons["task-workspace.timeline." + direction]
-    XCTAssertTrue(control.waitForExistence(timeout: 10))
+    XCTAssertTrue(control.exists || control.waitForExistence(timeout: 10))
     XCTAssertTrue(control.isEnabled)
     let initial = try timelineVisibleRange(app, language: language)
     var current = initial
@@ -664,17 +664,17 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
   @MainActor
   private func openWorkspace(_ app: XCUIApplication, language: Language) {
     let tab = app.tabBars.buttons[language.tasks].firstMatch
-    if tab.waitForExistence(timeout: 15) { tab.tap() }
+    if tab.exists || tab.waitForExistence(timeout: 15) { tab.tap() }
     else { tapVisible(app.buttons[language.tasks].firstMatch, app: app) }
     tapVisible(app.buttons["lorvex.visual.open"], app: app)
-    XCTAssertTrue(app.buttons["task-workspace.create"].waitForExistence(timeout: 15))
+    XCTAssertTrue(app.buttons["task-workspace.create"].exists || app.buttons["task-workspace.create"].waitForExistence(timeout: 15))
   }
 
   @MainActor
   private func createTask(_ app: XCUIApplication, title: String) {
     app.buttons["task-workspace.create"].tap()
     let field = app.textFields["lorvex.visual.create.title"]
-    XCTAssertTrue(field.waitForExistence(timeout: 5))
+    XCTAssertTrue(field.exists || field.waitForExistence(timeout: 5))
     field.tap(); field.typeText(title)
     app.buttons["lorvex.visual.create.save"].tap()
     XCTAssertTrue(field.waitForNonExistence(timeout: 10))
@@ -684,7 +684,7 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
   private func identifier(for title: String, app: XCUIApplication) throws -> String {
     let item = app.buttons.matching(NSPredicate(
       format: "identifier BEGINSWITH %@ AND label == %@", "task-workspace.open.", title)).firstMatch
-    XCTAssertTrue(item.waitForExistence(timeout: 10))
+    XCTAssertTrue(item.exists || item.waitForExistence(timeout: 10))
     let id = String(item.identifier.dropFirst("task-workspace.open.".count))
     XCTAssertFalse(id.isEmpty)
     return id
@@ -695,7 +695,7 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
     let clear = app.buttons[language.clearSearch]
     if clear.exists { clear.tap() }
     let field = app.textFields["task-workspace.search"]
-    XCTAssertTrue(field.waitForExistence(timeout: 5))
+    XCTAssertTrue(field.exists || field.waitForExistence(timeout: 5))
     field.tap(); field.typeText(value + "\n")
     XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
   }
@@ -703,9 +703,9 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
   @MainActor
   private func selectMode(_ mode: String, app: XCUIApplication) {
     let tab = app.buttons["task-workspace.tab." + mode]
-    XCTAssertTrue(tab.waitForExistence(timeout: 10))
+    XCTAssertTrue(tab.exists || tab.waitForExistence(timeout: 10))
     let strip = app.scrollViews.containing(.button, identifier: tab.identifier).firstMatch
-    XCTAssertTrue(strip.waitForExistence(timeout: 5))
+    XCTAssertTrue(strip.exists || strip.waitForExistence(timeout: 5))
     for _ in 0..<5 {
       let viewport = strip.frame.intersection(app.frame)
       if !tab.frame.isEmpty && viewport.contains(tab.frame) { break }
@@ -717,15 +717,15 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
     expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: tab)
     waitForExpectations(timeout: 5)
     let surface = mode == "graph" || mode == "network" ? "task-workspace.\(mode).canvas" : "task-workspace." + mode
-    XCTAssertTrue(element(surface, app: app).waitForExistence(timeout: 10))
+    XCTAssertTrue(element(surface, app: app).exists || element(surface, app: app).waitForExistence(timeout: 10))
   }
 
   @MainActor
   private func revealBoardLane(_ lane: String, app: XCUIApplication) throws {
     let header = app.buttons["task-workspace.board.collapse." + lane]
-    XCTAssertTrue(header.waitForExistence(timeout: 10))
+    XCTAssertTrue(header.exists || header.waitForExistence(timeout: 10))
     let scroll = app.scrollViews.containing(.button, identifier: header.identifier).firstMatch
-    XCTAssertTrue(scroll.waitForExistence(timeout: 5))
+    XCTAssertTrue(scroll.exists || scroll.waitForExistence(timeout: 5))
     for _ in 0..<8 {
       let viewport = scroll.frame.intersection(app.frame)
       if !header.frame.isEmpty && viewport.contains(header.frame) { return }
@@ -762,7 +762,7 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
     app.buttons["task-workspace.options"].tap()
     app.buttons["task-workspace.connections"].tap()
     let connection = app.buttons["task-workspace.connection.remove.\(prerequisite).\(dependent)"]
-    XCTAssertTrue(connection.waitForExistence(timeout: 10))
+    XCTAssertTrue(connection.exists || connection.waitForExistence(timeout: 10))
     XCTAssertTrue(connection.isEnabled)
     app.buttons["task-workspace.connection.done"].tap()
     XCTAssertTrue(app.buttons["task-workspace.connection.done"].waitForNonExistence(timeout: 10))
@@ -771,7 +771,7 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
   @MainActor
   private func assertDetail(_ title: String, app: XCUIApplication) {
     let label = app.staticTexts["task.detail.title"]
-    XCTAssertTrue(label.waitForExistence(timeout: 10))
+    XCTAssertTrue(label.exists || label.waitForExistence(timeout: 10))
     XCTAssertEqual(label.label, title)
     XCTAssertTrue(label.isHittable)
   }
@@ -796,7 +796,7 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
   @MainActor
   private func setDatePresence(_ present: Bool, app: XCUIApplication) {
     let row = app.switches["task-workspace.date.toggle"]
-    XCTAssertTrue(row.waitForExistence(timeout: 5))
+    XCTAssertTrue(row.exists || row.waitForExistence(timeout: 5))
     if row.value as? String != (present ? "1" : "0") {
       let native = row.switches.firstMatch
       tapVisible(native, app: app)
@@ -812,7 +812,7 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
 
   @MainActor
   private func tapTargetIsVisible(_ item: XCUIElement, app: XCUIApplication) {
-    XCTAssertTrue(item.waitForExistence(timeout: 10))
+    XCTAssertTrue(item.exists || item.waitForExistence(timeout: 10))
     XCTAssertFalse(item.frame.isEmpty)
     XCTAssertTrue(app.frame.contains(item.frame), "Native target is outside the observed app viewport: " + item.identifier)
     XCTAssertTrue(item.isHittable)
