@@ -723,6 +723,17 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
     // Each coordinate remains relative to its actual card; XCTest applies the
     // device orientation transform. The hold activates system lift, not a swipe.
     from.press(forDuration: 0.8, thenDragTo: to)
+    // The native drop imports its payload asynchronously. Observe the moved
+    // card in its real destination before navigating away from the drop target.
+    let moved = destinationColumn.descendants(matching: .any)
+      .matching(identifier: "task-workspace.board.card." + taskID).firstMatch
+    let departed = sourceColumn.descendants(matching: .any)
+      .matching(identifier: "task-workspace.board.card." + taskID).firstMatch
+    XCTAssertTrue(moved.waitForExistence(timeout: 10),
+      "The original native drop must place this task in its destination Board column.")
+    XCTAssertTrue(departed.waitForNonExistence(timeout: 10),
+      "The original native drop must remove this task from its source Board column.")
+    attachHierarchy(app, "Lorvex \(language.rawValue) - original native drop settled in destination")
     selectMode("table", app: app, language: language)
     searchFor(title, app: app)
     let lane = app.buttons["task-workspace.lane." + taskID]
