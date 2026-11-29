@@ -79,7 +79,7 @@ struct WorkspaceSelectableTaskRow: View {
         } else if store.selectedTaskID == task.id {
           // Re-clicking the open task collapses its detail, matching the
           // inspector's ✕ and the habit / calendar panels.
-          store.selectedTaskID = nil
+          store.selectTaskFromList(nil)
         } else {
           openTask()
         }

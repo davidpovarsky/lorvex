@@ -112,14 +112,18 @@ public struct MobileTaskWorkspaceView: View {
       switch item {
       case .task(let id):
         NavigationStack {
-          MobileStoreRouteView(route: .task(id), store: store)
+          MobileStoreRouteView(route: .task(id), store: store, parentHandlesTaskDismissal: true)
             .toolbar {
               ToolbarItem(placement: .cancellationAction) {
-                Button(MobileTaskWorkspaceCopy.close) { sheet = nil }
+                Button(MobileTaskWorkspaceCopy.close) {
+                  store.navigateAfterSavingRichContent { sheet = nil }
+                }
+                  .disabled(store.richContentSaveCoordinator.isCommitting)
                   .accessibilityIdentifier("lorvex.visual.detail.close")
               }
             }
         }
+        .interactiveDismissDisabled(store.richContentSaveCoordinator.hasPendingChanges)
       case .create:
         MobileVisualTaskCreateSheet(store: store, listID: listID)
       case .field(let task, let field):

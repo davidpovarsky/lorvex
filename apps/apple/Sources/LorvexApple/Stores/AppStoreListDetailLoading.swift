@@ -91,27 +91,33 @@ extension AppStore {
   }
 
   func setSelectedListTaskSelection(_ ids: Set<LorvexTask.ID>) {
-    selectedListTaskIDs = ids
-    if let selectedTaskID, ids.contains(selectedTaskID) {
-      return
+    navigateAfterSavingRichContent { [self] in
+      selectedListTaskIDs = ids
+      if let selectedTaskID, ids.contains(selectedTaskID) {
+        return
+      }
+      selectedTaskID = ids.sorted().first
     }
-    selectedTaskID = ids.sorted().first
   }
 
   func selectOnlySelectedListTask(_ id: LorvexTask.ID) {
-    selectedListTaskIDs = [id]
-    selectTaskFromList(id)
+    navigateAfterSavingRichContent { [self] in
+      selectedListTaskIDs = [id]
+      selectTaskFromList(id)
+    }
   }
 
   func toggleSelectedListTaskBatchSelection(_ id: LorvexTask.ID) {
-    if selectedListTaskIDs.contains(id) {
-      selectedListTaskIDs.remove(id)
-      if selectedTaskID == id {
-        selectTaskFromList(selectedListTaskIDs.sorted().first)
+    navigateAfterSavingRichContent { [self] in
+      if selectedListTaskIDs.contains(id) {
+        selectedListTaskIDs.remove(id)
+        if selectedTaskID == id {
+          selectTaskFromList(selectedListTaskIDs.sorted().first)
+        }
+      } else {
+        selectedListTaskIDs.insert(id)
+        selectTaskFromList(id)
       }
-    } else {
-      selectedListTaskIDs.insert(id)
-      selectTaskFromList(id)
     }
   }
 

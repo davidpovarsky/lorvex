@@ -208,30 +208,32 @@ struct CommandPaletteView: View {
   }
 
   private func activate(_ result: CommandPaletteResult) {
-    switch result {
-    case .navigate(let selection):
-      store.navigateToWorkspace(selection)
-    case .openTask(let id, _, _, _, _):
-      // Across every list, so the task's row is on screen whichever list holds
-      // it; the shared route loads the task when no loaded view has it.
-      store.setTaskWorkspaceListScope(nil)
-      if let load = store.applyRouteNavigation(.task(id)) {
-        Task { await load() }
+    store.navigateAfterSavingRichContent { [self] in
+      switch result {
+      case .navigate(let selection):
+        store.navigateToWorkspace(selection)
+      case .openTask(let id, _, _, _, _):
+        // Across every list, so the task's row is on screen whichever list holds
+        // it; the shared route loads the task when no loaded view has it.
+        store.setTaskWorkspaceListScope(nil)
+        if let load = store.applyRouteNavigation(.task(id)) {
+          Task { await load() }
+        }
+      case .openList(let id, _, _, _):
+        store.openTaskListScope(id)
+      case .openHabit(let id, _, _, _, _):
+        store.applyRouteNavigation(.habit(id))
+      case .openEvent(let event, _):
+        store.showEventInCalendar(event, onDayKey: event.startDate)
+      case .createOriginalTitle(let line):
+        Task { await store.captureLine(line, keepOriginalTitle: true) }
+      case .createTask(let line, _):
+        Task { await store.captureLine(line) }
+      case .action(let command):
+        command.perform(in: store)
       }
-    case .openList(let id, _, _, _):
-      store.openTaskListScope(id)
-    case .openHabit(let id, _, _, _, _):
-      store.applyRouteNavigation(.habit(id))
-    case .openEvent(let event, _):
-      store.showEventInCalendar(event, onDayKey: event.startDate)
-    case .createOriginalTitle(let line):
-      Task { await store.captureLine(line, keepOriginalTitle: true) }
-    case .createTask(let line, _):
-      Task { await store.captureLine(line) }
-    case .action(let command):
-      command.perform(in: store)
+      dismiss()
     }
-    dismiss()
   }
 
   /// Searches tasks and calendar events for the query on every keystroke: two

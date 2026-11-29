@@ -2,6 +2,13 @@ import LorvexCore
 import LorvexRichContent
 
 extension AppStore {
+  @discardableResult
+  func navigateAfterSavingRichContent(_ action: @escaping @MainActor () -> Void) -> Task<Void, Never>? {
+    richContentSaveCoordinator.performAfterSaving(action) { [weak self] error in
+      self?.errorMessage = error.localizedDescription
+    }
+  }
+
   func saveRichContent(
     taskID: String, reminderID: String?, encodedJSON: String?
   ) async throws {

@@ -202,8 +202,10 @@ struct WorkspaceTaskContextMenu: View {
     .accessibilityIdentifier("task.snooze.\(task.id)")
 
     Button {
-      store.selectedTaskID = task.id
-      Task { await store.completeSelectedTask(undoManager: undoManager) }
+      store.navigateAfterSavingRichContent {
+        store.selectedTaskID = task.id
+        Task { await store.completeSelectedTask(undoManager: undoManager) }
+      }
     } label: {
       Label(
         String(localized: "common.complete", defaultValue: "Complete", table: "Localizable", bundle: LorvexL10n.bundle),
@@ -213,8 +215,10 @@ struct WorkspaceTaskContextMenu: View {
     .disabled(task.status.isResolved)
 
     Button {
-      store.selectedTaskID = task.id
-      Task { await store.reopenSelectedTask() }
+      store.navigateAfterSavingRichContent {
+        store.selectedTaskID = task.id
+        Task { await store.reopenSelectedTask() }
+      }
     } label: {
       Label(
         String(localized: "common.reopen", defaultValue: "Reopen", table: "Localizable", bundle: LorvexL10n.bundle),
@@ -237,8 +241,10 @@ struct WorkspaceTaskContextMenu: View {
 
     if task.status == .someday {
       Button {
-        store.selectedTaskID = task.id
-        Task { await store.reopenSelectedTask() }
+        store.navigateAfterSavingRichContent {
+          store.selectedTaskID = task.id
+          Task { await store.reopenSelectedTask() }
+        }
       } label: {
         Label(
           String(localized: "task.action.move_to_open", defaultValue: "Move to Open", table: "Localizable", bundle: LorvexL10n.bundle),
@@ -247,8 +253,10 @@ struct WorkspaceTaskContextMenu: View {
       }
     } else {
       Button {
-        store.selectedTaskID = task.id
-        Task { await store.markSelectedTaskSomeday() }
+        store.navigateAfterSavingRichContent {
+          store.selectedTaskID = task.id
+          Task { await store.markSelectedTaskSomeday() }
+        }
       } label: {
         Label(
           String(localized: "task.action.move_to_someday", defaultValue: "Move to Someday", table: "Localizable", bundle: LorvexL10n.bundle),
@@ -344,8 +352,10 @@ struct WorkspaceTaskContextMenu: View {
     .disabled(task.status.isResolved)
 
     Button(role: .destructive) {
-      store.selectedTaskID = task.id
-      store.requestPermanentDelete(task)
+      store.navigateAfterSavingRichContent {
+        store.selectedTaskID = task.id
+        store.requestPermanentDelete(task)
+      }
     } label: {
       Label(
         String(localized: "task.permanent_delete.action", defaultValue: "Delete Permanently…", table: "Localizable", bundle: LorvexL10n.bundle),

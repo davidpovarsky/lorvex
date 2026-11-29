@@ -4,14 +4,16 @@ import LorvexSystemIntents
 
 extension AppStore {
   func applyPendingIntentHandoff() {
-    if let taskID = LorvexIntentHandoff.consumeTaskID() {
-      selectedTaskID = taskID
-      selection = .tasks
-      syncSelectedTaskDraft()
-      return
+    navigateAfterSavingRichContent { [self] in
+      if let taskID = LorvexIntentHandoff.consumeTaskID() {
+        selectedTaskID = taskID
+        selection = .tasks
+        syncSelectedTaskDraft()
+        return
+      }
+      guard let destination = LorvexIntentHandoff.consumeDestination() else { return }
+      selection = destination
     }
-    guard let destination = LorvexIntentHandoff.consumeDestination() else { return }
-    selection = destination
   }
 
   func openDeepLink(_ url: URL) async {
@@ -20,9 +22,12 @@ extension AppStore {
   }
 
   func openDeepLinkRoute(_ route: LorvexDeepLinkRoute) async {
-    if let load = applyRouteNavigation(route) {
-      await load()
+    var load: (() async -> Void)?
+    let navigation = navigateAfterSavingRichContent { [self] in
+      load = applyRouteNavigation(route)
     }
+    await navigation?.value
+    await load?()
   }
 
   /// Sets the synchronous navigation state for `route` (so continuation surfaces

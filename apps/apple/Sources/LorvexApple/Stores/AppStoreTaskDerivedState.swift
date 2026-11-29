@@ -40,16 +40,20 @@ extension AppStore {
   }
 
   func setTodaySelection(_ ids: Set<LorvexTask.ID>) {
-    todayStorage.selectedTaskIDs = ids
-    if let selectedTaskID, ids.contains(selectedTaskID) {
-      return
+    navigateAfterSavingRichContent { [self] in
+      todayStorage.selectedTaskIDs = ids
+      if let selectedTaskID, ids.contains(selectedTaskID) {
+        return
+      }
+      selectedTaskID = ids.sorted().first
     }
-    selectedTaskID = ids.sorted().first
   }
 
   func selectOnlyTodayTask(_ id: LorvexTask.ID) {
-    todayStorage.selectedTaskIDs = [id]
-    selectTaskFromList(id)
+    navigateAfterSavingRichContent { [self] in
+      todayStorage.selectedTaskIDs = [id]
+      selectTaskFromList(id)
+    }
   }
 
   /// Drop selected ids that Today no longer shows, after a change took tasks
@@ -60,14 +64,16 @@ extension AppStore {
   }
 
   func toggleTodayTaskBatchSelection(_ id: LorvexTask.ID) {
-    if todayStorage.selectedTaskIDs.contains(id) {
-      todayStorage.selectedTaskIDs.remove(id)
-      if selectedTaskID == id {
-        selectTaskFromList(todayStorage.selectedTaskIDs.sorted().first)
+    navigateAfterSavingRichContent { [self] in
+      if todayStorage.selectedTaskIDs.contains(id) {
+        todayStorage.selectedTaskIDs.remove(id)
+        if selectedTaskID == id {
+          selectTaskFromList(todayStorage.selectedTaskIDs.sorted().first)
+        }
+      } else {
+        todayStorage.selectedTaskIDs.insert(id)
+        selectTaskFromList(id)
       }
-    } else {
-      todayStorage.selectedTaskIDs.insert(id)
-      selectTaskFromList(id)
     }
   }
 

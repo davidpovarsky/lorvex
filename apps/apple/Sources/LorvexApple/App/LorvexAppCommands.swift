@@ -227,8 +227,10 @@ struct LorvexAppCommands: Commands {
   }
 
   private func openTaskDetail(_ taskID: LorvexTask.ID) {
-    store.selectedTaskID = taskID
-    openWindow(.taskDetail)
-    Task { await store.loadSelectedTaskDetail() }
+    store.navigateAfterSavingRichContent { [self] in
+      store.selectedTaskID = taskID
+      openWindow(.taskDetail)
+      Task { await store.loadSelectedTaskDetail() }
+    }
   }
 }

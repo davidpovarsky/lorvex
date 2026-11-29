@@ -3,8 +3,11 @@ import LorvexCore
 
 extension AppStore {
   func selectTaskFromList(_ id: LorvexTask.ID?) {
-    selectedTaskID = id
-    syncSelectedTaskDraft()
+    guard selectedTaskID != id else { syncSelectedTaskDraft(); return }
+    navigateAfterSavingRichContent { [self] in
+      selectedTaskID = id
+      syncSelectedTaskDraft()
+    }
   }
 
   func loadSelectedTaskDetail() async {

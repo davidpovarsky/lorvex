@@ -3,7 +3,8 @@ import LorvexCore
 
 extension MobileStore {
   public func selectTask(_ id: LorvexTask.ID?) {
-    selectedTaskID = id
+    guard selectedTaskID != id else { return }
+    navigateAfterSavingRichContent { self.selectedTaskID = id }
   }
 
   public func selectHabit(_ id: LorvexHabit.ID?) {
@@ -45,16 +46,18 @@ extension MobileStore {
   /// screen. A task or habit on the path also becomes the selection, which a
   /// regular-width workspace shows in its detail pane.
   public func openNavigationTarget(_ target: MobileNavigationTarget) {
-    selectedTab = target.selectedTab
-    routePath = target.selectedTab == .today ? target.path : []
-    calendarRoutePath = target.selectedTab == .calendar ? target.path : []
-    tasksRoutePath = target.selectedTab == .tasks ? target.path : []
-    reviewRoutePath = target.selectedTab == .review ? target.path : []
-    for route in target.path {
-      switch route {
-      case .task(let id): selectedTaskID = id
-      case .habit(let id): selectedHabitID = id
-      default: break
+    navigateAfterSavingRichContent { [self] in
+      selectedTab = target.selectedTab
+      routePath = target.selectedTab == .today ? target.path : []
+      calendarRoutePath = target.selectedTab == .calendar ? target.path : []
+      tasksRoutePath = target.selectedTab == .tasks ? target.path : []
+      reviewRoutePath = target.selectedTab == .review ? target.path : []
+      for route in target.path {
+        switch route {
+        case .task(let id): selectedTaskID = id
+        case .habit(let id): selectedHabitID = id
+        default: break
+        }
       }
     }
   }
@@ -64,22 +67,24 @@ extension MobileStore {
   /// pushed onto their hosting tab's stack (Habits and Memory on Tasks, where
   /// the Tasks home's rows lead; Settings on Today).
   public func openWorkspaceDestination(_ destination: MobileDestination) {
-    switch destination {
-    case .tasks, .lists:
-      openPrimaryShortcutTab(.tasks)
-    case .calendar:
-      openPrimaryShortcutTab(.calendar)
-    case .review:
-      openPrimaryShortcutTab(.review)
-    case .habits, .memory:
-      openSecondaryWorkspace(destination, hostTab: .tasks)
-    case .settings:
-      openSecondaryWorkspace(destination, hostTab: .today)
+    navigateAfterSavingRichContent { [self] in
+      switch destination {
+      case .tasks, .lists:
+        selectedTab = .tasks
+      case .calendar:
+        selectedTab = .calendar
+      case .review:
+        selectedTab = .review
+      case .habits, .memory:
+        openSecondaryWorkspace(destination, hostTab: .tasks)
+      case .settings:
+        openSecondaryWorkspace(destination, hostTab: .today)
+      }
     }
   }
 
   private func openSecondaryWorkspace(_ destination: MobileDestination, hostTab: MobileTab) {
-    openPrimaryShortcutTab(hostTab)
+    selectedTab = hostTab
     let route = MobileRoute.workspace(destination)
     switch hostTab {
     case .today: routePath = [route]
@@ -90,8 +95,10 @@ extension MobileStore {
   }
 
   public func openTaskRouteOnCurrentStack(_ id: LorvexTask.ID) {
-    selectedTaskID = id
-    pushOnCurrentStack(.task(id))
+    navigateAfterSavingRichContent { [self] in
+      selectedTaskID = id
+      pushOnCurrentStack(.task(id))
+    }
   }
 
   func openCaptureReceipt(_ receipt: MobileCaptureReceipt) {
@@ -117,13 +124,15 @@ extension MobileStore {
   /// tabs. Only the Tasks and Today stacks show lists; on the other tabs the
   /// push is skipped.
   public func openListRouteOnCurrentStack(_ id: LorvexList.ID) {
-    switch selectedTab {
-    case .today:
-      routePath.append(.tasksScope(.list(id)))
-    case .tasks:
-      tasksRoutePath.append(.tasksScope(.list(id)))
-    case .calendar, .review:
-      break
+    navigateAfterSavingRichContent { [self] in
+      switch selectedTab {
+      case .today:
+        routePath.append(.tasksScope(.list(id)))
+      case .tasks:
+        tasksRoutePath.append(.tasksScope(.list(id)))
+      case .calendar, .review:
+        break
+      }
     }
   }
 

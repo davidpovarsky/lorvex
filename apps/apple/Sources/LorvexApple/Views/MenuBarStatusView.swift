@@ -345,9 +345,11 @@ struct MenuBarStatusView: View {
 
   /// Show the task in the Today workspace of the main window.
   private func open(_ task: LorvexTask) {
-    store.selection = .today
-    store.selectOnlyTodayTask(task.id)
-    perform(.openMain)
+    store.navigateAfterSavingRichContent { [self] in
+      store.selection = .today
+      store.selectOnlyTodayTask(task.id)
+      perform(.openMain)
+    }
   }
 
   /// Show a task that is not on today's list where it lives: the Tasks

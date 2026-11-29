@@ -103,8 +103,10 @@ struct TodayScheduleSection: View {
   /// Opens `event`'s edit form over Today. The inspector shows one subject, so
   /// an open task closes first, as it does when the event row is clicked.
   private func editEvent(_ event: CalendarTimelineEvent, using actions: CalendarEventActions) {
-    store.selectedTaskID = nil
-    actions.beginEditing(event, store: store)
+    store.navigateAfterSavingRichContent { [self] in
+      store.selectedTaskID = nil
+      actions.beginEditing(event, store: store)
+    }
   }
 
   /// A running time reads "Until 12:30 PM", since its end is what matters

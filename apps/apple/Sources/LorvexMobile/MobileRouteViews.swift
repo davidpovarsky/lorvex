@@ -1,18 +1,50 @@
 import LorvexCore
+import LorvexRichContent
 import SwiftUI
 
 struct MobileStoreRouteView: View {
   let route: MobileRoute
   @Bindable var store: MobileStore
+  var parentHandlesTaskDismissal = false
   @State private var failedRouteTaskIDs: Set<LorvexTask.ID> = []
   @State private var failedRouteHabitIDs: Set<LorvexHabit.ID> = []
   @State private var editingHabit: LorvexHabit?
   @State private var editingMemoryEntry: MemoryEntry?
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.mobileDetailPresentation) private var presentation
 
   var body: some View {
     routeContent
       .mobileReadableWidth()
+      .environment(\.lorvexRichContentSaveCoordinator, store.richContentSaveCoordinator)
+      .interactiveDismissDisabled(store.richContentSaveCoordinator.hasPendingChanges)
+      #if os(iOS)
+      .navigationBarBackButtonHidden(usesControlledTaskBack)
+      .toolbar {
+        if usesControlledTaskBack {
+          ToolbarItem(placement: .topBarLeading) {
+            Button {
+              store.navigateAfterSavingRichContent { dismiss() }
+            } label: {
+              Label(
+                String(localized: "richContent.back", defaultValue: "Back",
+                  table: "Localizable", bundle: MobileL10n.bundle),
+                systemImage: "chevron.backward")
+            }
+            .disabled(store.richContentSaveCoordinator.isCommitting)
+            .accessibilityIdentifier("task.detail.back")
+          }
+        }
+      }
+      #endif
+  }
+
+  /// A sheet's Done is owned by its presenter; a regular-width pane changes
+  /// through the store's selection binding. Only a pushed rich detail owns Back.
+  private var usesControlledTaskBack: Bool {
+    guard !parentHandlesTaskDismissal, presentation == .screen,
+      case .task(let id) = route, let task = store.resolveTask(id) else { return false }
+    return task.richContent != nil || task.reminders.contains { $0.richContent != nil }
   }
 
   @ViewBuilder

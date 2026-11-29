@@ -254,9 +254,11 @@ private struct StickyTaskView: View {
         localized: "sticky.open_in_app", defaultValue: "Open in Lorvex",
         table: "Localizable",
         bundle: LorvexL10n.bundle), id: "sticky.openInApp") {
-        mainStore.selectedTaskID = taskID
-        openWindow(.main)
-        NSApp.activate()
+        mainStore.navigateAfterSavingRichContent {
+          mainStore.selectedTaskID = taskID
+          openWindow(.main)
+          NSApp.activate()
+        }
       }
     }
   }

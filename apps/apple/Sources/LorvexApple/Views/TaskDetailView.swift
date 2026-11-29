@@ -1,4 +1,5 @@
 import LorvexCore
+import LorvexRichContent
 import SwiftUI
 
 struct TaskDetailView: View {
@@ -34,6 +35,7 @@ struct TaskDetailView: View {
         .background(.quaternary.opacity(0.035))
       }
     }
+    .environment(\.lorvexRichContentSaveCoordinator, store.richContentSaveCoordinator)
     // No `navigationTitle` here: as the main window's inspector, its title would
     // override the window's title bar with "Detail" instead of the active
     // workspace (Today / Calendar / …). The standalone task-detail window (the

@@ -76,7 +76,8 @@ public enum MobileCommandTitles {
 
 extension MobileStore {
   public func openPrimaryShortcutTab(_ tab: MobileTab) {
-    selectedTab = tab
+    guard selectedTab != tab else { return }
+    navigateAfterSavingRichContent { self.selectedTab = tab }
   }
 
   /// Keyboard-mnemonic entry point: opens `destination` through

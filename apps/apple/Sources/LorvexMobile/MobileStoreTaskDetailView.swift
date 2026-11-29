@@ -38,7 +38,10 @@ struct MobileStoreTaskDetailView: View {
       addChecklistItem: addChecklistItem,
       removeChecklistItem: { item in _ = await removeChecklistItem(item) },
       addReminder: { date in _ = await addReminder(date) },
-      removeReminder: { reminder in _ = await removeReminder(reminder) },
+      removeReminder: { reminder in
+        guard await store.commitRichContentBeforeLeaving() else { return }
+        _ = await removeReminder(reminder)
+      },
       saveRichContent: { reminderID, content in
         guard await store.saveRichContent(
           taskID: task.id, reminderID: reminderID, encodedJSON: content) else {
@@ -64,6 +67,7 @@ struct MobileStoreTaskDetailView: View {
       // as the store's error.
       isMutating: isMutating, cancel: cancel, cancelRecurring: cancelRecurring,
       deleteTask: {
+        guard await store.commitRichContentBeforeLeaving() else { return }
         dismiss()
         await store.permanentlyDeleteTask(task.id)
       }

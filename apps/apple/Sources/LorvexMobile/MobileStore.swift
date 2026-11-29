@@ -2,12 +2,14 @@ import Foundation
 import LorvexCloudSync
 import LorvexCore
 import LorvexDomain
+import LorvexRichContent
 import Observation
 import UserNotifications
 
 @MainActor
 @Observable
 public final class MobileStore {
+  public let richContentSaveCoordinator = LorvexRichContentSaveCoordinator()
   public internal(set) var snapshot: MobileHomeSnapshot
   public var captureDraft: MobileCaptureDraft
   /// Drives the global quick-capture sheet. Quick capture is a sheet raised by

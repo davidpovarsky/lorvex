@@ -60,6 +60,24 @@ final class RichContentIntegrationTests: XCTestCase {
     XCTAssertTrue(app.buttons["task.detail.complete"].waitForExistence(timeout: 10))
     reveal(restoredField, app: app)
     assertValue(language.fieldValue, of: restoredField)
+
+    // A final edit closes immediately through the real host Done. No Return,
+    // Saved wait, or delay may mask the original interpreter/host commit barrier.
+    let valueAtClose = language.fieldValue + " 2"
+    restoredField.tap()
+    app.typeKey("a", modifierFlags: .command)
+    app.typeText(valueAtClose)
+    closeDetail(app)
+    app.terminate()
+    app.launch()
+    try reopen(title, id: taskID, app: app, language: language)
+    let committedField = richField(language.fieldLabel, app: app)
+    reveal(committedField, app: app)
+    assertValue(valueAtClose, of: committedField)
+    let committedCheck = app.switches[language.checklistItem].firstMatch
+    reveal(committedCheck, app: app)
+    assertValue("1", of: committedCheck)
+    capture(app, "Lorvex rich task \(language.rawValue) - immediate Done after final input")
   }
 
   @MainActor

@@ -103,7 +103,7 @@ struct CalendarPlanRail: View {
       .contentShape(Rectangle())
       .onTapGesture {
         if store.selectedTaskID == task.id {
-          store.selectedTaskID = nil
+          store.selectTaskFromList(nil)
         } else {
           openTask(task)
         }

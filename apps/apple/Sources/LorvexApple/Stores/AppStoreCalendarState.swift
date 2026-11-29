@@ -100,30 +100,36 @@ extension AppStore {
   /// open, as re-clicking an open task row does. The inspector shows one
   /// subject, so an open task closes first.
   func toggleTodayEventSelection(_ event: CalendarTimelineEvent) {
-    if event.containsDisplayCopy(id: calendarStorage.selectedCalendarEventID) {
-      clearSelectedCalendarEvent()
-      return
+    navigateAfterSavingRichContent { [self] in
+      if event.containsDisplayCopy(id: calendarStorage.selectedCalendarEventID) {
+        clearSelectedCalendarEvent()
+        return
+      }
+      selectedTaskID = nil
+      selectCalendarEvent(event)
     }
-    selectedTaskID = nil
-    selectCalendarEvent(event)
   }
 
   /// Shows the main window's Today with `event`'s detail open in the
   /// inspector, in place of whatever the inspector showed. Backs a click on an
   /// event in the menu bar panel's Today.
   func showEventInToday(_ event: CalendarTimelineEvent) {
-    selection = .today
-    selectedTaskID = nil
-    selectCalendarEvent(event)
+    navigateAfterSavingRichContent { [self] in
+      selection = .today
+      selectedTaskID = nil
+      selectCalendarEvent(event)
+    }
   }
 
   /// Shows the Calendar workspace on `dayKey` (`yyyy-MM-dd`) with `event`'s
   /// detail open beside the grid (``calendarPendingDayKey``). Backs a click on
   /// an event in the menu bar panel's Next 7 Days.
   func showEventInCalendar(_ event: CalendarTimelineEvent, onDayKey dayKey: String) {
-    selection = .calendar
-    calendarPendingDayKey = dayKey
-    selectCalendarEvent(event)
+    navigateAfterSavingRichContent { [self] in
+      selection = .calendar
+      calendarPendingDayKey = dayKey
+      selectCalendarEvent(event)
+    }
   }
 
   /// The day (`yyyy-MM-dd`) the Calendar workspace shows next, set by a

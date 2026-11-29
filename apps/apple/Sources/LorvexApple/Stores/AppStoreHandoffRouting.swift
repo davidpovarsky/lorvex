@@ -10,11 +10,13 @@ extension AppStore {
   /// `uniqueIdentifier`) — to a `LorvexDeepLinkRoute` and routes it through the
   /// shared navigation path.
   func continueActivity(_ activity: NSUserActivity) {
-    guard let route = resolveRoute(from: activity) else { return }
-    // Set navigation state synchronously so the surface lands immediately;
-    // any detail load runs after.
-    if let load = applyRouteNavigation(route) {
-      Task { await load() }
+    navigateAfterSavingRichContent { [self] in
+      guard let route = resolveRoute(from: activity) else { return }
+      // Set navigation state synchronously so the surface lands immediately;
+      // any detail load runs after.
+      if let load = applyRouteNavigation(route) {
+        Task { await load() }
+      }
     }
   }
 

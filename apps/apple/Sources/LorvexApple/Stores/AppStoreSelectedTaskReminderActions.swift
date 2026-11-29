@@ -19,6 +19,12 @@ extension AppStore {
 
   func removeReminder(_ reminder: TaskReminder) async {
     guard let taskID = selectedTask?.id else { return }
+    do {
+      try await richContentSaveCoordinator.commitPendingChanges()
+    } catch {
+      await presentUserFacingError(error)
+      return
+    }
     await perform {
       let task = try await core.removeTaskReminder(taskID: taskID, reminderID: reminder.id)
       replaceTask(task)

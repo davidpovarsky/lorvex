@@ -45,7 +45,9 @@ extension AppStore {
 
   /// Open `taskID` in its list's Tasks scope with its inspector.
   func openTaskInListScope(_ taskID: LorvexTask.ID, listID: LorvexList.ID) {
-    openTaskListScope(listID)
-    selectedTaskID = taskID
+    navigateAfterSavingRichContent { [self] in
+      openTaskListScope(listID)
+      selectedTaskID = taskID
+    }
   }
 }

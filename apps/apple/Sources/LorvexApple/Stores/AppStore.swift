@@ -1,5 +1,6 @@
 import Foundation
 import LorvexCore
+import LorvexRichContent
 import LorvexWidgetKitSupport
 import Observation
 import SwiftUI
@@ -9,6 +10,7 @@ import LorvexCloudSync
 @MainActor
 @Observable
 final class AppStore {
+  let richContentSaveCoordinator = LorvexRichContentSaveCoordinator()
   // MARK: - Per-domain storage structs
 
   var todayStorage = AppStoreTodayStorage()

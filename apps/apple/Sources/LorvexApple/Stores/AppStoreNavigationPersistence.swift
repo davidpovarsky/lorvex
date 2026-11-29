@@ -16,20 +16,24 @@ extension AppStore {
   /// directly, pairing it with a fresh `selectedTaskID`, and deliberately skip
   /// this path.
   func navigateToWorkspace(_ destination: SidebarSelection) {
-    selectedTaskID = nil
-    if destination == .tasks || destination == .lists {
-      setTaskWorkspaceListScope(nil)
+    navigateAfterSavingRichContent { [self] in
+      selectedTaskID = nil
+      if destination == .tasks || destination == .lists {
+        setTaskWorkspaceListScope(nil)
+      }
+      selection = destination
     }
-    selection = destination
   }
 
   /// Opens the Tasks workspace scoped to the list `id`, from the sidebar's list
   /// rows, the Lists catalog, or the command palette. Dismisses any selected
   /// task first, since the list it belonged to may not be the one opening.
   func openTaskListScope(_ id: LorvexList.ID) {
-    selectedTaskID = nil
-    setTaskWorkspaceListScope(id)
-    selection = .tasks
+    navigateAfterSavingRichContent { [self] in
+      selectedTaskID = nil
+      setTaskWorkspaceListScope(id)
+      selection = .tasks
+    }
   }
 
   /// Sidebar destinations whose UI actually consumes `selectedTaskID`. Other

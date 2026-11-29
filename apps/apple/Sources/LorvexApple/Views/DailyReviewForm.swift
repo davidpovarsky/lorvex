@@ -182,8 +182,10 @@ struct DailyReviewForm: View {
           }
         }
       ) { id in
-        store.selection = .tasks
-        store.selectedTaskID = id
+        store.navigateAfterSavingRichContent {
+          store.selection = .tasks
+          store.selectedTaskID = id
+        }
       }
     }
   }
@@ -219,8 +221,10 @@ struct DailyReviewForm: View {
     DailyReviewAgenda(day: day, title: label, identifier: identifier) { event in
       store.showEventInCalendar(event, onDayKey: day.key)
     } openTask: { id in
-      store.selection = .tasks
-      store.selectedTaskID = id
+      store.navigateAfterSavingRichContent {
+        store.selection = .tasks
+        store.selectedTaskID = id
+      }
     }
   }
 

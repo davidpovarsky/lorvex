@@ -320,27 +320,33 @@ extension AppStore {
   }
 
   func setTaskWorkspaceSelection(_ ids: Set<LorvexTask.ID>) {
-    taskWorkspaceStorage.selectedTaskIDs = ids
-    if let selectedTaskID, ids.contains(selectedTaskID) {
-      return
+    navigateAfterSavingRichContent { [self] in
+      taskWorkspaceStorage.selectedTaskIDs = ids
+      if let selectedTaskID, ids.contains(selectedTaskID) {
+        return
+      }
+      selectedTaskID = ids.sorted().first
     }
-    selectedTaskID = ids.sorted().first
   }
 
   func selectOnlyTaskInWorkspace(_ id: LorvexTask.ID) {
-    taskWorkspaceStorage.selectedTaskIDs = [id]
-    selectedTaskID = id
+    navigateAfterSavingRichContent { [self] in
+      taskWorkspaceStorage.selectedTaskIDs = [id]
+      selectedTaskID = id
+    }
   }
 
   func toggleTaskWorkspaceBatchSelection(_ id: LorvexTask.ID) {
-    if taskWorkspaceStorage.selectedTaskIDs.contains(id) {
-      taskWorkspaceStorage.selectedTaskIDs.remove(id)
-      if selectedTaskID == id {
-        selectedTaskID = taskWorkspaceStorage.selectedTaskIDs.sorted().first
+    navigateAfterSavingRichContent { [self] in
+      if taskWorkspaceStorage.selectedTaskIDs.contains(id) {
+        taskWorkspaceStorage.selectedTaskIDs.remove(id)
+        if selectedTaskID == id {
+          selectedTaskID = taskWorkspaceStorage.selectedTaskIDs.sorted().first
+        }
+      } else {
+        taskWorkspaceStorage.selectedTaskIDs.insert(id)
+        selectedTaskID = id
       }
-    } else {
-      taskWorkspaceStorage.selectedTaskIDs.insert(id)
-      selectedTaskID = id
     }
   }
 

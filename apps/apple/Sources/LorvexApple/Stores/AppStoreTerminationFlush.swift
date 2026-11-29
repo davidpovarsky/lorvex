@@ -20,6 +20,7 @@ extension AppStore {
   /// Whether this store's task editor holds edits Quit must write, or a write
   /// of such edits is still running.
   var hasTaskDraftPendingForTermination: Bool {
+    if richContentSaveCoordinator.hasPendingChanges { return true }
     if !leftBehindDraftWrites.isEmpty { return true }
     return selectedTaskID.map { taskDraftLeftBehind(for: $0) != nil } ?? false
   }
@@ -51,6 +52,12 @@ extension AppStore {
   /// record, so it no longer counts as pending; one whose write failed stays
   /// as typed.
   func flushTaskDraftForTermination() async {
+    do {
+      try await richContentSaveCoordinator.commitPendingChanges()
+    } catch {
+      await presentUserFacingError(error)
+      return
+    }
     await waitForLeftBehindDraftWrites()
     guard let id = selectedTaskID, let edits = taskDraftLeftBehind(for: id) else { return }
     if await writeTaskDraftLeftBehind(edits, taskID: id) {

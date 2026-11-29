@@ -1,6 +1,12 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "richContent.back" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Back" } },
+        "he" : { "stringUnit" : { "state" : "translated", "value" : "חזרה" } }
+      }
+    },
     "action.complete": {
       "comment": "Action to complete the task",
       "extractionState": "manual",

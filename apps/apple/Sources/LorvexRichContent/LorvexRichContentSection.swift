@@ -15,6 +15,10 @@ public struct LorvexRichContentSection: View {
   private let save: @MainActor (String?) async throws -> Void
   private let perform: @MainActor (String) async throws -> Void
   @Environment(\.openURL) private var openURL
+  @Environment(\.lorvexRichContentSaveCoordinator) private var inheritedSaveCoordinator
+  @State private var localSaveCoordinator = LorvexRichContentSaveCoordinator()
+  @State private var writerID = UUID()
+  @State private var editorController = HanlinRichDocumentController()
   @State private var document: HanlinRichDocument?
   @State private var pending: HanlinRichDocument?
   @State private var saveTask: Task<Void, Never>?
@@ -39,6 +43,16 @@ public struct LorvexRichContentSection: View {
   private var legacyText: String { reminder == nil ? task.notes : "" }
   private var identityKey: String { reminder?.id ?? task.id }
   private var hasContent: Bool { storedJSON != nil || pending != nil }
+  private var saveCoordinator: LorvexRichContentSaveCoordinator {
+    inheritedSaveCoordinator ?? localSaveCoordinator
+  }
+  private var writerKey: String {
+    let record = reminder.map { "reminder/\(task.id)/\($0.id)" } ?? "task/\(task.id)"
+    return "\(record)/\(writerID)"
+  }
+  private var runtimeIsPending: Bool {
+    saveCoordinator.documentController.hasPendingChanges
+  }
   private var actionDescriptors: [HanlinRichDocumentAction] {
     LorvexRichDocumentAdapter.actions(reminderID: reminder?.id)
   }
@@ -49,8 +63,10 @@ public struct LorvexRichContentSection: View {
       if hasContent {
         liveFields
         if let document {
-          HanlinRichDocumentView(document: document, onChange: enqueue, perform: performAction)
-            .disabled(!editable)
+          HanlinRichDocumentView(
+            document: document, controller: saveCoordinator.documentController,
+            onChange: enqueue, perform: performAction)
+            .disabled(!editable || saveCoordinator.isCommitting)
         } else if let fallback = fallbackText, !fallback.isEmpty {
           Text(fallback).textSelection(.enabled)
         }
@@ -72,9 +88,18 @@ public struct LorvexRichContentSection: View {
     // Keep the panel identity separate from each original interactive control.
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier(reminder == nil ? "task.richContent" : "reminder.richContent")
-    .onAppear(perform: receiveStoredContent)
+    .onAppear {
+      saveCoordinator.registerWriter(writerKey, drain: drainHostWrites)
+      receiveStoredContent()
+    }
+    .onDisappear { saveCoordinator.detachWriter(writerKey) }
     .onChange(of: storedJSON) { _, _ in
-      if saveTask == nil && pending == nil && !isEditing { receiveStoredContent() }
+      if saveTask == nil && pending == nil && !isEditing && !runtimeIsPending { receiveStoredContent() }
+    }
+    // A peer update deferred during local typing/save must be reconsidered
+    // once that work settles, even if its encoded value has not changed again.
+    .onChange(of: saveTask == nil && pending == nil && !runtimeIsPending && !isEditing) { _, settled in
+      if settled { receiveStoredContent() }
     }
     .onChange(of: identityKey) { _, _ in receiveStoredContent() }
     .sheet(isPresented: $isEditing) { editor }
@@ -82,6 +107,7 @@ public struct LorvexRichContentSection: View {
       Button(copy("Remove rich content"), role: .destructive) {
         Task {
           do {
+            try await saveCoordinator.commitPendingChanges()
             try await save(nil)
             pending = nil; document = nil; error = nil
           } catch { self.error = error.localizedDescription }
@@ -111,9 +137,9 @@ public struct LorvexRichContentSection: View {
         .fixedSize(horizontal: false, vertical: true)
         .layoutPriority(1)
       Spacer(minLength: 8)
-      if saveTask != nil {
+      if saveTask != nil || runtimeIsPending || saveCoordinator.isCommitting {
         ProgressView().controlSize(.small)
-      } else if hasContent && pending == nil && error == nil {
+      } else if hasContent && pending == nil && error == nil && !saveCoordinator.hasPendingChanges {
         Text(copy("Saved")).font(.caption).foregroundStyle(.secondary)
           .fixedSize()
           .accessibilityIdentifier("lorvex-rich-saved-\(identityKey)")
@@ -136,7 +162,7 @@ public struct LorvexRichContentSection: View {
           .frame(minHeight: 44)
         }
         .buttonStyle(.borderless)
-        .disabled(saveTask != nil || (storedJSON != nil && document == nil))
+        .disabled(saveTask != nil || runtimeIsPending || saveCoordinator.isCommitting || (storedJSON != nil && document == nil))
         .accessibilityIdentifier(reminder == nil
           ? "task.richContent.edit" : "reminder.richContent.edit.\(identityKey)")
         Spacer(minLength: 8)
@@ -149,7 +175,7 @@ public struct LorvexRichContentSection: View {
               .accessibilityLabel(copy("More"))
           }
           .buttonStyle(.borderless)
-          .disabled(saveTask != nil)
+          .disabled(saveTask != nil || runtimeIsPending || saveCoordinator.isCommitting)
         }
       }
     }
@@ -190,10 +216,15 @@ public struct LorvexRichContentSection: View {
   }
 
   private func receiveStoredContent() {
-    guard pending == nil, saveTask == nil else { return }
+    guard pending == nil, saveTask == nil, !runtimeIsPending else { return }
+    // A storage echo of our own current value must keep the original SDK's
+    // transient emission identity instead of decoding it as an external edit.
+    if let document, let storedJSON, (try? document.encodedJSON()) == storedJSON { return }
     do {
-      document = try LorvexRichDocumentAdapter.document(
+      let next = try LorvexRichDocumentAdapter.document(
         taskID: task.id, reminderID: reminder?.id, storedJSON: storedJSON, legacyText: legacyText)
+      if document != nil { try saveCoordinator.documentController.replaceDocument(next) }
+      document = next
       error = nil
     } catch {
       document = nil
@@ -205,6 +236,7 @@ public struct LorvexRichContentSection: View {
     do {
       editorDocument = try document ?? LorvexRichDocumentAdapter.document(
         taskID: task.id, reminderID: reminder?.id, storedJSON: storedJSON, legacyText: legacyText)
+      editorController = HanlinRichDocumentController()
       editorError = nil; isEditing = true
     } catch { self.error = error.localizedDescription }
   }
@@ -216,7 +248,7 @@ public struct LorvexRichContentSection: View {
           if let current = editorDocument {
             HanlinRichDocumentEditor(
               document: Binding(get: { editorDocument ?? current }, set: { editorDocument = $0 }),
-              actions: actionDescriptors,
+              controller: editorController, actions: actionDescriptors,
               perform: { action in
                 try LorvexRichDocumentAdapter.acknowledgeDraftAction(
                   action, document: editorDocument ?? current)
@@ -238,12 +270,19 @@ public struct LorvexRichContentSection: View {
         ToolbarItem(placement: .confirmationAction) {
           Button(copy("Save")) {
             Task {
-              guard let editorDocument else { return }
+              guard editorDocument != nil else { return }
               isSavingEditor = true
               defer { isSavingEditor = false }
               do {
-                try await save(try editorDocument.encodedJSON())
-                document = editorDocument; error = nil
+                try await editorController.commitPendingChanges()
+                // Read the binding after the SDK acknowledgement, not before it.
+                guard let settled = editorDocument else { throw LorvexRichContentError.saveFailed }
+                try await save(try settled.encodedJSON())
+                try saveCoordinator.documentController.replaceDocument(settled)
+                // The edited document supersedes any retained failed inline
+                // draft only after this exact replacement has been persisted.
+                pending = nil; document = settled; error = nil
+                saveCoordinator.setWriterPending(writerKey, false)
                 isEditing = false
               } catch { editorError = error.localizedDescription }
             }
@@ -252,7 +291,7 @@ public struct LorvexRichContentSection: View {
           .accessibilityIdentifier("lorvex-rich-editor-save")
         }
       }
-      .interactiveDismissDisabled(isSavingEditor)
+      .interactiveDismissDisabled(isSavingEditor || editorController.hasPendingChanges)
     }
     .frame(minWidth: 320, minHeight: 420)
   }
@@ -260,6 +299,7 @@ public struct LorvexRichContentSection: View {
   private func enqueue(_ next: HanlinRichDocument) {
     guard editable else { return }
     document = next; pending = next
+    saveCoordinator.setWriterPending(writerKey, true)
     startSaving()
   }
 
@@ -280,7 +320,14 @@ public struct LorvexRichContentSection: View {
         }
       }
       saveTask = nil
+      saveCoordinator.setWriterPending(writerKey, pending != nil)
     }
+  }
+
+  private func drainHostWrites() async throws {
+    startSaving()
+    while let task = saveTask { await task.value }
+    guard pending == nil else { throw LorvexRichContentError.saveFailed }
   }
 
   private func performAction(_ action: PresentationAction) async throws -> PresentationValue {
