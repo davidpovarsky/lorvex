@@ -251,7 +251,10 @@ final class RichContentIntegrationTests: XCTestCase {
     let id = String(task.identifier.dropFirst("task-workspace.open.".count))
     XCTAssertNotNil(UUID(uuidString: id))
     task.tap()
-    XCTAssertEqual(app.staticTexts["task.detail.title"].label, title)
+    let detailTitle = app.staticTexts["task.detail.title"]
+    XCTAssertTrue(detailTitle.waitForExistence(timeout: 10))
+    XCTAssertEqual(detailTitle.label, title)
+    XCTAssertTrue(detailTitle.isHittable)
     return id
   }
 
