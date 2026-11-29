@@ -31,12 +31,24 @@ Oracle server. The old bridge continues to serve legacy clients unchanged.
 ## Deploy
 
 Run `node --test cloud/*.test.mjs` before rollout.
-Copy the canonical `schema/sync_payload/004.json` to the runtime directory as
-`sync-payload-004.json` (or point LORVEX_CLOUD_CONTRACT_PATH at it).
-Copy canonical.mjs, payload.mjs, store.mjs, tools.mjs, oauth-page.mjs and server.mjs into
-/srv/lorvex-cloud, install lorvex-cloud.service with systemd,
-and mount the public /cloud prefix through the existing localhost Lorvex MCP
-relay on port 8767. The new service itself listens only at 127.0.0.1:8769.
+Copy the canonical `schema/sync_payload/005.json` byte-for-byte beside the deployed
+`payload.mjs` as `sync-payload-005.json` (or point
+`LORVEX_CLOUD_CONTRACT_PATH` at that exact version). The Swift helper's bundled
+copy alone does not satisfy the Node service's contract lookup.
+
+The current production Node directory is `/home/ubuntu/lorvex-cloud`. Deploy
+`canonical.mjs`, `payload.mjs`, `store.mjs`, `tools.mjs`, `oauth-page.mjs`,
+`server.mjs`, `request-fingerprint.mjs`, `task-result.mjs`, `rich-content.mjs`,
+and the complete original `hanlin-sdk/` portable assets together. Keep the
+canonical Swift executable and its resource bundles together under
+`/mnt/development/services/lorvex-cloud/native`; retain the existing service
+configuration and database paths.
+
+Before restarting, run `node --input-type=module -e "import('./payload.mjs')"`
+from the deployed Node directory to catch missing adjacent contracts. The service
+listens only at `127.0.0.1:8769`; its local health route is
+`http://127.0.0.1:8769/cloud/health`. The existing localhost Lorvex MCP relay
+on port 8767 exposes the public `/cloud` prefix.
 
 Production URL (Oracle/Tailscale Funnel):
   https://torah-social.tail0a6c7d.ts.net:10000/cloud
