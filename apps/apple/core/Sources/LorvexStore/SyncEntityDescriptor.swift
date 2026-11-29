@@ -322,7 +322,7 @@ extension SyncEntityDescriptor {
     .taskReminder,
     [
       "id", "task_id", "reminder_at", "dismissed_at", "cancelled_at", "created_at",
-      "original_local_time", "original_tz", "version",
+      "original_local_time", "original_tz", "rich_content", "version",
     ],
     outbound: .genericReader, inbound: .lwwColumns)
 

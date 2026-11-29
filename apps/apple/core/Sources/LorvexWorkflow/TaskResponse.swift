@@ -153,6 +153,7 @@ public enum TaskResponse {
     obj["id"] = .string(row.core.id)
     obj["title"] = .string(row.core.title)
     obj["body"] = stringOrNull(row.core.body)
+    obj["rich_content"] = stringOrNull(row.core.richContent)
     obj["raw_input"] = stringOrNull(row.core.rawInput)
     obj["ai_notes"] = stringOrNull(row.core.aiNotes)
     obj["status"] = .string(row.core.status)

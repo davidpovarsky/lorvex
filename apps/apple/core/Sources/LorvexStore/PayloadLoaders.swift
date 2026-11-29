@@ -455,7 +455,7 @@ public enum PayloadLoaders {
   // MARK: - task_reminder
 
   public static let taskReminderSelectColumns =
-    "id, task_id, reminder_at, dismissed_at, cancelled_at, created_at, original_local_time, original_tz, version"
+    "id, task_id, reminder_at, dismissed_at, cancelled_at, created_at, original_local_time, original_tz, version, rich_content"
 
   static func taskReminderPayloadFromRow(_ row: Row) -> JSONValue {
     .object([
@@ -468,6 +468,7 @@ public enum PayloadLoaders {
       "original_local_time": optStr(row, 6),
       "original_tz": optStr(row, 7),
       "version": str(row, 8),
+      "rich_content": optStr(row, 9),
     ])
   }
 

@@ -489,7 +489,7 @@ enum SpawnSuccessor {
     try db.execute(
       sql:
         "INSERT INTO tasks ("
-        + "id, title, body, ai_notes, "
+        + "id, title, body, ai_notes, rich_content, "
         + "status, list_id, priority, "
         + "due_date, planned_date, available_from, canonical_occurrence_date, "
         + "estimated_minutes, recurrence, recurrence_group_id, "
@@ -497,7 +497,7 @@ enum SpawnSuccessor {
         + "content_version, schedule_version, lifecycle_version, archive_version, "
         + "recurrence_rollover_state, version, created_at, updated_at, defer_count"
         + ") SELECT "
-        + "?1, title, body, ai_notes, "
+        + "?1, title, body, ai_notes, rich_content, "
         + "'open', list_id, priority, "
         + "?2, ?10, ?11, ?2, "
         + "estimated_minutes, ?3, ?9, "

@@ -5,7 +5,7 @@ import LorvexDomain
 /// before carrying local provenance onto a replacement payload.
 enum TaskRegisterDescriptor {
   static let contentFields = [
-    "title", "body", "raw_input", "ai_notes", "list_id", "priority",
+    "title", "body", "rich_content", "raw_input", "ai_notes", "list_id", "priority",
   ]
 
   static let scheduleFields = [

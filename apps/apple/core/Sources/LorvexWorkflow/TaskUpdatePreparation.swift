@@ -15,6 +15,7 @@ public struct PreparedTaskUpdate: Sendable {
   public var pendingDueDatePatch: Patch<String>
   public var title: String?
   public var body: Patch<String>
+  public var richContent: Patch<String>
   public var rawInput: Patch<String>
   public var aiNotes: Patch<String>
   public var listId: Patch<String>
@@ -170,6 +171,20 @@ public enum TaskUpdatePreparation {
       update.rawInput.value, fieldName: "raw_input",
       maxLen: ValidationLimits.maxShortTextLength)
 
+    let richContent = try update.richContent.tryMap(RichContentDocument.canonicalJSON)
+    if update.body.isSetOrClear || update.aiNotes.isSetOrClear || richContent.isSetOrClear {
+      guard let row = try TaskRepo.Read.getTask(db, taskId: TaskId(trusted: update.id)) else {
+        throw StoreError.notFound(entity: EntityName.task, id: update.id)
+      }
+      func effective(_ patch: Patch<String>, _ old: String?) -> String? {
+        patch.isSetOrClear ? patch.asBindValue : old
+      }
+      try RichContentDocument.validateTaskBudget(
+        body: effective(update.body, row.core.body),
+        aiNotes: effective(update.aiNotes, row.core.aiNotes),
+        richContent: effective(richContent, row.core.richContent))
+    }
+
     let pendingDueDatePatch =
       try update.dueDate.tryMap { v in
         try TaskCreateDateParse.normalizeDueDateInputForConn(db, value: v)
@@ -246,6 +261,7 @@ public enum TaskUpdatePreparation {
       pendingDueDatePatch: pendingDueDatePatch,
       title: title,
       body: update.body,
+      richContent: richContent,
       rawInput: update.rawInput,
       aiNotes: update.aiNotes,
       listId: listIdPatch,
