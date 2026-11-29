@@ -19,10 +19,13 @@ final class RichContentIntegrationTests: XCTestCase {
     insertRows("checklist", title: language.checklistTitle, label: language.checklistItem, app: app)
     insertAction(language.completeAction, app: app)
     saveEditor(app)
-    XCTAssertTrue(app.staticTexts[language.prose].waitForExistence(timeout: 10))
+    let prose = element("hanlin-rich-document", app: app).textViews.matching(
+      NSPredicate(format: "label == %@", language.prose)).firstMatch
+    XCTAssertTrue(prose.waitForExistence(timeout: 10))
+    XCTAssertEqual(prose.label, language.prose)
     XCTAssertFalse(element("hanlin-openui-unsupported-component", app: app).exists)
 
-    let field = app.textFields[language.fieldLabel].firstMatch
+    let field = richField(language.fieldLabel, app: app)
     reveal(field, app: app)
     field.tap(); field.typeText(language.fieldValue + "\n")
     assertValue(language.fieldValue, of: field)
@@ -39,7 +42,7 @@ final class RichContentIntegrationTests: XCTestCase {
     app.terminate()
     app.launch()
     try reopen(title, id: taskID, app: app, language: language)
-    let restoredField = app.textFields[language.fieldLabel].firstMatch
+    let restoredField = richField(language.fieldLabel, app: app)
     reveal(restoredField, app: app)
     assertValue(language.fieldValue, of: restoredField)
     let restoredCheck = app.switches[language.checklistItem].firstMatch
@@ -84,7 +87,7 @@ final class RichContentIntegrationTests: XCTestCase {
     insertAction(language.remindLaterAction, app: app)
     saveEditor(app)
 
-    let field = app.textFields[language.reminderField].firstMatch
+    let field = richField(language.reminderField, app: app)
     reveal(field, app: app); field.tap(); field.typeText(language.reminderValue + "\n")
     assertValue(language.reminderValue, of: field)
     waitForSaved(reminderID, app: app)
@@ -105,7 +108,7 @@ final class RichContentIntegrationTests: XCTestCase {
     let restoredRow = element("task.detail.reminder." + reminderID, app: app)
     reveal(restoredRow, app: app)
     XCTAssertEqual(restoredRow.label, changedTime)
-    let restoredField = app.textFields[language.reminderField].firstMatch
+    let restoredField = richField(language.reminderField, app: app)
     reveal(restoredField, app: app)
     assertValue(language.reminderValue, of: restoredField)
     XCTAssertFalse(element("lorvex-rich-save-error", app: app).exists)
@@ -340,6 +343,13 @@ final class RichContentIntegrationTests: XCTestCase {
   }
 
   @MainActor
+  private func richField(_ label: String, app: XCUIApplication) -> XCUIElement {
+    app.textFields.matching(NSPredicate(
+      format: "identifier BEGINSWITH %@ AND placeholderValue == %@",
+      "openui-native-Input-", label)).firstMatch
+  }
+
+  @MainActor
   private func richAction(_ title: String, app: XCUIApplication) -> XCUIElement {
     app.buttons.matching(NSPredicate(
       format: "identifier BEGINSWITH %@ AND label == %@", "openui-native-Button-", title)).firstMatch
@@ -380,6 +390,7 @@ final class RichContentIntegrationTests: XCTestCase {
         app.swipeDown(velocity: .slow)
       } else { app.swipeUp(velocity: .slow) }
     }
+    capture(app, "Lorvex rich control unreachable - " + item.identifier)
     XCTAssertTrue(item.exists)
     XCTAssertTrue(item.isHittable, "The actual control must be reachable: " + item.identifier)
     XCTAssertTrue(app.frame.contains(item.frame), "The control must fit inside the app viewport.")
