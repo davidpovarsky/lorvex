@@ -97,7 +97,7 @@ public struct LorvexRichContentSection: View {
     }
     .onChange(of: identityKey) { _, _ in receiveStoredContent() }
     .sheet(isPresented: $isEditing) { editor }
-    .confirmationDialog(copy("Remove rich content?"), isPresented: $confirmsClear) {
+    .confirmationDialog(copy("Confirm removing rich content"), isPresented: $confirmsClear) {
       Button(copy("Remove rich content"), role: .destructive) {
         Task {
           do {

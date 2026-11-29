@@ -103,23 +103,6 @@
         }
       }
     },
-    "Remove rich content?": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remove rich content?"
-          }
-        },
-        "he": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "להסיר את התוכן העשיר?"
-          }
-        }
-      }
-    },
     "The original notes will remain.": {
       "extractionState": "manual",
       "localizations": {
@@ -541,6 +524,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "יש לשמור את התוכן לפני הפעלת פעולות המשימה שבו."
+          }
+        }
+      }
+    },
+    "Confirm removing rich content": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove rich content?"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "להסיר את התוכן העשיר?"
           }
         }
       }
