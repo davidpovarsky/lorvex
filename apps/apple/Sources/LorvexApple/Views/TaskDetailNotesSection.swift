@@ -31,6 +31,7 @@ extension TaskDetailView {
         perform: { action in
           try await store.performRichContentAction(action, taskID: task.id, reminderID: reminder?.id)
         })
+        .id(reminder?.id ?? task.id)
     }
   }
 
