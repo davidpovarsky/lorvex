@@ -96,6 +96,8 @@ public struct LorvexRichContentSection: View {
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
+    // Keep the panel identity separate from each original interactive control.
+    .accessibilityElement(children: .contain)
     .accessibilityIdentifier(reminder == nil ? "task.richContent" : "reminder.richContent")
     .onAppear(perform: receiveStoredContent)
     .onChange(of: storedJSON) { _, _ in
@@ -130,6 +132,7 @@ public struct LorvexRichContentSection: View {
       }
     }
     .font(.caption)
+    .accessibilityElement(children: .contain)
     .accessibilityIdentifier("lorvex-rich-live-fields")
   }
 
