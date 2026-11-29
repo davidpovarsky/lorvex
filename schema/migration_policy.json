@@ -27,13 +27,18 @@
       "006": {
         "name": "006_provider_calendar_origin.sql",
         "sha256": "323c7613fd0a075e2a8d7757d5fe9b2a32fec9f2a3dfbdb513e22df8e339c7bc"
+      },
+      "007": {
+        "name": "007_rich_content.sql",
+        "sha256": "3adc6394c3fde7744272e1e636913e42ff809ba5dc31aa9a94af528a75ae2b6f"
       }
     },
     "sync_payload_contracts": {
       "001": "8486a2ad7ce86060dde606245d51bbc8fd0c4ebbd8f097425d1693dc91f72a85",
       "002": "f3c5c2ca7c7ef5bc21e7a34a9f6ca78d7595df54830424386637e43d1dd1ebce",
       "003": "2e1bdd6a6f975047835e1f866bfc803221830fc90c0128ae68dbf088d3108da7",
-      "004": "eeca49653f353a784d2c518034f023fadc01c8c53bfd59f3df3cfc5657671563"
+      "004": "eeca49653f353a784d2c518034f023fadc01c8c53bfd59f3df3cfc5657671563",
+      "005": "b30e52f0fa6ec19ac15d0ab285f8b55bf3ea451707a3f0e43e22d5a75cda339b"
     }
   }
 }

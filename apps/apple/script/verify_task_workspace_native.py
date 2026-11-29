@@ -80,7 +80,7 @@ REQUIRED_UNIT_TESTS = (
     "failedOrMalformedToolNeverCreatesAWorkspaceAndReplayIsStable",
     "workspaceDescriptorCountsIndependentTasksAcrossStatuses",
     "visualWorkspaceMutationsConvergeThroughCanonicalCloudSync",
-    "catalogValidatesAndIncludes26ScopedTools",
+    "catalogValidatesAndIncludes28ScopedTools",
     "readsAndDenyByDefaultCannotModifyTasks",
     "approvedCreateAndIdempotentReplay",
     "staleContextDoesNotWrite",
