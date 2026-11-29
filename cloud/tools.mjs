@@ -3,6 +3,7 @@ import { CloudError } from './store.mjs';
 import {executeCanonicalTransition} from './canonical.mjs';
 import {requestFingerprint} from './request-fingerprint.mjs';
 import {hydrateCloudTask} from './task-result.mjs';
+import {richContentPatch,optionalRichContentPatch,taskRichSummary,richDocumentCatalog} from './rich-content.mjs';
 
 const field=(type,more={})=>({type,...more});
 const str=max=>field('string',{maxLength:max,minLength:1});
@@ -10,6 +11,7 @@ const nullable=max=>field('string',{maxLength:max});
 const date=str(10);
 const int=(min,max)=>field('integer',{minimum:min,maximum:max});
 const commonID={id:str(128)};
+const richFields={rich_source:nullable(65536),rich_plain_text:nullable(65536)};
 const definitions=[
   ['list_tasks','List tasks with optional filters and pagination',false,{status:field('string',{enum:['all','open','actionable','completed','cancelled','someday']}),list_id:str(128),priority:int(1,3),text:nullable(250),limit:int(1,200),offset:int(0,50000)},[]],
   ['get_task','Read a task by its exact ID',false,commonID,['id']],
@@ -22,8 +24,10 @@ const definitions=[
   ['list_events','List calendar events in inclusive day range',false,{from:str(10),to:str(10)},['from','to']],
   ['get_event','Read one event',false,commonID,['id']],
   ['list_habits','Read habits and daily completions',false,{date:str(10)},[]],
-  ['create_task','Create a task in Lorvex Cloud',true,{title:str(500),notes:nullable(8000),priority:int(1,3),list_id:str(128),due_date:date,planned_date:date,estimated_minutes:int(1,1440),tags:field('array',{maxItems:50,items:str(80)}),request_id:str(128)},['title']],
-  ['update_task','Update specified task fields',true,{...commonID,title:str(500),notes:nullable(8000),priority:int(1,3),due_date:date,planned_date:date,clear_due:field('boolean'),clear_planned:field('boolean'),estimated_minutes:int(1,1440),tags:field('array',{maxItems:50,items:str(80)}),request_id:str(128)},['id']],
+  ['create_task','Create a task in Lorvex Cloud. Optional rich_source/rich_plain_text use the original Hanlin catalog.',true,{title:str(500),notes:nullable(8000),priority:int(1,3),list_id:str(128),due_date:date,planned_date:date,estimated_minutes:int(1,1440),tags:field('array',{maxItems:50,items:str(80)}),...richFields,request_id:str(128)},['title']],
+  ['update_task','Update specified task fields; omit rich fields to preserve existing interactive content.',true,{...commonID,title:str(500),notes:nullable(8000),priority:int(1,3),due_date:date,planned_date:date,clear_due:field('boolean'),clear_planned:field('boolean'),estimated_minutes:int(1,1440),tags:field('array',{maxItems:50,items:str(80)}),...richFields,clear_rich_content:field('boolean'),request_id:str(128)},['id']],
+  ['get_rich_content_catalog','Read original Hanlin SDK component signatures, render targets and limits before authoring interactive task/reminder content.',false,{},[]],
+  ['set_rich_content','Set original Hanlin rich content inside an existing task or its reminder. Supply source and plain_text together, or clear=true; reminder_id targets an existing reminder belonging to this task. State is retained and ordinary notes are preserved.',true,{...commonID,reminder_id:str(128),source:nullable(65536),plain_text:nullable(65536),clear:field('boolean'),request_id:str(128)},['id']],
   ['complete_task','Complete a task',true,{...commonID,request_id:str(128)},['id']],
   ['reopen_task','Reopen a task',true,{...commonID,request_id:str(128)},['id']],
   ['start_task','Start a task',true,{...commonID,request_id:str(128)},['id']],
@@ -46,7 +50,7 @@ export const CLOUD_TOOLS=definitions.map(([name,description,writes,properties,re
 export function validateTool(name,args) {
   const spec=CLOUD_TOOLS.find(t=>t.name===name);
   if(!spec||!args||typeof args!=='object'||Array.isArray(args)||
-     JSON.stringify(args).length>35000)throw new CloudError(422,'invalid_tool');
+     Buffer.byteLength(JSON.stringify(args),'utf8')>256*1024)throw new CloudError(422,'invalid_tool');
   const props=spec.inputSchema.properties;
   for(const k of spec.inputSchema.required){
     if(!(k in args))throw new CloudError(422,'missing_required_'+k);
@@ -88,7 +92,7 @@ function accountDay(store,accountId){
 }
 const now=()=>new Date().toISOString().replace(/\.\d{3}Z$/,'.000Z');
 const paginate=(list,args)=>{const offset=args.offset??0,limit=args.limit??100;return {
-  tasks:list.slice(offset,offset+limit).map(taskFor),totalMatching:list.length,
+  tasks:list.slice(offset,offset+limit).map(task=>taskRichSummary(taskFor(task))),totalMatching:list.length,
   truncated:list.length>offset+limit,nextOffset:list.length>offset+limit?offset+limit:null}};
 export function invokeCloudTool(store,accountId,name,args={}) {
   const spec=validateTool(name,args);
@@ -144,7 +148,18 @@ function invokeValidatedTool(store,accountId,name,args) {
     return result;
   });
   let answer;
-  if(name==='list_tasks'||name==='search_tasks'){
+  if(name==='get_rich_content_catalog'){
+    answer=richDocumentCatalog();
+  } else if(name==='set_rich_content'){
+    const task=store.entity(accountId,'task',args.id);
+    if(!task)throw new CloudError(404,'task_not_found');
+    if(args.reminder_id){
+      const reminder=store.entity(accountId,'task_reminder',args.reminder_id);
+      if(!reminder||reminder.task_id!==task.id)throw new CloudError(404,'reminder_not_found');
+      store.writeEntity(accountId,'task_reminder',reminder.id,{...reminder,...richContentPatch(task,args,reminder)},'upsert',requestId,name);
+      answer={task:taskFor(hydrateTask(task))};
+    }else answer={task:taskFor(hydrateTask(writeTask(task.id,{...task,...richContentPatch(task,args)})))};
+  } else if(name==='list_tasks'||name==='search_tasks'){
     let list=tasks();
     if(args.status&&args.status!=='all')list=list.filter(t=>
       args.status==='actionable'? !['completed','cancelled','someday'].includes(t.status) : t.status===args.status);
@@ -170,7 +185,7 @@ function invokeValidatedTool(store,accountId,name,args) {
   } else if(name==='get_today'){
     const date=accountDay(store,accountId);
     const relevant=tasks().filter(t=>!['completed','cancelled'].includes(t.status)&&(t.planned_date===date||t.due_date===date));
-    answer={summary:String(relevant.length)+' tasks scheduled today',briefing:null,logicalDay:date,tasks:relevant.map(taskFor)};
+    answer={summary:String(relevant.length)+' tasks scheduled today',briefing:null,logicalDay:date,tasks:relevant.map(task=>taskRichSummary(taskFor(task)))};
   } else if(name==='list_lists'){
     answer={lists:lists()};
   } else if(name==='get_list_detail'){
@@ -202,6 +217,7 @@ function invokeValidatedTool(store,accountId,name,args) {
       estimated_minutes:args.estimated_minutes??null,tags:args.tags??[],
       defer_count:0,created_at:date,updated_at:date
     };
+    Object.assign(entity,optionalRichContentPatch(entity,args));
     answer={task:taskFor(hydrateTask(writeTask(id,entity)))};
   } else if(name==='update_task'||['complete_task','reopen_task','start_task','pause_task','cancel_task','plan_task'].includes(name)){
     const old=store.entity(accountId,'task',args.id);
@@ -215,6 +231,7 @@ function invokeValidatedTool(store,accountId,name,args) {
     }
     const patch={};
     if(name==='update_task'){
+      Object.assign(patch,optionalRichContentPatch(old,args));
       for(const key of ['title','priority','estimated_minutes'])if(key in args)patch[key]=args[key];
       if('notes' in args)patch.body=args.notes;
       if('tags' in args)patch.tags=args.tags;

@@ -5,7 +5,7 @@ import path from 'node:path';
 import {entityKinds,projectServerPayload} from './payload.mjs';
 import {requestFingerprint} from './request-fingerprint.mjs';
 
-export const SCHEMA_VERSION=4;
+export const SCHEMA_VERSION=5;
 const ENTITY_KINDS=entityKinds;
 export const randomToken=()=>randomBytes(32).toString('base64url');
 const hash=x=>createHash('sha256').update(String(x)).digest('hex');
@@ -22,6 +22,28 @@ export function oauthScopes(value=DEFAULT_SCOPES){
 }
 export class CloudError extends Error {
   constructor(status,code){super(code);this.status=status;this.code=code;}
+}
+function validateRichContentBudget(kind,payload) {
+  if (!['task','task_reminder'].includes(kind) || payload.rich_content===undefined || payload.rich_content===null) return;
+  if (typeof payload.rich_content!=='string') throw new CloudError(422,'invalid_rich_content');
+  const escaped=value=>value===null||value===undefined?0:Buffer.byteLength(JSON.stringify(value),'utf8');
+  if (escaped(payload.rich_content)>120000 || (kind==='task' &&
+      escaped(payload.body)+escaped(payload.ai_notes)+escaped(payload.rich_content)>200000))
+    throw new CloudError(422,'rich_content_budget_exceeded');
+}
+function preserveRichContent(e,previous) {
+  if (e.operation!=='upsert' || e.payload_schema_version>SCHEMA_VERSION || !['task','task_reminder'].includes(e.entity_type)) return e;
+  const payload=JSON.parse(e.payload);
+  if (!('rich_content' in payload) && previous?.operation==='upsert') {
+    const old=JSON.parse(previous.payload);
+    if ('rich_content' in old) {
+      payload.rich_content=old.rich_content;
+      e={...e,payload:JSON.stringify(payload),payload_schema_version:SCHEMA_VERSION};
+    }
+  }
+  validateRichContentBudget(e.entity_type,payload);
+  validateEnvelope(e);
+  return e;
 }
 export function validateEnvelope(e) {
   if(!obj(e)||!ENTITY_KINDS.has(e.entity_type)||typeof e.entity_id!=='string'||
@@ -156,6 +178,7 @@ export class CloudStore {
   receive(accountId,e){
     validateEnvelope(e);
     const old=this.get('SELECT * FROM entities WHERE account_id=? AND entity_type=? AND entity_id=?',accountId,e.entity_type,e.entity_id);
+    e=preserveRichContent(e,old);
     if(old && old.version>=e.version){
       if(old.version===e.version&&old.payload===e.payload&&old.operation===e.operation&&old.payload_schema_version===e.payload_schema_version)return {status:'duplicate'};
       return {status:'stale',winner:this.wire(old)};
@@ -195,6 +218,7 @@ export class CloudStore {
       const results=items.map(e=>{
         if(expectedVersions!==undefined){
           const current=this.get('SELECT * FROM entities WHERE account_id=? AND entity_type=? AND entity_id=?',accountId,e.entity_type,e.entity_id);
+          e=preserveRichContent(e,current);
           if(current&&current.version===e.version&&current.payload===e.payload&&current.operation===e.operation&&current.payload_schema_version===e.payload_schema_version)return {status:'duplicate'};
           const expected=expectedVersions[e.entity_type+':'+e.entity_id]??null;
           if((current?.version??null)!==expected){

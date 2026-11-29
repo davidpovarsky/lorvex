@@ -11,7 +11,7 @@ function fixture(t) {
   return {store,account:account.id,call:(name,args={})=>invokeCloudTool(store,account.id,name,args)};
 }
 test('Cloud exposes dependency read/write and recoverable delete without removing existing tools',()=>{
-  assert.equal(CLOUD_TOOLS.length,26);
+  assert.equal(CLOUD_TOOLS.length,28);
   const byName=new Map(CLOUD_TOOLS.map(t=>[t.name,t]));
   assert.equal(byName.get('list_dependencies')?.annotations.readOnlyHint,true);
   for(const name of ['add_dependency','remove_dependency','delete_task']){
