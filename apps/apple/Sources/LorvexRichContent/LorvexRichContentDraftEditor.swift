@@ -8,6 +8,7 @@ import HanlinPresentationKit
 public struct LorvexRichContentDraftEditor: View {
   private let taskID: String
   private let legacyText: String
+  private let controller: HanlinRichDocumentController
   @Binding private var storedJSON: String?
   @Binding private var isValid: Bool
   @State private var document: HanlinRichDocument?
@@ -15,10 +16,11 @@ public struct LorvexRichContentDraftEditor: View {
 
   public init(
     taskID: String, legacyText: String, storedJSON: Binding<String?>,
-    isValid: Binding<Bool>
+    isValid: Binding<Bool>, controller: HanlinRichDocumentController
   ) {
     self.taskID = taskID
     self.legacyText = legacyText
+    self.controller = controller
     _storedJSON = storedJSON
     _isValid = isValid
   }
@@ -28,6 +30,7 @@ public struct LorvexRichContentDraftEditor: View {
       if let current = document {
         HanlinRichDocumentEditor(
           document: Binding(get: { document ?? current }, set: changed),
+          controller: controller,
           actions: LorvexRichDocumentAdapter.actions(reminderID: nil),
           perform: { action in
             try LorvexRichDocumentAdapter.acknowledgeDraftAction(action, document: document ?? current)
@@ -52,6 +55,7 @@ public struct LorvexRichContentDraftEditor: View {
           .accessibilityIdentifier("task.edit.richContent.error")
       }
     }
+    .accessibilityElement(children: .contain)
     .accessibilityIdentifier("task.edit.richContent")
     .onAppear {
       guard document == nil, storedJSON != nil else { return }

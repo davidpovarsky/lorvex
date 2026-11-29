@@ -110,13 +110,8 @@ struct MobileStoreTaskDetailView: View {
           tagSuggestions: tagSuggestions,
           searchDependencyCandidates: searchDependencyCandidates,
           resolveDependencyTasks: resolveDependencyTasks,
-          save: {
-            if let editDraft {
-              let saved = await saveEditDraft(editDraft)
-              if saved {
-                self.editDraft = nil
-              }
-            }
+          save: { committedDraft in
+            if await saveEditDraft(committedDraft) { editDraft = nil }
           },
           cancel: { editDraft = nil }
         )
@@ -190,6 +185,7 @@ struct MobileStoreTaskDetailView: View {
           localized: "common.edit", defaultValue: "Edit", table: "Localizable",
           bundle: MobileL10n.bundle), systemImage: "pencil")
     }
+    .accessibilityIdentifier("task.detail.edit")
   }
 
   // Which transition the button performs follows the task's status

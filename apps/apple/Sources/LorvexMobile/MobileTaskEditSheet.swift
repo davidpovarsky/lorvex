@@ -8,12 +8,15 @@ struct MobileTaskEditSheet: View {
   let tagSuggestions: [String]
   let searchDependencyCandidates: (String, Set<LorvexTask.ID>) async -> [LorvexTask]
   let resolveDependencyTasks: ([LorvexTask.ID]) async -> [LorvexTask]
-  let save: () async -> Void
+  let save: (MobileTaskEditDraft) async -> Void
   let cancel: () -> Void
   @FocusState private var focusedField: Field?
   /// A tag typed into the tag field but not yet added with Return.
   @State private var pendingTag = ""
   @State private var richDraftIsValid = true
+  @State private var richDraftSaveCoordinator = LorvexRichContentSaveCoordinator()
+  @State private var isCommittingForm = false
+  @State private var richCommitError: String?
 
   private enum Field {
     case title
@@ -66,7 +69,12 @@ struct MobileTaskEditSheet: View {
           }
           LorvexRichContentDraftEditor(
             taskID: draft.id, legacyText: draft.notes,
-            storedJSON: $draft.richContent, isValid: $richDraftIsValid)
+            storedJSON: $draft.richContent, isValid: $richDraftIsValid,
+            controller: richDraftSaveCoordinator.documentController)
+          if let richCommitError {
+            Text(richCommitError).foregroundStyle(.red)
+              .accessibilityIdentifier("task.edit.richContent.commitError")
+          }
         }
 
         Section(
@@ -152,6 +160,7 @@ struct MobileTaskEditSheet: View {
           )
         }
       }
+      .disabled(isCommittingForm || isSaving)
       .mobileSheetTitle(
         String(
           localized: "sheet.edit_task", defaultValue: "Edit Task", table: "Localizable",
@@ -163,12 +172,14 @@ struct MobileTaskEditSheet: View {
             String(
               localized: "common.cancel", defaultValue: "Cancel", table: "Localizable",
               bundle: MobileL10n.bundle), action: cancel)
+            .disabled(isCommittingForm || isSaving)
+            .accessibilityIdentifier("task.edit.cancel")
         }
         ToolbarItem(placement: .confirmationAction) {
           Button {
             Task { await commitPendingTagAndSave() }
           } label: {
-            if isSaving {
+            if isSaving || isCommittingForm {
               ProgressView().tint(.white)
             } else {
               Text(
@@ -178,11 +189,14 @@ struct MobileTaskEditSheet: View {
             }
           }
           .mobileProminentToolbarButtonStyle()
-          .disabled(!draft.canSave || !richDraftIsValid || isSaving)
+          .disabled(!draft.canSave || !richDraftIsValid || isSaving || isCommittingForm)
+          .accessibilityIdentifier("task.edit.save")
         }
       }
     }
-    .interactiveDismissDisabled(draft.hasUnsavedChanges(pendingTag: pendingTag) || !richDraftIsValid)
+    .interactiveDismissDisabled(
+      draft.hasUnsavedChanges(pendingTag: pendingTag) || !richDraftIsValid
+        || richDraftSaveCoordinator.hasPendingChanges || isCommittingForm || isSaving)
     // Task editor detents: large only because tags, dependencies, and notes need full-height editing.
     .mobileFullEditorSheetPresentation()
   }
@@ -215,11 +229,23 @@ struct MobileTaskEditSheet: View {
   /// Saves with any tag typed but not yet added, so pressing Save before
   /// Return keeps it.
   private func commitPendingTagAndSave() async {
-    if !pendingTag.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-      draft.tags = MobileTagTokenField.merging(pendingTag, into: draft.tags)
-      pendingTag = ""
+    guard !isCommittingForm, !isSaving else { return }
+    isCommittingForm = true
+    richCommitError = nil
+    defer { isCommittingForm = false }
+    do {
+      try await richDraftSaveCoordinator.commitPendingChanges()
+      // The original editor has synchronously delivered its final binding before
+      // this read. An unsupported/invalid draft never falls back to older JSON.
+      guard richDraftIsValid, draft.canSave else { throw LorvexRichContentError.saveFailed }
+      if !pendingTag.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        draft.tags = MobileTagTokenField.merging(pendingTag, into: draft.tags)
+        pendingTag = ""
+      }
+      await save(draft)
+    } catch {
+      richCommitError = error.localizedDescription
     }
-    await save()
   }
 
   /// One schedulable-date row: a toggle that reveals a day `DatePicker` when on.

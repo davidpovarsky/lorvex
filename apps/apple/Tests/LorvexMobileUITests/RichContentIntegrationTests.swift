@@ -78,6 +78,36 @@ final class RichContentIntegrationTests: XCTestCase {
     reveal(committedCheck, app: app)
     assertValue("1", of: committedCheck)
     capture(app, "Lorvex rich task \(language.rawValue) - immediate Done after final input")
+
+    // The full task form owns a separate draft controller. Its Save must drain
+    // the original editor too, before the canonical draft transaction reads it.
+    let fullEdit = app.buttons["task.detail.edit"]
+    XCTAssertTrue(fullEdit.waitForExistence(timeout: 5)); fullEdit.tap()
+    let form = element("task.edit.richContent", app: app)
+    XCTAssertTrue(form.waitForExistence(timeout: 10))
+    let formField = form.textFields.matching(NSPredicate(
+      format: "identifier BEGINSWITH %@ AND placeholderValue == %@",
+      "openui-native-Input-", language.fieldLabel)).firstMatch
+    reveal(formField, app: app)
+    assertValue(valueAtClose, of: formField)
+    let valueAtFormSave = language.fieldValue + " 3"
+    formField.tap()
+    app.typeKey("a", modifierFlags: .command)
+    app.typeText(valueAtFormSave)
+    let formSave = app.buttons["task.edit.save"]
+    XCTAssertTrue(formSave.waitForExistence(timeout: 5)); formSave.tap()
+    XCTAssertTrue(formSave.waitForNonExistence(timeout: 10))
+    closeDetail(app)
+    app.terminate()
+    app.launch()
+    try reopen(title, id: taskID, app: app, language: language)
+    let committedFormField = richField(language.fieldLabel, app: app)
+    reveal(committedFormField, app: app)
+    assertValue(valueAtFormSave, of: committedFormField)
+    let committedFormCheck = app.switches[language.checklistItem].firstMatch
+    reveal(committedFormCheck, app: app)
+    assertValue("1", of: committedFormCheck)
+    capture(app, "Lorvex rich task \(language.rawValue) - immediate full-form Save persisted")
   }
 
   @MainActor
