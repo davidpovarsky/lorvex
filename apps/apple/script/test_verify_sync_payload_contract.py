@@ -581,14 +581,24 @@ class MonotonicEvolutionTests(unittest.TestCase):
 
     def test_rejects_field_evolution_on_cross_id_collision_aggregate(self) -> None:
         expected = {
-            "calendar_event",
             "habit",
             "habit_reminder_policy",
             "memory",
             "tag",
-            "task",
         }
         self.assertEqual(CROSS_ID_COLLISION_ENTITIES, expected)
+        runtime = (
+            Path(__file__).resolve().parents[1]
+            / "core/Sources/LorvexDomain/SyncPayloadEvolution.swift"
+        ).read_text()
+        declaration = runtime.split("crossIDCollisionEntityTypes:", 1)[1].split("]", 1)[0]
+        for swift_name, wire_name in [
+            ("habit", "habit"), ("habitReminderPolicy", "habit_reminder_policy"),
+            ("memory", "memory"), ("tag", "tag"),
+        ]:
+            self.assertIn("." + swift_name + ",", declaration)
+        self.assertNotIn(".task,", declaration)
+        self.assertNotIn(".calendarEvent,", declaration)
         for entity_name in sorted(expected):
             with self.subTest(entity_name=entity_name), tempfile.TemporaryDirectory() as directory:
                 before = _contract(1)

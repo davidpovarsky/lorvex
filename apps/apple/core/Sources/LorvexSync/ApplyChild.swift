@@ -47,6 +47,21 @@ enum ApplyChild {
       val, "original_local_time", entity: "task_reminder")
     let originalTz = try ApplyJSON.optionalStr(val, "original_tz", entity: "task_reminder")
 
+    // Older peers cannot intentionally clear a field they do not know.
+    // Resolve absent rich content from the current row; explicit null clears.
+    let richContent: String?
+    if val["rich_content"] == nil {
+      richContent = try String.fetchOne(
+        db, sql: "SELECT rich_content FROM task_reminders WHERE id = ?", arguments: [entityId])
+    } else {
+      richContent = try ApplyJSON.optionalStr(val, "rich_content", entity: "task_reminder")
+    }
+
+    if let richContent, case .object = JSONValue.parse(richContent) {
+      // Do not sanitize executable component source or persisted form state.
+    } else if richContent != nil {
+      throw ApplyError.invalidPayload("task_reminder rich_content must contain a JSON object")
+    }
     let previousReminderAt = try fetchReminderAt(db, id: entityId)
 
     let sql = LwwUpsertSpec(
@@ -60,7 +75,8 @@ enum ApplyChild {
         arguments: [
           "id": entityId, "task_id": taskId, "reminder_at": reminderAt,
           "dismissed_at": dismissedAt, "cancelled_at": cancelledAt, "created_at": createdAt,
-          "original_local_time": originalLocalTime, "original_tz": originalTz, "version": version,
+          "original_local_time": originalLocalTime, "original_tz": originalTz,
+          "rich_content": richContent, "version": version,
         ])
     } catch { throw ApplyError.lift(error) }
 

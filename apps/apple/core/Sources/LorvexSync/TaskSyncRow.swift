@@ -12,6 +12,7 @@ struct TaskSyncRow: Equatable {
   var id: String
   var title: String
   var body: String?
+  var richContent: String? = nil
   var rawInput: String?
   var aiNotes: String?
   var status: String
@@ -50,7 +51,7 @@ struct TaskSyncRow: Equatable {
       let row = try Row.fetchOne(
         db,
         sql: """
-          SELECT id, title, body, raw_input, ai_notes, status, list_id, priority,
+          SELECT id, title, body, rich_content, raw_input, ai_notes, status, list_id, priority,
                  due_date, estimated_minutes, recurrence,
                  (SELECT NULLIF(json_group_array(exception_date), '[]')
                     FROM (SELECT exception_date
@@ -70,7 +71,7 @@ struct TaskSyncRow: Equatable {
         arguments: [id])
     else { return nil }
     return TaskSyncRow(
-      id: row["id"], title: row["title"], body: row["body"], rawInput: row["raw_input"],
+      id: row["id"], title: row["title"], body: row["body"], richContent: row["rich_content"], rawInput: row["raw_input"],
       aiNotes: row["ai_notes"], status: row["status"], listId: row["list_id"],
       priority: row["priority"], dueDate: row["due_date"],
       estimatedMinutes: row["estimated_minutes"], recurrence: row["recurrence"],
@@ -110,6 +111,7 @@ struct TaskSyncRow: Equatable {
     let result = TaskSyncRow(
       id: row.entityId, title: row.title,
       body: str(row.body, row.bodyPresent, local?.body),
+      richContent: str(row.richContent, row.richContentPresent, local?.richContent),
       rawInput: str(row.rawInput, row.rawInputPresent, local?.rawInput),
       aiNotes: str(row.aiNotes, row.aiNotesPresent, local?.aiNotes),
       status: row.status, listId: listId,
@@ -237,6 +239,7 @@ struct TaskSyncRow: Equatable {
   func asApplyRow() -> ApplyTask.TaskRow {
     ApplyTask.TaskRow(
       entityId: id, title: title, body: body, bodyPresent: 1,
+      richContent: richContent, richContentPresent: 1,
       rawInput: rawInput, rawInputPresent: 1, aiNotes: aiNotes, aiNotesPresent: 1,
       status: status, listId: listId, priority: priority, priorityPresent: 1,
       dueDate: dueDate, dueDatePresent: 1, estimatedMinutes: estimatedMinutes,
@@ -501,6 +504,7 @@ struct TaskSyncRow: Equatable {
   private mutating func copyContent(from other: TaskSyncRow) {
     title = other.title
     body = other.body
+    richContent = other.richContent
     rawInput = other.rawInput
     aiNotes = other.aiNotes
     listId = other.listId
@@ -543,7 +547,8 @@ struct TaskSyncRow: Equatable {
 
   private func contentBytes() throws -> [UInt8] {
     try bytes([
-      "title": .string(title), "body": nullable(body), "raw_input": nullable(rawInput),
+      "title": .string(title), "body": nullable(body), "rich_content": nullable(richContent),
+      "raw_input": nullable(rawInput),
       "ai_notes": nullable(aiNotes), "list_id": .string(listId),
       "priority": priority.map(JSONValue.int) ?? .null,
     ])

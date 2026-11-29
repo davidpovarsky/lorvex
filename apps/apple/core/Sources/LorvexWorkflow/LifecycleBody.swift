@@ -23,10 +23,11 @@ public enum LifecycleBody {
     version: String,
     now: String
   ) throws -> String {
-    let currentBody: String? = try String.fetchOne(
+    let current = try Row.fetchOne(
       db,
-      sql: "SELECT body FROM tasks WHERE id = ?1",
+      sql: "SELECT body, ai_notes, rich_content FROM tasks WHERE id = ?1",
       arguments: [taskId.asString])
+    let currentBody: String? = current?["body"]
 
     let newBody: String
     if let existing = currentBody, !existing.isEmpty {
@@ -41,6 +42,8 @@ public enum LifecycleBody {
       throw StoreError.validation(err.description)
     }
 
+    try RichContentDocument.validateTaskBudget(
+      body: newBody, aiNotes: current?["ai_notes"], richContent: current?["rich_content"])
     try db.execute(
       sql:
         "UPDATE tasks SET body = ?1, content_version = ?2, version = ?2, updated_at = ?3 "

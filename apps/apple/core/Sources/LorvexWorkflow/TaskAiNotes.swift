@@ -51,6 +51,13 @@ public enum TaskAiNotes {
     version: String,
     now: String
   ) throws {
+    if let row = try Row.fetchOne(
+      db, sql: "SELECT body, rich_content FROM tasks WHERE id = ?",
+      arguments: [taskId.rawValue])
+    {
+      try RichContentDocument.validateTaskBudget(
+        body: row["body"], aiNotes: notes, richContent: row["rich_content"])
+    }
     try db.execute(
       sql:
         "UPDATE tasks SET ai_notes = ?, "

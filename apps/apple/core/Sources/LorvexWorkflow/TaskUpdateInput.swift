@@ -22,6 +22,8 @@ public struct TaskUpdateInput: Sendable {
   /// must be rejected by the preparation gate.
   public var title: Patch<String>
   public var body: Patch<String>
+  /// Host-only SDK document patch. AI authors source through set_rich_content.
+  public var richContent: Patch<String>
   public var rawInput: Patch<String>
   public var aiNotes: Patch<String>
   /// Three-state. `tasks.status` is NOT NULL with a closed-set
@@ -64,6 +66,7 @@ public struct TaskUpdateInput: Sendable {
     id: String,
     title: Patch<String> = .unset,
     body: Patch<String> = .unset,
+    richContent: Patch<String> = .unset,
     rawInput: Patch<String> = .unset,
     aiNotes: Patch<String> = .unset,
     status: Patch<String> = .unset,
@@ -86,6 +89,7 @@ public struct TaskUpdateInput: Sendable {
     self.id = id
     self.title = title
     self.body = body
+    self.richContent = richContent
     self.rawInput = rawInput
     self.aiNotes = aiNotes
     self.status = status

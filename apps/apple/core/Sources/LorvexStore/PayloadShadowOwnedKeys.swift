@@ -2,7 +2,7 @@ import LorvexDomain
 
 extension PayloadShadow {
   private static let taskWireKeys = [
-    "id", "title", "body", "raw_input", "ai_notes",
+    "id", "title", "body", "rich_content", "raw_input", "ai_notes",
     "status", "list_id", "priority", "due_date", "estimated_minutes",
     "recurrence", "recurrence_exceptions", "spawned_from", "spawned_from_version",
     "recurrence_group_id", "canonical_occurrence_date", "created_at", "updated_at",

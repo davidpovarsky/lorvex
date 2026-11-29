@@ -189,6 +189,8 @@ enum ApplyTask {
     var title: String
     var body: String?
     var bodyPresent: Int64
+    var richContent: String? = nil
+    var richContentPresent: Int64 = 0
     var rawInput: String?
     var rawInputPresent: Int64
     var aiNotes: String?
@@ -266,6 +268,7 @@ enum ApplyTask {
     // --- text columns: title + free-text (body, raw_input, ai_notes) ---
     let titleRaw = try ApplyJSON.requiredStr(val, "title", entity: "task")
     let bodyTri = try ApplyAggregate.optionalStrPreservingEmpty(val, "body", "task")
+    let richContentTri = try ApplyAggregate.optionalStrPreservingEmpty(val, "rich_content", "task")
     let rawInputTri = try ApplyAggregate.optionalStrPreservingEmpty(val, "raw_input", "task")
     let aiNotesTri = try ApplyAggregate.optionalStrPreservingEmpty(val, "ai_notes", "task")
     let titleOwned = ApplyAggregate.scrub(titleRaw)
@@ -466,6 +469,12 @@ enum ApplyTask {
 
     // --- split each tri-state into its (value, present) pair, re-scrub text ---
     let (bodyBind, bodyPresent) = ApplyAggregate.splitPartialStrValue(bodyTri)
+    let (richContentBind, richContentPresent) = ApplyAggregate.splitPartialStrValue(richContentTri)
+    if let richContentBind, case .object = JSONValue.parse(richContentBind) {
+      // Keep source, identity and state bytes intact, including future versions.
+    } else if richContentBind != nil {
+      throw ApplyError.invalidPayload("task rich_content must contain a JSON object")
+    }
     let (rawInputBind, rawInputPresent) = ApplyAggregate.splitPartialStrValue(rawInputTri)
     let (aiNotesBind, aiNotesPresent) = ApplyAggregate.splitPartialStrValue(aiNotesTri)
     let (priorityBind, priorityPresent) = ApplyAggregate.splitPartialInt64Value(priorityTri)
@@ -506,6 +515,8 @@ enum ApplyTask {
       title: titleOwned,
       body: ApplyAggregate.scrubOpt(bodyBind),
       bodyPresent: bodyPresent,
+      richContent: richContentBind,
+      richContentPresent: richContentPresent,
       rawInput: ApplyAggregate.scrubOpt(rawInputBind),
       rawInputPresent: rawInputPresent,
       aiNotes: ApplyAggregate.scrubOpt(aiNotesBind),

@@ -22,5 +22,9 @@
   "006": {
     "name": "006_provider_calendar_origin.sql",
     "sha256": "323c7613fd0a075e2a8d7757d5fe9b2a32fec9f2a3dfbdb513e22df8e339c7bc"
+  },
+  "007": {
+    "name": "007_rich_content.sql",
+    "sha256": "3adc6394c3fde7744272e1e636913e42ff809ba5dc31aa9a94af528a75ae2b6f"
   }
 }

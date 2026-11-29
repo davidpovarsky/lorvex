@@ -10,6 +10,7 @@ public struct TaskCore: Sendable, Equatable {
   public let id: String
   public let title: String
   public let body: String?
+  public var richContent: String? = nil
   public let rawInput: String?
   public let aiNotes: String?
   public let status: String
@@ -127,6 +128,7 @@ public enum TaskRepo {
   ///  27 schedule_version  28 lifecycle_version  29 archive_version
   ///  30 recurrence_rollover_state  31 recurrence_successor_id
   ///  32 spawned_from_version  33 planned_start_minutes  34 planned_end_minutes
+  ///  35 rich_content
   public static let taskColumns: String =
     "id, title, body, raw_input, ai_notes, "
     + "status, list_id, priority, due_date, "
@@ -139,7 +141,7 @@ public enum TaskRepo {
     + "archived_at, available_from, content_version, schedule_version, "
     + "lifecycle_version, archive_version, recurrence_rollover_state, "
     + "recurrence_successor_id, spawned_from_version, planned_start_minutes, "
-    + "planned_end_minutes"
+    + "planned_end_minutes, rich_content"
 
   /// Build the same projection as ``taskColumns`` with every plain
   /// column prefixed with `<alias>.` and the `recurrence_exceptions`
@@ -148,7 +150,7 @@ public enum TaskRepo {
   /// that need the projection over an aliased table.
   public static func taskColumnsQualified(_ alias: String) -> String {
     let qualified = #"""
-      \#(alias).id, \#(alias).title, \#(alias).body, \#(alias).raw_input, \#(alias).ai_notes, \#(alias).status, \#(alias).list_id, \#(alias).priority, \#(alias).due_date, \#(alias).estimated_minutes, \#(alias).recurrence, (SELECT NULLIF(json_group_array(exception_date), '[]') FROM (SELECT exception_date FROM task_recurrence_exceptions WHERE task_id = \#(alias).id ORDER BY exception_date)) AS recurrence_exceptions, \#(alias).spawned_from, \#(alias).recurrence_group_id, \#(alias).canonical_occurrence_date, \#(alias).version, \#(alias).created_at, \#(alias).updated_at, \#(alias).completed_at, \#(alias).last_deferred_at, \#(alias).last_defer_reason, \#(alias).planned_date, \#(alias).defer_count, \#(alias).recurrence_instance_key, \#(alias).archived_at, \#(alias).available_from, \#(alias).content_version, \#(alias).schedule_version, \#(alias).lifecycle_version, \#(alias).archive_version, \#(alias).recurrence_rollover_state, \#(alias).recurrence_successor_id, \#(alias).spawned_from_version, \#(alias).planned_start_minutes, \#(alias).planned_end_minutes
+      \#(alias).id, \#(alias).title, \#(alias).body, \#(alias).raw_input, \#(alias).ai_notes, \#(alias).status, \#(alias).list_id, \#(alias).priority, \#(alias).due_date, \#(alias).estimated_minutes, \#(alias).recurrence, (SELECT NULLIF(json_group_array(exception_date), '[]') FROM (SELECT exception_date FROM task_recurrence_exceptions WHERE task_id = \#(alias).id ORDER BY exception_date)) AS recurrence_exceptions, \#(alias).spawned_from, \#(alias).recurrence_group_id, \#(alias).canonical_occurrence_date, \#(alias).version, \#(alias).created_at, \#(alias).updated_at, \#(alias).completed_at, \#(alias).last_deferred_at, \#(alias).last_defer_reason, \#(alias).planned_date, \#(alias).defer_count, \#(alias).recurrence_instance_key, \#(alias).archived_at, \#(alias).available_from, \#(alias).content_version, \#(alias).schedule_version, \#(alias).lifecycle_version, \#(alias).archive_version, \#(alias).recurrence_rollover_state, \#(alias).recurrence_successor_id, \#(alias).spawned_from_version, \#(alias).planned_start_minutes, \#(alias).planned_end_minutes, \#(alias).rich_content
       """#
     return qualified
   }
@@ -220,6 +222,7 @@ public enum TaskRepo {
         id: row[0],
         title: row[1],
         body: row[2],
+        richContent: row[35],
         rawInput: row[3],
         aiNotes: row[4],
         status: row[5],

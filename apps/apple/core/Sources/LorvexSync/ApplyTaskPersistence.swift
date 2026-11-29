@@ -8,6 +8,7 @@ extension ApplyTask {
     UPDATE tasks SET
                  title = :title,
                  body = CASE WHEN :body_present THEN :body ELSE tasks.body END,
+                 rich_content = CASE WHEN :rich_content_present THEN :rich_content ELSE tasks.rich_content END,
                  raw_input = CASE WHEN :raw_input_present THEN :raw_input ELSE tasks.raw_input END,
                  ai_notes = CASE WHEN :ai_notes_present THEN :ai_notes ELSE tasks.ai_notes END,
                  status = :status,
@@ -62,7 +63,7 @@ extension ApplyTask {
 
   static let taskInsertSQL =
     """
-    INSERT INTO tasks (id, title, body, raw_input, ai_notes,
+    INSERT INTO tasks (id, title, body, rich_content, raw_input, ai_notes,
                         status, list_id,
                         priority, due_date, estimated_minutes,
                         recurrence, spawned_from, spawned_from_version,
@@ -74,7 +75,7 @@ extension ApplyTask {
                         available_from, defer_count, recurrence_instance_key,
                         content_version, schedule_version, lifecycle_version, archive_version,
                         recurrence_rollover_state, recurrence_successor_id, version, archived_at)
-     VALUES (:id, :title, :body, :raw_input, :ai_notes,
+     VALUES (:id, :title, :body, :rich_content, :raw_input, :ai_notes,
              :status, :list_id,
              :priority, :due_date, :estimated_minutes,
              :recurrence, :spawned_from, :spawned_from_version,
@@ -94,6 +95,7 @@ extension ApplyTask {
     let args: StatementArguments = [
       "id": row.entityId, "title": row.title,
       "body": row.body, "body_present": row.bodyPresent,
+      "rich_content": row.richContent, "rich_content_present": row.richContentPresent,
       "raw_input": row.rawInput, "raw_input_present": row.rawInputPresent,
       "ai_notes": row.aiNotes, "ai_notes_present": row.aiNotesPresent,
       "status": row.status, "list_id": row.listId,
@@ -145,6 +147,7 @@ extension ApplyTask {
   private static func executeTaskInsertRaw(_ db: Database, row: TaskRow) throws {
     let args: StatementArguments = [
       "id": row.entityId, "title": row.title, "body": row.body,
+      "rich_content": row.richContent,
       "raw_input": row.rawInput, "ai_notes": row.aiNotes, "status": row.status,
       "list_id": row.listId, "priority": row.priority, "due_date": row.dueDate,
       "estimated_minutes": row.estimatedMinutes, "recurrence": row.recurrence,

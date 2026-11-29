@@ -12,6 +12,7 @@ public struct TaskCreateParams: Sendable {
   public let id: String
   public let title: String
   public var body: String? = nil
+  public var richContent: String? = nil
   public var rawInput: String? = nil
   public var aiNotes: String? = nil
   public let status: String
@@ -37,6 +38,7 @@ public struct TaskCreateParams: Sendable {
     version: String,
     now: String,
     body: String? = nil,
+    richContent: String? = nil,
     rawInput: String? = nil,
     aiNotes: String? = nil,
     listId: String? = nil,
@@ -56,6 +58,7 @@ public struct TaskCreateParams: Sendable {
     self.version = version
     self.now = now
     self.body = body
+    self.richContent = richContent
     self.rawInput = rawInput
     self.aiNotes = aiNotes
     self.listId = listId
@@ -122,6 +125,9 @@ public struct TaskCreateParams: Sendable {
       case .failure(let e): throw StoreError.validation(e.description)
       }
     }
+    if let richContent { _ = try RichContentDocument.canonicalJSON(richContent) }
+    try RichContentDocument.validateTaskBudget(
+      body: body, aiNotes: aiNotes, richContent: richContent)
     return self
   }
 }
@@ -136,6 +142,7 @@ public struct TaskUpdatePatch: Sendable {
   public let taskId: String
   public var title: String?
   public var body: Patch<String>
+  public var richContent: Patch<String>
   public var rawInput: Patch<String>
   public var aiNotes: Patch<String>
   public var status: TaskStatus?
@@ -166,6 +173,7 @@ public struct TaskUpdatePatch: Sendable {
     now: String,
     title: String? = nil,
     body: Patch<String> = .unset,
+    richContent: Patch<String> = .unset,
     rawInput: Patch<String> = .unset,
     aiNotes: Patch<String> = .unset,
     status: TaskStatus? = nil,
@@ -183,6 +191,7 @@ public struct TaskUpdatePatch: Sendable {
     self.now = now
     self.title = title
     self.body = body
+    self.richContent = richContent
     self.rawInput = rawInput
     self.aiNotes = aiNotes
     self.status = status
@@ -223,7 +232,7 @@ extension TaskRepo {
 
       let sql = """
         INSERT INTO tasks \
-        (id, title, body, raw_input, ai_notes, status, list_id, priority, \
+        (id, title, body, rich_content, raw_input, ai_notes, status, list_id, priority, \
          due_date, estimated_minutes, \
          recurrence, recurrence_group_id, canonical_occurrence_date, \
          planned_date, planned_start_minutes, planned_end_minutes, \
@@ -231,12 +240,12 @@ extension TaskRepo {
          lifecycle_version, archive_version, recurrence_rollover_state, \
          version, created_at, updated_at, \
          completed_at, last_deferred_at, defer_count) \
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \
                 ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0) \
         RETURNING \(TaskRepo.taskColumns)
         """
       let args: StatementArguments = [
-        params.id, params.title, params.body, params.rawInput,
+        params.id, params.title, params.body, params.richContent, params.rawInput,
         params.aiNotes, params.status, resolvedListId,
         params.priority, params.dueDate,
         params.estimatedMinutes,
@@ -273,6 +282,16 @@ extension TaskRepo {
     public static func applyTaskUpdate(
       _ db: Database, patch: TaskUpdatePatch
     ) throws {
+      if patch.body.isSetOrClear || patch.aiNotes.isSetOrClear || patch.richContent.isSetOrClear,
+        let current = try TaskRepo.Read.getTask(db, taskId: TaskId(trusted: patch.taskId)) {
+        func effective(_ value: Patch<String>, _ old: String?) -> String? {
+          value.isSetOrClear ? value.value : old
+        }
+        try RichContentDocument.validateTaskBudget(
+          body: effective(patch.body, current.core.body),
+          aiNotes: effective(patch.aiNotes, current.core.aiNotes),
+          richContent: effective(patch.richContent, current.core.richContent))
+      }
       var setClauses: [String] = ["updated_at = ?", "version = ?"]
       var bindings: [(any DatabaseValueConvertible)?] = [patch.now, patch.version]
       var assignedColumns: Set<String> = ["updated_at", "version"]
@@ -304,6 +323,13 @@ extension TaskRepo {
       }
       if patch.body.isSetOrClear {
         appendSetValue("body", patch.body.asBindValue)
+        contentRegisterChanged = true
+      }
+      if patch.richContent.isSetOrClear {
+        if let value = patch.richContent.value {
+          _ = try RichContentDocument.canonicalJSON(value)
+        }
+        appendSetValue("rich_content", patch.richContent.asBindValue)
         contentRegisterChanged = true
       }
       if patch.rawInput.isSetOrClear {
@@ -498,14 +524,14 @@ extension TaskRepo {
     ) throws -> TaskRow {
       let sql = """
         INSERT INTO tasks \
-        (id, title, body, raw_input, ai_notes, status, list_id, priority, \
+        (id, title, body, rich_content, raw_input, ai_notes, status, list_id, priority, \
          due_date, estimated_minutes, \
          recurrence, recurrence_group_id, canonical_occurrence_date, \
          planned_date, available_from, content_version, schedule_version, \
          lifecycle_version, archive_version, recurrence_rollover_state, \
          version, created_at, updated_at, \
          completed_at, last_deferred_at, defer_count) \
-        VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, \
+        VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, \
                 ?, ?, ?, NULL, ?, ?, ?, ?, ?, 'none', ?, ?, ?, NULL, NULL, 0) \
         RETURNING \(TaskRepo.taskColumns)
         """
@@ -513,6 +539,7 @@ extension TaskRepo {
         newId,
         newTitle,
         source.core.body,
+        source.core.richContent,
         source.core.aiNotes,
         StatusName.open,
         source.core.listId,

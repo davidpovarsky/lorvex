@@ -33,14 +33,15 @@ FIELD_EVOLUTION_KEYS = {
 # for a field absent from an older payload, so evolution stays release-blocked
 # until the same change introduces an executable entity-specific adapter and
 # extends this verifier to recognize its exact field coverage.
+# Task recurrence now uses one deterministic UUIDv8 per successor; conflicting
+# task IDs are rejected. Calendar occurrences likewise have immutable identity.
+# Mirror SyncPayloadEvolution.crossIDCollisionEntityTypes, not the retired merge.
 CROSS_ID_COLLISION_ENTITIES = frozenset(
     {
-        "calendar_event",
         "habit",
         "habit_reminder_policy",
         "memory",
         "tag",
-        "task",
     }
 )
 

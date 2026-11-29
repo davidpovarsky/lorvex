@@ -13,6 +13,7 @@ public enum TaskUpdateRow {
   public static func hasPrimaryRowPatch(_ prepared: PreparedTaskUpdate) -> Bool {
     return prepared.title != nil
       || prepared.body.isSetOrClear
+      || prepared.richContent.isSetOrClear
       || prepared.rawInput.isSetOrClear
       || prepared.aiNotes.isSetOrClear
       || prepared.listId.isSetOrClear
@@ -38,6 +39,7 @@ public enum TaskUpdateRow {
       now: now,
       title: prepared.title,
       body: prepared.body,
+      richContent: prepared.richContent,
       rawInput: prepared.rawInput,
       aiNotes: prepared.aiNotes,
       status: nil,
