@@ -11,7 +11,7 @@ const nullable=max=>field('string',{maxLength:max});
 const date=str(10);
 const int=(min,max)=>field('integer',{minimum:min,maximum:max});
 const commonID={id:str(128)};
-const richFields={rich_source:nullable(65536),rich_plain_text:nullable(65536)};
+const richFields={rich_source:nullable(65536),rich_plain_text:nullable(65536),rich_reset_state:field('boolean')};
 const definitions=[
   ['list_tasks','List tasks with optional filters and pagination',false,{status:field('string',{enum:['all','open','actionable','completed','cancelled','someday']}),list_id:str(128),priority:int(1,3),text:nullable(250),limit:int(1,200),offset:int(0,50000)},[]],
   ['get_task','Read a task by its exact ID',false,commonID,['id']],
@@ -27,7 +27,7 @@ const definitions=[
   ['create_task','Create a task in Lorvex Cloud. Optional rich_source/rich_plain_text use the original Hanlin catalog.',true,{title:str(500),notes:nullable(8000),priority:int(1,3),list_id:str(128),due_date:date,planned_date:date,estimated_minutes:int(1,1440),tags:field('array',{maxItems:50,items:str(80)}),...richFields,request_id:str(128)},['title']],
   ['update_task','Update specified task fields; omit rich fields to preserve existing interactive content.',true,{...commonID,title:str(500),notes:nullable(8000),priority:int(1,3),due_date:date,planned_date:date,clear_due:field('boolean'),clear_planned:field('boolean'),estimated_minutes:int(1,1440),tags:field('array',{maxItems:50,items:str(80)}),...richFields,clear_rich_content:field('boolean'),request_id:str(128)},['id']],
   ['get_rich_content_catalog','Read original Hanlin SDK component signatures, render targets and limits before authoring interactive task/reminder content.',false,{},[]],
-  ['set_rich_content','Set original Hanlin rich content inside an existing task or its reminder. Supply source and plain_text together, or clear=true; reminder_id targets an existing reminder belonging to this task. State is retained and ordinary notes are preserved.',true,{...commonID,reminder_id:str(128),source:nullable(65536),plain_text:nullable(65536),clear:field('boolean'),request_id:str(128)},['id']],
+  ['set_rich_content','Set original Hanlin rich content inside an existing task or its reminder. Supply source and plain_text together, or clear=true; reminder_id targets an existing reminder belonging to this task. State is retained by default. Set reset_state=true only to deliberately reset existing interactive answers; otherwise use a fresh variable key for changed defaults. Ordinary notes are preserved.',true,{...commonID,reminder_id:str(128),source:nullable(65536),plain_text:nullable(65536),clear:field('boolean'),reset_state:field('boolean'),request_id:str(128)},['id']],
   ['complete_task','Complete a task',true,{...commonID,request_id:str(128)},['id']],
   ['reopen_task','Reopen a task',true,{...commonID,request_id:str(128)},['id']],
   ['start_task','Start a task',true,{...commonID,request_id:str(128)},['id']],

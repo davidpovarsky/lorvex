@@ -102,6 +102,8 @@ test('list projections remain bounded while exact task reads retain the document
   const summary=f.call('list_tasks').tasks[0];
   assert.equal(summary.has_rich_content,true);assert.equal(summary.rich_content,undefined);
   assert.equal(f.call('get_task',{id:task.id}).task.rich_content,changed.rich_content);
+  const reset=f.call('set_rich_content',{id:task.id,source:'Fresh',plain_text:'Fresh',reset_state:true}).task;
+  assert.deepEqual(JSON.parse(reset.rich_content).snapshot.values,{});
 });
 test('search finds the human content of rich tasks and reminders without indexing the component source', t => {
   const f=fixture(t),task=f.call('create_task',{title:'Task'}).task;
