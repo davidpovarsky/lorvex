@@ -255,6 +255,7 @@ final class RichContentIntegrationTests: XCTestCase {
     XCTAssertTrue(detailTitle.waitForExistence(timeout: 10))
     XCTAssertEqual(detailTitle.label, title)
     XCTAssertTrue(detailTitle.isHittable)
+    capture(app, "Lorvex rich \(language.rawValue) - canonical detail before authoring")
     return id
   }
 
