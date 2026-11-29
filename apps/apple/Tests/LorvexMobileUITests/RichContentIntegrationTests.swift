@@ -1,7 +1,7 @@
 import XCTest
 
 /// Original Hanlin controls authored through the shipping UI, persisted by the
-/// actual Lorvex store. Run both methods on iPhone/iPad in English and Hebrew.
+/// actual Lorvex store. Run all three methods on iPhone/iPad in English and Hebrew.
 /// These supplement the historical Workspace → Matrix → Interaction gates.
 final class RichContentIntegrationTests: XCTestCase {
   @MainActor
@@ -202,7 +202,27 @@ final class RichContentIntegrationTests: XCTestCase {
     let open = app.buttons["lorvex.visual.open"]
     XCTAssertTrue(open.waitForExistence(timeout: 10)); open.tap()
     let table = app.buttons["task-workspace.tab.table"]
-    XCTAssertTrue(table.waitForExistence(timeout: 10)); table.tap()
+    XCTAssertTrue(table.waitForExistence(timeout: 10))
+    let picker = app.scrollViews.containing(.button, identifier: "task-workspace.tab.table").firstMatch
+    XCTAssertTrue(picker.waitForExistence(timeout: 5))
+    // Match the canonical Workspace gate: use the observed strip geometry
+    // before hit-testing, then physically scroll the offscreen tab in EN/RTL.
+    for _ in 0..<5 {
+      let viewport = picker.frame.intersection(app.frame)
+      let frame = table.frame
+      if !viewport.isEmpty && !frame.isEmpty && viewport.contains(frame) { break }
+      if frame.maxX > viewport.maxX { picker.swipeLeft() }
+      else if frame.minX < viewport.minX { picker.swipeRight() }
+      else { XCTFail("The actual mode strip must be visible before selecting Table."); return }
+    }
+    let viewport = picker.frame.intersection(app.frame)
+    guard !viewport.isEmpty, !table.frame.isEmpty, viewport.contains(table.frame) else {
+      XCTFail("The Table tab must enter the actual visible mode strip."); return
+    }
+    XCTAssertTrue(table.isHittable); table.tap()
+    expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: table)
+    waitForExpectations(timeout: 5)
+    XCTAssertTrue(element("task-workspace.table", app: app).waitForExistence(timeout: 10))
   }
 
   @MainActor
@@ -342,7 +362,7 @@ final class RichContentIntegrationTests: XCTestCase {
   @MainActor
   private func reveal(_ item: XCUIElement, app: XCUIApplication) {
     for _ in 0..<14 {
-      if item.exists && item.isHittable && app.frame.contains(item.frame) { return }
+      if item.exists && app.frame.contains(item.frame) && item.isHittable { return }
       if item.exists && !item.frame.isEmpty && item.frame.minY < app.frame.minY + 100 {
         app.swipeDown(velocity: .slow)
       } else { app.swipeUp(velocity: .slow) }
