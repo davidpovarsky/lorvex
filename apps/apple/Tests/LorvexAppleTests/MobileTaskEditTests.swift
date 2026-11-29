@@ -355,3 +355,38 @@ func mobileTaskEditTurningTheDayOffDropsTheTime() async throws {
   #expect(cleared.plannedDate == nil)
   #expect(cleared.plannedTime == nil)
 }
+
+@MainActor
+@Test
+func mobileTaskEditPreservesConcurrentRichContentAndSavesOnlyAuthoredDraft() async throws {
+  let core = try await makeSeededInMemoryCore()
+  let store = MobileStore(core: core, todayString: { "2026-05-23" })
+  await store.refresh()
+  let original = try #require(store.snapshot.today.tasks.first)
+  var titleDraft = MobileTaskEditDraft(task: original)
+  titleDraft.title = "Title edited while a peer adds content"
+  let peer = #"{"schemaVersion":1,"source":"Peer content","plainText":"Peer content","snapshot":{}}"#
+  _ = try await core.setTaskRichContent(taskID: original.id, richContent: peer)
+
+  #expect(await store.saveTaskEditDraft(titleDraft))
+  let afterTitle = try await core.loadTask(id: original.id)
+  #expect(afterTitle.richContent == peer)
+  #expect(afterTitle.notes == original.notes)
+
+  var contentDraft = MobileTaskEditDraft(task: afterTitle)
+  #expect(!contentDraft.hasUnsavedChanges())
+  let authored = #"{"schemaVersion":1,"source":"Edited content","plainText":"Edited content","snapshot":{}}"#
+  contentDraft.richContent = authored
+  #expect(contentDraft.hasUnsavedChanges())
+  #expect(await store.saveTaskEditDraft(contentDraft))
+  let saved = try await core.loadTask(id: original.id)
+  #expect(saved.richContent == authored)
+  #expect(saved.notes == original.notes)
+
+  var clearDraft = MobileTaskEditDraft(task: saved)
+  clearDraft.richContent = nil
+  #expect(await store.saveTaskEditDraft(clearDraft))
+  let cleared = try await core.loadTask(id: original.id)
+  #expect(cleared.richContent == nil)
+  #expect(cleared.notes == original.notes)
+}

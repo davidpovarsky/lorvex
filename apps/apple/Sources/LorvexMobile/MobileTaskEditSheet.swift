@@ -1,4 +1,5 @@
 import LorvexCore
+import LorvexRichContent
 import SwiftUI
 
 struct MobileTaskEditSheet: View {
@@ -12,6 +13,7 @@ struct MobileTaskEditSheet: View {
   @FocusState private var focusedField: Field?
   /// A tag typed into the tag field but not yet added with Return.
   @State private var pendingTag = ""
+  @State private var richDraftIsValid = true
 
   private enum Field {
     case title
@@ -52,14 +54,19 @@ struct MobileTaskEditSheet: View {
               Text(priority.localizedName).tag(priority)
             }
           }
-          MobilePlainTextEditor(
-            text: $draft.notes,
-            placeholder: String(
-              localized: "task_edit.notes_placeholder", defaultValue: "Notes", table: "Localizable",
-              bundle: MobileL10n.bundle),
-            minHeight: 120
-          )
-          .focused($focusedField, equals: .notes)
+          if draft.richContent == nil {
+            MobilePlainTextEditor(
+              text: $draft.notes,
+              placeholder: String(
+                localized: "task_edit.notes_placeholder", defaultValue: "Notes", table: "Localizable",
+                bundle: MobileL10n.bundle),
+              minHeight: 120
+            )
+            .focused($focusedField, equals: .notes)
+          }
+          LorvexRichContentDraftEditor(
+            taskID: draft.id, legacyText: draft.notes,
+            storedJSON: $draft.richContent, isValid: $richDraftIsValid)
         }
 
         Section(
@@ -171,11 +178,11 @@ struct MobileTaskEditSheet: View {
             }
           }
           .mobileProminentToolbarButtonStyle()
-          .disabled(!draft.canSave || isSaving)
+          .disabled(!draft.canSave || !richDraftIsValid || isSaving)
         }
       }
     }
-    .interactiveDismissDisabled(draft.hasUnsavedChanges(pendingTag: pendingTag))
+    .interactiveDismissDisabled(draft.hasUnsavedChanges(pendingTag: pendingTag) || !richDraftIsValid)
     // Task editor detents: large only because tags, dependencies, and notes need full-height editing.
     .mobileFullEditorSheetPresentation()
   }

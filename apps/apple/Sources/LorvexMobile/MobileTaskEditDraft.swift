@@ -6,6 +6,7 @@ public struct MobileTaskEditDraft: Equatable, Identifiable, Sendable {
   public var id: LorvexTask.ID
   public var title: String
   public var notes: String
+  public var richContent: String?
   public var priority: LorvexTask.Priority
   public var estimatedMinutesText: String
   /// The task's external deadline (`due_date`), the day to finish by —
@@ -38,6 +39,7 @@ public struct MobileTaskEditDraft: Equatable, Identifiable, Sendable {
   // survives the user's later save.
   private let originalTitle: String
   private let originalNotes: String
+  private let originalRichContent: String?
   private let originalPriority: LorvexTask.Priority
   private let originalEstimatedMinutes: Int?
   private let originalDueDate: Date?
@@ -51,6 +53,7 @@ public struct MobileTaskEditDraft: Equatable, Identifiable, Sendable {
     id = task.id
     title = task.title
     notes = task.notes
+    richContent = task.richContent
     priority = task.priority
     estimatedMinutesText = task.estimatedMinutes.map { LorvexNumberInput.text(for: $0) } ?? ""
     // Each stored date is a UTC-midnight day anchor; the pickers are
@@ -68,6 +71,7 @@ public struct MobileTaskEditDraft: Equatable, Identifiable, Sendable {
     dependsOnText = task.dependsOn.joined(separator: ", ")
     originalTitle = task.title
     originalNotes = task.notes
+    originalRichContent = task.richContent
     originalPriority = task.priority
     originalEstimatedMinutes = task.estimatedMinutes
     originalDueDate = task.dueDate
@@ -172,6 +176,7 @@ public struct MobileTaskEditDraft: Equatable, Identifiable, Sendable {
       id: id,
       title: trimmedTitle == originalTitle ? nil : trimmedTitle,
       notes: notes == originalNotes ? nil : notes,
+      richContent: Self.patch(richContent, comparedWith: originalRichContent),
       priority: priority == originalPriority ? nil : priority,
       estimatedMinutes: Self.patch(estimate, comparedWith: originalEstimatedMinutes),
       dueDate: Self.patch(due, comparedWith: originalDueDate),
