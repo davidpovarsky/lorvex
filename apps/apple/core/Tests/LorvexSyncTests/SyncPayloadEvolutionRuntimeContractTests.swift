@@ -320,6 +320,7 @@ final class SyncPayloadEvolutionRuntimeContractTests: XCTestCase {
     _ db: Database, dependency: SyncEnvelope, envelopes: [String: SyncEnvelope]
   ) throws {
     guard case .object(let dependencyPayload)? = JSONValue.parse(dependency.payload),
+      case .string(let sourceID)? = dependencyPayload["task_id"],
       case .string(let targetID)? = dependencyPayload["depends_on_task_id"],
       let task = envelopes[EntityName.task],
       case .object(let taskPayload)? = JSONValue.parse(task.payload),
@@ -327,16 +328,21 @@ final class SyncPayloadEvolutionRuntimeContractTests: XCTestCase {
     else {
       throw ProbeError.failure("task_dependency golden cannot seed its FK-only target")
     }
-    try db.execute(
-      sql: """
-        INSERT OR IGNORE INTO tasks
-          (id, list_id, title, status, version, created_at, updated_at)
-        VALUES (?, ?, 'Evolution dependency target', 'open', ?, ?, ?)
-        """,
-      arguments: [
-        targetID, listID, "0000000000000_0000_0000000000000000",
-        "2026-07-15T12:34:56.000Z", "2026-07-15T12:34:56.000Z",
-      ])
+    // The immutable golden edge names two FK-only tasks distinct from the
+    // golden task aggregate. Seed both endpoints; the first introduced field
+    // makes this previously dormant version-ladder probe execute.
+    for id in [sourceID, targetID] {
+      try db.execute(
+        sql: """
+          INSERT OR IGNORE INTO tasks
+            (id, list_id, title, status, version, created_at, updated_at)
+          VALUES (?, ?, 'Evolution dependency target', 'open', ?, ?, ?)
+          """,
+        arguments: [
+          id, listID, "0000000000000_0000_0000000000000000",
+          "2026-07-15T12:34:56.000Z", "2026-07-15T12:34:56.000Z",
+        ])
+    }
   }
 
   private func rewrite(
@@ -347,6 +353,9 @@ final class SyncPayloadEvolutionRuntimeContractTests: XCTestCase {
       throw ProbeError.failure("cannot rewrite non-object golden payload")
     }
     object["version"] = .string(version)
+    if envelope.entityType == .task, object["content_version"] != nil {
+      object["content_version"] = .string(version)
+    }
     if let fieldName, let fieldValue { object[fieldName] = fieldValue }
     return SyncEnvelope(
       entityType: envelope.entityType, entityId: envelope.entityId, operation: .upsert,
