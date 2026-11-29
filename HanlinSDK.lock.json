@@ -6,8 +6,8 @@
     "HanlinPersistenceAdapters",
     "HanlinPlatformContracts",
     "HanlinChatCore",
-    "HanlinChatUI",
     "HanlinPresentationKit",
-    "HanlinRichUI"
+    "HanlinRichUI",
+    "HanlinChatUI"
   ]
 }
