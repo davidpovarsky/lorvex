@@ -345,7 +345,7 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
       let today = try await core.loadToday()
       return try Self.encode(["summary": today.summary, "briefing": today.briefing as Any? ?? NSNull(),
                               "logicalDay": today.logicalDay as Any? ?? NSNull(),
-                              "tasks": today.tasks.map(Self.taskData)])
+                              "tasks": today.tasks.map { Self.taskData($0, includeDocument: false) }])
     case "list_lists":
       let catalog = try await core.loadLists()
       return try Self.encode(["lists": catalog.lists.map(Self.listData)])
