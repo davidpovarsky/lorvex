@@ -201,6 +201,11 @@ final class RichContentIntegrationTests: XCTestCase {
     }
     let open = app.buttons["lorvex.visual.open"]
     XCTAssertTrue(open.waitForExistence(timeout: 10)); open.tap()
+    XCTAssertTrue(app.buttons["task-workspace.create"].waitForExistence(timeout: 10))
+  }
+
+  @MainActor
+  private func selectTable(_ app: XCUIApplication) {
     let table = app.buttons["task-workspace.tab.table"]
     XCTAssertTrue(table.waitForExistence(timeout: 10))
     let picker = app.scrollViews.containing(.button, identifier: "task-workspace.tab.table").firstMatch
@@ -236,6 +241,9 @@ final class RichContentIntegrationTests: XCTestCase {
     input.tap(); input.typeText(title)
     app.buttons["lorvex.visual.create.save"].tap()
     XCTAssertTrue(input.waitForNonExistence(timeout: 10))
+    // The canonical workspace intentionally has an empty-state surface until
+    // a real task exists. Match the original gate's create-then-select order.
+    selectTable(app)
     search(title, app: app, language: language)
     let task = app.buttons.matching(NSPredicate(
       format: "identifier BEGINSWITH %@ AND label == %@", "task-workspace.open.", title)).firstMatch
@@ -252,6 +260,7 @@ final class RichContentIntegrationTests: XCTestCase {
     _ title: String, id: String, app: XCUIApplication, language: Language
   ) throws {
     openWorkspace(app, language: language)
+    selectTable(app)
     search(title, app: app, language: language)
     let task = app.buttons["task-workspace.open." + id]
     XCTAssertTrue(task.waitForExistence(timeout: 10)); task.tap()
