@@ -1,4 +1,5 @@
 import Foundation
+import LorvexDomain
 import UserNotifications
 
 /// Schedules and replaces UNUserNotificationCenter-based task reminders.
@@ -181,7 +182,8 @@ public struct ScheduledTaskReminder: Equatable, Sendable {
     reminderID = reminder.id
     taskID = task.id
     title = task.title
-    body = (includeNotes && !task.notes.isEmpty) ? task.notes : fallbackBody
+    let plainText = RichContentDocument.plainText(reminder.richContent) ?? task.contentPlainText
+    body = (includeNotes && !plainText.isEmpty) ? plainText : fallbackBody
     self.fireDate = fireDate
   }
 

@@ -1,4 +1,5 @@
 import LorvexCore
+import LorvexRichContent
 import LorvexMarkdownUI
 import SwiftUI
 
@@ -23,6 +24,8 @@ struct MobileTaskDetailContent<Actions: View, PaneActions: View>: View {
   let removeChecklistItem: ((TaskChecklistItem) async -> Void)?
   let addReminder: ((Date) async -> Void)?
   let removeReminder: ((TaskReminder) async -> Void)?
+  let saveRichContent: ((String?, String?) async throws -> Void)?
+  let performRichAction: ((String, String?) async throws -> Void)?
   let resolveDependencyTasks: (([LorvexTask.ID]) async -> [LorvexTask])?
   /// Changes whenever the store's task data may have changed, which reads
   /// the tasks this task waits on again.
@@ -63,6 +66,8 @@ struct MobileTaskDetailContent<Actions: View, PaneActions: View>: View {
     removeChecklistItem: ((TaskChecklistItem) async -> Void)? = nil,
     addReminder: ((Date) async -> Void)? = nil,
     removeReminder: ((TaskReminder) async -> Void)? = nil,
+    saveRichContent: ((String?, String?) async throws -> Void)? = nil,
+    performRichAction: ((String, String?) async throws -> Void)? = nil,
     resolveDependencyTasks: (([LorvexTask.ID]) async -> [LorvexTask])? = nil,
     dependencyRefreshKey: UInt64 = 0,
     completeDependency: ((LorvexTask) async -> Void)? = nil,
@@ -85,6 +90,8 @@ struct MobileTaskDetailContent<Actions: View, PaneActions: View>: View {
     self.removeChecklistItem = removeChecklistItem
     self.addReminder = addReminder
     self.removeReminder = removeReminder
+    self.saveRichContent = saveRichContent
+    self.performRichAction = performRichAction
     self.resolveDependencyTasks = resolveDependencyTasks
     self.dependencyRefreshKey = dependencyRefreshKey
     self.completeDependency = completeDependency
@@ -110,7 +117,7 @@ struct MobileTaskDetailContent<Actions: View, PaneActions: View>: View {
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("task.detail.title")
           statusChips
-          if !task.notes.isEmpty, !checklistLeads {
+          if !task.notes.isEmpty, !checklistLeads, task.richContent == nil {
             taskNotes
           }
           if presentation == .pane {
@@ -119,9 +126,12 @@ struct MobileTaskDetailContent<Actions: View, PaneActions: View>: View {
         }
         .padding(.vertical, LorvexDesign.Spacing.xs)
       }
+      if saveRichContent != nil || task.richContent != nil {
+        Section { richSection(reminder: nil) }
+      }
       if checklistLeads {
         checklistSection
-        if !task.notes.isEmpty {
+        if !task.notes.isEmpty, task.richContent == nil {
           Section(String(localized: "task_detail.notes.title", defaultValue: "Notes",
             table: "Localizable", bundle: MobileL10n.bundle)) {
             taskNotes
@@ -167,6 +177,9 @@ struct MobileTaskDetailContent<Actions: View, PaneActions: View>: View {
               logicalDay: logicalDay,
               timeZone: timeZone,
               removeReminder: removeReminder)
+            if saveRichContent != nil || reminder.richContent != nil {
+              richSection(reminder: reminder)
+            }
           }
           if let addReminder {
             if isComposingReminder {
@@ -233,6 +246,20 @@ struct MobileTaskDetailContent<Actions: View, PaneActions: View>: View {
         moreMenu
       }
     }
+  }
+
+  private func richSection(reminder: TaskReminder?) -> some View {
+    LorvexRichContentSection(
+      task: task, reminder: reminder, editable: saveRichContent != nil, timeZone: timeZone,
+      save: { content in
+        guard let saveRichContent else { throw LorvexRichContentError.unavailable }
+        try await saveRichContent(reminder?.id, content)
+      },
+      perform: { action in
+        guard let performRichAction else { throw LorvexRichContentError.unavailable }
+        try await performRichAction(action, reminder?.id)
+      })
+      .id(reminder?.id ?? task.id)
   }
 
   private var checklistLeads: Bool {

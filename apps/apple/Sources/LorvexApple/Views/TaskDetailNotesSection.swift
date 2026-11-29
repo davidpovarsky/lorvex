@@ -1,6 +1,7 @@
 import LorvexCore
 import LorvexDomain
 import LorvexMarkdownUI
+import LorvexRichContent
 import SwiftUI
 
 extension TaskDetailView {
@@ -9,7 +10,28 @@ extension TaskDetailView {
     // a three-way Edit / Preview / Split mode switcher (that belonged to the
     // heavier standalone notes surface). Assistant context is rendered separately.
     let notes = taskNotesBinding(for: task)
-    return TaskDetailNotesPanel(notes: notes, characterCount: notes.wrappedValue.count)
+    return VStack(alignment: .leading, spacing: LorvexDesign.Spacing.m) {
+      if task.richContent == nil {
+        TaskDetailNotesPanel(notes: notes, characterCount: notes.wrappedValue.count)
+      }
+      richContentPanel(task: task, reminder: nil)
+      ForEach(task.reminders) { reminder in
+        richContentPanel(task: task, reminder: reminder)
+      }
+    }
+  }
+
+  private func richContentPanel(task: LorvexTask, reminder: TaskReminder?) -> some View {
+    InspectorPanel(accessibilityIdentifier: reminder == nil ? "task.detail.richContent.panel" : "task.detail.reminderRichContent.panel") {
+      LorvexRichContentSection(
+        task: task, reminder: reminder, timeZone: store.logicalTimeZone,
+        save: { content in
+          try await store.saveRichContent(taskID: task.id, reminderID: reminder?.id, encodedJSON: content)
+        },
+        perform: { action in
+          try await store.performRichContentAction(action, taskID: task.id, reminderID: reminder?.id)
+        })
+    }
   }
 
   func aiNotesContent(task: LorvexTask) -> some View {

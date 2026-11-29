@@ -127,6 +127,24 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.itorah.lorvex.cloudsync
         GENERATE_INFOPLIST_FILE: YES
 
+  LorvexRichContent:
+    type: framework
+    platform: iOS
+    sources:
+      - path: Sources/LorvexRichContent
+    dependencies:
+      - target: LorvexCore
+      - package: HanlinSDK
+        product: HanlinPresentationKit
+      - package: HanlinSDK
+        product: HanlinRichUI
+      - package: HanlinSDK
+        product: HanlinChatUI
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.itorah.lorvex.richcontent
+        GENERATE_INFOPLIST_FILE: YES
+
   LorvexMobile:
     type: framework
     platform: iOS
@@ -136,6 +154,7 @@ targets:
       - package: TaskVisualizationKit
         product: TaskVisualizationKit
       - target: LorvexCore
+      - target: LorvexRichContent
       - target: LorvexCloudSync
       - target: LorvexMarkdownUI
       - target: LorvexWidgetKitSupport
@@ -158,6 +177,7 @@ targets:
       - path: Sources/LorvexHanlinAgent
     dependencies:
       - target: LorvexCore
+      - target: LorvexRichContent
       - package: HanlinSDK
         product: HanlinHostContracts
       - package: HanlinSDK
@@ -185,6 +205,7 @@ targets:
         buildPhase: resources
     dependencies:
       - target: LorvexCore
+      - target: LorvexRichContent
       - target: LorvexCloudSync
       - target: LorvexMarkdownUI
       - target: LorvexMobile
@@ -195,6 +216,8 @@ targets:
         product: HanlinChatCore
       - package: HanlinSDK
         product: HanlinPresentationKit
+      - package: HanlinSDK
+        product: HanlinRichUI
       - target: LorvexSystemIntents
       # Widget sub-modules: the app embeds them so the widget extension
       # can link against the shared copies at runtime. Mirrors the Package.swift

@@ -65,6 +65,29 @@ extension TaskRepo {
         return Result(rows: [], totalMatching: 0)
       }
 
+      // Rich documents keep the legacy body unchanged. If any query token
+      // occurs in their human fallback, include it in the normal folded/LIKE
+      // search even when the legacy FTS index already has other results.
+      let richTokens = SearchFold.tokens(Fts.capFtsQueryLength(pred.query))
+      let probeTokens = richTokens.isEmpty
+        ? [Fts.capFtsQueryLength(pred.query)] : richTokens
+      let fold = LorvexStore.searchFoldFunctionName
+      let richText = "json_extract(rich_content, '$.plainText')"
+      let probeText = richTokens.isEmpty ? richText : "\(fold)(\(richText))"
+      let clauses = probeTokens.map { _ in "\(probeText) LIKE '%' || ? || '%' ESCAPE '\\'" }
+      let richMatch = try Int.fetchOne(
+        db,
+        sql: "SELECT 1 FROM tasks WHERE rich_content IS NOT NULL AND archived_at IS NULL "
+          + "AND json_type(rich_content, '$.plainText') = 'text' "
+          + "AND (\(clauses.joined(separator: " OR "))) LIMIT 1",
+        arguments: StatementArguments(probeTokens.map(Parsing.escapeLike))) != nil
+      if richMatch {
+        if richTokens.isEmpty {
+          return try searchTasksLike(db, rawQuery: pred.query, pred: pred, page: page)
+        }
+        return try searchTasksFolded(db, rawQuery: pred.query, pred: pred, page: page)
+      }
+
       if Fts.containsUnspacedScript(pred.query) {
         if pred.query.count >= 3 {
           do {
@@ -233,6 +256,7 @@ extension TaskRepo {
         "t.archived_at IS NULL",
         "(t.title LIKE '%' || ?2 || '%' ESCAPE '\\' "
           + "OR t.body LIKE '%' || ?2 || '%' ESCAPE '\\' "
+          + "OR json_extract(t.rich_content, '$.plainText') LIKE '%' || ?2 || '%' ESCAPE '\\' "
           + "OR t.ai_notes LIKE '%' || ?2 || '%' ESCAPE '\\' "
           + "OR EXISTS (SELECT 1 FROM task_tags tt2 JOIN tags tg ON tg.id = tt2.tag_id "
           + "WHERE tt2.task_id = t.id AND tg.display_name LIKE '%' || ?2 || '%' ESCAPE '\\'))",
@@ -316,7 +340,9 @@ extension TaskRepo {
       // Each text is folded once per row here, not once per use below.
       let foldedTexts =
         "WITH f(rid, title, body, notes) AS MATERIALIZED "
-        + "(SELECT rowid, \(fold)(title), \(fold)(body), \(fold)(ai_notes) "
+        + "(SELECT rowid, \(fold)(title), "
+        + "\(fold)(COALESCE(body, '') || char(10) || COALESCE(json_extract(rich_content, '$.plainText'), '')), "
+        + "\(fold)(ai_notes) "
         + "FROM tasks WHERE archived_at IS NULL) "
       let fromClause =
         "FROM tasks t JOIN f ON f.rid = t.rowid WHERE \(conditions.joined(separator: " AND "))"

@@ -1,0 +1,258 @@
+import SwiftUI
+import Foundation
+import HanlinChatUI
+import HanlinPresentationKit
+import LorvexCore
+
+/// Inline content of one actual task/reminder. This thin host adapter supplies
+/// live record fields and durable writes to the original Hanlin renderer/editor.
+@MainActor
+public struct LorvexRichContentSection: View {
+  private let task: LorvexTask
+  private let reminder: TaskReminder?
+  private let editable: Bool
+  private let timeZone: TimeZone
+  private let save: @MainActor (String?) async throws -> Void
+  private let perform: @MainActor (String) async throws -> Void
+  @Environment(\.openURL) private var openURL
+  @State private var document: HanlinRichDocument?
+  @State private var pending: HanlinRichDocument?
+  @State private var saveTask: Task<Void, Never>?
+  @State private var error: String?
+  @State private var isEditing = false
+  @State private var editorDocument: HanlinRichDocument?
+  @State private var editorError: String?
+  @State private var isSavingEditor = false
+  @State private var confirmsClear = false
+
+  public init(
+    task: LorvexTask, reminder: TaskReminder? = nil, editable: Bool = true,
+    timeZone: TimeZone = .autoupdatingCurrent,
+    save: @escaping @MainActor (String?) async throws -> Void,
+    perform: @escaping @MainActor (String) async throws -> Void
+  ) {
+    self.task = task; self.reminder = reminder; self.editable = editable
+    self.save = save; self.perform = perform; self.timeZone = timeZone
+  }
+
+  private var storedJSON: String? { reminder?.richContent ?? (reminder == nil ? task.richContent : nil) }
+  private var legacyText: String { reminder == nil ? task.notes : "" }
+  private var identityKey: String { reminder?.id ?? task.id }
+  private var hasContent: Bool { storedJSON != nil || pending != nil }
+  private var actionDescriptors: [HanlinRichDocumentAction] {
+    LorvexRichDocumentAdapter.actions(reminderID: reminder?.id)
+  }
+
+  public var body: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      HStack {
+        Label(copy(reminder == nil ? "Task content" : "Reminder content"),
+              systemImage: "doc.richtext")
+          .font(.headline)
+        Spacer()
+        if saveTask != nil { ProgressView().controlSize(.small) }
+        if editable {
+          Button { beginEditing() } label: {
+            Label(copy(hasContent ? "Edit content" : "Add rich content"),
+                  systemImage: hasContent ? "pencil" : "plus.circle")
+          }
+          .buttonStyle(.borderless)
+          .disabled(saveTask != nil || (storedJSON != nil && document == nil))
+          .accessibilityIdentifier("lorvex-rich-edit")
+          if hasContent {
+            Menu {
+              Button(copy("Remove rich content"), role: .destructive) { confirmsClear = true }
+            } label: { Image(systemName: "ellipsis.circle").accessibilityLabel(copy("More")) }
+            .disabled(saveTask != nil)
+          }
+        }
+      }
+      if hasContent {
+        liveFields
+        if let document {
+          HanlinRichDocumentView(document: document, onChange: enqueue, perform: performAction)
+            .disabled(!editable)
+        } else if let fallback = fallbackText, !fallback.isEmpty {
+          Text(fallback).textSelection(.enabled)
+        }
+      } else {
+        Text(copy("Add text, checklists, cards, tables, charts or forms to this item."))
+          .font(.callout).foregroundStyle(.secondary)
+      }
+      if let error {
+        Label(error, systemImage: "exclamationmark.circle")
+          .font(.callout).foregroundStyle(.red)
+          .accessibilityIdentifier("lorvex-rich-save-error")
+        if pending != nil {
+          Button(copy("Retry save")) { startSaving() }
+            .accessibilityIdentifier("lorvex-rich-retry")
+        }
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .accessibilityIdentifier(reminder == nil ? "task.richContent" : "reminder.richContent")
+    .onAppear(perform: receiveStoredContent)
+    .onChange(of: storedJSON) { _, _ in
+      if saveTask == nil && pending == nil && !isEditing { receiveStoredContent() }
+    }
+    .onChange(of: identityKey) { _, _ in receiveStoredContent() }
+    .sheet(isPresented: $isEditing) { editor }
+    .confirmationDialog(copy("Confirm removing rich content"), isPresented: $confirmsClear) {
+      Button(copy("Remove rich content"), role: .destructive) {
+        Task {
+          do {
+            try await save(nil)
+            pending = nil; document = nil; error = nil
+          } catch { self.error = error.localizedDescription }
+        }
+      }
+    } message: {
+      Text(copy("The original notes will remain."))
+    }
+  }
+
+  /// Actual current task state, never a value copied into a form snapshot.
+  private var liveFields: some View {
+    HStack(spacing: 12) {
+      Label(statusTitle, systemImage: task.status.statusSymbolName)
+        .foregroundStyle(task.status.statusTint)
+      Text(task.priority.rawValue)
+        .foregroundStyle(task.priority.priorityTint)
+      if let reminder {
+        Text(reminder.displaySummary(timeZone: timeZone))
+          .lineLimit(2)
+      }
+    }
+    .font(.caption)
+    .accessibilityIdentifier("lorvex-rich-live-fields")
+  }
+
+  private var statusTitle: String {
+    switch task.status {
+    case .open: copy("Open")
+    case .inProgress: copy("In progress")
+    case .completed: copy("Completed")
+    case .cancelled: copy("Cancelled")
+    case .someday: copy("Someday")
+    }
+  }
+
+  private var fallbackText: String? {
+    guard let storedJSON,
+      let object = try? JSONSerialization.jsonObject(with: Data(storedJSON.utf8)) as? [String: Any]
+    else { return legacyText.isEmpty ? nil : legacyText }
+    return object["plainText"] as? String ?? (legacyText.isEmpty ? nil : legacyText)
+  }
+
+  private func receiveStoredContent() {
+    guard pending == nil, saveTask == nil else { return }
+    do {
+      document = try LorvexRichDocumentAdapter.document(
+        taskID: task.id, reminderID: reminder?.id, storedJSON: storedJSON, legacyText: legacyText)
+      error = nil
+    } catch {
+      document = nil
+      self.error = error.localizedDescription
+    }
+  }
+
+  private func beginEditing() {
+    do {
+      editorDocument = try document ?? LorvexRichDocumentAdapter.document(
+        taskID: task.id, reminderID: reminder?.id, storedJSON: storedJSON, legacyText: legacyText)
+      editorError = nil; isEditing = true
+    } catch { self.error = error.localizedDescription }
+  }
+
+  @ViewBuilder private var editor: some View {
+    NavigationStack {
+      ScrollView {
+        VStack(alignment: .leading, spacing: 16) {
+          if let current = editorDocument {
+            HanlinRichDocumentEditor(
+              document: Binding(get: { editorDocument ?? current }, set: { editorDocument = $0 }),
+              actions: actionDescriptors,
+              perform: { _ in throw LorvexRichContentError.saveFirst })
+          }
+          if let editorError {
+            Text(editorError).foregroundStyle(.red)
+              .accessibilityIdentifier("lorvex-rich-editor-save-error")
+          }
+        }
+        .padding()
+      }
+      .navigationTitle(copy(reminder == nil ? "Task content" : "Reminder content"))
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) {
+          Button(copy("Cancel")) { isEditing = false }
+            .disabled(isSavingEditor)
+        }
+        ToolbarItem(placement: .confirmationAction) {
+          Button(copy("Save")) {
+            Task {
+              guard let editorDocument else { return }
+              isSavingEditor = true
+              defer { isSavingEditor = false }
+              do {
+                try await save(try editorDocument.encodedJSON())
+                document = editorDocument; error = nil
+                isEditing = false
+              } catch { editorError = error.localizedDescription }
+            }
+          }
+          .disabled(isSavingEditor)
+          .accessibilityIdentifier("lorvex-rich-editor-save")
+        }
+      }
+      .interactiveDismissDisabled(isSavingEditor)
+    }
+    .frame(minWidth: 320, minHeight: 420)
+  }
+
+  private func enqueue(_ next: HanlinRichDocument) {
+    guard editable else { return }
+    document = next; pending = next
+    startSaving()
+  }
+
+  private func startSaving() {
+    guard saveTask == nil, pending != nil else { return }
+    saveTask = Task {
+      // One writer, newest pending snapshot wins. A failure keeps the full
+      // document and form state in the view for Retry; it never reports saved.
+      while let next = pending {
+        pending = nil
+        do {
+          try await save(try next.encodedJSON())
+          error = nil
+        } catch {
+          if pending == nil { pending = next }
+          self.error = error.localizedDescription
+          break
+        }
+      }
+      saveTask = nil
+    }
+  }
+
+  private func performAction(_ action: PresentationAction) async throws -> PresentationValue {
+    guard editable,
+      action.identity == (try LorvexRichDocumentAdapter.identity(
+        taskID: task.id, reminderID: reminder?.id)) else {
+      throw LorvexRichContentError.invalidAction
+    }
+    if let url = action.richDocumentURL {
+      guard ["https", "http"].contains(url.scheme?.lowercased() ?? "") else {
+        throw LorvexRichContentError.invalidAction
+      }
+      openURL(url)
+      return .bool(true)
+    }
+    if let saveTask { await saveTask.value }
+    guard pending == nil else { throw LorvexRichContentError.saveFailed }
+    let id = try LorvexRichDocumentAdapter.actionID(
+      action, taskID: task.id, reminderID: reminder?.id)
+    try await perform(id)
+    return .object(["ok": .bool(true)])
+  }
+}

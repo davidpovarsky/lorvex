@@ -126,7 +126,7 @@ struct TaskValueOptions: Sendable, Equatable {
   /// `fields` argument selects from this closed set; published as the `fields`
   /// schema enum so clients see the valid values instead of an open string array.
   static let fieldNames: [String] = [
-    "id", "title", "notes", "ai_notes", "raw_input", "priority", "priority_label",
+    "id", "title", "notes", "rich_content", "ai_notes", "raw_input", "priority", "priority_label",
     "status", "list_id", "estimated_minutes", "due_date", "planned_date",
     "planned_start_time", "planned_end_time", "available_from", "recurrence", "recurrence_exceptions", "tags", "depends_on",
     "checklist_items", "reminders", "lateness_state", "defer_count",
@@ -183,6 +183,7 @@ extension CoreBridgeClient {
       "id": .string(task.id),
       "title": .string(task.title),
       "notes": .string(task.notes),
+      "rich_content": task.richContent.map(Value.string) ?? .null,
       "ai_notes": task.aiNotes.map(Value.string) ?? .null,
       "raw_input": task.rawInput.map(Value.string) ?? .null,
       "priority": .int(task.priority.tier),
@@ -294,6 +295,7 @@ extension CoreBridgeClient {
     .object([
       "id": .string(reminder.id),
       "reminder_at": .string(reminder.reminderAt),
+      "rich_content": reminder.richContent.map(Value.string) ?? .null,
       // Named to match the DB column and the standalone reminder-query tools;
       // `status` on a reminder would collide with a task's `status`.
       "delivery_state": reminder.status.map(Value.string) ?? .null,

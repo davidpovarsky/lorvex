@@ -85,6 +85,8 @@ enum NativeTaskGraphImportMaterialize {
         ])
     }
 
+    try NativeTaskGraphRichContent.restoreKnownFields(snapshot, into: db)
+
     // Restore shadows before the live rows are enqueued. The ordinary upsert
     // funnel then merges these opaque fields into its outbound envelope and
     // keeps their future payload-schema provenance instead of overwriting the

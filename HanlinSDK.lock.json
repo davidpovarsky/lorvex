@@ -1,5 +1,5 @@
 {
-  "revision": "018981a3af55f4e524c3c3886003991eb243e7c3",
+  "revision": "c25904047894839275792e01c722d5b27cfadce4",
   "products": [
     "HanlinAgentCore",
     "HanlinHostContracts",
@@ -7,6 +7,7 @@
     "HanlinPlatformContracts",
     "HanlinChatCore",
     "HanlinChatUI",
-    "HanlinPresentationKit"
+    "HanlinPresentationKit",
+    "HanlinRichUI"
   ]
 }

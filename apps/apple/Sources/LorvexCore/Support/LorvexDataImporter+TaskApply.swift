@@ -173,6 +173,15 @@ extension LorvexDataImporter {
           availableFrom: parsed.availableFrom,
           tags: parsed.tags,
           dependsOn: [])
+        if let rich = task.richContent {
+          do {
+            _ = try await core.setTaskRichContent(taskID: task.id, richContent: rich)
+          } catch {
+            errors.append(.restored(
+              task, without: .richContent,
+              "Restored without rich content: \(error.localizedDescription)"))
+          }
+        }
         if let plannedTime = parsed.plannedTime {
           do {
             _ = try await core.updateTask(
