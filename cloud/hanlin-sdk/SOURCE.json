@@ -1,0 +1,14 @@
+{
+  "files": {
+    "Fixtures/RichDocument/catalog-template.json": {
+      "sha256": "4eec4a3d3e8c719a95ee19d6ff568d7be595160e1596984ec1d720a879b34f9c",
+      "source": "Scripts/SDK/Fixtures/RichDocument/catalog-template.json"
+    },
+    "rich_document.mjs": {
+      "sha256": "1555c98ec07be074b8abb0402bc3dd6e2414d4e0b80f5e585310cfb3fa511eca",
+      "source": "Scripts/SDK/rich_document.mjs"
+    }
+  },
+  "revision": "0452bec5bf14953020ff247fa6fdaae3509907c3",
+  "source": "Original Hanlin SDK"
+}

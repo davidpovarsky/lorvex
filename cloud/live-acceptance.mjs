@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import {createHash,randomBytes} from 'node:crypto';
+import {createHash,randomBytes,randomUUID} from 'node:crypto';
 import {createCloudServer} from './server.mjs';
 
 // Runs the real HTTP/OAuth/sync boundary and the packaged canonical Swift
@@ -73,7 +73,7 @@ try{
   const a=await grant(accounts[0]),b=await grant(accounts[1]);
   const token=a.access_token;
   const listed=await request('/mcp',{jsonrpc:'2.0',id:2,method:'tools/list'},token);
-  assert.equal(listed.value.result.tools.length,26,'Cloud catalog');
+  assert.equal(listed.value.result.tools.length,28,'Cloud catalog');
   for(const tool of listed.value.result.tools){
     assert.equal(typeof tool.annotations.readOnlyHint,'boolean');
     assert.ok(tool.securitySchemes[0].scopes.includes('lorvex.read'));
@@ -96,6 +96,39 @@ try{
   assert.equal(updated.due_date,'2026-12-04','Due date persisted');
   assert.equal(updated.planned_date,'2026-12-02','Planned date persisted');
   assert.equal(value(await call(token,'search_tasks',{query:title})).totalMatching,1,'Search readback');
+  const catalog=value(await call(token,'get_rich_content_catalog'));
+  assert.ok(catalog.catalogs[0].componentNames.includes('Table'),'Original Hanlin catalog');
+  const richArgs={id:task.id,source:'שלום\n\n```openui-lang renderTarget=swiftui\nroot = Stack([Table([Col("Item", ["Documents"]), Col("Quantity", [1], "number")])])\n```',
+    plain_text:'מסמכים: 1',request_id:'acceptance-rich-set'};
+  const rich=value(await call(token,'set_rich_content',richArgs)).task;
+  assert.equal(JSON.parse(rich.rich_content).snapshot.identity.messageID,task.id.toUpperCase());
+  assert.equal(value(await call(token,'set_rich_content',richArgs)).task.rich_content,rich.rich_content,'Rich write replay');
+  const document=JSON.parse(rich.rich_content);document.snapshot.values.packing={checked:true};
+  // The same versioned sync wire used by the native renderer carries this edit.
+  const raw=JSON.stringify(document);
+  const envelope=app.store.changes(accounts[0].id,0).envelopes.filter(e=>e.entity_type==='task'&&e.entity_id===task.id).at(-1);
+  const clock=String(Date.now()+1000)+'_0000_abcdef0123456789';
+  const payload={...JSON.parse(envelope.payload),rich_content:raw,version:clock,content_version:clock};
+  const nativePush=await request('/v1/sync/push',{envelopes:[{...envelope,payload_schema_version:5,version:clock,payload:JSON.stringify(payload),device_id:'synthetic-native-rich'}],request_id:'acceptance-native-rich'},accounts[0].access_token);
+  assert.equal(nativePush.status,200,'Native rich state sync');
+  assert.equal(value(await call(token,'get_task',{id:task.id})).task.rich_content,raw,'Exact state readback');
+  const edited=value(await call(token,'set_rich_content',{id:task.id,source:richArgs.source+'\nUpdated',plain_text:'מסמכים ודרכון',request_id:'acceptance-rich-edit'})).task;
+  assert.equal(JSON.parse(edited.rich_content).snapshot.values.packing.checked,true,'Cloud edit preserves native state');
+  const richSummary=value(await call(token,'search_tasks',{query:'דרכון'})).tasks[0];
+  assert.equal(richSummary.has_rich_content,true);assert.equal(richSummary.rich_content,undefined);
+  assert.equal((await call(b.access_token,'set_rich_content',{id:task.id,clear:true})).isError,true);
+  const reminderID=randomUUID();
+  const reminderClock=String(Date.now()+2000)+'_0000_abcdef0123456789';
+  const reminderEnvelope={entity_type:'task_reminder',entity_id:reminderID,operation:'upsert',version:reminderClock,
+    device_id:'synthetic-native-rich',payload_schema_version:5,
+    payload:JSON.stringify({id:reminderID,task_id:task.id,created_at:'2026-11-29T12:00:00.000Z',reminder_at:'2026-12-03T10:00:00.000Z',version:reminderClock})};
+  assert.equal((await request('/v1/sync/push',{envelopes:[reminderEnvelope],request_id:'acceptance-native-reminder'},accounts[0].access_token)).status,200);
+  const reminderTask=value(await call(token,'set_rich_content',{id:task.id,reminder_id:reminderID,
+    source:'Bring the passport',plain_text:'דרכון לתזכורת',request_id:'acceptance-rich-reminder'})).task;
+  const reminderDocument=reminderTask.reminders.find(r=>r.id===reminderID).rich_content;
+  assert.equal(JSON.parse(reminderDocument).snapshot.identity.messageID,reminderID.toUpperCase());
+  assert.equal(reminderTask.rich_content,edited.rich_content,'Reminder content is independent of task content');
+  proof.checks.original_sdk_rich_authoring_native_sync_and_scope=true;
   const prerequisite=value(await call(token,'create_task',{title:'תלות לבדיקה',request_id:'acceptance-prerequisite'})).task;
   const edgeArgs={id:task.id,depends_on_id:prerequisite.id,request_id:'acceptance-link'};
   const added=await Promise.all([call(token,'add_dependency',edgeArgs),call(token,'add_dependency',edgeArgs)]);
@@ -111,6 +144,10 @@ try{
   assert.equal(value(await call(token,'get_task',{id:task.id})).task.status,'completed');
   value(await call(token,'reopen_task',{id:task.id,request_id:'acceptance-reopen'}));
   assert.equal(value(await call(token,'get_task',{id:task.id})).task.status,'open');
+  assert.equal(value(await call(token,'get_task',{id:task.id})).task.rich_content,edited.rich_content,'Canonical native lifecycle preserves full document');
+  assert.equal(value(await call(token,'get_task',{id:task.id})).task.reminders.find(r=>r.id===reminderID).rich_content,reminderDocument,
+    'Canonical native lifecycle preserves independent reminder document');
+  proof.checks.rich_content_survives_canonical_lifecycle=true;
   proof.checks.real_canonical_dependencies_dates_search_lifecycle=true;
   const changes=await request('/v1/sync/changes?cursor=0&limit=200',undefined,accounts[0].access_token);
   assert.equal(changes.status,200,'Historical sync pull');
@@ -134,6 +171,7 @@ try{
   const removed=value(await call(a.access_token,'delete_task',deletion));
   assert.ok(removed.task.archived_at,'Recoverable Trash marker');
   assert.ok(value(await call(a.access_token,'get_task',{id:task.id})).task.archived_at,'Archived task remains stored');
+  assert.equal(value(await call(a.access_token,'get_task',{id:task.id})).task.rich_content,edited.rich_content,'Canonical Trash preserves rich content');
   assert.equal(value(await call(a.access_token,'list_tasks')).totalMatching,1,'Trash excluded from task list');
   app.server.closeAllConnections();await app.close();await start();
   assert.deepEqual(value(await call(a.access_token,'delete_task',deletion)),removed,'Delete receipt survived restart');
@@ -154,7 +192,7 @@ finally{
   await fs.rm(temporary,{recursive:true,force:true});
   proof.cleanup=[{isolated_database_removed:true,owned_accounts:accounts.length}];
   proof.finished=new Date().toISOString();proof.source_sha256={};
-  for(const name of ['server.mjs','store.mjs','tools.mjs','canonical.mjs','request-fingerprint.mjs','task-result.mjs','live-acceptance.mjs'])
+  for(const name of ['server.mjs','store.mjs','tools.mjs','canonical.mjs','request-fingerprint.mjs','task-result.mjs','live-acceptance.mjs','rich-content.mjs','hanlin-sdk/rich_document.mjs','hanlin-sdk/Fixtures/RichDocument/catalog-template.json'])
     proof.source_sha256[name]=createHash('sha256').update(await fs.readFile(new URL('./'+name,import.meta.url))).digest('hex');
   proof.canonical_binary_sha256=createHash('sha256').update(await fs.readFile(process.env.LORVEX_CANONICAL_CORE_EXECUTABLE)).digest('hex');
   await fs.writeFile(receiptPath,JSON.stringify(proof,null,2)+'\n',{flag:'wx',mode:0o600});
