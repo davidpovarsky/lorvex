@@ -45,6 +45,9 @@ let package = Package(
         .package(url: "https://github.com/davidpovarsky/task-visualization-kit.git",
                  revision: "6aebe22f8b0d9764083628cd26c76442e23d8e64"),
         .package(path: "../../Vendor/HanlinSDK"),
+        // Public HanlinMarkdownView defaults reference this original iOS product.
+        .package(url: "https://github.com/davidpovarsky/hanlin-streaming-markdown",
+                 revision: "5cbb4b6c950051f98f02a0b0ae56756f5174a9b8"),
         // Direct test dependency for the immutable canonical SDK integration suite.
         .package(url: "https://github.com/davidpovarsky/swift-ai-sdk.git",
                  revision: "abf0921c6e89e6521cc2b510ff11016b45a0ef08")
@@ -202,6 +205,8 @@ let package = Package(
                 "LorvexMobile",
                 "LorvexHanlinAgent",
                 .product(name: "HanlinChatUI", package: "HanlinSDK"),
+                .product(name: "SwiftStreamingMarkdown", package: "hanlin-streaming-markdown",
+                         condition: .when(platforms: [.iOS])),
                 .product(name: "HanlinChatCore", package: "HanlinSDK"),
                 .product(name: "HanlinPresentationKit", package: "HanlinSDK"),
                 "LorvexCloudSync",
