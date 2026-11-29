@@ -113,6 +113,73 @@ final class RichContentIntegrationTests: XCTestCase {
   }
 
   @MainActor
+  func testEditableTableCommitsOriginalStateAndNativeChartFitsTaskContent() throws {
+    continueAfterFailure = false
+    let language = try currentLanguage()
+    let app = launch(language)
+    let title = language.tablePrefix + String(UUID().uuidString.prefix(8))
+    let taskID = try createAndOpen(title, app: app, language: language)
+    reveal(app.buttons["task.richContent.edit"], app: app)
+    app.buttons["task.richContent.edit"].tap()
+    chooseTemplate("table", app: app)
+    let first = app.textFields["hanlin-rich-insert-first-column"]
+    XCTAssertTrue(first.waitForExistence(timeout: 5)); first.tap(); first.typeText(language.itemColumn)
+    let second = app.textFields["hanlin-rich-insert-second-column"]
+    second.tap(); second.typeText(language.countColumn)
+    app.textFields["hanlin-rich-insert-row-label-0"].tap()
+    app.textFields["hanlin-rich-insert-row-label-0"].typeText(language.tableItem)
+    app.textFields["hanlin-rich-insert-row-value-0"].tap()
+    app.textFields["hanlin-rich-insert-row-value-0"].typeText("2")
+    confirmInsertion(app)
+
+    chooseTemplate("chart", app: app)
+    let chartTitle = app.textFields["hanlin-rich-insert-title"]
+    XCTAssertTrue(chartTitle.waitForExistence(timeout: 5))
+    chartTitle.tap(); chartTitle.typeText(language.chartTitle)
+    app.textFields["hanlin-rich-insert-row-label-0"].tap()
+    app.textFields["hanlin-rich-insert-row-label-0"].typeText(language.chartCategory)
+    app.textFields["hanlin-rich-insert-row-value-0"].tap()
+    app.textFields["hanlin-rich-insert-row-value-0"].typeText("20")
+    confirmInsertion(app)
+    saveEditor(app)
+
+    let table = app.webViews.containing(.staticText, identifier: language.tableItem).firstMatch
+    let originalCell = table.staticTexts["2"].firstMatch
+    reveal(originalCell, app: app)
+    // Original upstream EditableTable selects on the first tap and edits on
+    // the second; Enter commits the cell, then Save Changes writes its state.
+    originalCell.tap(); originalCell.tap()
+    let edit = table.textFields.matching(NSPredicate(format: "value == %@", "2")).firstMatch
+    XCTAssertTrue(edit.waitForExistence(timeout: 5))
+    edit.tap(); edit.typeText(XCUIKeyboardKey.delete.rawValue + "3\n")
+    let commit = table.buttons["Save Changes"].firstMatch
+    reveal(commit, app: app); commit.tap()
+    waitForSaved(taskID, app: app)
+    XCTAssertFalse(element("lorvex-rich-save-error", app: app).exists)
+    XCTAssertFalse(element("hanlin-rich-document-error", app: app).exists)
+    XCTAssertTrue(table.staticTexts["3"].waitForExistence(timeout: 10))
+    capture(app, "Lorvex rich table \(language.rawValue) - original editable cell committed")
+
+    let chart = app.descendants(matching: .any).matching(NSPredicate(
+      format: "identifier BEGINSWITH %@", "openui-native-BarChart-")).firstMatch
+    reveal(chart, app: app)
+    XCTAssertGreaterThan(chart.frame.height, 120)
+    XCTAssertTrue(app.frame.contains(chart.frame))
+    capture(app, "Lorvex rich chart \(language.rawValue) - native original chart inside task")
+
+    closeDetail(app)
+    app.terminate()
+    app.launch()
+    try reopen(title, id: taskID, app: app, language: language)
+    let restored = app.webViews.containing(.staticText, identifier: language.tableItem).firstMatch
+    let restoredValue = restored.staticTexts["3"].firstMatch
+    reveal(restoredValue, app: app)
+    XCTAssertTrue(restoredValue.exists)
+    XCTAssertFalse(restored.staticTexts["2"].exists)
+    capture(app, "Lorvex rich table \(language.rawValue) - saved cell after process restart")
+  }
+
+  @MainActor
   private func launch(_ language: Language) -> XCUIApplication {
     let app = XCUIApplication()
     app.launchArguments = [
@@ -315,5 +382,11 @@ final class RichContentIntegrationTests: XCTestCase {
     var reminderField: String { self == .he ? "מקום המפגש" : "Meeting location" }
     var reminderValue: String { self == .he ? "כניסה ראשית" : "Main entrance" }
     var remindLaterAction: String { self == .he ? "הזכר לי בעוד 15 דקות" : "Remind me in 15 minutes" }
+    var tablePrefix: String { self == .he ? "טבלה עשירה " : "Rich table " }
+    var itemColumn: String { self == .he ? "פריט" : "Item" }
+    var countColumn: String { self == .he ? "כמות" : "Count" }
+    var tableItem: String { self == .he ? "כרטיסים" : "Tickets" }
+    var chartTitle: String { self == .he ? "תקציב האירוע" : "Event budget" }
+    var chartCategory: String { self == .he ? "נסיעה" : "Travel" }
   }
 }
