@@ -199,7 +199,9 @@ PACKAGE_METADATA: dict[str, PackageLicense] = {
 }
 
 
-LOCAL_SDK_REVISION = "018981a3af55f4e524c3c3886003991eb243e7c3"
+# Reviewed additive rich documents: original SDK LICENSE/NOTICE, package
+# manifests and bundled upstream OpenUI assets are unchanged from 018981a3.
+LOCAL_SDK_REVISION = "0452bec5bf14953020ff247fa6fdaae3509907c3"
 LOCAL_SDK_LOCK_PATH = ROOT.parents[1] / "HanlinSDK.lock.json"
 LOCAL_SDK_REPOSITORY = "https://github.com/davidpovarsky/hanlin-ai"
 
