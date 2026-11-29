@@ -182,6 +182,47 @@ final class RichContentIntegrationTests: XCTestCase {
     capture(app, "Lorvex rich table \(language.rawValue) - saved cell after process restart")
   }
 
+  /// A bounded replay of a retained, already-authored synthetic failure.
+  /// The release matrix still runs the three complete fresh-fixture methods.
+  @MainActor
+  func testPreservedTaskTypingDiagnostic() throws {
+    continueAfterFailure = false
+    let environment = ProcessInfo.processInfo.environment
+    guard let taskID = environment["LORVEX_RICH_DIAGNOSTIC_TASK_ID"],
+      let title = environment["LORVEX_RICH_DIAGNOSTIC_TASK_TITLE"],
+      let initialValue = environment["LORVEX_RICH_DIAGNOSTIC_INITIAL_VALUE"]
+    else {
+      throw XCTSkip("Only the explicit preserved-fixture diagnostic supplies this fixture.")
+    }
+    let language = try currentLanguage()
+    XCTAssertNotNil(UUID(uuidString: taskID))
+    XCTAssertTrue(title.hasPrefix(language.taskPrefix))
+    XCTAssertFalse(initialValue.isEmpty)
+    XCTAssertLessThan(initialValue.count, 512)
+    let app = launch(language)
+    try reopen(title, id: taskID, app: app, language: language)
+    let field = richField(language.fieldLabel, app: app)
+    reveal(field, app: app)
+    assertValue(initialValue, of: field)
+    capture(app, "Lorvex retained field diagnostic - original saved failure")
+    field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+    field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: initialValue.count)
+      + language.fieldValue + "\n")
+    assertValue(language.fieldValue, of: field)
+    waitForSaved(taskID, app: app)
+    capture(app, "Lorvex retained field diagnostic - full typed value saved")
+    closeDetail(app)
+    app.terminate()
+    app.launch()
+    try reopen(title, id: taskID, app: app, language: language)
+    let restoredField = richField(language.fieldLabel, app: app)
+    reveal(restoredField, app: app)
+    assertValue(language.fieldValue, of: restoredField)
+    waitForSaved(taskID, app: app)
+    capture(app, "Lorvex retained field diagnostic - full typed value after restart")
+    closeDetail(app)
+  }
+
   @MainActor
   private func launch(_ language: Language) -> XCUIApplication {
     let app = XCUIApplication()
