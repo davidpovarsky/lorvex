@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import {createHash,randomBytes} from 'node:crypto';
+import {createHash,randomBytes,randomUUID} from 'node:crypto';
 import {createCloudServer} from './server.mjs';
 
 // Runs the real HTTP/OAuth/sync boundary and the packaged canonical Swift
@@ -117,6 +117,17 @@ try{
   const richSummary=value(await call(token,'search_tasks',{query:'דרכון'})).tasks[0];
   assert.equal(richSummary.has_rich_content,true);assert.equal(richSummary.rich_content,undefined);
   assert.equal((await call(b.access_token,'set_rich_content',{id:task.id,clear:true})).isError,true);
+  const reminderID=randomUUID();
+  const reminderClock=String(Date.now()+2000)+'_0000_abcdef0123456789';
+  const reminderEnvelope={entity_type:'task_reminder',entity_id:reminderID,operation:'upsert',version:reminderClock,
+    device_id:'synthetic-native-rich',payload_schema_version:5,
+    payload:JSON.stringify({id:reminderID,task_id:task.id,created_at:'2026-11-29T12:00:00.000Z',reminder_at:'2026-12-03T10:00:00.000Z',version:reminderClock})};
+  assert.equal((await request('/v1/sync/push',{envelopes:[reminderEnvelope],request_id:'acceptance-native-reminder'},accounts[0].access_token)).status,200);
+  const reminderTask=value(await call(token,'set_rich_content',{id:task.id,reminder_id:reminderID,
+    source:'Bring the passport',plain_text:'דרכון לתזכורת',request_id:'acceptance-rich-reminder'})).task;
+  const reminderDocument=reminderTask.reminders.find(r=>r.id===reminderID).rich_content;
+  assert.equal(JSON.parse(reminderDocument).snapshot.identity.messageID,reminderID.toUpperCase());
+  assert.equal(reminderTask.rich_content,edited.rich_content,'Reminder content is independent of task content');
   proof.checks.original_sdk_rich_authoring_native_sync_and_scope=true;
   const prerequisite=value(await call(token,'create_task',{title:'תלות לבדיקה',request_id:'acceptance-prerequisite'})).task;
   const edgeArgs={id:task.id,depends_on_id:prerequisite.id,request_id:'acceptance-link'};
@@ -134,6 +145,8 @@ try{
   value(await call(token,'reopen_task',{id:task.id,request_id:'acceptance-reopen'}));
   assert.equal(value(await call(token,'get_task',{id:task.id})).task.status,'open');
   assert.equal(value(await call(token,'get_task',{id:task.id})).task.rich_content,edited.rich_content,'Canonical native lifecycle preserves full document');
+  assert.equal(value(await call(token,'get_task',{id:task.id})).task.reminders.find(r=>r.id===reminderID).rich_content,reminderDocument,
+    'Canonical native lifecycle preserves independent reminder document');
   proof.checks.rich_content_survives_canonical_lifecycle=true;
   proof.checks.real_canonical_dependencies_dates_search_lifecycle=true;
   const changes=await request('/v1/sync/changes?cursor=0&limit=200',undefined,accounts[0].access_token);
