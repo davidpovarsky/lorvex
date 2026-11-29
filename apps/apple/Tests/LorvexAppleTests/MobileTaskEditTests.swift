@@ -366,16 +366,17 @@ func mobileTaskEditPreservesConcurrentRichContentAndSavesOnlyAuthoredDraft() asy
   var titleDraft = MobileTaskEditDraft(task: original)
   titleDraft.title = "Title edited while a peer adds content"
   let peer = #"{"schemaVersion":1,"source":"Peer content","plainText":"Peer content","snapshot":{}}"#
-  _ = try await core.setTaskRichContent(taskID: original.id, richContent: peer)
+  let peerStored = try await core.setTaskRichContent(taskID: original.id, richContent: peer)
+  let peerPersisted = try #require(peerStored.richContent)
 
   #expect(await store.saveTaskEditDraft(titleDraft))
   let afterTitle = try await core.loadTask(id: original.id)
-  #expect(afterTitle.richContent == peer)
+  #expect(afterTitle.richContent == peerPersisted)
   #expect(afterTitle.notes == original.notes)
 
   var contentDraft = MobileTaskEditDraft(task: afterTitle)
   #expect(!contentDraft.hasUnsavedChanges())
-  let authored = #"{"schemaVersion":1,"source":"Edited content","plainText":"Edited content","snapshot":{}}"#
+  let authored = #"{"plainText":"Edited content","schemaVersion":1,"snapshot":{},"source":"Edited content"}"#
   contentDraft.richContent = authored
   #expect(contentDraft.hasUnsavedChanges())
   #expect(await store.saveTaskEditDraft(contentDraft))
