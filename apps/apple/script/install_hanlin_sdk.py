@@ -10,6 +10,18 @@ import tempfile
 from urllib.request import urlopen
 
 
+def sync_cloud_assets(host: Path, *, check: bool) -> None:
+    # Native and cloud consume the same immutable original SDK revision.
+    # The helper reads Git objects and never vendors an independent implementation.
+    command = [
+        sys.executable, str(host / "cloud/sync-hanlin-sdk.py"),
+        "--sdk-checkout", str(host / "Vendor/HanlinSDK"),
+    ]
+    if check:
+        command.append("--check")
+    subprocess.run(command, check=True)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
@@ -26,6 +38,7 @@ def main() -> None:
         if not installer.is_file():
             raise SystemExit("Run apps/apple/script/install_hanlin_sdk.py to install the pinned SDK first")
         subprocess.run([sys.executable, str(installer), *arguments, "--check"], check=True)
+        sync_cloud_assets(host, check=True)
         return
     if args.source_cache:
         arguments.extend(["--source-cache", str(args.source_cache.resolve())])
@@ -44,6 +57,7 @@ def main() -> None:
             (Path(directory) / filename).write_bytes(code)
         installer = Path(directory) / "install.py"
         subprocess.run([sys.executable, str(installer), *arguments], check=True)
+    sync_cloud_assets(host, check=False)
 
 
 if __name__ == "__main__":
