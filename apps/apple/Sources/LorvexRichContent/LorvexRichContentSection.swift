@@ -92,28 +92,24 @@ public struct LorvexRichContentSection: View {
     }
   }
 
-  /// Keep the title/status readable when actions need their own row on a phone
-  /// or at larger text sizes. The same controls and identities serve both layouts.
+  /// Explicit rows keep titles visible in a List at compact widths. Adaptive
+  /// Label/ideal-size fitting can otherwise collapse these labels to glyphs.
   private var contentHeader: some View {
-    ViewThatFits(in: .horizontal) {
-      HStack(alignment: .firstTextBaseline, spacing: 12) {
-        headerSummary
-        headerActions
-      }
-      .fixedSize(horizontal: true, vertical: false)
-      VStack(alignment: .leading, spacing: 8) {
-        headerSummary
-        headerActions
-      }
+    VStack(alignment: .leading, spacing: 4) {
+      headerSummary
+      headerActions
     }
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 
   private var headerSummary: some View {
     HStack(alignment: .firstTextBaseline, spacing: 8) {
-      Label(copy(reminder == nil ? "Task content" : "Reminder content"),
-            systemImage: "doc.richtext")
+      Image(systemName: "doc.richtext")
+        .accessibilityHidden(true)
+      Text(copy(reminder == nil ? "Task content" : "Reminder content"))
         .font(.headline)
+        .fixedSize(horizontal: false, vertical: true)
+        .layoutPriority(1)
       Spacer(minLength: 8)
       if saveTask != nil {
         ProgressView().controlSize(.small)
@@ -123,21 +119,27 @@ public struct LorvexRichContentSection: View {
           .accessibilityIdentifier("lorvex-rich-saved-\(identityKey)")
       }
     }
+    // A save progress transition must not change the input's vertical position.
+    .frame(minHeight: 24)
   }
 
   @ViewBuilder private var headerActions: some View {
     if editable {
       HStack(spacing: 12) {
         Button { beginEditing() } label: {
-          Label(copy(hasContent ? "Edit content" : "Add rich content"),
-                systemImage: hasContent ? "pencil" : "plus.circle")
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(minHeight: 44)
+          HStack(spacing: 8) {
+            Image(systemName: hasContent ? "pencil" : "plus.circle")
+              .accessibilityHidden(true)
+            Text(copy(hasContent ? "Edit content" : "Add rich content"))
+              .fixedSize(horizontal: false, vertical: true)
+          }
+          .frame(minHeight: 44)
         }
         .buttonStyle(.borderless)
         .disabled(saveTask != nil || (storedJSON != nil && document == nil))
         .accessibilityIdentifier(reminder == nil
           ? "task.richContent.edit" : "reminder.richContent.edit.\(identityKey)")
+        Spacer(minLength: 8)
         if hasContent {
           Menu {
             Button(copy("Remove rich content"), role: .destructive) { confirmsClear = true }
