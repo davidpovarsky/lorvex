@@ -155,7 +155,11 @@ final class RichContentIntegrationTests: XCTestCase {
     originalCell.tap(); originalCell.tap()
     let edit = table.textFields.matching(NSPredicate(format: "value == %@", "2")).firstMatch
     XCTAssertTrue(edit.waitForExistence(timeout: 5))
-    edit.tap(); edit.typeText(XCUIKeyboardKey.delete.rawValue + "3\n")
+    XCTAssertEqual(edit.value as? String, "2")
+    // The original cell already focuses its input. A third tap can hit the
+    // moving keyboard; type into the focused control without retargeting by value.
+    app.typeKey("a", modifierFlags: .command)
+    app.typeText("3\n")
     let commit = table.buttons["Save Changes"].firstMatch
     reveal(commit, app: app); commit.tap()
     waitForSaved(taskID, app: app)
