@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,writeFileSync,chmodSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {CloudStore} from './store.mjs';
+import {CloudStore,SCHEMA_VERSION} from './store.mjs';
 import {invokeCloudTool} from './tools.mjs';
 import {executeCanonicalTransition,runCanonicalProcess} from './canonical.mjs';
 
@@ -109,7 +109,7 @@ test('canonical schema3 output is preserved and unknown native schema is rejecte
  const row=s.get('SELECT payload_schema_version,version FROM entities WHERE account_id=? AND entity_type=? AND entity_id=?',a,'task',t.id);
  assert.equal(row.payload_schema_version,3);
  await assert.rejects(executeCanonicalTransition(s,a,'complete_task',{id:t.id},{execute:async input=>{
-   const out=response(input);out.envelopes[0].payload_schema_version=5;return out;
+   const out=response(input);out.envelopes[0].payload_schema_version=SCHEMA_VERSION+1;return out;
  }}),/invalid_canonical_envelope/);
  assert.equal(s.entity(a,'task',t.id).version,row.version);
 }));

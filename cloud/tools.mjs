@@ -3,7 +3,7 @@ import { CloudError } from './store.mjs';
 import {executeCanonicalTransition} from './canonical.mjs';
 import {requestFingerprint} from './request-fingerprint.mjs';
 import {hydrateCloudTask} from './task-result.mjs';
-import {richContentPatch,optionalRichContentPatch,taskRichSummary,richDocumentCatalog} from './rich-content.mjs';
+import {richContentPatch,optionalRichContentPatch,taskRichSummary,richDocumentCatalog,richContentPlainText} from './rich-content.mjs';
 
 const field=(type,more={})=>({type,...more});
 const str=max=>field('string',{maxLength:max,minLength:1});
@@ -166,7 +166,8 @@ function invokeValidatedTool(store,accountId,name,args) {
     if(args.list_id)list=list.filter(t=>t.list_id===args.list_id);
     if(args.priority)list=list.filter(t=>t.priority===args.priority);
     const term=(name==='search_tasks'?args.query:args.text)?.trim().toLowerCase();
-    if(term)list=list.filter(t=>[t.title,t.body,t.notes].some(x=>typeof x==='string'&&x.toLowerCase().includes(term)));
+    if(term)list=list.filter(t=>[t.title,t.body,t.notes,richContentPlainText(t.rich_content),
+      ...(t.reminders??[]).map(r=>richContentPlainText(r.rich_content))].some(x=>typeof x==='string'&&x.toLowerCase().includes(term)));
     answer=paginate(list,args);
   } else if(name==='get_task'){
     const t=store.entity(accountId,'task',args.id);
@@ -191,7 +192,7 @@ function invokeValidatedTool(store,accountId,name,args) {
   } else if(name==='get_list_detail'){
     const list=store.entity(accountId,'list',args.id);
     if(!list)throw new CloudError(404,'list_not_found');
-    answer={list,...paginate(tasks().filter(t=>t.list_id===args.id),{limit:args.limit??100})};
+    answer={list,...paginate(tasks().filter(t=>t.list_id===args.id).map(taskRichSummary),{limit:args.limit??100})};
   } else if(name==='list_events'){
     const from=validDay(args.from),to=validDay(args.to);
     if(from>to)throw new CloudError(422,'invalid_date_range');

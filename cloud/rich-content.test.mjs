@@ -103,3 +103,16 @@ test('list projections remain bounded while exact task reads retain the document
   assert.equal(summary.has_rich_content,true);assert.equal(summary.rich_content,undefined);
   assert.equal(f.call('get_task',{id:task.id}).task.rich_content,changed.rich_content);
 });
+test('search finds the human content of rich tasks and reminders without indexing the component source', t => {
+  const f=fixture(t),task=f.call('create_task',{title:'Task'}).task;
+  f.call('set_rich_content',{id:task.id,source:'ComponentSourceOnly',plain_text:'מטריה ייחודית'});
+  assert.equal(f.call('search_tasks',{query:'מטריה'}).tasks[0].id,task.id);
+  assert.equal(f.call('search_tasks',{query:'ComponentSourceOnly'}).tasks.length,0);
+  const reminderID='00000000-0000-7000-8000-000000000011';
+  f.store.writeEntity(f.account,'task_reminder',reminderID,{id:reminderID,task_id:task.id,
+    created_at:'2026-11-29T12:00:00.000Z',reminder_at:'2026-11-30T12:00:00.000Z'});
+  f.call('set_rich_content',{id:task.id,reminder_id:reminderID,source:'ReminderComponentOnly',plain_text:'Remember the passport'});
+  const found=f.call('search_tasks',{query:'passport'}).tasks[0];
+  assert.equal(found.id,task.id);assert.equal(found.rich_content,undefined);
+  assert.equal(found.reminders[0].rich_content,undefined);
+});

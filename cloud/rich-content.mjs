@@ -1,10 +1,17 @@
 import {CloudError} from './store.mjs';
-import {createRichDocument,encodeRichDocument,reidentifyRichDocument,richDocumentCatalog as sdkCatalog} from './hanlin-sdk/rich_document.mjs';
+import {createRichDocument,decodeRichDocument,encodeRichDocument,reidentifyRichDocument,richDocumentCatalog as sdkCatalog} from './hanlin-sdk/rich_document.mjs';
 
 export function richDocumentCatalog() {
   const task=['complete_task','reopen_task','start_task','pause_task','priority_high','priority_normal','priority_low'];
   return {...sdkCatalog(),hostActionIDs:{task,reminder:[...task,'reminder_later_15','cancel_reminder']},
     actionScope:'Actions apply only to the displayed task or its own reminder, after a user gesture in the original Hanlin renderer. Event parameters cannot select another task.'};
+}
+export function richContentPlainText(raw) {
+  if (!raw) return '';
+  try {
+    const document=decodeRichDocument(raw);
+    return document.snapshot.identity.appID==='lorvex'?document.plainText:'';
+  } catch { return ''; }
 }
 export function richContentPatch(task, {source,plain_text,clear=false}, reminder=null) {
   if (clear) {
