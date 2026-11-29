@@ -33,7 +33,8 @@ final class RichContentIntegrationTests: XCTestCase {
     let check = app.switches[language.checklistItem].firstMatch
     reveal(check, app: app)
     XCTAssertEqual(check.value as? String, "0")
-    check.tap()
+    capture(app, "Lorvex rich task \(language.rawValue) - original checklist before tap")
+    tapActualSwitch(in: check, app: app)
     assertValue("1", of: check)
     waitForSaved(taskID, app: app)
     capture(app, "Lorvex rich task \(language.rawValue) - real control state before reopen")
@@ -394,6 +395,28 @@ final class RichContentIntegrationTests: XCTestCase {
   private func richAction(_ title: String, app: XCUIApplication) -> XCUIElement {
     app.buttons.matching(NSPredicate(
       format: "identifier BEGINSWITH %@ AND label == %@", "openui-native-Button-", title)).firstMatch
+  }
+
+  @MainActor
+  private func tapActualSwitch(in row: XCUIElement, app: XCUIApplication) {
+    // SwiftUI exposes both a labeled row and the smaller UIKit switch. A row
+    // center can land on its inert label. Use the actual control, including RTL.
+    let bounds = row.frame.insetBy(dx: -4, dy: -4)
+    func isInnerControl(_ candidate: XCUIElement) -> Bool {
+      !candidate.frame.isEmpty && candidate.frame.width < row.frame.width / 2
+        && bounds.contains(candidate.frame)
+    }
+    let descendants = row.descendants(matching: .switch)
+      .allElementsBoundByIndex.filter(isInnerControl)
+    // Some OS accessibility snapshots expose the UIKit control beside the
+    // labeled row instead of below it. Its observed contained frame still scopes
+    // the target uniquely; no absolute screen position or trailing edge is used.
+    let controls = descendants.isEmpty
+      ? app.switches.allElementsBoundByIndex.filter(isInnerControl) : descendants
+    XCTAssertEqual(controls.count, 1, "The labeled row must contain one physical switch.")
+    guard controls.count == 1 else { return }
+    XCTAssertTrue(controls[0].isHittable)
+    controls[0].tap()
   }
 
   @MainActor

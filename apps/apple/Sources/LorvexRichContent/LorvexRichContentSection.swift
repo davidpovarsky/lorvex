@@ -45,34 +45,7 @@ public struct LorvexRichContentSection: View {
 
   public var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      HStack {
-        Label(copy(reminder == nil ? "Task content" : "Reminder content"),
-              systemImage: "doc.richtext")
-          .font(.headline)
-        Spacer()
-        if saveTask != nil {
-          ProgressView().controlSize(.small)
-        } else if hasContent && pending == nil && error == nil {
-          Text(copy("Saved")).font(.caption).foregroundStyle(.secondary)
-            .accessibilityIdentifier("lorvex-rich-saved-\(identityKey)")
-        }
-        if editable {
-          Button { beginEditing() } label: {
-            Label(copy(hasContent ? "Edit content" : "Add rich content"),
-                  systemImage: hasContent ? "pencil" : "plus.circle")
-          }
-          .buttonStyle(.borderless)
-          .disabled(saveTask != nil || (storedJSON != nil && document == nil))
-          .accessibilityIdentifier(reminder == nil
-            ? "task.richContent.edit" : "reminder.richContent.edit.\(identityKey)")
-          if hasContent {
-            Menu {
-              Button(copy("Remove rich content"), role: .destructive) { confirmsClear = true }
-            } label: { Image(systemName: "ellipsis.circle").accessibilityLabel(copy("More")) }
-            .disabled(saveTask != nil)
-          }
-        }
-      }
+      contentHeader
       if hasContent {
         liveFields
         if let document {
@@ -116,6 +89,67 @@ public struct LorvexRichContentSection: View {
       }
     } message: {
       Text(copy("The original notes will remain."))
+    }
+  }
+
+  /// Keep the title/status readable when actions need their own row on a phone
+  /// or at larger text sizes. The same controls and identities serve both layouts.
+  private var contentHeader: some View {
+    ViewThatFits(in: .horizontal) {
+      HStack(alignment: .firstTextBaseline, spacing: 12) {
+        headerSummary
+        headerActions
+      }
+      .fixedSize(horizontal: true, vertical: false)
+      VStack(alignment: .leading, spacing: 8) {
+        headerSummary
+        headerActions
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  private var headerSummary: some View {
+    HStack(alignment: .firstTextBaseline, spacing: 8) {
+      Label(copy(reminder == nil ? "Task content" : "Reminder content"),
+            systemImage: "doc.richtext")
+        .font(.headline)
+      Spacer(minLength: 8)
+      if saveTask != nil {
+        ProgressView().controlSize(.small)
+      } else if hasContent && pending == nil && error == nil {
+        Text(copy("Saved")).font(.caption).foregroundStyle(.secondary)
+          .fixedSize()
+          .accessibilityIdentifier("lorvex-rich-saved-\(identityKey)")
+      }
+    }
+  }
+
+  @ViewBuilder private var headerActions: some View {
+    if editable {
+      HStack(spacing: 12) {
+        Button { beginEditing() } label: {
+          Label(copy(hasContent ? "Edit content" : "Add rich content"),
+                systemImage: hasContent ? "pencil" : "plus.circle")
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(minHeight: 44)
+        }
+        .buttonStyle(.borderless)
+        .disabled(saveTask != nil || (storedJSON != nil && document == nil))
+        .accessibilityIdentifier(reminder == nil
+          ? "task.richContent.edit" : "reminder.richContent.edit.\(identityKey)")
+        if hasContent {
+          Menu {
+            Button(copy("Remove rich content"), role: .destructive) { confirmsClear = true }
+          } label: {
+            Image(systemName: "ellipsis.circle")
+              .frame(minWidth: 44, minHeight: 44)
+              .accessibilityLabel(copy("More"))
+          }
+          .buttonStyle(.borderless)
+          .disabled(saveTask != nil)
+        }
+      }
     }
   }
 
