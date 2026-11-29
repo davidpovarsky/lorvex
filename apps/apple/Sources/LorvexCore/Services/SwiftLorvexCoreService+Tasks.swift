@@ -168,6 +168,7 @@ extension SwiftLorvexCoreService {
         id: draft.id,
         title: draft.title.map { .set($0) } ?? .unset,
         body: draft.notes.map { .set($0) } ?? .unset,
+        richContent: draft.richContent,
         rawInput: draft.rawInput,
         listId: draft.listID.map { .set($0) } ?? .unset,
         tagsSet: draft.tags,

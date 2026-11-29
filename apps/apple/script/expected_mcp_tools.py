@@ -75,6 +75,8 @@ EXPECTED_MCP_TOOLS = {
     "get_setup_status",
     "get_sync_status",
     "get_task",
+    "get_rich_content_catalog",
+    "set_rich_content",
     "get_upcoming_task_reminders",
     "get_upcoming_tasks",
     "get_weekly_brief",

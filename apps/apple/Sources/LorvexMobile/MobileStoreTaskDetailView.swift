@@ -1,4 +1,5 @@
 import LorvexCore
+import LorvexRichContent
 import SwiftUI
 
 struct MobileStoreTaskDetailView: View {
@@ -38,6 +39,18 @@ struct MobileStoreTaskDetailView: View {
       removeChecklistItem: { item in _ = await removeChecklistItem(item) },
       addReminder: { date in _ = await addReminder(date) },
       removeReminder: { reminder in _ = await removeReminder(reminder) },
+      saveRichContent: { reminderID, content in
+        guard await store.saveRichContent(
+          taskID: task.id, reminderID: reminderID, encodedJSON: content) else {
+          throw LorvexRichContentError.saveFailed
+        }
+      },
+      performRichAction: { action, reminderID in
+        guard await store.performRichContentAction(
+          action, taskID: task.id, reminderID: reminderID) else {
+          throw LorvexRichContentError.saveFailed
+        }
+      },
       resolveDependencyTasks: resolveDependencyTasks,
       dependencyRefreshKey: store.taskWorkspaceRevision,
       completeDependency: { dependency in _ = await store.completeTask(dependency.id) },

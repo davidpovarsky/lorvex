@@ -18,6 +18,7 @@ let package = Package(
         .library(name: "LorvexCore", targets: ["LorvexCore"]),
         .library(name: "LorvexCloudSync", targets: ["LorvexCloudSync"]),
         .library(name: "LorvexMarkdownUI", targets: ["LorvexMarkdownUI"]),
+        .library(name: "LorvexRichContent", targets: ["LorvexRichContent"]),
         .library(name: "LorvexMobile", targets: ["LorvexMobile"]),
         .library(name: "LorvexHanlinAgent", targets: ["LorvexHanlinAgent"]),
         .library(name: "LorvexSystemIntents", targets: ["LorvexSystemIntents"]),
@@ -92,6 +93,16 @@ let package = Package(
             ]
         ),
         .target(
+            name: "LorvexRichContent",
+            dependencies: [
+                "LorvexCore",
+                .product(name: "HanlinPresentationKit", package: "HanlinSDK"),
+                .product(name: "HanlinRichUI", package: "HanlinSDK"),
+                .product(name: "HanlinChatUI", package: "HanlinSDK")
+            ],
+            resources: [.process("Resources")]
+        ),
+        .target(
             name: "LorvexCloudSync",
             dependencies: [
                 "LorvexCore",
@@ -122,6 +133,7 @@ let package = Package(
             dependencies: [
                 .product(name: "TaskVisualizationKit", package: "task-visualization-kit"),
                 "LorvexCore",
+                "LorvexRichContent",
                 "LorvexCloudSync",
                 "LorvexMarkdownUI",
                 "LorvexWidgetKitSupport",
@@ -148,6 +160,7 @@ let package = Package(
             name: "LorvexApple",
             dependencies: [
                 "LorvexCore",
+                "LorvexRichContent",
                 "LorvexCloudSync",
                 "LorvexMarkdownUI",
                 "LorvexSystemIntents",
@@ -174,6 +187,7 @@ let package = Package(
             name: "LorvexHanlinAgent",
             dependencies: [
                 "LorvexCore",
+                "LorvexRichContent",
                 .product(name: "HanlinHostContracts", package: "HanlinSDK"),
                 .product(name: "HanlinAgentCore", package: "HanlinSDK"),
                 .product(name: "HanlinPersistenceAdapters", package: "HanlinSDK"),
@@ -217,6 +231,7 @@ let package = Package(
             name: "LorvexMCPHost",
             dependencies: [
                 "LorvexCore",
+                "LorvexRichContent",
                 .product(name: "MCP", package: "swift-sdk")
             ]
         ),
@@ -263,6 +278,15 @@ let package = Package(
                 .product(name: "HanlinPlatformContracts", package: "HanlinSDK"),
                 .product(name: "HanlinChatCore", package: "HanlinSDK"),
                 .product(name: "AISDKProviderUtils", package: "swift-ai-sdk")
+            ]
+        ),
+        .testTarget(
+            name: "LorvexRichContentTests",
+            dependencies: [
+                "LorvexRichContent",
+                "LorvexCore",
+                .product(name: "HanlinPresentationKit", package: "HanlinSDK"),
+                .product(name: "HanlinRichUI", package: "HanlinSDK")
             ]
         ),
         .testTarget(

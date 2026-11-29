@@ -1,5 +1,6 @@
 import Foundation
 import LorvexCore
+import LorvexRichContent
 import HanlinAgentCore
 import HanlinHostContracts
 import HanlinPlatformContracts
@@ -23,6 +24,11 @@ public struct LorvexHanlinArgs: Decodable, Sendable {
   public var name: String?
   public var description: String?
   public var notes: String?
+  public var source: String?
+  public var plainText: String?
+  public var reminderId: String?
+  public var clear: Bool?
+  public var resetState: Bool?
   public var priority: Int?
   public var limit: Int?
   public var offset: Int?
@@ -49,7 +55,7 @@ public struct LorvexHanlinArgs: Decodable, Sendable {
   public var includeInactive: Bool?
 
   var targetIDs: [String] {
-    [id, dependentId, prerequisiteId].compactMap { $0 }
+    [id, reminderId, dependentId, prerequisiteId].compactMap { $0 }
   }
 }
 
@@ -190,7 +196,7 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
   ) async -> LorvexHanlinRemoteToolResult {
     if let previous = remoteReceipts[remoteRequestID] { return previous }
     guard remoteRequestID.utf8.count >= 12, remoteRequestID.utf8.count <= 128,
-          argumentsJSON.count <= 50_000,
+          argumentsJSON.count <= 150_000,
           let spec = LorvexHanlinToolCatalog.specs.first(where: { $0.alias == name }),
           let schema = try? spec.schemaJSON() else {
       return .init(text: "Invalid remote tool or request identity", isError: true)
@@ -263,10 +269,18 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
         status: a.status ?? "all", listID: a.listId, priority: a.priority,
         text: a.text, limit: a.limit ?? 100, offset: a.offset ?? 0)
       return try Self.encode([
-        "tasks": page.tasks.map(Self.taskData),
+        "tasks": page.tasks.map { Self.taskData($0, includeDocument: false) },
         "totalMatching": page.totalMatching, "truncated": page.truncated,
         "nextOffset": page.nextOffset as Any? ?? NSNull()
       ])
+    case "get_rich_content_catalog":
+      return try LorvexRichDocumentAdapter.catalogJSON()
+    case "set_rich_content":
+      guard let id = a.id else { throw HanlinHostError.invalidArguments }
+      let task = try await LorvexRichDocumentAdapter.setSource(
+        core: core, taskID: id, reminderID: a.reminderId,
+        source: a.source, plainText: a.plainText, clear: a.clear ?? false, resetState: a.resetState ?? false)
+      return try Self.encode(["task": Self.taskData(task)])
     case "get_task":
       guard let id = a.id else { throw HanlinHostError.invalidArguments }
       return try Self.encode(["task": Self.taskData(try await core.loadTask(id: id))])
@@ -274,7 +288,7 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
       guard let query = a.query else { throw HanlinHostError.invalidArguments }
       let page = try await core.searchTasks(query: query, status: a.status ?? "all",
                                              limit: a.limit ?? 100, offset: 0)
-      return try Self.encode(["tasks": page.tasks.map(Self.taskData),
+      return try Self.encode(["tasks": page.tasks.map { Self.taskData($0, includeDocument: false) },
                               "totalMatching": page.totalMatching, "truncated": page.truncated])
     case "get_summary":
       let page = try await core.listTasks(
@@ -339,7 +353,7 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
       guard let id = a.id else { throw HanlinHostError.invalidArguments }
       let page = try await core.loadListDetail(id: id, limit: a.limit ?? 100, offset: 0)
       return try Self.encode(["list": Self.listData(page.list),
-                              "tasks": page.tasks.map(Self.taskData),
+                              "tasks": page.tasks.map { Self.taskData($0, includeDocument: false) },
                               "totalMatching": page.totalMatching, "truncated": page.truncated])
     case "list_events":
       guard let from = a.from, let to = a.to else { throw HanlinHostError.invalidArguments }
@@ -451,9 +465,13 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
     formatter.formatOptions = [.withInternetDateTime]
     return formatter.string(from: date)
   }
-  private static func taskData(_ task: LorvexTask) -> [String: Any] {
-    [
-      "id": task.id, "title": task.title, "notes": task.notes,
+  private static func taskData(
+    _ task: LorvexTask, includeDocument: Bool = true
+  ) -> [String: Any] {
+    var value: [String: Any] = [
+      "id": task.id, "title": task.title,
+      "notes": includeDocument ? task.notes : String(task.notes.prefix(500)),
+      "has_rich_content": task.richContent != nil,
       "priority": task.priority.tier, "status": task.status.rawValue,
       "listId": task.listID as Any? ?? NSNull(),
       "dueDate": timestamp(task.dueDate),
@@ -461,6 +479,14 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
       "estimatedMinutes": task.estimatedMinutes as Any? ?? NSNull(),
       "tags": task.tags, "dependsOn": task.dependsOn
     ]
+    if includeDocument {
+      value["rich_content"] = task.richContent as Any? ?? NSNull()
+      value["reminders"] = task.reminders.map { reminder -> [String: Any] in
+        ["id": reminder.id, "reminder_at": reminder.reminderAt,
+         "rich_content": reminder.richContent as Any? ?? NSNull()]
+      }
+    }
+    return value
   }
   private static func listData(_ list: LorvexList) -> [String: Any] {
     [

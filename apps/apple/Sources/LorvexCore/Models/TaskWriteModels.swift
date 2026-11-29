@@ -57,6 +57,7 @@ public struct TaskUpdateDraft: Equatable, Sendable {
   public var id: LorvexTask.ID
   public var title: String?
   public var notes: String?
+  public var richContent: Patch<String>
   public var listID: LorvexList.ID?
   public var priority: LorvexTask.Priority?
   public var estimatedMinutes: Patch<Int>
@@ -83,6 +84,7 @@ public struct TaskUpdateDraft: Equatable, Sendable {
     id: LorvexTask.ID,
     title: String? = nil,
     notes: String? = nil,
+    richContent: Patch<String> = .unset,
     listID: LorvexList.ID? = nil,
     priority: LorvexTask.Priority? = nil,
     estimatedMinutes: Patch<Int> = .unset,
@@ -98,6 +100,7 @@ public struct TaskUpdateDraft: Equatable, Sendable {
     self.id = id
     self.title = title
     self.notes = notes
+    self.richContent = richContent
     self.listID = listID
     self.priority = priority
     self.estimatedMinutes = estimatedMinutes

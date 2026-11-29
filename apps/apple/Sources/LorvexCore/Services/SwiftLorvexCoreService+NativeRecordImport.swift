@@ -155,6 +155,11 @@ extension SwiftLorvexCoreService {
       plannedTime: try task.plannedTimeRange(),
       availableFrom: availableFrom, tags: tags, dependsOn: dependenciesToApply, listId: listId)
 
+    if let rich = task.richContent {
+      _ = try self.performTaskUpdate(
+        db, hlc: hlc, deviceId: deviceId,
+        input: TaskUpdateInput(id: task.id, richContent: .set(rich)))
+    }
     let now = SyncTimestampFormat.syncTimestampNow()
     try self.restoreImportedChecklistInTx(db, hlc: hlc, deviceId: deviceId, task: task, now: now)
     try self.restoreImportedRemindersInTx(db, hlc: hlc, deviceId: deviceId, task: task, now: now)
@@ -296,7 +301,8 @@ extension SwiftLorvexCoreService {
           db, hlc: hlc, deviceId: deviceId, taskID: task.id, reminderID: reminderID,
           reminderAt: reminderAt, dismissedAt: reminder.dismissedAt,
           cancelledAt: reminder.cancelledAt, createdAt: reminder.createdAt ?? now,
-          originalLocalTime: reminder.originalLocalTime, originalTz: reminder.originalTz)
+          originalLocalTime: reminder.originalLocalTime, originalTz: reminder.originalTz,
+          richContent: reminder.richContent)
       }
     }
   }

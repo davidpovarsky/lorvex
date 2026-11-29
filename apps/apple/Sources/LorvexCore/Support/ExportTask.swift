@@ -48,6 +48,7 @@ public struct ExportTaskReminder: Codable, Sendable {
   public var createdAt: String?
   public var originalLocalTime: String?
   public var originalTz: String?
+  public var richContent: String?
 
   public init(
     id: String,
@@ -56,7 +57,8 @@ public struct ExportTaskReminder: Codable, Sendable {
     cancelledAt: String? = nil,
     createdAt: String? = nil,
     originalLocalTime: String? = nil,
-    originalTz: String? = nil
+    originalTz: String? = nil,
+    richContent: String? = nil
   ) {
     self.id = id
     self.reminderAt = reminderAt
@@ -65,6 +67,7 @@ public struct ExportTaskReminder: Codable, Sendable {
     self.createdAt = createdAt
     self.originalLocalTime = originalLocalTime
     self.originalTz = originalTz
+    self.richContent = richContent
   }
 
   public init(from reminder: TaskReminder) {
@@ -75,6 +78,7 @@ public struct ExportTaskReminder: Codable, Sendable {
     createdAt = reminder.createdAt
     originalLocalTime = reminder.originalLocalTime
     originalTz = reminder.originalTz
+    richContent = reminder.richContent
   }
 }
 
@@ -140,6 +144,7 @@ public struct ExportTask: Codable, Sendable {
   public var title: String
   /// Task body. Omitted from the export when empty.
   public var notes: String?
+  public var richContent: String?
   public var priority: String
   public var status: String
   public var dueDate: String?
@@ -181,6 +186,7 @@ public struct ExportTask: Codable, Sendable {
     id: String,
     title: String,
     notes: String? = nil,
+    richContent: String? = nil,
     priority: String,
     status: String,
     dueDate: String?,
@@ -209,6 +215,7 @@ public struct ExportTask: Codable, Sendable {
     self.id = id
     self.title = title
     self.notes = notes
+    self.richContent = richContent
     self.priority = priority
     self.status = status
     self.dueDate = dueDate
@@ -239,6 +246,7 @@ public struct ExportTask: Codable, Sendable {
     id = task.id
     title = task.title
     notes = task.notes.isEmpty ? nil : task.notes
+    richContent = task.richContent
     priority = task.priority.rawValue
     status = task.status.rawValue
     // All timestamps carry the fractional-millisecond `Z` precision the core
@@ -277,6 +285,7 @@ public struct ExportTask: Codable, Sendable {
     "dependsOn", "listID", "aiNotes", "checklist",
     "reminders", "recurrence", "recurrenceExceptions", "deferCount", "lastDeferReason",
     "lastDeferredAt", "completedAt", "createdAt", "updatedAt", "archivedAt",
+    "richContent", "remindersJSON",
   ]
 
   var csvRow: [String] {
@@ -301,7 +310,9 @@ public struct ExportTask: Codable, Sendable {
       (recurrenceExceptions ?? []).joined(separator: "|"),
       deferCount.map(String.init) ?? "",
       lastDeferReason ?? "", lastDeferredAt ?? "", completedAt ?? "", createdAt ?? "",
-      updatedAt ?? "", archivedAt ?? "",
+      updatedAt ?? "", archivedAt ?? "", richContent ?? "",
+      reminders.flatMap { try? JSONEncoder().encode($0) }
+        .flatMap { String(data: $0, encoding: .utf8) } ?? "",
     ]
   }
 }

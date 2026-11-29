@@ -739,6 +739,11 @@
     },
     "required": []
   },
+  "get_rich_content_catalog": {
+    "advertises_idempotency_key": false,
+    "properties": {},
+    "required": []
+  },
   "get_session_context": {
     "advertises_idempotency_key": false,
     "properties": {},
@@ -1142,6 +1147,21 @@
     "required": [
       "key",
       "value"
+    ]
+  },
+  "set_rich_content": {
+    "advertises_idempotency_key": true,
+    "properties": {
+      "clear": "boolean",
+      "id": "string",
+      "idempotency_key": "string",
+      "plain_text": "string",
+      "reminder_id": "string",
+      "reset_state": "boolean",
+      "source": "string"
+    },
+    "required": [
+      "id"
     ]
   },
   "set_task_ai_notes": {

@@ -229,6 +229,8 @@ extension LorvexImportIssue.Part {
       String(localized: "data_import.issue.part.list", defaultValue: "list", table: "Localizable", bundle: CoreL10n.bundle)
     case .checklist:
       String(localized: "data_import.issue.part.checklist", defaultValue: "checklist", table: "Localizable", bundle: CoreL10n.bundle)
+    case .richContent:
+      String(localized: "data_import.issue.part.rich_content", defaultValue: "rich content", table: "Localizable", bundle: CoreL10n.bundle)
     case .reminders:
       String(localized: "data_import.issue.part.reminders", defaultValue: "reminders", table: "Localizable", bundle: CoreL10n.bundle)
     case .recurrence:

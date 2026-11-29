@@ -55,6 +55,11 @@ public enum LorvexHanlinToolCatalog {
                    "list_id": .text(128), "priority": .integer(1,3),
                    "text": .optionalText(250), "limit": .integer(1,200),
                    "offset": .integer(0,50000)]),
+    .init("get_rich_content_catalog", "Read the original Hanlin component catalog, source syntax, saved-state limits and allowed task/reminder actions before authoring rich content"),
+    .init("set_rich_content", "Save rich content inside a task or reminder. Read get_rich_content_catalog first. Supply source plus plain_text, or clear:true alone. Explicit reset_state:true resets saved input values; otherwise values survive. The host creates identity and original catalog; existing notes are retained.",
+          writes: true, fields: ["id": .text(128), "reminder_id": .text(128),
+                                "source": .optionalText(65536), "plain_text": .optionalText(65536),
+                                "clear": .flag, "reset_state": .flag], required: ["id"]),
     .init("get_task", "Read one task by its exact ID", fields: ["id": .text(128)], required: ["id"]),
     .init("search_tasks", "Full-text search for tasks", fields: [
       "query": .text(250), "status": .choices(["all","open","completed","cancelled","someday"]),

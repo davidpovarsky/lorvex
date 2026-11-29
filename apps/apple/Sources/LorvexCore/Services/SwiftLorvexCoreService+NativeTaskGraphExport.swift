@@ -202,7 +202,7 @@ extension SwiftLorvexCoreService {
       checklistItems: checklistItems,
       reminders: reminders,
       tombstones: tombstones,
-      payloadShadows: payloadShadows)
+      payloadShadows: try NativeTaskGraphRichContent.exportShadows(db, preserving: payloadShadows))
     let knownListIDs = Set(try String.fetchAll(db, sql: "SELECT id FROM lists"))
     let knownTagIDs = Set(try String.fetchAll(db, sql: "SELECT id FROM tags"))
     do {

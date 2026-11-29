@@ -3839,6 +3839,7 @@ The MCP host exposes tools across these domains:
 | **Checklists** | `add_task_checklist_item`, `update_task_checklist_item`, `toggle_task_checklist_item`, `reorder_task_checklist_items`, `remove_task_checklist_item` |
 | **Recurrence** | `set_task_recurrence`, `remove_task_recurrence`, `add_task_recurrence_exception`, `remove_task_recurrence_exception` |
 | **Reminders** | `add_task_reminder`, `set_task_reminders`, `remove_task_reminder`, `get_due_task_reminders`, `get_upcoming_task_reminders` |
+| **Rich task and reminder content** | `get_rich_content_catalog`, `set_rich_content` |
 | **AI context** | `set_task_ai_notes`, `set_list_ai_notes` |
 | **Tasks handed to the assistant** | `delegate_task`, `return_task`, `clear_task_delegation` |
 | **Dependencies** | `get_dependency_graph`, `get_upcoming_tasks` |

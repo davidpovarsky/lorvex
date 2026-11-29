@@ -71,6 +71,7 @@ enum SwiftLorvexTaskDeserializers {
       id: try requiredString(object, key: "id", path: "task.id"),
       title: try requiredString(object, key: "title", path: "task.title"),
       notes: object["body"] as? String ?? "",
+      richContent: object["rich_content"] as? String,
       aiNotes: object["ai_notes"] as? String,
       rawInput: object["raw_input"] as? String,
       priority: try priority(from: object["priority"]),
@@ -195,7 +196,8 @@ enum SwiftLorvexTaskDeserializers {
         cancelledAt: row["cancelled_at"] as? String,
         createdAt: row["created_at"] as? String,
         originalLocalTime: row["original_local_time"] as? String,
-        originalTz: row["original_tz"] as? String)
+        originalTz: row["original_tz"] as? String,
+        richContent: row["rich_content"] as? String)
     }
   }
 

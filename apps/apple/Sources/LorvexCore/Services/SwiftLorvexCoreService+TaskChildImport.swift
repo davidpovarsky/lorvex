@@ -36,7 +36,8 @@ extension SwiftLorvexCoreService {
         db, hlc: hlc, deviceId: deviceId, taskID: taskID, reminderID: reminderID,
         reminderAt: reminderAt, dismissedAt: reminder.dismissedAt,
         cancelledAt: reminder.cancelledAt, createdAt: reminder.createdAt ?? now,
-        originalLocalTime: reminder.originalLocalTime, originalTz: reminder.originalTz)
+        originalLocalTime: reminder.originalLocalTime, originalTz: reminder.originalTz,
+        richContent: reminder.richContent)
     }
   }
 
@@ -110,8 +111,9 @@ extension SwiftLorvexCoreService {
   func upsertImportedReminderRow(
     _ db: Database, hlc: HlcSession, deviceId: String, taskID: String, reminderID: String,
     reminderAt: String, dismissedAt: String?, cancelledAt: String?, createdAt: String,
-    originalLocalTime: String?, originalTz: String?
+    originalLocalTime: String?, originalTz: String?, richContent: String? = nil
   ) throws {
+    let rich = try richContent.map(RichContentDocument.canonicalJSON)
     try Self.requireCanonicalImportedUUID(reminderID, field: "reminder ID")
     try Self.assertImportedChildIdentityCanWrite(
       db, table: "task_reminders", ownerColumn: "task_id",
@@ -151,8 +153,8 @@ extension SwiftLorvexCoreService {
       sql: """
         INSERT INTO task_reminders (
           id, task_id, reminder_at, dismissed_at, cancelled_at, version,
-          created_at, original_local_time, original_tz
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          created_at, original_local_time, original_tz, rich_content
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
           task_id = excluded.task_id,
           reminder_at = excluded.reminder_at,
@@ -161,12 +163,13 @@ extension SwiftLorvexCoreService {
           version = excluded.version,
           created_at = excluded.created_at,
           original_local_time = excluded.original_local_time,
-          original_tz = excluded.original_tz
+          original_tz = excluded.original_tz,
+          rich_content = COALESCE(excluded.rich_content, task_reminders.rich_content)
         WHERE excluded.version > task_reminders.version
         """,
       arguments: [
         reminderID, taskID, canonicalReminderAt, canonicalDismissedAt, canonicalCancelledAt,
-        version, canonicalCreatedAt, originalLocalTime, originalTz,
+        version, canonicalCreatedAt, originalLocalTime, originalTz, rich,
       ])
     if db.changesCount == 0 {
       let winner = try String.fetchOne(

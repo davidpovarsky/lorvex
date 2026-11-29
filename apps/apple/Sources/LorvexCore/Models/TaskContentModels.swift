@@ -35,6 +35,7 @@ public struct TaskReminder: Identifiable, Equatable, Sendable {
   public var createdAt: String?
   public var originalLocalTime: String?
   public var originalTz: String?
+  public var richContent: String?
 
   public init(
     id: String,
@@ -44,7 +45,8 @@ public struct TaskReminder: Identifiable, Equatable, Sendable {
     cancelledAt: String? = nil,
     createdAt: String? = nil,
     originalLocalTime: String? = nil,
-    originalTz: String? = nil
+    originalTz: String? = nil,
+    richContent: String? = nil
   ) {
     self.id = id
     self.reminderAt = reminderAt
@@ -54,5 +56,6 @@ public struct TaskReminder: Identifiable, Equatable, Sendable {
     self.createdAt = createdAt
     self.originalLocalTime = originalLocalTime
     self.originalTz = originalTz
+    self.richContent = richContent
   }
 }

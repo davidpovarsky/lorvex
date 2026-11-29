@@ -104,6 +104,11 @@ public struct LorvexTask: Identifiable, Equatable, Sendable {
   public let id: String
   public var title: String
   public var notes: String
+  /// Original SDK document JSON; legacy notes remain untouched.
+  public var richContent: String?
+  public var contentPlainText: String {
+    RichContentDocument.plainText(richContent) ?? notes
+  }
   public var aiNotes: String?
   /// The user's verbatim original capture text (the `tasks.raw_input`
   /// column), preserved alongside the AI-parsed `title`/`notes` so a client
@@ -171,6 +176,7 @@ public struct LorvexTask: Identifiable, Equatable, Sendable {
     id: String,
     title: String,
     notes: String,
+    richContent: String? = nil,
     aiNotes: String? = nil,
     rawInput: String? = nil,
     priority: Priority,
@@ -201,6 +207,7 @@ public struct LorvexTask: Identifiable, Equatable, Sendable {
     self.id = id
     self.title = title
     self.notes = notes
+    self.richContent = richContent
     self.aiNotes = aiNotes
     self.rawInput = rawInput
     self.priority = priority

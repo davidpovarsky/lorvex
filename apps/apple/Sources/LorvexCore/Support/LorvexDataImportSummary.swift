@@ -24,6 +24,7 @@ public struct LorvexImportIssue: Sendable, Equatable {
     case plannedTime
     case list
     case checklist
+    case richContent
     case reminders
     case recurrence
     case dependencies

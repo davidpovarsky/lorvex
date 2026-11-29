@@ -19,7 +19,7 @@ struct MobileTaskMatrixView: View {
   private var filtered: [MobileTaskMatrixEntry] {
     let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
     return query.isEmpty ? entries : entries.filter {
-      $0.task.title.localizedStandardContains(query) || $0.task.notes.localizedStandardContains(query)
+      $0.task.title.localizedStandardContains(query) || $0.task.contentPlainText.localizedStandardContains(query)
     }
   }
 
