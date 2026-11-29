@@ -55,6 +55,29 @@ final class RichContentStoreTests: XCTestCase {
     }
   }
 
+  func testSearchIncludesHumanRichTextAlongsideLegacyFTSHitsAndExcludesDSL() throws {
+    let store = try TestSupport.freshStore()
+    try store.writer.write { db in
+      let document = try canonicalizeJSON(.object([
+        "schemaVersion": .int(1), "source": .string("runtimeOnlyZZ"),
+        "plainText": .string("quartz שלום"), "snapshot": .object([:]),
+      ]))
+      _ = try TaskRepo.Write.createTask(db, params: TaskCreateParams(
+        id: "rich-search", title: "Project", status: "open", version: first, now: now,
+        body: "legacy", richContent: document))
+      _ = try TaskRepo.Write.createTask(db, params: TaskCreateParams(
+        id: "plain-search", title: "quartz", status: "open", version: first, now: now))
+      func search(_ query: String) throws -> TaskRepo.Search.Result {
+        try TaskRepo.Search.searchTasksWithFallback(
+          db, predicate: SearchPredicate(query: query), page: .default)
+      }
+      XCTAssertEqual(Set(try search("quartz").rows.map(\.core.id)), ["rich-search", "plain-search"])
+      XCTAssertEqual(try search("Project quartz").rows.map(\.core.id), ["rich-search"])
+      XCTAssertEqual(try search("שלום").rows.map(\.core.id), ["rich-search"])
+      XCTAssertTrue(try search("runtimeOnlyZZ").rows.isEmpty)
+    }
+  }
+
   func testUpgradePromotesOldClientShadowWithoutChangingNotesOrClock() throws {
     let migrations = try TestSupport.loadSchemaMigrations()
     let store = try LorvexStore.openInMemory(
