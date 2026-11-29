@@ -22,6 +22,8 @@ final class LorvexRichDocumentAdapterTests: XCTestCase {
       XCTUnwrap(reopened.richContent), expectedIdentity: LorvexRichDocumentAdapter.identity(taskID: task.id))
     XCTAssertEqual(decoded.snapshot.values["$answer"], .string("Saved value"))
     XCTAssertGreaterThan(decoded.parts.count, 1)
+    XCTAssertTrue(decoded.plainText.contains("Saved value"))
+    XCTAssertEqual(decoded.plainTextBase, document.plainText)
     XCTAssertEqual(reopened.notes, task.notes)
 
     let retained = try await LorvexRichDocumentAdapter.setSource(
@@ -32,6 +34,7 @@ final class LorvexRichDocumentAdapterTests: XCTestCase {
       core: core, taskID: task.id, source: document.source, plainText: document.plainText, resetState: true)
     XCTAssertTrue(try HanlinRichDocument.decodeJSON(XCTUnwrap(reset.richContent)).snapshot.values.isEmpty)
     XCTAssertEqual(reset.notes, task.notes)
+    XCTAssertFalse(reset.contentPlainText.contains("Saved value"))
   }
 
   func testCopyUsesOriginalSDKReidentityAndActionCannotTargetAnotherTask() throws {
@@ -75,4 +78,62 @@ final class LorvexRichDocumentAdapterTests: XCTestCase {
     XCTAssertEqual(reopened.status, .open)
     XCTAssertEqual(reopened.notes, task.notes)
   }
+
+  func testLocalTableSaveAcknowledgesDraftStateWithoutCanonicalAuthority() throws {
+    let taskID = UUID().uuidString
+    let identity = try LorvexRichDocumentAdapter.identity(taskID: taskID)
+    let document = try HanlinRichDocumentAuthoring.appending(
+      .table, input: .init(title: "Item | Count", content: "Notes | 1"),
+      to: LorvexRichDocumentAdapter.document(taskID: taskID, storedJSON: nil))
+    let partID = try XCTUnwrap(document.parts.first).id
+    let local = PresentationAction(
+      identity: identity, partID: partID, name: "action",
+      parameters: ["event": .object([
+        "type": .string("continue_conversation"),
+        "params": .object([:]),
+        "humanFriendlyMessage": .string("Save Changes"),
+        "formName": .string("table"),
+        "formState": .object([:]),
+      ])])
+    XCTAssertTrue(LorvexRichDocumentAdapter.isLocalContentAction(local))
+    XCTAssertEqual(try LorvexRichDocumentAdapter.acknowledgeDraftAction(
+      local, document: document), .bool(true))
+    let other = try document.reidentified(
+      to: LorvexRichDocumentAdapter.identity(taskID: UUID().uuidString))
+    XCTAssertThrowsError(try LorvexRichDocumentAdapter.acknowledgeDraftAction(local, document: other))
+    let wrongPart = PresentationAction(
+      identity: identity, partID: "another-part", name: "action", parameters: local.parameters)
+    XCTAssertThrowsError(try LorvexRichDocumentAdapter.acknowledgeDraftAction(wrongPart, document: document))
+    let explicit = PresentationAction(
+      identity: identity, partID: partID, name: "action",
+      parameters: ["event": .object([
+        "type": .string("continue_conversation"),
+        "params": .object(["context": .object(["hanlinDocumentAction": .string("unknown")])]),
+      ])])
+    XCTAssertFalse(LorvexRichDocumentAdapter.isLocalContentAction(explicit))
+    XCTAssertThrowsError(try LorvexRichDocumentAdapter.actionID(
+      explicit, taskID: taskID, reminderID: nil))
+    XCTAssertThrowsError(try LorvexRichDocumentAdapter.acknowledgeDraftAction(explicit, document: document))
+  }
+
+  func testEditedHumanFallbackUpdatesSearchTextAndRemainsBoundedAcrossReopen() async throws {
+    let core = try SwiftLorvexCoreService.inMemory()
+    let task = try await core.createTask(title: "Live fields", notes: "Keep these notes")
+    var document = try LorvexRichDocumentAdapter.document(taskID: task.id, storedJSON: nil)
+    document.plainText = "Current contact"
+    document.snapshot.values["$name"] = .string("מרים")
+    let first = try await LorvexRichDocumentAdapter.save(
+      core: core, taskID: task.id, encodedJSON: document.encodedJSON())
+    XCTAssertEqual(first.contentPlainText, "Current contact\nמרים")
+    document = try HanlinRichDocument.decodeJSON(XCTUnwrap(first.richContent))
+    document.snapshot.values["$name"] = .string("דוד")
+    let second = try await LorvexRichDocumentAdapter.save(
+      core: core, taskID: task.id, encodedJSON: document.encodedJSON())
+    XCTAssertEqual(second.contentPlainText, "Current contact\nדוד")
+    XCTAssertEqual(second.notes, task.notes)
+    let normalized = try HanlinRichDocument.decodeJSON(XCTUnwrap(second.richContent))
+    XCTAssertEqual(normalized.plainTextBase, "Current contact")
+    XCTAssertEqual(normalized.snapshot.values["$name"], .string("דוד"))
+  }
+
 }

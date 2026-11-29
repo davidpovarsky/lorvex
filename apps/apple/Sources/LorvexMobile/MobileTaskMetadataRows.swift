@@ -104,6 +104,7 @@ struct MobileReminderRow: View {
     }
     .labelStyle(MobileDetailGlyphLabelStyle())
     .padding(.vertical, LorvexDesign.Spacing.xs)
+    .accessibilityIdentifier("task.detail.reminder.\(reminder.id)")
     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
       if let removeReminder {
         Button(role: .destructive) {

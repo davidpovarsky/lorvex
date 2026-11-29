@@ -29,7 +29,9 @@ public struct LorvexRichContentDraftEditor: View {
         HanlinRichDocumentEditor(
           document: Binding(get: { document ?? current }, set: changed),
           actions: LorvexRichDocumentAdapter.actions(reminderID: nil),
-          perform: { _ in throw LorvexRichContentError.saveFirst })
+          perform: { action in
+            try LorvexRichDocumentAdapter.acknowledgeDraftAction(action, document: document ?? current)
+          })
       } else if storedJSON == nil {
         Button {
           do {

@@ -1,0 +1,319 @@
+import XCTest
+
+/// Original Hanlin controls authored through the shipping UI, persisted by the
+/// actual Lorvex store. Run both methods on iPhone/iPad in English and Hebrew.
+/// These supplement the historical Workspace → Matrix → Interaction gates.
+final class RichContentIntegrationTests: XCTestCase {
+  @MainActor
+  func testTaskContentPersistsOriginalControlsAndPerformsCanonicalAction() throws {
+    continueAfterFailure = false
+    let language = try currentLanguage()
+    let app = launch(language)
+    let title = language.taskPrefix + String(UUID().uuidString.prefix(8))
+    let taskID = try createAndOpen(title, app: app, language: language)
+    reveal(app.buttons["task.richContent.edit"], app: app)
+    app.buttons["task.richContent.edit"].tap()
+
+    insertText(language.prose, app: app)
+    insertRows("form", title: language.formTitle, label: language.fieldLabel, app: app)
+    insertRows("checklist", title: language.checklistTitle, label: language.checklistItem, app: app)
+    insertAction(language.completeAction, app: app)
+    saveEditor(app)
+    XCTAssertTrue(app.staticTexts[language.prose].waitForExistence(timeout: 10))
+    XCTAssertFalse(element("hanlin-openui-unsupported-component", app: app).exists)
+
+    let field = app.textFields[language.fieldLabel].firstMatch
+    reveal(field, app: app)
+    field.tap(); field.typeText(language.fieldValue + "\n")
+    assertValue(language.fieldValue, of: field)
+
+    let check = app.switches[language.checklistItem].firstMatch
+    reveal(check, app: app)
+    XCTAssertEqual(check.value as? String, "0")
+    check.tap()
+    assertValue("1", of: check)
+    waitForSaved(taskID, app: app)
+    capture(app, "Lorvex rich task \(language.rawValue) - real control state before reopen")
+
+    closeDetail(app)
+    app.terminate()
+    app.launch()
+    try reopen(title, id: taskID, app: app, language: language)
+    let restoredField = app.textFields[language.fieldLabel].firstMatch
+    reveal(restoredField, app: app)
+    assertValue(language.fieldValue, of: restoredField)
+    let restoredCheck = app.switches[language.checklistItem].firstMatch
+    reveal(restoredCheck, app: app)
+    assertValue("1", of: restoredCheck)
+
+    // This is the original rich component's button, not the host toolbar.
+    let action = richAction(language.completeAction, app: app)
+    reveal(action, app: app); action.tap()
+    XCTAssertTrue(app.buttons["task.detail.reopen"].waitForExistence(timeout: 10))
+    XCTAssertFalse(app.buttons["task.detail.complete"].exists)
+    capture(app, "Lorvex rich task \(language.rawValue) - canonical completion from content")
+    app.buttons["task.detail.reopen"].tap()
+    XCTAssertTrue(app.buttons["task.detail.complete"].waitForExistence(timeout: 10))
+    reveal(restoredField, app: app)
+    assertValue(language.fieldValue, of: restoredField)
+  }
+
+  @MainActor
+  func testReminderContentPersistsAndReschedulesTheSameReminder() throws {
+    continueAfterFailure = false
+    let language = try currentLanguage()
+    let app = launch(language)
+    let title = language.reminderPrefix + String(UUID().uuidString.prefix(8))
+    let taskID = try createAndOpen(title, app: app, language: language)
+    reveal(app.buttons["task.detail.add"], app: app)
+    app.buttons["task.detail.add"].tap()
+    app.buttons[language.reminder].tap()
+    let hour = app.buttons["task.detail.reminders.preset.inOneHour"]
+    reveal(hour, app: app); hour.tap()
+
+    let row = app.descendants(matching: .any).matching(NSPredicate(
+      format: "identifier BEGINSWITH %@", "task.detail.reminder.")).firstMatch
+    reveal(row, app: app)
+    let reminderID = String(row.identifier.dropFirst("task.detail.reminder.".count))
+    XCTAssertFalse(reminderID.isEmpty)
+    let originalTime = row.label
+    let edit = app.buttons["reminder.richContent.edit." + reminderID]
+    reveal(edit, app: app); edit.tap()
+    insertRows("form", title: language.reminderContentTitle,
+               label: language.reminderField, app: app)
+    insertAction(language.remindLaterAction, app: app)
+    saveEditor(app)
+
+    let field = app.textFields[language.reminderField].firstMatch
+    reveal(field, app: app); field.tap(); field.typeText(language.reminderValue + "\n")
+    assertValue(language.reminderValue, of: field)
+    waitForSaved(reminderID, app: app)
+    let later = richAction(language.remindLaterAction, app: app)
+    reveal(later, app: app); later.tap()
+    let sameRow = element("task.detail.reminder." + reminderID, app: app)
+    expectation(for: NSPredicate(format: "label != %@", originalTime), evaluatedWith: sameRow)
+    waitForExpectations(timeout: 10)
+    let changedTime = sameRow.label
+    XCTAssertFalse(changedTime.isEmpty)
+    XCTAssertTrue(app.buttons["reminder.richContent.edit." + reminderID].exists)
+    capture(app, "Lorvex rich reminder \(language.rawValue) - same reminder rescheduled from content")
+
+    closeDetail(app)
+    app.terminate()
+    app.launch()
+    try reopen(title, id: taskID, app: app, language: language)
+    let restoredRow = element("task.detail.reminder." + reminderID, app: app)
+    reveal(restoredRow, app: app)
+    XCTAssertEqual(restoredRow.label, changedTime)
+    let restoredField = app.textFields[language.reminderField].firstMatch
+    reveal(restoredField, app: app)
+    assertValue(language.reminderValue, of: restoredField)
+    XCTAssertFalse(element("lorvex-rich-save-error", app: app).exists)
+    capture(app, "Lorvex rich reminder \(language.rawValue) - durable content after process restart")
+  }
+
+  @MainActor
+  private func launch(_ language: Language) -> XCUIApplication {
+    let app = XCUIApplication()
+    app.launchArguments = [
+      "-setupCompleted", "YES", "-AppleLanguages", "(\(language.rawValue))",
+      "-AppleLocale", language == .he ? "he_IL" : "en_US"
+    ]
+    app.launchEnvironment["LORVEX_CLOUD_SYNC"] = "off"
+    app.launch()
+    return app
+  }
+
+  @MainActor
+  private func openWorkspace(_ app: XCUIApplication, language: Language) {
+    let tab = app.tabBars.buttons[language.tasks].firstMatch
+    if tab.waitForExistence(timeout: 15) { tab.tap() }
+    else {
+      let button = app.buttons[language.tasks].firstMatch
+      XCTAssertTrue(button.waitForExistence(timeout: 15)); button.tap()
+    }
+    let open = app.buttons["lorvex.visual.open"]
+    XCTAssertTrue(open.waitForExistence(timeout: 10)); open.tap()
+    let table = app.buttons["task-workspace.tab.table"]
+    XCTAssertTrue(table.waitForExistence(timeout: 10)); table.tap()
+  }
+
+  @MainActor
+  private func createAndOpen(
+    _ title: String, app: XCUIApplication, language: Language
+  ) throws -> String {
+    openWorkspace(app, language: language)
+    app.buttons["task-workspace.create"].tap()
+    let input = app.textFields["lorvex.visual.create.title"]
+    XCTAssertTrue(input.waitForExistence(timeout: 5))
+    input.tap(); input.typeText(title)
+    app.buttons["lorvex.visual.create.save"].tap()
+    XCTAssertTrue(input.waitForNonExistence(timeout: 10))
+    search(title, app: app, language: language)
+    let task = app.buttons.matching(NSPredicate(
+      format: "identifier BEGINSWITH %@ AND label == %@", "task-workspace.open.", title)).firstMatch
+    XCTAssertTrue(task.waitForExistence(timeout: 10))
+    let id = String(task.identifier.dropFirst("task-workspace.open.".count))
+    XCTAssertNotNil(UUID(uuidString: id))
+    task.tap()
+    XCTAssertEqual(app.staticTexts["task.detail.title"].label, title)
+    return id
+  }
+
+  @MainActor
+  private func reopen(
+    _ title: String, id: String, app: XCUIApplication, language: Language
+  ) throws {
+    openWorkspace(app, language: language)
+    search(title, app: app, language: language)
+    let task = app.buttons["task-workspace.open." + id]
+    XCTAssertTrue(task.waitForExistence(timeout: 10)); task.tap()
+    XCTAssertTrue(app.staticTexts["task.detail.title"].waitForExistence(timeout: 10))
+    XCTAssertEqual(app.staticTexts["task.detail.title"].label, title)
+  }
+
+  @MainActor
+  private func search(_ value: String, app: XCUIApplication, language: Language) {
+    let clear = app.buttons[language.clearSearch]
+    if clear.exists { clear.tap() }
+    let field = app.textFields["task-workspace.search"]
+    XCTAssertTrue(field.waitForExistence(timeout: 5))
+    field.tap(); field.typeText(value + "\n")
+    XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+  }
+
+  @MainActor
+  private func chooseTemplate(_ name: String, app: XCUIApplication) {
+    let add = app.buttons["hanlin-rich-document-add"]
+    reveal(add, app: app); add.tap()
+    let item = app.buttons["hanlin-rich-template-" + name]
+    XCTAssertTrue(item.waitForExistence(timeout: 5)); item.tap()
+  }
+
+  @MainActor
+  private func insertText(_ text: String, app: XCUIApplication) {
+    chooseTemplate("text", app: app)
+    let field = app.textViews["hanlin-rich-insert-content"]
+    XCTAssertTrue(field.waitForExistence(timeout: 5))
+    field.tap(); field.typeText(text)
+    confirmInsertion(app)
+  }
+
+  @MainActor
+  private func insertRows(_ kind: String, title: String, label: String, app: XCUIApplication) {
+    chooseTemplate(kind, app: app)
+    let heading = app.textFields["hanlin-rich-insert-title"]
+    XCTAssertTrue(heading.waitForExistence(timeout: 5))
+    heading.tap(); heading.typeText(title)
+    let row = app.textFields["hanlin-rich-insert-row-label-0"]
+    row.tap(); row.typeText(label)
+    confirmInsertion(app)
+  }
+
+  @MainActor
+  private func insertAction(_ title: String, app: XCUIApplication) {
+    chooseTemplate("action", app: app)
+    let picker = element("hanlin-rich-insert-action", app: app)
+    XCTAssertTrue(picker.waitForExistence(timeout: 5)); picker.tap()
+    let button = app.buttons[title].firstMatch
+    if button.waitForExistence(timeout: 3) { button.tap() }
+    else {
+      let text = app.staticTexts[title].firstMatch
+      XCTAssertTrue(text.waitForExistence(timeout: 5)); text.tap()
+    }
+    confirmInsertion(app)
+  }
+
+  @MainActor
+  private func confirmInsertion(_ app: XCUIApplication) {
+    let confirm = app.buttons["hanlin-rich-insert-confirm"]
+    XCTAssertTrue(confirm.waitForExistence(timeout: 5)); confirm.tap()
+    XCTAssertTrue(confirm.waitForNonExistence(timeout: 10))
+  }
+
+  @MainActor
+  private func saveEditor(_ app: XCUIApplication) {
+    let save = app.buttons["lorvex-rich-editor-save"]
+    XCTAssertTrue(save.waitForExistence(timeout: 5)); save.tap()
+    XCTAssertTrue(save.waitForNonExistence(timeout: 10))
+    XCTAssertFalse(element("lorvex-rich-editor-save-error", app: app).exists)
+  }
+
+  @MainActor
+  private func richAction(_ title: String, app: XCUIApplication) -> XCUIElement {
+    app.buttons.matching(NSPredicate(
+      format: "identifier BEGINSWITH %@ AND label == %@", "openui-native-Button-", title)).firstMatch
+  }
+
+  @MainActor
+  private func waitForSaved(_ id: String, app: XCUIApplication) {
+    let saved = app.staticTexts["lorvex-rich-saved-" + id]
+    reveal(saved, app: app)
+    XCTAssertTrue(saved.waitForExistence(timeout: 10))
+    XCTAssertFalse(element("lorvex-rich-save-error", app: app).exists)
+  }
+
+  @MainActor
+  private func assertValue(_ value: String, of item: XCUIElement) {
+    XCTAssertTrue(item.waitForExistence(timeout: 10))
+    expectation(for: NSPredicate(format: "value == %@", value), evaluatedWith: item)
+    waitForExpectations(timeout: 10)
+  }
+
+  @MainActor
+  private func closeDetail(_ app: XCUIApplication) {
+    let close = app.buttons["lorvex.visual.detail.close"]
+    XCTAssertTrue(close.waitForExistence(timeout: 5)); close.tap()
+    XCTAssertTrue(close.waitForNonExistence(timeout: 10))
+  }
+
+  @MainActor
+  private func element(_ id: String, app: XCUIApplication) -> XCUIElement {
+    app.descendants(matching: .any).matching(identifier: id).firstMatch
+  }
+
+  @MainActor
+  private func reveal(_ item: XCUIElement, app: XCUIApplication) {
+    for _ in 0..<14 {
+      if item.exists && item.isHittable && app.frame.contains(item.frame) { return }
+      if item.exists && !item.frame.isEmpty && item.frame.minY < app.frame.minY + 100 {
+        app.swipeDown(velocity: .slow)
+      } else { app.swipeUp(velocity: .slow) }
+    }
+    XCTAssertTrue(item.exists)
+    XCTAssertTrue(item.isHittable, "The actual control must be reachable: " + item.identifier)
+    XCTAssertTrue(app.frame.contains(item.frame), "The control must fit inside the app viewport.")
+  }
+
+  @MainActor
+  private func capture(_ app: XCUIApplication, _ name: String) {
+    let hierarchy = XCTAttachment(string: app.debugDescription)
+    hierarchy.name = name + " hierarchy"; hierarchy.lifetime = .keepAlways; add(hierarchy)
+    let screenshot = XCTAttachment(screenshot: app.screenshot())
+    screenshot.name = name; screenshot.lifetime = .keepAlways; add(screenshot)
+  }
+
+  private func currentLanguage() throws -> Language {
+    try XCTUnwrap(Language(rawValue: ProcessInfo.processInfo.environment["LORVEX_TEST_LANGUAGE"] ?? "en"))
+  }
+
+  private enum Language: String {
+    case en, he
+    var tasks: String { self == .he ? "משימות" : "Tasks" }
+    var clearSearch: String { self == .he ? "ניקוי חיפוש" : "Clear search" }
+    var taskPrefix: String { self == .he ? "תוכן עשיר " : "Rich task " }
+    var reminderPrefix: String { self == .he ? "תזכורת עשירה " : "Rich reminder " }
+    var prose: String { self == .he ? "הכנת האירוע כוללת תוכן ושדות הניתנים לעריכה." : "Event preparation combines prose and editable controls." }
+    var formTitle: String { self == .he ? "פרטי הביצוע" : "Execution details" }
+    var fieldLabel: String { self == .he ? "איש קשר" : "Contact person" }
+    var fieldValue: String { self == .he ? "דוד כהן" : "David Cohen" }
+    var checklistTitle: String { self == .he ? "הכנות" : "Preparation" }
+    var checklistItem: String { self == .he ? "בדיקת הציוד" : "Check the equipment" }
+    var completeAction: String { self == .he ? "השלמת המשימה" : "Complete task" }
+    var reminder: String { self == .he ? "תזכורת" : "Reminder" }
+    var reminderContentTitle: String { self == .he ? "פרטי התזכורת" : "Reminder details" }
+    var reminderField: String { self == .he ? "מקום המפגש" : "Meeting location" }
+    var reminderValue: String { self == .he ? "כניסה ראשית" : "Main entrance" }
+    var remindLaterAction: String { self == .he ? "הזכר לי בעוד 15 דקות" : "Remind me in 15 minutes" }
+  }
+}

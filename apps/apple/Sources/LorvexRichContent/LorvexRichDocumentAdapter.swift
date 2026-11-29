@@ -80,18 +80,22 @@ public enum LorvexRichDocumentAdapter {
     core: any LorvexCoreServicing, taskID: String, reminderID: String? = nil,
     encodedJSON: String?
   ) async throws -> LorvexTask {
+    let normalizedJSON: String?
     if let encodedJSON {
-      _ = try HanlinRichDocument.decodeJSON(
+      let document = try HanlinRichDocument.decodeJSON(
         encodedJSON, expectedIdentity: identity(taskID: taskID, reminderID: reminderID))
+      normalizedJSON = try document.updatingSnapshot(document.snapshot).encodedJSON()
+    } else {
+      normalizedJSON = nil
     }
     if let reminderID {
       guard let rich = core as? any LorvexRichContentServicing else {
         throw LorvexRichContentError.unavailable
       }
       return try await rich.setTaskReminderRichContent(
-        taskID: taskID, reminderID: reminderID, richContent: encodedJSON)
+        taskID: taskID, reminderID: reminderID, richContent: normalizedJSON)
     }
-    return try await core.setTaskRichContent(taskID: taskID, richContent: encodedJSON)
+    return try await core.setTaskRichContent(taskID: taskID, richContent: normalizedJSON)
   }
 
   public static func actions(reminderID: String?) -> [HanlinRichDocumentAction] {
@@ -122,6 +126,29 @@ public enum LorvexRichDocumentAdapter {
       throw LorvexRichContentError.invalidAction
     }
     return name
+  }
+
+  /// The upstream form/table runtime emits a local completion event after its
+  /// bound state changes. It carries no authority to mutate a Lorvex record.
+  public static func isLocalContentAction(_ action: PresentationAction) -> Bool {
+    guard action.name == "action",
+      let event = action.parameters["event"]?.object,
+      event["type"]?.string == "continue_conversation",
+      event["params"]?.object?.isEmpty == true,
+      event["humanFriendlyMessage"]?.string == "Save Changes",
+      let formName = event["formName"]?.string, !formName.isEmpty else { return false }
+    return action.richDocumentActionID == nil && action.richDocumentURL == nil
+  }
+
+  public static func acknowledgeDraftAction(
+    _ action: PresentationAction, document: HanlinRichDocument
+  ) throws -> PresentationValue {
+    guard action.identity == document.identity,
+      document.parts.contains(where: { $0.id == action.partID }) else {
+      throw LorvexRichContentError.invalidAction
+    }
+    guard isLocalContentAction(action) else { throw LorvexRichContentError.saveFirst }
+    return .bool(true)
   }
 
   public static func performCanonical(

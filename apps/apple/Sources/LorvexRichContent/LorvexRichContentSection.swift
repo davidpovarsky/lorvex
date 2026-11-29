@@ -50,7 +50,12 @@ public struct LorvexRichContentSection: View {
               systemImage: "doc.richtext")
           .font(.headline)
         Spacer()
-        if saveTask != nil { ProgressView().controlSize(.small) }
+        if saveTask != nil {
+          ProgressView().controlSize(.small)
+        } else if hasContent && pending == nil && error == nil {
+          Text(copy("Saved")).font(.caption).foregroundStyle(.secondary)
+            .accessibilityIdentifier("lorvex-rich-saved-\(identityKey)")
+        }
         if editable {
           Button { beginEditing() } label: {
             Label(copy(hasContent ? "Edit content" : "Add rich content"),
@@ -58,7 +63,8 @@ public struct LorvexRichContentSection: View {
           }
           .buttonStyle(.borderless)
           .disabled(saveTask != nil || (storedJSON != nil && document == nil))
-          .accessibilityIdentifier("lorvex-rich-edit")
+          .accessibilityIdentifier(reminder == nil
+            ? "task.richContent.edit" : "reminder.richContent.edit.\(identityKey)")
           if hasContent {
             Menu {
               Button(copy("Remove rich content"), role: .destructive) { confirmsClear = true }
@@ -172,7 +178,10 @@ public struct LorvexRichContentSection: View {
             HanlinRichDocumentEditor(
               document: Binding(get: { editorDocument ?? current }, set: { editorDocument = $0 }),
               actions: actionDescriptors,
-              perform: { _ in throw LorvexRichContentError.saveFirst })
+              perform: { action in
+                try LorvexRichDocumentAdapter.acknowledgeDraftAction(
+                  action, document: editorDocument ?? current)
+              })
           }
           if let editorError {
             Text(editorError).foregroundStyle(.red)
@@ -241,6 +250,9 @@ public struct LorvexRichContentSection: View {
         taskID: task.id, reminderID: reminder?.id)) else {
       throw LorvexRichContentError.invalidAction
     }
+    guard let document, document.parts.contains(where: { $0.id == action.partID }) else {
+      throw LorvexRichContentError.invalidAction
+    }
     if let url = action.richDocumentURL {
       guard ["https", "http"].contains(url.scheme?.lowercased() ?? "") else {
         throw LorvexRichContentError.invalidAction
@@ -250,6 +262,9 @@ public struct LorvexRichContentSection: View {
     }
     if let saveTask { await saveTask.value }
     guard pending == nil else { throw LorvexRichContentError.saveFailed }
+    if LorvexRichDocumentAdapter.isLocalContentAction(action) {
+      return .bool(true)
+    }
     let id = try LorvexRichDocumentAdapter.actionID(
       action, taskID: task.id, reminderID: reminder?.id)
     try await perform(id)
