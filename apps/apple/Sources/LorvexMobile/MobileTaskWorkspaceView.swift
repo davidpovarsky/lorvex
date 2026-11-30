@@ -61,51 +61,56 @@ public struct MobileTaskWorkspaceView: View {
   }
 
   private var workspace: some View {
-    VStack(spacing: 0) {
-      if let loadError {
-        HStack {
-          Label(loadError, systemImage: "exclamationmark.triangle")
-            .font(.caption)
-          Spacer()
-          Button(MobileTaskWorkspaceCopy.retry) { Task { await reload() } }
-            .accessibilityIdentifier("lorvex.visual.retry")
-        }
-        .padding(12)
-        .background(LorvexDesign.Palette.warning.opacity(0.12))
-      }
-      if let snapshot {
-        Picker(MobileTaskWorkspaceCopy.title, selection: $showsMatrix) {
-          Text(MobileTaskWorkspaceCopy.title).tag(false)
-          Text(MobileTaskMatrixCopy.title).tag(true)
-        }
-        .pickerStyle(.segmented)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .accessibilityIdentifier("lorvex.visual.presentation")
-        ZStack {
-          // Keep the original view identity while Matrix is visible so the
-          // selected shared tab, zoom and pan survive returning to it.
-          TaskWorkspaceView(
-            snapshot: snapshot, initialPresentation: initialPresentation,
-            presentationState: presentationStateBinding(for: snapshot), onAction: perform)
-            .opacity(showsMatrix ? 0 : 1)
-            .allowsHitTesting(!showsMatrix)
-            .accessibilityHidden(showsMatrix)
-          if showsMatrix {
-            MobileTaskMatrixView(
-              snapshot: snapshot,
-              entries: MobileTaskMatrixProjection.entries(
-                snapshot: snapshot, canonicalTasks: store.taskCache, logicalDay: store.logicalTodayString),
-              onAction: perform,
-              edit: { task, field in sheet = .field(task, field) })
+    // The live graph footer can report an intrinsic width beyond its proposal.
+    // Give both presentations the actual host viewport, including in RTL.
+    GeometryReader { viewport in
+      VStack(spacing: 0) {
+        if let loadError {
+          HStack {
+            Label(loadError, systemImage: "exclamationmark.triangle")
+              .font(.caption)
+            Spacer()
+            Button(MobileTaskWorkspaceCopy.retry) { Task { await reload() } }
+              .accessibilityIdentifier("lorvex.visual.retry")
           }
+          .padding(12)
+          .background(LorvexDesign.Palette.warning.opacity(0.12))
         }
-      } else if loadError == nil {
-        ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-      } else {
-        ContentUnavailableView(
-          MobileTaskWorkspaceCopy.unavailable, systemImage: "point.3.connected.trianglepath.dotted")
+        if let snapshot {
+          Picker(MobileTaskWorkspaceCopy.title, selection: $showsMatrix) {
+            Text(MobileTaskWorkspaceCopy.title).tag(false)
+            Text(MobileTaskMatrixCopy.title).tag(true)
+          }
+          .pickerStyle(.segmented)
+          .padding(.horizontal, 12)
+          .padding(.vertical, 8)
+          .accessibilityIdentifier("lorvex.visual.presentation")
+          ZStack {
+            // Keep the original view identity while Matrix is visible so the
+            // selected shared tab, zoom and pan survive returning to it.
+            TaskWorkspaceView(
+              snapshot: snapshot, initialPresentation: initialPresentation,
+              presentationState: presentationStateBinding(for: snapshot), onAction: perform)
+              .opacity(showsMatrix ? 0 : 1)
+              .allowsHitTesting(!showsMatrix)
+              .accessibilityHidden(showsMatrix)
+            if showsMatrix {
+              MobileTaskMatrixView(
+                snapshot: snapshot,
+                entries: MobileTaskMatrixProjection.entries(
+                  snapshot: snapshot, canonicalTasks: store.taskCache, logicalDay: store.logicalTodayString),
+                onAction: perform,
+                edit: { task, field in sheet = .field(task, field) })
+            }
+          }
+        } else if loadError == nil {
+          ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+          ContentUnavailableView(
+            MobileTaskWorkspaceCopy.unavailable, systemImage: "point.3.connected.trianglepath.dotted")
+        }
       }
+      .frame(width: viewport.size.width, height: viewport.size.height, alignment: .top)
     }
     .task(id: store.taskWorkspaceRevision) { await reload() }
     .sheet(item: $sheet, onDismiss: { Task { await reload() } }) { item in
