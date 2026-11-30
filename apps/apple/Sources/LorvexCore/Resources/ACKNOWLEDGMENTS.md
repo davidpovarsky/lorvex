@@ -1793,11 +1793,11 @@ SOFTWARE.
 
 The following components are included through the local Hanlin SDK checkout and are not external SwiftPM dependency pins.
 
-- SDK revision: d9cc47b68707451a2a342fe286f9ecf2bf5e5d39
+- SDK revision: 630c3532fd9d0e8d6ef80d92f9507f31ced09e74
 
 ### Hanlin SDK
 
-- Source: https://github.com/davidpovarsky/hanlin-ai/blob/d9cc47b68707451a2a342fe286f9ecf2bf5e5d39/LICENSE
+- Source: https://github.com/davidpovarsky/hanlin-ai/blob/630c3532fd9d0e8d6ef80d92f9507f31ced09e74/LICENSE
 - License: MIT
 
 #### License
@@ -1828,7 +1828,7 @@ SOFTWARE.
 
 ### Swift-JSON (including RhoeJSON)
 
-- Source: https://github.com/davidpovarsky/hanlin-ai/tree/d9cc47b68707451a2a342fe286f9ecf2bf5e5d39/Packages/HanlinAgentSDK/Vendor/Swift-JSON
+- Source: https://github.com/davidpovarsky/hanlin-ai/tree/630c3532fd9d0e8d6ef80d92f9507f31ced09e74/Packages/HanlinAgentSDK/Vendor/Swift-JSON
 - License: Apache-2.0
 
 #### License and RhoeJSON NOTICE
