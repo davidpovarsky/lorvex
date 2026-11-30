@@ -160,7 +160,7 @@ struct MobileTaskEditSheet: View {
           )
         }
       }
-      .disabled(isCommittingForm || isSaving)
+      .allowsHitTesting(!(isCommittingForm || isSaving))
       .mobileSheetTitle(
         String(
           localized: "sheet.edit_task", defaultValue: "Edit Task", table: "Localizable",
