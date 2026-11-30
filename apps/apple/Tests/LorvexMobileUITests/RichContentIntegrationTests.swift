@@ -91,8 +91,15 @@ final class RichContentIntegrationTests: XCTestCase {
     reveal(formField, app: app)
     assertValue(valueAtClose, of: formField)
     let valueAtFormSave = language.fieldValue + " 3"
-    formField.tap()
-    app.typeKey("a", modifierFlags: .command)
+    // Use the field's logical end and native deletion. Cmd+A in the enclosing
+    // Form can leave the caret unselected and append to the previous value.
+    formField.coordinate(withNormalizedOffset: CGVector(
+      dx: language == .he ? 0.05 : 0.95, dy: 0.5)).tap()
+    app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: valueAtClose.count))
+    // An empty native TextField can expose its placeholder as its AX value.
+    expectation(for: NSPredicate(format: "value == %@ OR value == placeholderValue", ""),
+      evaluatedWith: formField)
+    waitForExpectations(timeout: 10)
     app.typeText(valueAtFormSave)
     let formSave = app.buttons["task.edit.save"]
     XCTAssertTrue(formSave.waitForExistence(timeout: 5)); formSave.tap()
