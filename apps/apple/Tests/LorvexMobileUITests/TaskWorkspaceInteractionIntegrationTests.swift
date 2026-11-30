@@ -323,6 +323,7 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
     capture(app, "Lorvex Zoom \(language.rawValue) - Board collapsed after cold restart")
     tapVisible(app.buttons["task-workspace.board.collapse.completed"], app: app)
     XCTAssertTrue(completedColumn.waitForExistence(timeout: 5))
+    try revealBoardLane("completed", app: app)
     tapVisible(app.buttons["task-workspace.board.actions." + taskID], app: app)
     tapVisible(app.buttons["task-workspace.lane-choice." + taskID + ".open"], app: app)
     selectMode("table", app: app)
