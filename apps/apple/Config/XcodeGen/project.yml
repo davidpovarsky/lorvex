@@ -47,7 +47,7 @@ packages:
     revision: 5cbb4b6c950051f98f02a0b0ae56756f5174a9b8
   TaskVisualizationKit:
     url: https://github.com/davidpovarsky/task-visualization-kit.git
-    revision: 6aebe22f8b0d9764083628cd26c76442e23d8e64
+    revision: 612a7544a35bd913e9326255779990838e53567f
 targets:
   LorvexCore:
     type: framework
