@@ -13,6 +13,7 @@ struct MobileTagTokenField: View {
   let suggestions: [String]
   @Binding var entry: String
 
+  @Environment(\.isEnabled) private var isEnabled
   @FocusState private var fieldFocused: Bool
   /// How far a chip's remove control reaches past its glyph on each side,
   /// which makes the target about 33 pt across: as tall as the chip, and wide
@@ -129,7 +130,7 @@ struct MobileTagTokenField: View {
   private func commitEntry() {
     tags = Self.merging(entry, into: tags)
     entry = ""
-    fieldFocused = true
+    fieldFocused = isEnabled
   }
 
   private func add(_ suggestion: String) {

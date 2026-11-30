@@ -30,6 +30,8 @@ struct MobileTaskEditSheet: View {
       bundle: MobileL10n.bundle)
   }
 
+  private var nativeInputLocked: Bool { isCommittingForm || isSaving }
+
   var body: some View {
     NavigationStack {
       Form {
@@ -47,7 +49,11 @@ struct MobileTaskEditSheet: View {
           .accessibilityLabel(titleLabel)
           .focused($focusedField, equals: .title)
           .submitLabel(.next)
-          .onSubmit { focusedField = .notes }
+          .onSubmit {
+            guard !nativeInputLocked else { return }
+            focusedField = .notes
+          }
+          .disabled(nativeInputLocked)
           Picker(
             String(
               localized: "task_edit.priority", defaultValue: "Priority", table: "Localizable",
@@ -57,6 +63,7 @@ struct MobileTaskEditSheet: View {
               Text(priority.localizedName).tag(priority)
             }
           }
+          .disabled(nativeInputLocked)
           if draft.richContent == nil {
             MobilePlainTextEditor(
               text: $draft.notes,
@@ -66,6 +73,7 @@ struct MobileTaskEditSheet: View {
               minHeight: 120
             )
             .focused($focusedField, equals: .notes)
+            .disabled(nativeInputLocked)
           }
           LorvexRichContentDraftEditor(
             taskID: draft.id, legacyText: draft.notes,
@@ -84,6 +92,7 @@ struct MobileTaskEditSheet: View {
         ) {
           estimateRow
         }
+        .disabled(nativeInputLocked)
 
         Section {
           dateField(
@@ -100,6 +109,7 @@ struct MobileTaskEditSheet: View {
               localized: "task_edit.due_date.hint", defaultValue: "The deadline to finish by.",
               table: "Localizable", bundle: MobileL10n.bundle))
         }
+        .disabled(nativeInputLocked)
 
         Section {
           dateField(
@@ -121,6 +131,7 @@ struct MobileTaskEditSheet: View {
               defaultValue: "The day you plan to work on it.", table: "Localizable",
               bundle: MobileL10n.bundle))
         }
+        .disabled(nativeInputLocked)
 
         Section {
           dateField(
@@ -138,6 +149,7 @@ struct MobileTaskEditSheet: View {
               defaultValue: "Hidden from your lists until this day.", table: "Localizable",
               bundle: MobileL10n.bundle))
         }
+        .disabled(nativeInputLocked)
 
         Section(
           String(
@@ -146,6 +158,7 @@ struct MobileTaskEditSheet: View {
         ) {
           MobileTagTokenField(tags: $draft.tags, suggestions: tagSuggestions, entry: $pendingTag)
         }
+        .disabled(nativeInputLocked)
 
         Section(
           String(
@@ -159,6 +172,7 @@ struct MobileTaskEditSheet: View {
             resolveTitles: resolveDependencyTasks
           )
         }
+        .disabled(nativeInputLocked)
       }
       .allowsHitTesting(!(isCommittingForm || isSaving))
       .mobileSheetTitle(
@@ -210,6 +224,7 @@ struct MobileTaskEditSheet: View {
       bundle: MobileL10n.bundle)
     return NavigationLink {
       Form { MobileTaskLengthEditor(minutesText: $draft.estimatedMinutesText) }
+        .disabled(nativeInputLocked)
         .navigationTitle(title)
         #if os(iOS)
           .navigationBarTitleDisplayMode(.inline)
