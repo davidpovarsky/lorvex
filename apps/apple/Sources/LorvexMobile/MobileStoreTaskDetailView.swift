@@ -1,9 +1,10 @@
+import Foundation
 import LorvexCore
 import LorvexRichContent
 import SwiftUI
 
 struct MobileStoreTaskDetailView: View {
-  @State private var editDraft: MobileTaskEditDraft?
+  @State private var editPresentation: MobileTaskEditPresentation?
   @State private var isEditingRecurrence = false
   /// The field being edited from its property row or the Add menu, with a
   /// draft opened from the task for that one field.
@@ -102,18 +103,25 @@ struct MobileStoreTaskDetailView: View {
         }
       }
     }
-    .sheet(item: $editDraft) { presentedDraft in
-      MobileTaskEditSheet(
-        draft: editDraftBinding(for: presentedDraft),
+    .sheet(item: $editPresentation) { presented in
+      MobileTaskEditSession(
+        initialDraft: presented.initialDraft,
         isSaving: isMutating,
         tagSuggestions: tagSuggestions,
         searchDependencyCandidates: searchDependencyCandidates,
         resolveDependencyTasks: resolveDependencyTasks,
         save: { committedDraft in
-          if await saveEditDraft(committedDraft) { editDraft = nil }
+          guard editPresentation?.id == presented.id else { return }
+          if await saveEditDraft(committedDraft), editPresentation?.id == presented.id {
+            editPresentation = nil
+          }
         },
-        cancel: { editDraft = nil }
+        cancel: {
+          guard editPresentation?.id == presented.id else { return }
+          editPresentation = nil
+        }
       )
+      .id(presented.id)
     }
     .sheet(item: $editingField) { field in
       MobileTaskFieldEditor(
@@ -142,7 +150,9 @@ struct MobileStoreTaskDetailView: View {
         // one word's editor, and `lorvex://firsttask/edit` the full Edit sheet,
         // so they can be captured without a tap.
         if let field = MobileTaskDetailDebugState.takeInitialField() { edit(field) }
-        if MobileSheetDebugState.take(.editTask) { editDraft = MobileTaskEditDraft(task: task) }
+        if MobileSheetDebugState.take(.editTask) {
+          editPresentation = MobileTaskEditPresentation(initialDraft: MobileTaskEditDraft(task: task))
+        }
       }
     #endif
     .sheet(isPresented: $isEditingRecurrence) {
@@ -176,7 +186,7 @@ struct MobileStoreTaskDetailView: View {
 
   private var editButton: some View {
     Button {
-      editDraft = MobileTaskEditDraft(task: task)
+      editPresentation = MobileTaskEditPresentation(initialDraft: MobileTaskEditDraft(task: task))
     } label: {
       Label(
         String(
@@ -228,24 +238,51 @@ struct MobileStoreTaskDetailView: View {
       }
     }
   }
+}
 
-  /// The item identifies one presentation while edits use its live draft.
-  /// Closing updates may still read the binding; keep their captured fallback
-  /// and ignore writes after dismissal or replacement with another task.
-  private func editDraftBinding(
-    for presentedDraft: MobileTaskEditDraft
-  ) -> Binding<MobileTaskEditDraft> {
-    Binding(
-      get: {
-        guard let currentDraft = editDraft, currentDraft.id == presentedDraft.id else {
-          return presentedDraft
-        }
-        return currentDraft
-      },
-      set: { updatedDraft in
-        guard editDraft?.id == presentedDraft.id else { return }
-        editDraft = updatedDraft
-      }
+/// The item changes only when an editing session opens or closes.
+private struct MobileTaskEditPresentation: Identifiable {
+  let id = UUID()
+  let initialDraft: MobileTaskEditDraft
+}
+
+/// Draft changes stay inside the presented hierarchy and never replace its item.
+private struct MobileTaskEditSession: View {
+  @State private var draft: MobileTaskEditDraft
+  let isSaving: Bool
+  let tagSuggestions: [String]
+  let searchDependencyCandidates: (String, Set<LorvexTask.ID>) async -> [LorvexTask]
+  let resolveDependencyTasks: ([LorvexTask.ID]) async -> [LorvexTask]
+  let save: (MobileTaskEditDraft) async -> Void
+  let cancel: () -> Void
+
+  init(
+    initialDraft: MobileTaskEditDraft,
+    isSaving: Bool,
+    tagSuggestions: [String],
+    searchDependencyCandidates: @escaping (String, Set<LorvexTask.ID>) async -> [LorvexTask],
+    resolveDependencyTasks: @escaping ([LorvexTask.ID]) async -> [LorvexTask],
+    save: @escaping (MobileTaskEditDraft) async -> Void,
+    cancel: @escaping () -> Void
+  ) {
+    _draft = State(initialValue: initialDraft)
+    self.isSaving = isSaving
+    self.tagSuggestions = tagSuggestions
+    self.searchDependencyCandidates = searchDependencyCandidates
+    self.resolveDependencyTasks = resolveDependencyTasks
+    self.save = save
+    self.cancel = cancel
+  }
+
+  var body: some View {
+    MobileTaskEditSheet(
+      draft: $draft,
+      isSaving: isSaving,
+      tagSuggestions: tagSuggestions,
+      searchDependencyCandidates: searchDependencyCandidates,
+      resolveDependencyTasks: resolveDependencyTasks,
+      save: save,
+      cancel: cancel
     )
   }
 }
