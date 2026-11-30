@@ -1,4 +1,5 @@
 import HanlinChatUI
+import HanlinPresentationKit
 import Observation
 import SwiftUI
 
@@ -22,6 +23,15 @@ public final class LorvexRichContentSaveCoordinator {
   }
 
   public init() {}
+
+  /// Receive a validated value from the host store. Intentional editor/Undo
+  /// replacements continue to use the original SDK controller explicitly.
+  func receiveStoredDocument(
+    _ next: HanlinRichDocument, current: HanlinRichDocument?
+  ) throws -> HanlinRichDocument {
+    if current != nil { try documentController.replaceDocument(next) }
+    return next
+  }
 
   public var hasPendingChanges: Bool {
     isCommitting || hasUnconfirmedCommit || documentController.hasPendingChanges || !pendingWriters.isEmpty

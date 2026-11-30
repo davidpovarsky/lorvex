@@ -236,8 +236,7 @@ public struct LorvexRichContentSection: View {
       let next = try LorvexRichDocumentAdapter.document(
         taskID: task.id, reminderID: reminder?.id, storedJSON: storedJSON, legacyText: legacyText)
       traceFocus("receive.decodedReplacement", candidate: next)
-      if document != nil { try saveCoordinator.documentController.replaceDocument(next) }
-      document = next
+      document = try saveCoordinator.receiveStoredDocument(next, current: document)
       error = nil
     } catch {
       document = nil
