@@ -352,7 +352,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-## hanlin-streaming-markdown 5cbb4b6c950051f98f02a0b0ae56756f5174a9b8
+## hanlin-streaming-markdown b34cbbffcb58a422f13292d93aa1414817882c37
 
 - Repository: https://github.com/davidpovarsky/hanlin-streaming-markdown
 - License: MIT
@@ -1694,9 +1694,9 @@ Licensed under the Apache License, Version 2.0; the full license text is reprodu
 
 Licensed under the Apache License, Version 2.0; the full license text is reproduced once in the appendix below rather than per package.
 
-## SwiftFlow 98ff46633257d188f1819255df8c8453a9b72d8f
+## SwiftFlow b8d018fbe8a7e154bbdc4aaab0dbacfae97ec280
 
-- Repository: https://github.com/aaurelions/SwiftFlow.git
+- Repository: https://github.com/davidpovarsky/SwiftFlow.git
 - License: MIT
 
 ### License and notices
@@ -1758,7 +1758,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## TaskVisualizationKit 6aebe22f8b0d9764083628cd26c76442e23d8e64
+## TaskVisualizationKit e11b142e561158e9a8a6e7693eb0d128772560ac
 
 - Repository: https://github.com/davidpovarsky/task-visualization-kit.git
 - License: MIT
@@ -1793,11 +1793,11 @@ SOFTWARE.
 
 The following components are included through the local Hanlin SDK checkout and are not external SwiftPM dependency pins.
 
-- SDK revision: f4e35fd24f8c6754f021826d27d58066c8da658a
+- SDK revision: d9cc47b68707451a2a342fe286f9ecf2bf5e5d39
 
 ### Hanlin SDK
 
-- Source: https://github.com/davidpovarsky/hanlin-ai/blob/f4e35fd24f8c6754f021826d27d58066c8da658a/LICENSE
+- Source: https://github.com/davidpovarsky/hanlin-ai/blob/d9cc47b68707451a2a342fe286f9ecf2bf5e5d39/LICENSE
 - License: MIT
 
 #### License
@@ -1828,7 +1828,7 @@ SOFTWARE.
 
 ### Swift-JSON (including RhoeJSON)
 
-- Source: https://github.com/davidpovarsky/hanlin-ai/tree/f4e35fd24f8c6754f021826d27d58066c8da658a/Packages/HanlinAgentSDK/Vendor/Swift-JSON
+- Source: https://github.com/davidpovarsky/hanlin-ai/tree/d9cc47b68707451a2a342fe286f9ecf2bf5e5d39/Packages/HanlinAgentSDK/Vendor/Swift-JSON
 - License: Apache-2.0
 
 #### License and RhoeJSON NOTICE

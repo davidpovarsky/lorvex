@@ -419,6 +419,7 @@ class Controller:
                 "apps/apple/Tests/LorvexMobileUITests/HanlinSDKIntegrationTests.swift",
                 "apps/apple/script/task_workspace_runtime_closure.py",
                 "apps/apple/script/task_workspace_notification_readiness.py",
+                "apps/apple/script/task_workspace_drag_readiness.py",
             )
         }
         self.receipt["gitObjects"] = {
@@ -882,6 +883,7 @@ class Controller:
                 self.run(key + "-bootstatus", ["xcrun", "simctl", "bootstatus", simulator, "-b"], timeout=180)
                 self.record_runtime_closure(record, case_dir, "before")
                 self.prepare_system_services(key, simulator, build["application"])
+                sibling_module("task_workspace_drag_readiness").prepare(self, key, simulator)
                 code, log = self.run(
                     key + "-test", self.ui_command(manifests[language], simulator, language, Path(record["xcresult"])),
                     timeout=900, check=False,

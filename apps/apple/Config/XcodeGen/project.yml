@@ -44,10 +44,10 @@ packages:
   # Same original product/pin as HanlinChatUI; its public defaults link in the host.
   HanlinStreamingMarkdown:
     url: https://github.com/davidpovarsky/hanlin-streaming-markdown
-    revision: 5cbb4b6c950051f98f02a0b0ae56756f5174a9b8
+    revision: b34cbbffcb58a422f13292d93aa1414817882c37
   TaskVisualizationKit:
     url: https://github.com/davidpovarsky/task-visualization-kit.git
-    revision: 6aebe22f8b0d9764083628cd26c76442e23d8e64
+    revision: e11b142e561158e9a8a6e7693eb0d128772560ac
 targets:
   LorvexCore:
     type: framework

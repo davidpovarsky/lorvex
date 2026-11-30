@@ -722,7 +722,8 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
     attach(app, "Lorvex \(language.rawValue) - adjacent native columns before system lift")
     // Each coordinate remains relative to its actual card; XCTest applies the
     // device orientation transform. The hold activates system lift, not a swipe.
-    from.press(forDuration: 0.8, thenDragTo: to)
+    from.press(forDuration: 0.8, thenDragTo: to,
+      withVelocity: .slow, thenHoldForDuration: 0.25)
     selectMode("table", app: app, language: language)
     searchFor(title, app: app)
     let lane = app.buttons["task-workspace.lane." + taskID]

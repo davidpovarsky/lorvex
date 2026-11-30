@@ -1,5 +1,5 @@
 {
-  "originHash": "054c55bd548e4ab34b69ca6c90bf5151dbd03c2d52496756587b18770c5e4714",
+  "originHash": "a4750738a2899998e6a1e96d60fbc61b661f16b8b57ec6d0ba5b86cacef86f54",
   "pins": [
     {
       "identity": "advancedkanban",
@@ -40,7 +40,7 @@
       "kind": "remoteSourceControl",
       "location": "https://github.com/davidpovarsky/hanlin-streaming-markdown",
       "state": {
-        "revision": "5cbb4b6c950051f98f02a0b0ae56756f5174a9b8"
+        "revision": "b34cbbffcb58a422f13292d93aa1414817882c37"
       }
     },
     {
@@ -124,9 +124,9 @@
     {
       "identity": "swiftflow",
       "kind": "remoteSourceControl",
-      "location": "https://github.com/aaurelions/SwiftFlow.git",
+      "location": "https://github.com/davidpovarsky/SwiftFlow.git",
       "state": {
-        "revision": "98ff46633257d188f1819255df8c8453a9b72d8f"
+        "revision": "b8d018fbe8a7e154bbdc4aaab0dbacfae97ec280"
       }
     },
     {
@@ -143,7 +143,7 @@
       "kind": "remoteSourceControl",
       "location": "https://github.com/davidpovarsky/task-visualization-kit.git",
       "state": {
-        "revision": "6aebe22f8b0d9764083628cd26c76442e23d8e64"
+        "revision": "e11b142e561158e9a8a6e7693eb0d128772560ac"
       }
     }
   ],

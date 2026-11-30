@@ -199,10 +199,10 @@ PACKAGE_METADATA: dict[str, PackageLicense] = {
 }
 
 
-# Reviewed original rich documents and input/save fixes: SDK LICENSE/NOTICE,
-# dependency manifests and third-party notices are unchanged from 018981a3.
-# The original native bridge is rebuilt at the pinned SDK revision.
-LOCAL_SDK_REVISION = "f4e35fd24f8c6754f021826d27d58066c8da658a"
+# Reviewed original rich documents and input/save fixes. Original licenses and
+# third-party notices are preserved; Catalyst-only package edges and upstream
+# platform guards use the reviewed canonical dependency revisions.
+LOCAL_SDK_REVISION = "d9cc47b68707451a2a342fe286f9ecf2bf5e5d39"
 LOCAL_SDK_LOCK_PATH = ROOT.parents[1] / "HanlinSDK.lock.json"
 LOCAL_SDK_REPOSITORY = "https://github.com/davidpovarsky/hanlin-ai"
 
