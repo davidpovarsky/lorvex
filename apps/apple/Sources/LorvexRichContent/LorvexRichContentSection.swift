@@ -90,23 +90,15 @@ public struct LorvexRichContentSection: View {
     .accessibilityIdentifier(reminder == nil ? "task.richContent" : "reminder.richContent")
     .onAppear {
       saveCoordinator.registerWriter(writerKey, drain: drainHostWrites)
-      traceFocus("appear")
       receiveStoredContent()
     }
-    .onDisappear {
-      traceFocus("disappear")
-      saveCoordinator.detachWriter(writerKey)
-    }
-    .onChange(of: runtimeIsPending) { _, _ in traceFocus("runtime.pending") }
-    .onChange(of: saveCoordinator.isCommitting) { _, _ in traceFocus("coordinator.committing") }
+    .onDisappear { saveCoordinator.detachWriter(writerKey) }
     .onChange(of: storedJSON) { _, _ in
-      traceFocus("stored.changed")
       if saveTask == nil && pending == nil && !isEditing && !runtimeIsPending { receiveStoredContent() }
     }
     // A peer update deferred during local typing/save must be reconsidered
     // once that work settles, even if its encoded value has not changed again.
     .onChange(of: saveTask == nil && pending == nil && !runtimeIsPending && !isEditing) { _, settled in
-      traceFocus(settled ? "settled" : "unsettled")
       if settled { receiveStoredContent() }
     }
     .onChange(of: identityKey) { _, _ in receiveStoredContent() }
@@ -224,18 +216,13 @@ public struct LorvexRichContentSection: View {
   }
 
   private func receiveStoredContent() {
-    traceFocus("receive.request")
     guard pending == nil, saveTask == nil, !runtimeIsPending else { return }
     // A storage echo of our own current value must keep the original SDK's
     // transient emission identity instead of decoding it as an external edit.
-    if let document, let storedJSON, (try? document.encodedJSON()) == storedJSON {
-      traceFocus("receive.byteEcho")
-      return
-    }
+    if let document, let storedJSON, (try? document.encodedJSON()) == storedJSON { return }
     do {
       let next = try LorvexRichDocumentAdapter.document(
         taskID: task.id, reminderID: reminder?.id, storedJSON: storedJSON, legacyText: legacyText)
-      traceFocus(document == next ? "receive.semanticEcho" : "receive.decodedReplacement", candidate: next)
       document = try saveCoordinator.receiveStoredDocument(next, current: document)
       error = nil
     } catch {
@@ -310,7 +297,6 @@ public struct LorvexRichContentSection: View {
 
   private func enqueue(_ next: HanlinRichDocument) {
     guard editable else { return }
-    traceFocus("enqueue", candidate: next)
     document = next; pending = next
     saveCoordinator.setWriterPending(writerKey, true)
     startSaving()
@@ -324,9 +310,7 @@ public struct LorvexRichContentSection: View {
       while let next = pending {
         pending = nil
         do {
-          traceFocus("write.begin", candidate: next)
           try await save(try next.encodedJSON())
-          traceFocus("write.committed", candidate: next)
           error = nil
         } catch {
           if pending == nil { pending = next }
@@ -336,16 +320,7 @@ public struct LorvexRichContentSection: View {
       }
       saveTask = nil
       saveCoordinator.setWriterPending(writerKey, pending != nil)
-      traceFocus("write.settled")
     }
-  }
-
-  private func traceFocus(_ event: String, candidate: HanlinRichDocument? = nil) {
-    LorvexRichContentFocusTrace.record(
-      event, recordID: identityKey, writerID: writerID,
-      document: document, storedJSON: storedJSON, candidate: candidate,
-      pending: pending != nil, saving: saveTask != nil, editing: isEditing,
-      runtimePending: runtimeIsPending, committing: saveCoordinator.isCommitting)
   }
 
   private func drainHostWrites() async throws {

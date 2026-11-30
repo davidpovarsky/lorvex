@@ -284,9 +284,6 @@ final class RichContentIntegrationTests: XCTestCase {
       "-AppleLocale", language == .he ? "he_IL" : "en_US"
     ]
     app.launchEnvironment["LORVEX_CLOUD_SYNC"] = "off"
-    if ProcessInfo.processInfo.environment["LORVEX_RICH_FOCUS_DIAGNOSTICS"] == "1" {
-      app.launchEnvironment["LORVEX_RICH_FOCUS_DIAGNOSTICS"] = "1"
-    }
     app.launch()
     return app
   }
