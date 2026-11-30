@@ -81,7 +81,7 @@ enum LorvexRichContentFocusTrace {
       result.append([
         "class": NSStringFromClass(type(of: view)),
         "identifier": view.accessibilityIdentifier ?? "",
-        "frame": NSStringFromCGRect(view.convert(view.bounds, to: window)),
+        "frame": NSCoder.string(for: view.convert(view.bounds, to: window)),
       ])
     }
     for child in view.subviews { result += responders(in: child, window: window) }
