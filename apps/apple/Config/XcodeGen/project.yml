@@ -159,6 +159,10 @@ targets:
         product: TaskVisualizationKit
       - target: LorvexCore
       - target: LorvexRichContent
+      # RichContentSection exposes original controller metadata in its SwiftUI
+      # state layout; wrapper-framework links do not re-export that metadata.
+      - package: HanlinSDK
+        product: HanlinChatUI
       - target: LorvexCloudSync
       - target: LorvexMarkdownUI
       - target: LorvexWidgetKitSupport

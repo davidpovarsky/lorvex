@@ -137,6 +137,9 @@ let package = Package(
                 .product(name: "TaskVisualizationKit", package: "task-visualization-kit"),
                 "LorvexCore",
                 "LorvexRichContent",
+                // Keep the native framework graph explicit for the original
+                // controller metadata in RichContentSection's SwiftUI layout.
+                .product(name: "HanlinChatUI", package: "HanlinSDK"),
                 "LorvexCloudSync",
                 "LorvexMarkdownUI",
                 "LorvexWidgetKitSupport",
