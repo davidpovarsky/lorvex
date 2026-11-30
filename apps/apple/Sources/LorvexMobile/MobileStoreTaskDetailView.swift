@@ -102,20 +102,18 @@ struct MobileStoreTaskDetailView: View {
         }
       }
     }
-    .sheet(isPresented: editSheetIsPresented) {
-      if let draft = Binding(unwrapping: $editDraft) {
-        MobileTaskEditSheet(
-          draft: draft,
-          isSaving: isMutating,
-          tagSuggestions: tagSuggestions,
-          searchDependencyCandidates: searchDependencyCandidates,
-          resolveDependencyTasks: resolveDependencyTasks,
-          save: { committedDraft in
-            if await saveEditDraft(committedDraft) { editDraft = nil }
-          },
-          cancel: { editDraft = nil }
-        )
-      }
+    .sheet(item: $editDraft) { presentedDraft in
+      MobileTaskEditSheet(
+        draft: editDraftBinding(for: presentedDraft),
+        isSaving: isMutating,
+        tagSuggestions: tagSuggestions,
+        searchDependencyCandidates: searchDependencyCandidates,
+        resolveDependencyTasks: resolveDependencyTasks,
+        save: { committedDraft in
+          if await saveEditDraft(committedDraft) { editDraft = nil }
+        },
+        cancel: { editDraft = nil }
+      )
     }
     .sheet(item: $editingField) { field in
       MobileTaskFieldEditor(
@@ -231,13 +229,22 @@ struct MobileStoreTaskDetailView: View {
     }
   }
 
-  private var editSheetIsPresented: Binding<Bool> {
+  /// The item identifies one presentation while edits use its live draft.
+  /// Closing updates may still read the binding; keep their captured fallback
+  /// and ignore writes after dismissal or replacement with another task.
+  private func editDraftBinding(
+    for presentedDraft: MobileTaskEditDraft
+  ) -> Binding<MobileTaskEditDraft> {
     Binding(
-      get: { editDraft != nil },
-      set: { isPresented in
-        if !isPresented {
-          editDraft = nil
+      get: {
+        guard let currentDraft = editDraft, currentDraft.id == presentedDraft.id else {
+          return presentedDraft
         }
+        return currentDraft
+      },
+      set: { updatedDraft in
+        guard editDraft?.id == presentedDraft.id else { return }
+        editDraft = updatedDraft
       }
     )
   }
