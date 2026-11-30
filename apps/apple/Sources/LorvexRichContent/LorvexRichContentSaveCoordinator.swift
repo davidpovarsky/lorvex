@@ -29,6 +29,9 @@ public final class LorvexRichContentSaveCoordinator {
   func receiveStoredDocument(
     _ next: HanlinRichDocument, current: HanlinRichDocument?
   ) throws -> HanlinRichDocument {
+    // Codable Sets may change array order across the storage boundary. Keep
+    // the live value (and its SDK emission provenance) for an equivalent echo.
+    if let current, current == next { return current }
     if current != nil { try documentController.replaceDocument(next) }
     return next
   }
