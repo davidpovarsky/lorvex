@@ -204,7 +204,7 @@ final class RichContentIntegrationTests: XCTestCase {
 
     let table = app.webViews.containing(.staticText, identifier: language.tableItem).firstMatch
     let originalCell = table.staticTexts["2"].firstMatch
-    reveal(originalCell, app: app)
+    reveal(originalCell, app: app, withinTaskContent: true)
     // Original upstream EditableTable selects on the first tap and edits on
     // the second; Enter commits the cell, then Save Changes writes its state.
     originalCell.tap(); originalCell.tap()
@@ -216,7 +216,7 @@ final class RichContentIntegrationTests: XCTestCase {
     app.typeKey("a", modifierFlags: .command)
     app.typeText("3\n")
     let commit = table.buttons["Save Changes"].firstMatch
-    reveal(commit, app: app); commit.tap()
+    reveal(commit, app: app, withinTaskContent: true); commit.tap()
     waitForSaved(taskID, app: app)
     XCTAssertFalse(element("lorvex-rich-save-error", app: app).exists)
     XCTAssertFalse(element("hanlin-rich-document-error", app: app).exists)
@@ -225,7 +225,7 @@ final class RichContentIntegrationTests: XCTestCase {
 
     let chart = app.descendants(matching: .any).matching(NSPredicate(
       format: "identifier BEGINSWITH %@", "openui-native-BarChart-")).firstMatch
-    reveal(chart, app: app)
+    reveal(chart, app: app, withinTaskContent: true)
     XCTAssertGreaterThan(chart.frame.height, 120)
     XCTAssertTrue(app.frame.contains(chart.frame))
     capture(app, "Lorvex rich chart \(language.rawValue) - native original chart inside task")
@@ -236,7 +236,7 @@ final class RichContentIntegrationTests: XCTestCase {
     try reopen(title, id: taskID, app: app, language: language)
     let restored = app.webViews.containing(.staticText, identifier: language.tableItem).firstMatch
     let restoredValue = restored.staticTexts["3"].firstMatch
-    reveal(restoredValue, app: app)
+    reveal(restoredValue, app: app, withinTaskContent: true)
     XCTAssertTrue(restoredValue.exists)
     XCTAssertFalse(restored.staticTexts["2"].exists)
     capture(app, "Lorvex rich table \(language.rawValue) - saved cell after process restart")
@@ -506,17 +506,36 @@ final class RichContentIntegrationTests: XCTestCase {
   }
 
   @MainActor
-  private func reveal(_ item: XCUIElement, app: XCUIApplication) {
+  private func reveal(_ item: XCUIElement, app: XCUIApplication, withinTaskContent: Bool = false) {
     for _ in 0..<14 {
-      if item.exists && app.frame.contains(item.frame) && item.isHittable { return }
-      if item.exists && !item.frame.isEmpty && item.frame.minY < app.frame.minY + 100 {
+      let viewport = withinTaskContent ? taskContentViewport(app) : app.frame
+      if item.exists && viewport.contains(item.frame) && item.isHittable { return }
+      let upperEdge = withinTaskContent ? viewport.minY : app.frame.minY + 100
+      if item.exists && !item.frame.isEmpty && item.frame.minY < upperEdge {
         app.swipeDown(velocity: .slow)
       } else { app.swipeUp(velocity: .slow) }
     }
     capture(app, "Lorvex rich control unreachable - " + item.identifier)
     XCTAssertTrue(item.exists)
     XCTAssertTrue(item.isHittable, "The actual control must be reachable: " + item.identifier)
-    XCTAssertTrue(app.frame.contains(item.frame), "The control must fit inside the app viewport.")
+    let viewport = withinTaskContent ? taskContentViewport(app) : app.frame
+    XCTAssertTrue(viewport.contains(item.frame), "The control must fit inside its visible content viewport.")
+  }
+
+  @MainActor
+  private func taskContentViewport(_ app: XCUIApplication) -> CGRect {
+    let content = app.collectionViews.containing(.any, identifier: "task.richContent").firstMatch
+    let navigation = app.navigationBars.containing(.button, identifier: "lorvex.visual.detail.close").firstMatch
+    guard content.exists, navigation.exists else { return .null }
+    let bounds = content.frame.intersection(app.frame)
+    guard !bounds.isNull else { return .null }
+    let top = max(bounds.minY, navigation.frame.maxY)
+    let keyboard = app.keyboards.firstMatch
+    let bottom = keyboard.exists ? min(bounds.maxY, keyboard.frame.minY) : bounds.maxY
+    guard bottom > top else { return .null }
+    // WebKit may report off-content cells as hittable, including behind the
+    // actual sheet navigation bar. Only table/chart calls opt into this guard.
+    return CGRect(x: bounds.minX, y: top, width: bounds.width, height: bottom - top)
   }
 
   @MainActor
