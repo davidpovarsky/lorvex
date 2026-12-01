@@ -84,11 +84,12 @@ final class RichContentIntegrationTests: XCTestCase {
     let fullEdit = app.buttons["task.detail.edit"]
     XCTAssertTrue(fullEdit.waitForExistence(timeout: 5)); fullEdit.tap()
     let form = element("task.edit.richContent", app: app)
+    let formMountDeadline = ProcessInfo.processInfo.systemUptime + 10
     XCTAssertTrue(form.waitForExistence(timeout: 10))
     let formField = form.textFields.matching(NSPredicate(
       format: "identifier BEGINSWITH %@ AND placeholderValue == %@",
       "openui-native-Input-", language.fieldLabel)).firstMatch
-    reveal(formField, app: app)
+    revealInTaskForm(formField, app: app, mountDeadline: formMountDeadline)
     assertValue(valueAtClose, of: formField)
     let valueAtFormSave = language.fieldValue + " 3"
     // Use the field's logical end and native deletion. Cmd+A in the enclosing
@@ -503,6 +504,80 @@ final class RichContentIntegrationTests: XCTestCase {
   @MainActor
   private func element(_ id: String, app: XCUIApplication) -> XCUIElement {
     app.descendants(matching: .any).matching(identifier: id).firstMatch
+  }
+
+  @MainActor
+  private func revealInTaskForm(_ item: XCUIElement, app: XCUIApplication, mountDeadline: TimeInterval) {
+    // The editor mounts asynchronously. Share the form's existing ten-second
+    // window; never scroll a missing native control while its row is mounting.
+    let mounted = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+      item.exists && !item.frame.isEmpty
+    }, object: item)
+    let mountResult = XCTWaiter.wait(for: [mounted],
+      timeout: max(0, mountDeadline - ProcessInfo.processInfo.systemUptime))
+    XCTAssertEqual(mountResult, .completed, "The actual form field must finish mounting.")
+    guard mountResult == .completed else { return }
+
+    // Keep the actual collection selected by index, rather than a query whose
+    // rich-row ancestor disappears when the Form virtualizes that row.
+    let collections = app.collectionViews.allElementsBoundByIndex.filter {
+      $0.descendants(matching: .any).matching(identifier: "task.edit.richContent").firstMatch.exists
+    }
+    XCTAssertEqual(collections.count, 1, "The rich editor must belong to one front Form.")
+    guard collections.count == 1 else { return }
+    let content = collections[0]
+    let navigation = app.navigationBars.containing(.button, identifier: "task.edit.save").firstMatch
+    func viewport() -> CGRect {
+      guard content.exists, navigation.exists else { return .null }
+      let bounds = content.frame.intersection(app.frame)
+      let bar = navigation.frame
+      guard !bounds.isNull, abs(bounds.minX - bar.minX) < 1,
+            abs(bounds.width - bar.width) < 1 else { return .null }
+      let top = max(bounds.minY, bar.maxY)
+      guard bounds.maxY > top else { return .null }
+      return CGRect(x: bounds.minX, y: top, width: bounds.width, height: bounds.maxY - top)
+    }
+
+    var lastVisibleSwipeUp: Bool?
+    for _ in 0..<14 {
+      let visible = viewport()
+      guard !visible.isNull else { break }
+      let frame = item.exists ? item.frame : .null
+      let swipeUp: Bool
+      if !frame.isNull && !frame.isEmpty {
+        if visible.contains(frame) {
+          if item.isHittable { return }
+          // A visible field that is still mounting is not a reason to scroll.
+          let hittable = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            item.exists && viewport().contains(item.frame) && item.isHittable
+          }, object: item)
+          if XCTWaiter.wait(for: [hittable],
+              timeout: max(0, mountDeadline - ProcessInfo.processInfo.systemUptime)) == .completed {
+            return
+          }
+          break
+        }
+        if frame.minY < visible.minY { swipeUp = false }
+        else if frame.maxY > visible.maxY { swipeUp = true }
+        else { break }
+      } else {
+        guard let previous = lastVisibleSwipeUp else { break }
+        swipeUp = !previous
+      }
+      let origin = content.coordinate(withNormalizedOffset: .zero)
+      let bounds = content.frame
+      let offset = visible.height * 0.15
+      let startY = visible.midY + (swipeUp ? offset : -offset)
+      let endY = visible.midY + (swipeUp ? -offset : offset)
+      let start = origin.withOffset(CGVector(dx: visible.midX - bounds.minX, dy: startY - bounds.minY))
+      let end = origin.withOffset(CGVector(dx: visible.midX - bounds.minX, dy: endY - bounds.minY))
+      start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+      if !frame.isNull && !frame.isEmpty { lastVisibleSwipeUp = swipeUp }
+    }
+    capture(app, "Lorvex rich full-form control unreachable")
+    XCTAssertTrue(item.exists)
+    XCTAssertTrue(item.isHittable, "The actual form control must be reachable.")
+    XCTAssertTrue(viewport().contains(item.frame), "The control must fit inside its visible content viewport.")
   }
 
   @MainActor
