@@ -1023,8 +1023,10 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
     }
     guard !visibleKeyboards.contains(where: { $0.intersects(save.node.frame) }) else { return nil }
     let liveSave = app.buttons[saveID]
-    guard liveSave.exists, liveSave.isEnabled, liveSave.isHittable,
-      liveSave.frame == save.node.frame
+    guard liveSave.isHittable else { return nil }
+    let freshSave = try liveSave.snapshot()
+    guard freshSave.elementType == .button, freshSave.identifier == saveID,
+      freshSave.isEnabled, freshSave.frame == save.node.frame
     else { return nil }
     return NativeCreateSaveGeometry(
       scopePath: scopePath, scopeType: scopeNode.node.elementType, scope: scope,
