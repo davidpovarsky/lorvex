@@ -11,7 +11,7 @@ final class RichContentIntegrationTests: XCTestCase {
     let app = launch(language)
     let title = language.taskPrefix + String(UUID().uuidString.prefix(8))
     let taskID = try createAndOpen(title, app: app, language: language)
-    reveal(app.buttons["task.richContent.edit"], app: app)
+    reveal(app.buttons["task.richContent.edit"], app: app, withinTaskContent: true)
     app.buttons["task.richContent.edit"].tap()
 
     insertText(language.prose, app: app)
@@ -26,12 +26,12 @@ final class RichContentIntegrationTests: XCTestCase {
     XCTAssertFalse(element("hanlin-openui-unsupported-component", app: app).exists)
 
     let field = richField(language.fieldLabel, app: app)
-    reveal(field, app: app)
+    reveal(field, app: app, withinTaskContent: true)
     field.tap(); field.typeText(language.fieldValue + "\n")
     assertValue(language.fieldValue, of: field)
 
     let check = app.switches[language.checklistItem].firstMatch
-    reveal(check, app: app)
+    reveal(check, app: app, withinTaskContent: true)
     XCTAssertEqual(check.value as? String, "0")
     capture(app, "Lorvex rich task \(language.rawValue) - original checklist before tap")
     tapActualSwitch(in: check, app: app)
@@ -44,21 +44,21 @@ final class RichContentIntegrationTests: XCTestCase {
     app.launch()
     try reopen(title, id: taskID, app: app, language: language)
     let restoredField = richField(language.fieldLabel, app: app)
-    reveal(restoredField, app: app)
+    reveal(restoredField, app: app, withinTaskContent: true)
     assertValue(language.fieldValue, of: restoredField)
     let restoredCheck = app.switches[language.checklistItem].firstMatch
-    reveal(restoredCheck, app: app)
+    reveal(restoredCheck, app: app, withinTaskContent: true)
     assertValue("1", of: restoredCheck)
 
     // This is the original rich component's button, not the host toolbar.
     let action = richAction(language.completeAction, app: app)
-    reveal(action, app: app); action.tap()
+    reveal(action, app: app, withinTaskContent: true); action.tap()
     XCTAssertTrue(app.buttons["task.detail.reopen"].waitForExistence(timeout: 10))
     XCTAssertFalse(app.buttons["task.detail.complete"].exists)
     capture(app, "Lorvex rich task \(language.rawValue) - canonical completion from content")
     app.buttons["task.detail.reopen"].tap()
     XCTAssertTrue(app.buttons["task.detail.complete"].waitForExistence(timeout: 10))
-    reveal(restoredField, app: app)
+    reveal(restoredField, app: app, withinTaskContent: true)
     assertValue(language.fieldValue, of: restoredField)
 
     // A final edit closes immediately through the real host Done. No Return,
@@ -72,10 +72,10 @@ final class RichContentIntegrationTests: XCTestCase {
     app.launch()
     try reopen(title, id: taskID, app: app, language: language)
     let committedField = richField(language.fieldLabel, app: app)
-    reveal(committedField, app: app)
+    reveal(committedField, app: app, withinTaskContent: true)
     assertValue(valueAtClose, of: committedField)
     let committedCheck = app.switches[language.checklistItem].firstMatch
-    reveal(committedCheck, app: app)
+    reveal(committedCheck, app: app, withinTaskContent: true)
     assertValue("1", of: committedCheck)
     capture(app, "Lorvex rich task \(language.rawValue) - immediate Done after final input")
 
@@ -109,10 +109,10 @@ final class RichContentIntegrationTests: XCTestCase {
     app.launch()
     try reopen(title, id: taskID, app: app, language: language)
     let committedFormField = richField(language.fieldLabel, app: app)
-    reveal(committedFormField, app: app)
+    reveal(committedFormField, app: app, withinTaskContent: true)
     assertValue(valueAtFormSave, of: committedFormField)
     let committedFormCheck = app.switches[language.checklistItem].firstMatch
-    reveal(committedFormCheck, app: app)
+    reveal(committedFormCheck, app: app, withinTaskContent: true)
     assertValue("1", of: committedFormCheck)
     capture(app, "Lorvex rich task \(language.rawValue) - immediate full-form Save persisted")
   }
@@ -124,7 +124,7 @@ final class RichContentIntegrationTests: XCTestCase {
     let app = launch(language)
     let title = language.reminderPrefix + String(UUID().uuidString.prefix(8))
     let taskID = try createAndOpen(title, app: app, language: language)
-    reveal(app.buttons["task.detail.add"], app: app)
+    reveal(app.buttons["task.detail.add"], app: app, withinTaskContent: true)
     app.buttons["task.detail.add"].tap()
     app.buttons[language.reminder].tap()
     let hour = app.buttons["task.detail.reminders.preset.inOneHour"]
@@ -132,23 +132,23 @@ final class RichContentIntegrationTests: XCTestCase {
 
     let row = app.descendants(matching: .any).matching(NSPredicate(
       format: "identifier BEGINSWITH %@", "task.detail.reminder.")).firstMatch
-    reveal(row, app: app)
+    reveal(row, app: app, withinTaskContent: true)
     let reminderID = String(row.identifier.dropFirst("task.detail.reminder.".count))
     XCTAssertFalse(reminderID.isEmpty)
     let originalTime = row.label
     let edit = app.buttons["reminder.richContent.edit." + reminderID]
-    reveal(edit, app: app); edit.tap()
+    reveal(edit, app: app, withinTaskContent: true); edit.tap()
     insertRows("form", title: language.reminderContentTitle,
                label: language.reminderField, app: app)
     insertAction(language.remindLaterAction, app: app)
     saveEditor(app)
 
     let field = richField(language.reminderField, app: app)
-    reveal(field, app: app); field.tap(); field.typeText(language.reminderValue + "\n")
+    reveal(field, app: app, withinTaskContent: true); field.tap(); field.typeText(language.reminderValue + "\n")
     assertValue(language.reminderValue, of: field)
     waitForSaved(reminderID, app: app)
     let later = richAction(language.remindLaterAction, app: app)
-    reveal(later, app: app); later.tap()
+    reveal(later, app: app, withinTaskContent: true); later.tap()
     let sameRow = element("task.detail.reminder." + reminderID, app: app)
     expectation(for: NSPredicate(format: "label != %@", originalTime), evaluatedWith: sameRow)
     waitForExpectations(timeout: 10)
@@ -162,10 +162,10 @@ final class RichContentIntegrationTests: XCTestCase {
     app.launch()
     try reopen(title, id: taskID, app: app, language: language)
     let restoredRow = element("task.detail.reminder." + reminderID, app: app)
-    reveal(restoredRow, app: app)
+    reveal(restoredRow, app: app, withinTaskContent: true)
     XCTAssertEqual(restoredRow.label, changedTime)
     let restoredField = richField(language.reminderField, app: app)
-    reveal(restoredField, app: app)
+    reveal(restoredField, app: app, withinTaskContent: true)
     assertValue(language.reminderValue, of: restoredField)
     XCTAssertFalse(element("lorvex-rich-save-error", app: app).exists)
     capture(app, "Lorvex rich reminder \(language.rawValue) - durable content after process restart")
@@ -178,7 +178,7 @@ final class RichContentIntegrationTests: XCTestCase {
     let app = launch(language)
     let title = language.tablePrefix + String(UUID().uuidString.prefix(8))
     let taskID = try createAndOpen(title, app: app, language: language)
-    reveal(app.buttons["task.richContent.edit"], app: app)
+    reveal(app.buttons["task.richContent.edit"], app: app, withinTaskContent: true)
     app.buttons["task.richContent.edit"].tap()
     chooseTemplate("table", app: app)
     let first = app.textFields["hanlin-rich-insert-first-column"]
@@ -481,7 +481,7 @@ final class RichContentIntegrationTests: XCTestCase {
   @MainActor
   private func waitForSaved(_ id: String, app: XCUIApplication) {
     let saved = app.staticTexts["lorvex-rich-saved-" + id]
-    reveal(saved, app: app)
+    reveal(saved, app: app, withinTaskContent: true)
     XCTAssertTrue(saved.waitForExistence(timeout: 10))
     XCTAssertFalse(element("lorvex-rich-save-error", app: app).exists)
   }
@@ -507,13 +507,15 @@ final class RichContentIntegrationTests: XCTestCase {
 
   @MainActor
   private func reveal(_ item: XCUIElement, app: XCUIApplication, withinTaskContent: Bool = false) {
+    let scrollTarget: XCUIElement = withinTaskContent
+      ? app.collectionViews.containing(.any, identifier: "task.richContent").firstMatch : app
     for _ in 0..<14 {
       let viewport = withinTaskContent ? taskContentViewport(app) : app.frame
       if item.exists && viewport.contains(item.frame) && item.isHittable { return }
       let upperEdge = withinTaskContent ? viewport.minY : app.frame.minY + 100
       if item.exists && !item.frame.isEmpty && item.frame.minY < upperEdge {
-        app.swipeDown(velocity: .slow)
-      } else { app.swipeUp(velocity: .slow) }
+        scrollTarget.swipeDown(velocity: .slow)
+      } else { scrollTarget.swipeUp(velocity: .slow) }
     }
     capture(app, "Lorvex rich control unreachable - " + item.identifier)
     XCTAssertTrue(item.exists)
@@ -534,7 +536,7 @@ final class RichContentIntegrationTests: XCTestCase {
     let bottom = keyboard.exists ? min(bounds.maxY, keyboard.frame.minY) : bounds.maxY
     guard bottom > top else { return .null }
     // WebKit may report off-content cells as hittable, including behind the
-    // actual sheet navigation bar. Only table/chart calls opt into this guard.
+    // actual sheet navigation bar. Task-detail calls opt into this guard.
     return CGRect(x: bounds.minX, y: top, width: bounds.width, height: bottom - top)
   }
 
