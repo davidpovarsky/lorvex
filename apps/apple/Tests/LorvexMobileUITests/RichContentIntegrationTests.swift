@@ -597,10 +597,48 @@ final class RichContentIntegrationTests: XCTestCase {
 
   @MainActor
   private func reveal(_ item: XCUIElement, app: XCUIApplication, withinTaskContent: Bool = false) {
-    let scrollTarget: XCUIElement = withinTaskContent
-      ? app.collectionViews.containing(.any, identifier: "task.richContent").firstMatch : app
+    let scrollTarget: XCUIElement
+    if withinTaskContent {
+      // Detail rows are virtualized. Use their semantic family only to select
+      // the front collection, then retain the unfiltered base-query element.
+      let detailRows = NSPredicate(
+        format: "identifier BEGINSWITH %@ OR identifier == %@ OR identifier BEGINSWITH %@",
+        "task.detail.", "task.richContent", "reminder.richContent.")
+      let candidates = app.collectionViews.allElementsBoundByIndex.filter {
+        $0.descendants(matching: .any).matching(detailRows).firstMatch.exists
+      }
+      let collections = candidates.filter { content in
+        guard !taskContentViewport(app, content: content).isNull else { return false }
+        guard item.exists else { return true }
+        let targets = content.descendants(matching: item.elementType)
+        let identifier = item.identifier
+        if !identifier.isEmpty { return targets.matching(identifier: identifier).firstMatch.exists }
+        return targets.matching(NSPredicate(format: "label == %@", item.label)).firstMatch.exists
+      }
+      if collections.count != 1 {
+        let frames = candidates.prefix(8).enumerated().map { index, candidate in
+          "candidate[\(index)] frame=\(candidate.exists ? candidate.frame : .null) viewport=\(taskContentViewport(app, content: candidate))"
+        }
+        let diagnostic = XCTAttachment(string: ([
+          "candidates=\(candidates.count) eligible=\(collections.count) recorded=\(frames.count)",
+          "target=\(item.exists ? item.frame : .null)"
+        ] + frames).joined(separator: "\n"))
+        diagnostic.name = "Lorvex rich task-detail collection candidates"
+        diagnostic.lifetime = .keepAlways; add(diagnostic)
+        capture(app, "Lorvex rich task-detail collection selection")
+      }
+      XCTAssertEqual(collections.count, 1, "The control must belong to one front task-detail collection.")
+      guard collections.count == 1 else { return }
+      scrollTarget = collections[0]
+    } else {
+      scrollTarget = app
+    }
     for _ in 0..<14 {
-      let viewport = withinTaskContent ? taskContentViewport(app) : app.frame
+      let viewport = withinTaskContent ? taskContentViewport(app, content: scrollTarget) : app.frame
+      guard !viewport.isNull && !viewport.isEmpty else {
+        capture(app, "Lorvex rich task-detail viewport unavailable")
+        break
+      }
       if item.exists && viewport.contains(item.frame) && item.isHittable { return }
       let upperEdge = withinTaskContent ? viewport.minY : app.frame.minY + 100
       if item.exists && !item.frame.isEmpty && item.frame.minY < upperEdge {
@@ -610,18 +648,19 @@ final class RichContentIntegrationTests: XCTestCase {
     capture(app, "Lorvex rich control unreachable - " + item.identifier)
     XCTAssertTrue(item.exists)
     XCTAssertTrue(item.isHittable, "The actual control must be reachable: " + item.identifier)
-    let viewport = withinTaskContent ? taskContentViewport(app) : app.frame
+    let viewport = withinTaskContent ? taskContentViewport(app, content: scrollTarget) : app.frame
     XCTAssertTrue(viewport.contains(item.frame), "The control must fit inside its visible content viewport.")
   }
 
   @MainActor
-  private func taskContentViewport(_ app: XCUIApplication) -> CGRect {
-    let content = app.collectionViews.containing(.any, identifier: "task.richContent").firstMatch
+  private func taskContentViewport(_ app: XCUIApplication, content: XCUIElement) -> CGRect {
     let navigation = app.navigationBars.containing(.button, identifier: "lorvex.visual.detail.close").firstMatch
     guard content.exists, navigation.exists else { return .null }
     let bounds = content.frame.intersection(app.frame)
-    guard !bounds.isNull else { return .null }
-    let top = max(bounds.minY, navigation.frame.maxY)
+    let bar = navigation.frame
+    guard !bounds.isNull, abs(bounds.minX - bar.minX) < 1,
+          abs(bounds.width - bar.width) < 1 else { return .null }
+    let top = max(bounds.minY, bar.maxY)
     let keyboard = app.keyboards.firstMatch
     let bottom = keyboard.exists ? min(bounds.maxY, keyboard.frame.minY) : bounds.maxY
     guard bottom > top else { return .null }
