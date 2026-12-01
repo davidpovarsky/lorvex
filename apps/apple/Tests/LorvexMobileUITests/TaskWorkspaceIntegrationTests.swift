@@ -851,7 +851,12 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
       XCTAssertEqual(first.value, last.value, "Native index, count and lane must remain unchanged.")
       XCTAssertEqual(first.frame.midX, last.frame.midX, accuracy: 2)
       XCTAssertLessThan(last.frame.midY - first.frame.midY, -24,
-        "The touched card and neighboring cards must move together through native scrolling.")
+        "The touched card and neighboring cards must move together through native scrolling.\n"
+          + "touched=\(touched.id) column=\(viewport)\n"
+          + "before:\n"
+          + before.map { "\($0.id) value=\($0.value) frame=\($0.frame)" }.joined(separator: "\n")
+          + "\nafter:\n"
+          + after.map { "\($0.id) value=\($0.value) frame=\($0.frame)" }.joined(separator: "\n"))
     }
     let afterObservation = XCTAttachment(string:
       after.map { "\($0.id) value=\($0.value) frame=\($0.frame)" }.joined(separator: "\n"))
