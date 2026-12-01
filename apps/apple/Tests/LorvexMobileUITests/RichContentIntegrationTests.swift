@@ -518,16 +518,8 @@ final class RichContentIntegrationTests: XCTestCase {
     XCTAssertEqual(mountResult, .completed, "The actual form field must finish mounting.")
     guard mountResult == .completed else { return }
 
-    // Keep the actual collection selected by index, rather than a query whose
-    // rich-row ancestor disappears when the Form virtualizes that row.
-    let collections = app.collectionViews.allElementsBoundByIndex.filter {
-      $0.descendants(matching: .any).matching(identifier: "task.edit.richContent").firstMatch.exists
-    }
-    XCTAssertEqual(collections.count, 1, "The rich editor must belong to one front Form.")
-    guard collections.count == 1 else { return }
-    let content = collections[0]
     let navigation = app.navigationBars.containing(.button, identifier: "task.edit.save").firstMatch
-    func viewport() -> CGRect {
+    func formViewport(_ content: XCUIElement) -> CGRect {
       guard content.exists, navigation.exists else { return .null }
       let bounds = content.frame.intersection(app.frame)
       let bar = navigation.frame
@@ -537,6 +529,29 @@ final class RichContentIntegrationTests: XCTestCase {
       guard bounds.maxY > top else { return .null }
       return CGRect(x: bounds.minX, y: top, width: bounds.width, height: bounds.maxY - top)
     }
+    // Apply the active Save navigation's geometry before requiring one Form.
+    // Keep the selected collection by index when the Form virtualizes its rich row.
+    let candidates = app.collectionViews.allElementsBoundByIndex.filter {
+      $0.descendants(matching: .any).matching(identifier: "task.edit.richContent").firstMatch.exists
+    }
+    let collections = candidates.filter { !formViewport($0).isNull }
+    if collections.count != 1 {
+      let frames = candidates.prefix(8).enumerated().map { index, candidate in
+        "candidate[\(index)] frame=\(candidate.exists ? candidate.frame : .null) viewport=\(formViewport(candidate))"
+      }
+      let diagnostic = XCTAttachment(string: ([
+        "candidates=\(candidates.count) eligible=\(collections.count) recorded=\(frames.count)",
+        "navigation=\(navigation.exists ? navigation.frame : .null) app=\(app.frame)",
+        "field=\(item.exists ? item.frame : .null)"
+      ] + frames).joined(separator: "\n"))
+      diagnostic.name = "Lorvex rich full-form collection candidates"
+      diagnostic.lifetime = .keepAlways; add(diagnostic)
+      capture(app, "Lorvex rich full-form collection selection")
+    }
+    XCTAssertEqual(collections.count, 1, "The rich editor must belong to one front Form.")
+    guard collections.count == 1 else { return }
+    let content = collections[0]
+    func viewport() -> CGRect { formViewport(content) }
 
     var lastVisibleSwipeUp: Bool?
     for _ in 0..<14 {
