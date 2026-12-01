@@ -945,6 +945,133 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
     choice.tap()
   }
 
+  private struct NativeCreateSaveGeometry: Equatable {
+    let scopePath: [Int]
+    let scopeType: XCUIElement.ElementType
+    let scope: CGRect
+    let save: CGRect
+    let title: CGRect
+    let windowPath: [Int]
+    let window: CGRect
+    let keyboards: [CGRect]
+  }
+
+  @MainActor
+  private func nativeCreateSaveGeometry(
+    _ app: XCUIApplication, title: String
+  ) throws -> NativeCreateSaveGeometry? {
+    let titleID = "lorvex.visual.create.title"
+    let saveID = "lorvex.visual.create.save"
+    // Like the existing workspace checks, use one coherent, fresh AX tree.
+    // Native SwiftUI modal ancestors can be Other; derive the controls' actual
+    // lowest common ancestor instead of requiring a modal role or Cancel ID.
+    typealias Entry = (
+      node: any XCUIElementSnapshot, path: [Int],
+      windowPath: [Int]?, windowFrame: CGRect?
+    )
+    let snapshot = try app.snapshot()
+    var pending: [Entry] = [(snapshot, [], nil, nil)]
+    var nodes: [Entry] = []
+    var titles: [Entry] = []
+    var saves: [Entry] = []
+    var keyboardFrames: [CGRect] = []
+    while var entry = pending.popLast() {
+      let node = entry.node
+      if node.elementType == .window {
+        entry.windowPath = entry.path
+        entry.windowFrame = node.frame
+      }
+      nodes.append(entry)
+      if node.elementType == .textField && node.identifier == titleID { titles.append(entry) }
+      if node.elementType == .button && node.identifier == saveID { saves.append(entry) }
+      if node.elementType == .keyboard { keyboardFrames.append(node.frame) }
+      for (index, child) in node.children.enumerated() {
+        pending.append((child, entry.path + [index], entry.windowPath, entry.windowFrame))
+      }
+    }
+    guard titles.count == 1, saves.count == 1 else { return nil }
+    let field = titles[0]
+    let save = saves[0]
+    guard let windowPath = save.windowPath, let window = save.windowFrame,
+      field.windowPath == windowPath, field.windowFrame == window,
+      field.node.value as? String == title, save.node.isEnabled
+    else { return nil }
+    var scopePath: [Int] = []
+    for (left, right) in zip(field.path, save.path) {
+      if left != right { break }
+      scopePath.append(left)
+    }
+    guard scopePath.starts(with: windowPath), scopePath.count > windowPath.count,
+      scopePath.count < field.path.count, scopePath.count < save.path.count,
+      let scopeNode = nodes.first(where: { $0.path == scopePath }),
+      scopeNode.node.elementType != .application, scopeNode.node.elementType != .window
+    else { return nil }
+    let scope = scopeNode.node.frame
+    let frames = [scope, window, field.node.frame, save.node.frame]
+    guard (frames + keyboardFrames).allSatisfy({ frame in
+      frame.minX.isFinite && frame.minY.isFinite && frame.maxX.isFinite
+        && frame.maxY.isFinite && frame.width.isFinite && frame.height.isFinite
+    }), frames.allSatisfy({ !$0.isNull && !$0.isEmpty }),
+      window.contains(scope), scope.contains(field.node.frame), scope.contains(save.node.frame)
+    else { return nil }
+    let visibleKeyboards = keyboardFrames.filter {
+      let visible = $0.intersection(window)
+      return !visible.isNull && !visible.isEmpty
+    }.sorted {
+      [$0.minY, $0.minX, $0.width, $0.height].lexicographicallyPrecedes(
+        [$1.minY, $1.minX, $1.width, $1.height])
+    }
+    guard !visibleKeyboards.contains(where: { $0.intersects(save.node.frame) }) else { return nil }
+    let liveSave = app.buttons[saveID]
+    guard liveSave.exists, liveSave.isEnabled, liveSave.isHittable,
+      liveSave.frame == save.node.frame
+    else { return nil }
+    return NativeCreateSaveGeometry(
+      scopePath: scopePath, scopeType: scopeNode.node.elementType, scope: scope,
+      save: save.node.frame, title: field.node.frame, windowPath: windowPath,
+      window: window, keyboards: visibleKeyboards)
+  }
+
+  @MainActor
+  private func waitForNativeCreateSaveReadiness(_ app: XCUIApplication, title: String) -> Bool {
+    // One explicitly new pre-action budget. A changing frame resets only the
+    // prior observation, never this deadline or any original 5/10-second wait.
+    let deadline = ProcessInfo.processInfo.systemUptime + 5
+    var previous: NativeCreateSaveGeometry?
+    var stableSince: TimeInterval?
+    var lastState = "No unique, visible, enabled and hittable front create modal yet."
+    while ProcessInfo.processInfo.systemUptime < deadline {
+      do {
+        let current = try nativeCreateSaveGeometry(app, title: title)
+        let observedAt = ProcessInfo.processInfo.systemUptime
+        guard observedAt < deadline else { break }
+        if let current {
+          // Observe a full second of unchanged qualifying state, not a fixed
+          // sleep or just two reads of a transient keyboard-collapsed layout.
+          if previous != current { stableSince = observedAt }
+          previous = current
+          if let stableSince, observedAt - stableSince >= 1 { return true }
+          lastState = "Native create geometry has not stayed ready for one second: \(current)"
+        } else {
+          previous = nil
+          stableSince = nil
+          lastState = "The front modal, exact title, Save state or contained geometry is not ready."
+        }
+      } catch {
+        previous = nil
+        stableSince = nil
+        lastState = "Native create snapshot unavailable: \(error)"
+      }
+      let remaining = deadline - ProcessInfo.processInfo.systemUptime
+      if remaining <= 0 { break }
+      // Keep this synchronous @MainActor path; no predicate callback or actor
+      // assumption, no input action, and no separately resetting wait.
+      RunLoop.current.run(until: Date(timeIntervalSinceNow: min(0.1, remaining)))
+    }
+    XCTFail("The native create Save must settle within one shared 5-second readiness budget. \(lastState)")
+    return false
+  }
+
   @MainActor
   private func createTask(_ app: XCUIApplication, title: String) {
     app.buttons["task-workspace.create"].tap()
@@ -952,6 +1079,7 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
     XCTAssertTrue(field.waitForExistence(timeout: 5))
     field.tap()
     field.typeText(title)
+    guard waitForNativeCreateSaveReadiness(app, title: title) else { return }
     app.buttons["lorvex.visual.create.save"].tap()
     XCTAssertTrue(field.waitForNonExistence(timeout: 10))
   }
