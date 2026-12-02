@@ -122,16 +122,27 @@ struct MobileInitialWorkspaceSkeleton: View {
 }
 
 private struct MobileSkeletonShimmer: ViewModifier {
+  @Environment(\.scenePhase) private var scenePhase
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var isVisible = false
   @State private var isAnimating = false
 
   func body(content: Content) -> some View {
     content
       .overlay {
-        shimmer
-          .mask(content)
-          .allowsHitTesting(false)
+        if isVisible && scenePhase == .active && !reduceMotion {
+          shimmer
+            .mask(content)
+            .allowsHitTesting(false)
+            .onAppear { isAnimating = true }
+            .onDisappear { isAnimating = false }
+        }
       }
-      .onAppear { isAnimating = true }
+      .onAppear { isVisible = true }
+      .onDisappear {
+        isVisible = false
+        isAnimating = false
+      }
   }
 
   private var shimmer: some View {
@@ -152,7 +163,14 @@ private struct MobileSkeletonShimmer: ViewModifier {
       // change would carry the forever-repeating animation to every other
       // change in the update the skeleton appears in, such as the surrounding
       // screen's first real layout, which then never settles.
-      .reduceMotionAnimation(.linear(duration: 1.4).repeatForever(autoreverses: false), value: isAnimating)
+      // A reset must not start another forever-repeating transition while
+      // the band is being removed from the overlay.
+      .reduceMotionAnimation(
+        isAnimating
+          ? .linear(duration: 1.4).repeatForever(autoreverses: false)
+          : .linear(duration: 0),
+        value: isAnimating
+      )
     }
   }
 }
