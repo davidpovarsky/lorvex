@@ -956,9 +956,28 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
     let keyboards: [CGRect]
   }
 
+  // Diagnostic values only: no live element reads or formatting while recording.
+  private struct NativeCreateSaveTrace {
+    let round: Int
+    let previous: NativeCreateSaveGeometry?
+    let stableSinceBefore: TimeInterval?
+    var stage = "appSnapshot"
+    var appSnapshotStartedAt: TimeInterval?
+    var appSnapshotFinishedAt: TimeInterval?
+    var hittabilityStartedAt: TimeInterval?
+    var freshSaveStartedAt: TimeInterval?
+    var freshSaveFinishedAt: TimeInterval?
+    var expectedSaveFrame: CGRect?
+    var freshSave: (any XCUIElementSnapshot)?
+    var returned: NativeCreateSaveGeometry?
+    var observedAt: TimeInterval?
+    var stableSinceAfter: TimeInterval?
+    var error: (any Error)?
+  }
+
   @MainActor
   private func nativeCreateSaveGeometry(
-    _ app: XCUIApplication, title: String
+    _ app: XCUIApplication, title: String, trace: inout NativeCreateSaveTrace
   ) throws -> NativeCreateSaveGeometry? {
     let titleID = "lorvex.visual.create.title"
     let saveID = "lorvex.visual.create.save"
@@ -969,7 +988,9 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
       node: any XCUIElementSnapshot, path: [Int],
       windowPath: [Int]?, windowFrame: CGRect?
     )
+    trace.appSnapshotStartedAt = ProcessInfo.processInfo.systemUptime
     let snapshot = try app.snapshot()
+    trace.appSnapshotFinishedAt = ProcessInfo.processInfo.systemUptime
     var pending: [Entry] = [(snapshot, [], nil, nil)]
     var nodes: [Entry] = []
     var titles: [Entry] = []
@@ -989,9 +1010,11 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
         pending.append((child, entry.path + [index], entry.windowPath, entry.windowFrame))
       }
     }
+    trace.stage = "uniqueControls"
     guard titles.count == 1, saves.count == 1 else { return nil }
     let field = titles[0]
     let save = saves[0]
+    trace.stage = "titleAndWindow"
     guard let windowPath = save.windowPath, let window = save.windowFrame,
       field.windowPath == windowPath, field.windowFrame == window,
       field.node.value as? String == title, save.node.isEnabled
@@ -1001,6 +1024,7 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
       if left != right { break }
       scopePath.append(left)
     }
+    trace.stage = "scope"
     guard scopePath.starts(with: windowPath), scopePath.count > windowPath.count,
       scopePath.count < field.path.count, scopePath.count < save.path.count,
       let scopeNode = nodes.first(where: { $0.path == scopePath }),
@@ -1008,6 +1032,8 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
     else { return nil }
     let scope = scopeNode.node.frame
     let frames = [scope, window, field.node.frame, save.node.frame]
+    trace.expectedSaveFrame = frames[3]
+    trace.stage = "containedFrames"
     guard (frames + keyboardFrames).allSatisfy({ frame in
       frame.minX.isFinite && frame.minY.isFinite && frame.maxX.isFinite
         && frame.maxY.isFinite && frame.width.isFinite && frame.height.isFinite
@@ -1021,13 +1047,22 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
       [$0.minY, $0.minX, $0.width, $0.height].lexicographicallyPrecedes(
         [$1.minY, $1.minX, $1.width, $1.height])
     }
+    trace.stage = "keyboardDoesNotCoverSave"
     guard !visibleKeyboards.contains(where: { $0.intersects(save.node.frame) }) else { return nil }
     let liveSave = app.buttons[saveID]
+    trace.stage = "hittability"
+    trace.hittabilityStartedAt = ProcessInfo.processInfo.systemUptime
     guard liveSave.isHittable else { return nil }
+    trace.stage = "freshSaveSnapshot"
+    trace.freshSaveStartedAt = ProcessInfo.processInfo.systemUptime
     let freshSave = try liveSave.snapshot()
+    trace.freshSaveFinishedAt = ProcessInfo.processInfo.systemUptime
+    trace.freshSave = freshSave
+    trace.stage = "freshSaveGuard"
     guard freshSave.elementType == .button, freshSave.identifier == saveID,
       freshSave.isEnabled, freshSave.frame == save.node.frame
     else { return nil }
+    trace.stage = "returnedGeometry"
     return NativeCreateSaveGeometry(
       scopePath: scopePath, scopeType: scopeNode.node.elementType, scope: scope,
       save: save.node.frame, title: field.node.frame, windowPath: windowPath,
@@ -1038,14 +1073,27 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
   private func waitForNativeCreateSaveReadiness(_ app: XCUIApplication, title: String) -> Bool {
     // One explicitly new pre-action budget. A changing frame resets only the
     // prior observation, never this deadline or any original 5/10-second wait.
+    var traceRecords: [NativeCreateSaveTrace] = []
+    traceRecords.reserveCapacity(16)
+    var traceTotal = 0
     let deadline = ProcessInfo.processInfo.systemUptime + 5
     var previous: NativeCreateSaveGeometry?
     var stableSince: TimeInterval?
     var lastState = "No unique, visible, enabled and hittable front create modal yet."
     while ProcessInfo.processInfo.systemUptime < deadline {
+      traceTotal += 1
+      var trace = NativeCreateSaveTrace(
+        round: traceTotal, previous: previous, stableSinceBefore: stableSince)
+      defer {
+        trace.stableSinceAfter = stableSince
+        if traceRecords.count == 16 { traceRecords.removeFirst() }
+        traceRecords.append(trace)
+      }
       do {
-        let current = try nativeCreateSaveGeometry(app, title: title)
+        let current = try nativeCreateSaveGeometry(app, title: title, trace: &trace)
         let observedAt = ProcessInfo.processInfo.systemUptime
+        trace.returned = current
+        trace.observedAt = observedAt
         guard observedAt < deadline else { break }
         if let current {
           // Observe a full second of unchanged qualifying state, not a fixed
@@ -1060,6 +1108,7 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
           lastState = "The front modal, exact title, Save state or contained geometry is not ready."
         }
       } catch {
+        trace.error = error
         previous = nil
         stableSince = nil
         lastState = "Native create snapshot unavailable: \(error)"
@@ -1070,6 +1119,33 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
       // assumption, no input action, and no separately resetting wait.
       RunLoop.current.run(until: Date(timeIntervalSinceNow: min(0.1, remaining)))
     }
+    // Serialize only after failure is decided, before XCTFail can stop the method.
+    func geometryText(_ geometry: NativeCreateSaveGeometry?) -> String {
+      guard let geometry else { return "nil" }
+      return "\(geometry); scopeTypeRaw=\(geometry.scopeType.rawValue)"
+    }
+    let traceLines = traceRecords.map { record -> String in
+      let outcome: String
+      if record.error != nil { outcome = "snapshotThrew" }
+      else if let observedAt = record.observedAt, observedAt >= deadline { outcome = "lateSampleDiscarded" }
+      else if record.returned == nil { outcome = "notReadyReset" }
+      else if record.previous != record.returned { outcome = "geometryChangedReset" }
+      else { outcome = "qualifyingStateUnchanged" }
+      let fresh = record.freshSave.map { snapshot in
+        "type=\(snapshot.elementType.rawValue) id=\(snapshot.identifier) enabled=\(snapshot.isEnabled) frame=\(snapshot.frame)"
+      } ?? "nil"
+      return "round=\(record.round) stage=\(record.stage) outcome=\(outcome)"
+        + "\nappSnapshotStart=\(String(describing: record.appSnapshotStartedAt)) appSnapshotEnd=\(String(describing: record.appSnapshotFinishedAt)) hittabilityStart=\(String(describing: record.hittabilityStartedAt))"
+        + "\nfreshSaveStart=\(String(describing: record.freshSaveStartedAt)) freshSaveEnd=\(String(describing: record.freshSaveFinishedAt)) observedAt=\(String(describing: record.observedAt))"
+        + "\nexpectedSaveFrame=\(String(describing: record.expectedSaveFrame)) freshSave={\(fresh)}"
+        + "\nprevious={\(geometryText(record.previous))} returned={\(geometryText(record.returned))}"
+        + "\nstableSinceBefore=\(String(describing: record.stableSinceBefore)) stableSinceAfter=\(String(describing: record.stableSinceAfter)) error=\(String(describing: record.error))"
+    }
+    let traceHeader = "deadline=\(deadline) totalRounds=\(traceTotal) retained=\(traceRecords.count) discarded=\(traceTotal - traceRecords.count)"
+    let attachment = XCTAttachment(string: ([traceHeader] + traceLines).joined(separator: "\n\n"))
+    attachment.name = "native-create-save-readiness-failure-trace"
+    attachment.lifetime = .keepAlways
+    add(attachment)
     XCTFail("The native create Save must settle within one shared 5-second readiness budget. \(lastState)")
     return false
   }
