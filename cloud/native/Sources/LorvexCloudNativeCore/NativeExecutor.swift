@@ -63,21 +63,26 @@ public enum NativeExecutor {
     } else if request.observedVersions != nil {
       throw NativeError.invalidRequest("clock context requires a supported snapshot scope")
     }
-    var identities = Set<String>()
-    for envelope in request.envelopes {
-      try envelope.validate().get()
-      guard identities.insert(envelope.entityType.asString + ":" + envelope.entityId).inserted else {
-        throw NativeError.invalidRequest("duplicate snapshot identity")
+    let validationSession = SyncPayloadTransportValidation.Session(
+      maximumEntries: request.envelopes.count, maximumRetainedBytes: 32 * 1024 * 1024)
+    defer { validationSession.clear() }
+    try validationSession.withScope {
+      var identities = Set<String>()
+      for envelope in request.envelopes {
+        try envelope.validate().get()
+        guard identities.insert(envelope.entityType.asString + ":" + envelope.entityId).inserted else {
+          throw NativeError.invalidRequest("duplicate snapshot identity")
+        }
+        guard envelope.payloadSchemaVersion <= LorvexVersion.payloadSchemaVersion else {
+          throw NativeError.incompleteSnapshot("requires a newer canonical core")
+        }
+        let violations = try SyncPayloadTransportValidation.violations(for: envelope)
+        guard violations.isEmpty else {
+          throw NativeError.incompleteSnapshot("canonical payload validation failed")
+        }
+        if request.snapshotScope == nil { clock.observe(envelope.version) }
+        snapshotHighWatermark = max(snapshotHighWatermark ?? envelope.version, envelope.version)
       }
-      guard envelope.payloadSchemaVersion <= LorvexVersion.payloadSchemaVersion else {
-        throw NativeError.incompleteSnapshot("requires a newer canonical core")
-      }
-      let violations = try SyncPayloadTransportValidation.violations(for: envelope)
-      guard violations.isEmpty else {
-        throw NativeError.incompleteSnapshot("canonical payload validation failed")
-      }
-      if request.snapshotScope == nil { clock.observe(envelope.version) }
-      snapshotHighWatermark = max(snapshotHighWatermark ?? envelope.version, envelope.version)
     }
 
     guard !projectedClockRequiresReconciliation else {
@@ -87,21 +92,25 @@ public enum NativeExecutor {
     // Hydration and any canonical convergence repairs share one transaction.
     // An unresolved reference or invariant fails the entire operation.
     try store.writer.write { db in
-      try SyncCheckpoints.set(db, key: SyncCheckpoints.keyDeviceId, value: request.deviceId)
-      try SyncHlcObserver.withTransactionObserver({ clock.observe($0) }) {
-        try hydrate(db, envelopes: request.envelopes, clock: clock, deviceId: request.deviceId)
-      }
-      if let timezone = fallbackTimezone,
-        !request.envelopes.contains(where: {
-          $0.entityType == .preference && $0.entityId == PreferenceKeys.prefTimezone
-        }) {
-        // Optional host-provided account timezone is an invocation fallback,
-        // never an unrequested persisted preference mutation.
-        let value = String(decoding: try JSONEncoder().encode(timezone), as: UTF8.self)
-        try PreferenceRepo.setPreference(db, key: PreferenceKeys.prefTimezone,
-          value: value, version: session.nextVersionString(), now: now)
+      try validationSession.withScope {
+        try SyncCheckpoints.set(db, key: SyncCheckpoints.keyDeviceId, value: request.deviceId)
+        try SyncHlcObserver.withTransactionObserver({ clock.observe($0) }) {
+          try hydrate(db, envelopes: request.envelopes, clock: clock, deviceId: request.deviceId)
+        }
+        if let timezone = fallbackTimezone,
+          !request.envelopes.contains(where: {
+            $0.entityType == .preference && $0.entityId == PreferenceKeys.prefTimezone
+          }) {
+          // Optional host-provided account timezone is an invocation fallback,
+          // never an unrequested persisted preference mutation.
+          let value = String(decoding: try JSONEncoder().encode(timezone), as: UTF8.self)
+          try PreferenceRepo.setPreference(db, key: PreferenceKeys.prefTimezone,
+            value: value, version: session.nextVersionString(), now: now)
+        }
       }
     }
+    // Release input payload bytes before action execution and outbox export.
+    validationSession.clear()
 
     // As in the app write surface, a future-stamped related row may require a
     // detached retry. It stays local to this invocation and cannot pin another
