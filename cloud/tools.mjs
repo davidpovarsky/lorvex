@@ -16,11 +16,11 @@ const definitions=[
   ['list_tasks','List tasks with optional filters and pagination',false,{status:field('string',{enum:['all','open','actionable','completed','cancelled','someday']}),list_id:str(128),priority:int(1,3),text:nullable(250),limit:int(1,200),offset:int(0,50000)},[]],
   ['get_task','Read a task by its exact ID',false,commonID,['id']],
   ['list_dependencies','Read the exact dependency edges for a task',false,commonID,['id']],
-  ['search_tasks','Search tasks by title, text and notes',false,{query:str(250),status:field('string',{enum:['all','open','completed','cancelled','someday']}),limit:int(1,200)},['query']],
+  ['search_tasks','Search tasks by title, text and notes',false,{query:str(250),status:field('string',{enum:['all','open','completed','cancelled','someday']}),limit:int(1,200),offset:int(0,50000)},['query']],
   ['get_summary','Task status and priority dashboard',false,{},[]],
   ['get_today','Today actionable tasks and schedule',false,{},[]],
   ['list_lists','Browse task lists',false,{},[]],
-  ['get_list_detail','Read list with its tasks',false,{...commonID,limit:int(1,200)},['id']],
+  ['get_list_detail','Read list with its tasks',false,{...commonID,limit:int(1,200),offset:int(0,50000)},['id']],
   ['list_events','List calendar events in inclusive day range',false,{from:str(10),to:str(10)},['from','to']],
   ['get_event','Read one event',false,commonID,['id']],
   ['list_habits','Read habits and daily completions',false,{date:str(10)},[]],
@@ -192,7 +192,7 @@ function invokeValidatedTool(store,accountId,name,args) {
   } else if(name==='get_list_detail'){
     const list=store.entity(accountId,'list',args.id);
     if(!list)throw new CloudError(404,'list_not_found');
-    answer={list,...paginate(tasks().filter(t=>t.list_id===args.id).map(taskRichSummary),{limit:args.limit??100})};
+    answer={list,...paginate(tasks().filter(t=>t.list_id===args.id),args)};
   } else if(name==='list_events'){
     const from=validDay(args.from),to=validDay(args.to);
     if(from>to)throw new CloudError(422,'invalid_date_range');
