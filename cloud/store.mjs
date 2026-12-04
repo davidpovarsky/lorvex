@@ -286,12 +286,19 @@ export class CloudStore {
   }
   summary(accountId){
     const tasks=this.list(accountId,'task').filter(t=>!t.archived_at);
+    // Original TaskStatus excludes someday from actionable work. Bind the
+    // represented current schema/version; opaque rows keep legacy compatibility.
+    const currentVersions=tasks.some(t=>t.status==='someday')?new Map(this.all(
+      'SELECT entity_id,version FROM entities WHERE account_id=? AND entity_type=? AND operation=? AND payload_schema_version BETWEEN ? AND ?',
+      accountId,'task','upsert',1,SCHEMA_VERSION).map(row=>[row.entity_id,row.version])):new Map();
+    const open=tasks.filter(t=>!['completed','cancelled'].includes(t.status)&&
+      !(t.status==='someday'&&currentVersions.get(t.id)===t.version)).length;
     const byStatus={},byPriority={'1':0,'2':0,'3':0};
     for(const t of tasks){
       byStatus[t.status||'open']=(byStatus[t.status||'open']||0)+1;
       const k=String(t.priority);
       if(k in byPriority)byPriority[k]++;
     }
-    return {totalMatching:tasks.length,sampleSize:tasks.length,partial:false,open:tasks.filter(t=>!['completed','cancelled'].includes(t.status)).length,completed:tasks.filter(t=>t.status==='completed').length,byStatus,byPriority};
+    return {totalMatching:tasks.length,sampleSize:tasks.length,partial:false,open,completed:tasks.filter(t=>t.status==='completed').length,byStatus,byPriority};
   }
 }
