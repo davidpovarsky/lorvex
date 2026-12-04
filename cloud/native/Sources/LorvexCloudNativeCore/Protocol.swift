@@ -11,16 +11,27 @@ public struct NativeRequest: Codable, Sendable {
   public let timezone: String?
   public let snapshotScope: String?
   public let observedVersions: [String]?
+  public let commandContract: String?
 
   public struct Arguments: Codable, Sendable {
     public let id: String
     public let dependsOnId: String?
-    public init(id: String, dependsOnId: String? = nil) {
+    public let date: String?
+    public init(id: String, dependsOnId: String? = nil, date: String? = nil) {
       self.id = id
       self.dependsOnId = dependsOnId
+      self.date = date
+    }
+    public init(from decoder: any Decoder) throws {
+      let container = try decoder.container(keyedBy: CodingKeys.self)
+      id = try container.decode(String.self, forKey: .id)
+      dependsOnId = try container.decodeIfPresent(String.self, forKey: .dependsOnId)
+      // This additive field was unknown to original task requests. Keep their
+      // decode behavior; the habit entry separately requires a valid date.
+      date = try? container.decodeIfPresent(String.self, forKey: .date)
     }
     enum CodingKeys: String, CodingKey {
-      case id
+      case id, date
       case dependsOnId = "depends_on_id"
     }
   }
@@ -30,11 +41,28 @@ public struct NativeRequest: Codable, Sendable {
     case deviceId = "device_id"
     case snapshotScope = "snapshot_scope"
     case observedVersions = "observed_versions"
+    case commandContract = "command_contract"
+  }
+
+  public init(from decoder: any Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    envelopes = try container.decode([SyncEnvelope].self, forKey: .envelopes)
+    action = try container.decode(String.self, forKey: .action)
+    arguments = try container.decode(Arguments.self, forKey: .arguments)
+    deviceId = try container.decode(String.self, forKey: .deviceId)
+    now = try container.decodeIfPresent(String.self, forKey: .now)
+    timezone = try container.decodeIfPresent(String.self, forKey: .timezone)
+    snapshotScope = try container.decodeIfPresent(String.self, forKey: .snapshotScope)
+    observedVersions = try container.decodeIfPresent([String].self, forKey: .observedVersions)
+    // Preserve the original task decoder's tolerance of an unknown key. Habit
+    // execution still requires the exact acknowledged String contract.
+    commandContract = try? container.decodeIfPresent(String.self, forKey: .commandContract)
   }
 
   public init(envelopes: [SyncEnvelope], action: String, arguments: Arguments,
     deviceId: String = "lorvex-cloud-server", now: String? = nil, timezone: String? = nil,
-    snapshotScope: String? = nil, observedVersions: [String]? = nil) {
+    snapshotScope: String? = nil, observedVersions: [String]? = nil,
+    commandContract: String? = nil) {
     self.envelopes = envelopes
     self.action = action
     self.arguments = arguments
@@ -43,6 +71,7 @@ public struct NativeRequest: Codable, Sendable {
     self.timezone = timezone
     self.snapshotScope = snapshotScope
     self.observedVersions = observedVersions
+    self.commandContract = commandContract
   }
 }
 

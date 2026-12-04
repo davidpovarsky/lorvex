@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CloudStore} from './store.mjs';
 import {CLOUD_TOOLS,invokeCloudTool,validateTool} from './tools.mjs';
+import {originalReadRows} from './read-contract-sql-fixture.mjs';
 
 function fixture(t){
  let clock=Date.parse('2026-12-04T06:00:00.000Z');
@@ -59,7 +60,8 @@ test('list detail follows its advertised continuation without missing tasks or c
  const otherList=f.call('create_list',{name:'Unrelated'}).list;
  f.call('create_task',{title:'Outside list',list_id:otherList.id});
  f.call('create_task',{title:'Foreign account'},f.other);
- const expected=f.call('list_tasks',{list_id:f.list.id}).tasks.map(row=>row.id),before=f.snapshot(),ids=[];
+ const expected=originalReadRows(f.store.list(f.account,'task'),{kind:'listDetail',listId:f.list.id})
+   .map(row=>row.id),before=f.snapshot(),ids=[];
  let page=f.call('get_list_detail',{id:f.list.id,limit:2});
  assert.equal(page.nextOffset,2);
  for(let count=0;count<4;count++){
