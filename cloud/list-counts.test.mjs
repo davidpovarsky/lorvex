@@ -161,7 +161,7 @@ test('current cloud projection keeps opaque metadata and rich bytes while reserv
   const rawList=f.store.entity(f.owner.id,'list',list.id),before=f.snapshot();
   const catalog=await f.read('list_lists'),detail=await f.read('get_list_detail',{id:list.id});
   assert.deepEqual(detail.list,f.expected(rawList));
-  assert.deepEqual(catalog.lists.find(row=>row.id===list.id),detail.list,'Current archived-list catalog visibility remains unchanged');
+  assert.equal(catalog.lists.find(row=>row.id===list.id),undefined,'The original active catalog excludes the archived list while direct detail remains readable');
   assert.deepEqual(counts(detail.list),{openCount:1,completedCount:0,totalCount:1});
   assert.deepEqual(withoutCounts(detail.list),withoutCounts(rawList));
   assert.equal(detail.tasks[0].notes,'Original authored notes');

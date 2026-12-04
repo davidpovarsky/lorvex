@@ -278,7 +278,7 @@ function invokeValidatedTool(store,accountId,name,args) {
     });
     answer={summary:String(relevant.length)+' tasks scheduled today',briefing:null,logicalDay:date,tasks:relevant.map(task=>taskRichSummary(taskFor(task)))};
   } else if(name==='list_lists'){
-    const catalog=listCatalog();
+    const catalog=listCatalog().filter(list=>!list.archived_at);
     answer={lists:catalog.length?withListCounts(catalog,store.list(accountId,'task')):catalog};
   } else if(name==='get_list_detail'){
     const list=listById(args.id);
