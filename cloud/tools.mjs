@@ -15,6 +15,9 @@ const richFields={rich_source:nullable(65536),rich_plain_text:nullable(65536),ri
 // Presence follows native ValidationText.isVisuallyEmpty and
 // UnicodeHygiene.isInvisibleCodepoint. Inspect only: preserve authored text.
 const visuallyEmptyText=/^[\p{White_Space}\u0000-\u001f\u007f-\u009f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u{e0001}\u{e0020}-\u{e007f}]*$/u;
+// ApplyTask scrubs with original UnicodeHygiene before validateBody. These
+// whitespace scalars survive that scrub; invisible-only input can become empty.
+const bodyWhitespaceAfterScrub=/[\t\n\r \u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]/u;
 const definitions=[
   ['list_tasks','List tasks with optional filters and pagination',false,{status:field('string',{enum:['all','open','actionable','completed','cancelled','someday']}),list_id:str(128),priority:int(1,3),text:nullable(250),limit:int(1,200),offset:int(0,50000)},[]],
   ['get_task','Read a task by its exact ID',false,commonID,['id']],
@@ -78,6 +81,9 @@ export function validateTool(name,args) {
   const requiredText=name==='create_list'?'name':['create_task','update_task'].includes(name)?'title':null;
   if(requiredText&&requiredText in args&&visuallyEmptyText.test(args[requiredText]))
     throw new CloudError(422,'invalid_argument_'+requiredText);
+  if(['create_task','update_task'].includes(name)&&'notes' in args&&
+     visuallyEmptyText.test(args.notes)&&bodyWhitespaceAfterScrub.test(args.notes))
+    throw new CloudError(422,'invalid_argument_notes');
   return spec;
 }
 const taskFor=t=>({...t,notes:t.body??t.notes??null,priority:t.priority??2,dueDate:t.due_date??null,plannedDate:t.planned_date??null});
@@ -256,7 +262,11 @@ function invokeValidatedTool(store,accountId,name,args) {
     answer={task:taskFor(hydrateTask(writeTask(args.id,{...old,...patch})))};
   } else if(name==='create_list'){
     const id=randomUUID(),date=now();
-    const entity={id,name:args.name.trim(),description:args.description??null,position:lists().length,created_at:date,updated_at:date};
+    // Original ListValidation.normalizeOptionalText clears a blank description.
+    // Preserve visible authored bytes; only the native blank-to-null rule applies.
+    const rawDescription=args.description??null;
+    const description=rawDescription===null||visuallyEmptyText.test(rawDescription)?null:rawDescription;
+    const entity={id,name:args.name.trim(),description,position:lists().length,created_at:date,updated_at:date};
     answer={list:store.writeEntity(accountId,'list',id,entity,'upsert',requestId,name).entity};
   } else if(name==='create_event'){
     const start=validDay(args.start_date),end=validDay(args.end_date??args.start_date);
