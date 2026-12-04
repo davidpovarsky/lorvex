@@ -2,9 +2,113 @@ import {spawn} from 'node:child_process';
 import {CloudError,validateEnvelope,SCHEMA_VERSION} from './store.mjs';
 import {requestFingerprint} from './request-fingerprint.mjs';
 import {hydrateCloudTask} from './task-result.mjs';
+import {payloadContract} from './payload.mjs';
 
 const MAX_BYTES=32*1024*1024;
 const MAX_ENTITIES=50000;
+
+// A flat task aggregate is independent of other task aggregates. Keep the
+// canonical workflow as the only mutation engine; only reduce its transport
+// snapshot when the absence of cross-task relationships is proven. All other
+// account shapes use the original full snapshot.
+const SNAPSHOT_SCOPE='independent_tasks_v1';
+const PROJECTABLE_KINDS=new Set(['task','list','preference','task_reminder','task_checklist_item']);
+const LIFECYCLE_ACTIONS=new Set(['start_task','pause_task','complete_task','cancel_task','reopen_task']);
+const RECURRENCE_FIELDS=['recurrence','recurrence_group_id','canonical_occurrence_date',
+  'recurrence_instance_key','recurrence_successor_id','spawned_from','spawned_from_version'];
+
+// This is deliberately an omission allowlist, not a second mutation/validation
+// engine. Ambiguous records stay in the native snapshot and are validated by
+// the original Apply boundary. Use the existing immutable payload contract.
+const taskContract=payloadContract.entities.task;
+const taskKeys=new Set([...taskContract.operations.upsert.required_keys,
+  ...taskContract.operations.upsert.optional_keys]);
+const canonicalHlc=/^\d{13}_\d{4}_[0-9a-f]{16}$/;
+const canonicalUuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+function plainTaskCanBeOmitted(row,payload){
+  if(row.payload_schema_version!==SCHEMA_VERSION||payload.version!==row.version||
+     payload.id!==row.entity_id||payload.list_id!=='inbox'||payload.rich_content!=null)return false;
+  if(taskContract.operations.upsert.required_keys.some(key=>!(key in payload))||
+     Object.keys(payload).some(key=>!taskKeys.has(key)))return false;
+  for(const [key,value] of Object.entries(payload)){
+    const field=taskContract.fields[key];
+    const type=value===null?'null':Number.isSafeInteger(value)?'integer':typeof value;
+    if(!field?.types.includes(type))return false;
+    if(value===null)continue;
+    if(field.enum&&!field.enum.includes(value))return false;
+    if(typeof value==='number'&&((field.minimum!==undefined&&value<field.minimum)||
+       (field.maximum!==undefined&&value>field.maximum)))return false;
+    if(field.format){
+      switch(field.format){
+        case 'hlc':if(!canonicalHlc.test(value)||value>row.version)return false;break;
+        case 'uuid':if(!canonicalUuid.test(value))return false;break;
+        case 'uuid-or-inbox':if(value!=='inbox'&&!canonicalUuid.test(value))return false;break;
+        case 'civil-date':
+          if(!/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)||
+             new Date(value+'T00:00:00.000Z').toISOString().slice(0,10)!==value)return false;
+          break;
+        case 'rfc3339-utc':
+          if(!/^[1-9]\d{3}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)||
+             new Date(value).toISOString()!==value)return false;
+          break;
+        case 'json-array-string':if(value!=='[]')return false;break;
+        default:return false;
+      }
+    }
+  }
+  // Small visible text is a strict subset of the native text/byte budgets.
+  // Retain larger/unusual text for canonical validation rather than duplicating
+  // the Unicode sanitizer or rich-document engine here.
+  for(const key of ['title','body','raw_input','ai_notes']){
+    const value=payload[key];
+    if(value==null)continue;
+    if(Buffer.byteLength(JSON.stringify(value))>1000||
+       /[\uD800-\uDFFF]/u.test(value)||
+       (value!==''&&!/[\p{L}\p{N}\p{P}\p{S}]/u.test(value))||
+       (key==='title'&&value===''))return false;
+  }
+  if((payload.status==='completed')!==(payload.completed_at!=null))return false;
+  if(payload.recurrence_rollover_state==='ended'&&
+     !['completed','cancelled'].includes(payload.status))return false;
+  const start=payload.planned_start_minutes,end=payload.planned_end_minutes;
+  if(!(start===null&&end===null)&&
+     !(payload.planned_date!=null&&start!==null&&end!==null&&start<end))return false;
+  return true;
+}
+
+export function canonicalSnapshot(rows,action,id){
+  const full={envelopes:rows};
+  if(!LIFECYCLE_ACTIONS.has(action))return full;
+  const parsed=new Map(),requiredTaskIds=new Set([id]),taskIds=new Set();
+  try{
+    for(const row of rows){
+      if(!PROJECTABLE_KINDS.has(row.entity_type)||row.payload_schema_version>SCHEMA_VERSION)return full;
+      validateEnvelope(row);
+      const payload=JSON.parse(row.payload);
+      parsed.set(row,payload);
+      if(row.entity_type==='task'){
+        // Any incoming/outgoing recurrence or task tombstone keeps full graph
+        // hydration, including repairs that might affect other task roots.
+        if(row.operation!=='upsert'||RECURRENCE_FIELDS.some(key=>payload[key]!=null)||
+           (payload.recurrence_exceptions!=null&&payload.recurrence_exceptions!=='[]')||
+           !['none','ended'].includes(payload.recurrence_rollover_state))return full;
+        taskIds.add(row.entity_id);
+      }else if(row.entity_type==='task_reminder'||row.entity_type==='task_checklist_item'){
+        // Keep every child and its parent, not just the action's target. This
+        // preserves validation/repair of unrelated children and tombstones.
+        if(typeof payload.task_id!=='string')return full;
+        requiredTaskIds.add(payload.task_id);
+      }
+    }
+    if([...requiredTaskIds].some(taskId=>!taskIds.has(taskId)))return full;
+    const selected=rows.filter(row=>row.entity_type!=='task'||
+      requiredTaskIds.has(row.entity_id)||!plainTaskCanBeOmitted(row,parsed.get(row)));
+    if(selected.length===rows.length)return full;
+    return {envelopes:selected,snapshot_scope:SNAPSHOT_SCOPE,
+      observed_versions:rows.map(row=>row.version)};
+  }catch{return full;}
+}
+
 
 // This boundary calls the existing Swift workflow and sync engine. It contains
 // no recurrence rules and creates no second persistent database.
@@ -77,11 +181,13 @@ export async function executeCanonicalTransition(store,accountId,action,args,{ex
       const rows=store.all('SELECT * FROM entities WHERE account_id=? ORDER BY entity_type,entity_id LIMIT ?',accountId,MAX_ENTITIES+1);
       if(rows.length>MAX_ENTITIES)throw new CloudError(413,'canonical_snapshot_too_large');
       return {seq:checkpoint(store,accountId),input:{
-        envelopes:rows.map(row=>store.wire(row)),action,arguments:parameters,
+        ...canonicalSnapshot(rows.map(row=>store.wire(row)),action,args.id),action,arguments:parameters,
         device_id:'lorvex-cloud-server',now:new Date(store.clock()).toISOString(),timezone:account.timezone
       }};
     });
     const result=await execute(snapshot.input);
+    if(snapshot.input.snapshot_scope&&result?.snapshot_scope!==snapshot.input.snapshot_scope)
+      throw new CloudError(503,'canonical_snapshot_protocol_mismatch');
     if(!result||!Array.isArray(result.envelopes)||typeof result.changed!=='boolean'||
        result.envelopes.length>MAX_ENTITIES||!result.result?.task||result.result.task.id!==args.id)
       throw new CloudError(502,'invalid_canonical_response');
