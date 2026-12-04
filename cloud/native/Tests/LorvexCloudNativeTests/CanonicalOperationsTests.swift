@@ -91,4 +91,42 @@ public final class CanonicalOperationsTests: XCTestCase {
     let archived = try run("delete_task", baseline, id: b)
     XCTAssertThrowsError(try run("add_dependency", merged(baseline, archived), id: a, dependency: b))
   }
+  public func testProjectedSnapshotPreservesExactLifecycleEnvelopesAndClockSequence() throws {
+    var baseline = try fixture()
+    for action in ["start_task", "pause_task", "complete_task", "reopen_task", "cancel_task", "reopen_task"] {
+      let full = try run(action, baseline, id: a)
+      let projected = try NativeExecutor.execute(.init(
+        envelopes: baseline.filter { $0.entityType != .task || $0.entityId == a },
+        action: action, arguments: .init(id: a), now: now, timezone: "UTC",
+        snapshotScope: "independent_tasks_v1",
+        observedVersions: baseline.map { $0.version.description }))
+      XCTAssertEqual(projected.snapshotScope, "independent_tasks_v1")
+      XCTAssertEqual(projected.envelopes, full.envelopes)
+      XCTAssertEqual(projected.result.task, full.result.task)
+      XCTAssertEqual(projected.changed, full.changed)
+      baseline = merged(baseline, full)
+    }
+  }
+
+  public func testProjectedSnapshotRejectsInvalidOrMissingClockContext() throws {
+    let baseline = try fixture()
+    func request(_ scope: String?, _ versions: [String]?) -> NativeRequest {
+      .init(envelopes: baseline, action: "complete_task", arguments: .init(id: a),
+        now: now, timezone: "UTC", snapshotScope: scope, observedVersions: versions)
+    }
+    let versions = baseline.map { $0.version.description }
+    XCTAssertThrowsError(try NativeExecutor.execute(.init(envelopes: baseline,
+      action: "add_dependency", arguments: .init(id: a, dependsOnId: b),
+      now: now, timezone: "UTC", snapshotScope: "independent_tasks_v1",
+      observedVersions: versions)))
+    XCTAssertThrowsError(try NativeExecutor.execute(request("unknown_scope", versions)))
+    XCTAssertThrowsError(try NativeExecutor.execute(request("independent_tasks_v1", nil)))
+    XCTAssertThrowsError(try NativeExecutor.execute(request("independent_tasks_v1", [])))
+    XCTAssertThrowsError(try NativeExecutor.execute(request(nil, versions)))
+    XCTAssertThrowsError(try NativeExecutor.execute(request("independent_tasks_v1",
+      Array(repeating: "invalid", count: baseline.count))))
+    XCTAssertThrowsError(try NativeExecutor.execute(request("independent_tasks_v1",
+      Array(repeating: "0000000000001_0000_0000000000000001", count: baseline.count))))
+  }
+
 }

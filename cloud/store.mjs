@@ -70,6 +70,8 @@ export class CloudStore {
       'CREATE TABLE IF NOT EXISTS oauth_codes(hash TEXT PRIMARY KEY,account_id TEXT NOT NULL,client_id TEXT NOT NULL,redirect TEXT NOT NULL,challenge TEXT NOT NULL,expires INTEGER NOT NULL);',
       'CREATE TABLE IF NOT EXISTS tokens(access_hash TEXT PRIMARY KEY,refresh_hash TEXT UNIQUE NOT NULL,account_id TEXT NOT NULL,client_id TEXT,scopes TEXT NOT NULL,access_exp INTEGER NOT NULL,refresh_exp INTEGER NOT NULL,created INTEGER NOT NULL);',
       'CREATE TABLE IF NOT EXISTS entities(account_id TEXT NOT NULL,entity_type TEXT NOT NULL,entity_id TEXT NOT NULL,version TEXT NOT NULL,operation TEXT NOT NULL,payload TEXT NOT NULL,payload_schema_version INTEGER NOT NULL,device_id TEXT NOT NULL,changed INTEGER NOT NULL,PRIMARY KEY(account_id,entity_type,entity_id));',
+      // Account-local HLC maximum must not scan and sort every stored payload.
+      'CREATE INDEX IF NOT EXISTS idx_cloud_entities_hlc ON entities(account_id,version DESC);',
       'CREATE TABLE IF NOT EXISTS changes(seq INTEGER PRIMARY KEY AUTOINCREMENT,account_id TEXT NOT NULL,entity_type TEXT NOT NULL,entity_id TEXT NOT NULL,version TEXT NOT NULL,operation TEXT NOT NULL,payload TEXT NOT NULL,payload_schema_version INTEGER NOT NULL,device_id TEXT NOT NULL,created INTEGER NOT NULL);',
       'CREATE INDEX IF NOT EXISTS idx_cloud_changes ON changes(account_id,seq);',
       'CREATE TABLE IF NOT EXISTS receipts(account_id TEXT NOT NULL,request_id TEXT NOT NULL,response TEXT NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(account_id,request_id));',
@@ -148,8 +150,9 @@ export class CloudStore {
   }
   issueToken(accountId,clientId=null,scopes=DEFAULT_SCOPES,resource=this.resource){
     const access=randomToken(),refresh=randomToken(),at=this.clock();
-    this.run('INSERT INTO tokens(access_hash,refresh_hash,account_id,client_id,scopes,access_exp,refresh_exp,created,resource) VALUES(?,?,?,?,?,?,?,?,?)',hash(access),hash(refresh),accountId,clientId,scopes,at+3600000,at+2592000000,at,resource||'');
-    return {access_token:access,refresh_token:refresh,token_type:'Bearer',expires_in:3600,scope:scopes};
+    const offline=clientId===null||scopes.split(' ').includes('offline_access');
+    this.run('INSERT INTO tokens(access_hash,refresh_hash,account_id,client_id,scopes,access_exp,refresh_exp,created,resource) VALUES(?,?,?,?,?,?,?,?,?)',hash(access),hash(refresh),accountId,clientId,scopes,at+3600000,offline?at+2592000000:at,at,resource||'');
+    return {access_token:access,...(offline?{refresh_token:refresh}:{}),token_type:'Bearer',expires_in:3600,scope:scopes};
   }
   exchange(code,clientId,redirect,verifier,resource=this.resource){
     if(typeof verifier!=='string'||verifier.length<43||verifier.length>128)throw new CloudError(400,'invalid_grant');
@@ -161,6 +164,7 @@ export class CloudStore {
   refresh(token,clientId=null,resource=this.resource,scope=null){
     const record=this.get('SELECT * FROM tokens WHERE refresh_hash=?',hash(token||''));
     if(!record||record.refresh_exp<=this.clock()||record.client_id!==(clientId||null)||(record.resource||'')!==(resource||''))throw new CloudError(400,'invalid_grant');
+    if(record.client_id!==null&&!record.scopes.split(' ').includes('offline_access'))throw new CloudError(400,'invalid_grant');
     const scopes=scope===null?record.scopes:oauthScopes(scope);
     if(scopes.split(' ').some(s=>!record.scopes.split(' ').includes(s)))throw new CloudError(400,'invalid_scope');
     return this.tx(()=>{this.run('DELETE FROM tokens WHERE refresh_hash=?',hash(token));return this.issueToken(record.account_id,clientId,scopes,record.resource);});

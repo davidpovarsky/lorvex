@@ -9,6 +9,8 @@ public struct NativeRequest: Codable, Sendable {
   public let deviceId: String
   public let now: String?
   public let timezone: String?
+  public let snapshotScope: String?
+  public let observedVersions: [String]?
 
   public struct Arguments: Codable, Sendable {
     public let id: String
@@ -26,16 +28,21 @@ public struct NativeRequest: Codable, Sendable {
   enum CodingKeys: String, CodingKey {
     case envelopes, action, arguments, now, timezone
     case deviceId = "device_id"
+    case snapshotScope = "snapshot_scope"
+    case observedVersions = "observed_versions"
   }
 
   public init(envelopes: [SyncEnvelope], action: String, arguments: Arguments,
-    deviceId: String = "lorvex-cloud-server", now: String? = nil, timezone: String? = nil) {
+    deviceId: String = "lorvex-cloud-server", now: String? = nil, timezone: String? = nil,
+    snapshotScope: String? = nil, observedVersions: [String]? = nil) {
     self.envelopes = envelopes
     self.action = action
     self.arguments = arguments
     self.deviceId = deviceId
     self.now = now
     self.timezone = timezone
+    self.snapshotScope = snapshotScope
+    self.observedVersions = observedVersions
   }
 }
 
@@ -43,6 +50,12 @@ public struct NativeResponse: Codable, Sendable {
   public let envelopes: [SyncEnvelope]
   public let result: Result
   public let changed: Bool
+  public let snapshotScope: String?
+
+  enum CodingKeys: String, CodingKey {
+    case envelopes, result, changed
+    case snapshotScope = "snapshot_scope"
+  }
 
   public struct Result: Codable, Sendable {
     public let task: JSONValue
