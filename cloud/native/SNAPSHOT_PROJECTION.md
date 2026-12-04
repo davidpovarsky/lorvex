@@ -13,14 +13,15 @@ Reads, searches, exports, dependency mutations, and deletion retain their
 existing paths. The inventory is explicitly pinned to payload schema 005;
 a newer server schema disables projection until the reference proof is updated.
 
-Every recognized non-task envelope is retained, including lists, preferences,
-tags and task-tag edges, task dependencies, delegations, reminders, checklists,
+Every recognized non-task envelope is retained, except the narrowly validated
+independent checklist components described below. This includes lists,
+preferences, tags and task-tag edges, dependencies, delegations, reminders,
 habits and their children, calendar events/cutovers/links, daily reviews,
-briefings, and memories. The action target and all task references are retained:
+briefings, and memories. The target and the following task references remain:
 
 | Original authority | Retained task references |
 | --- | --- |
-| ApplyFk.requiredDependencies | Task-tag, calendar-link, delegation, reminder and checklist owner |
+| ApplyFk.requiredDependencies | Task-tag, calendar-link, delegation and reminder owner; checklist owner unless its entire validated independent component is omitted |
 | ApplyFk.requiredDependencies | Both endpoints of every dependency, including unrelated and incoming edges |
 | ApplyDayScoped / DailyReviewOpsRepo | Every daily-review linked_task_ids entry |
 | TaskRolloverReconciliation | Every recurrence/lineage task, spawned_from and recurrence_successor_id endpoint |
@@ -31,16 +32,50 @@ task can address a deterministic successor identity even after that existing
 row has been re-rooted and no longer carries lineage metadata. Node does not
 calculate successor identities or make recurrence decisions.
 
-Only current-schema plain inbox tasks passing the conservative omission
+Only current-schema live plain inbox tasks passing the conservative omission
 allowlist can be removed. The allowlist reads the existing immutable payload
 contract. Rich documents, custom-list tasks, large/unusual text, unknown keys,
 invalid fields, ambiguous lifecycle values and recurrence metadata remain for
 the original native validator.
 
-Unknown kinds, redirects, future schemas, any task tombstone, unresolved task
-references, or ownerless task-child/edge tombstones select the full snapshot.
-Missing daily-review soft references also conservatively select full hydration;
-the original engine's accepted soft-reference behavior remains unchanged.
+Unknown kinds, redirects, future schemas, unresolved task references, or
+ownerless task-child/edge tombstones select the full snapshot. Missing
+daily-review soft references also select full hydration; the original engine's
+accepted soft-reference behavior remains unchanged.
+
+Task tombstones are retained rather than forcing a full snapshot. The original
+ApplyTaskDelete resolves their recurrence neighbors and child/edge effects.
+Every such task reference is retained by the same inventory above; no plain
+omitted task can match a recurrence descendant/predecessor query. A delete
+carrying a full, otherwise plain task payload is still retained.
+
+## Independent checklist components
+
+A checklist is omitted only together with its live, plain owner task, and only
+when no other typed or soft reference requires that owner. Retaining an owner
+also retains every one of its checklists. The checklist allowlist requires the
+exact eight schema-005 keys, coherent envelope/payload identity and version,
+canonical lowercase UUIDs, safe nonnegative integer position, and exact
+millisecond UTC timestamps. UUIDs use the original generic canonical format;
+real cloud UUIDv4 and native UUIDv7 identities are both covered. The separate
+task UUIDv8 protection remains.
+
+Admitted text is a conservative subset unchanged by the original Unicode
+scrubber: small visible NFC text, no trimming change, and only Unicode letter,
+mark, number, punctuation, symbol and space-separator categories. This includes
+Hebrew and niqqud, Arabic, CJK and English. Controls, bidi/joiner characters,
+unpaired surrogates, unusual text and larger values are retained with their
+owners for original validation; they are not normalized by the selector.
+
+Native recurring completion/cancellation can insert freshly minted checklist
+IDs. All existing checklist identities remain for these actions unless the
+target is explicitly non-recurring, with no lineage or authorization metadata.
+This preserves possible uniqueness barriers without assuming random IDs cannot
+collide. Start, pause and reopen do not mint checklist IDs.
+
+The selector does not omit child deletes, missing-owner rows, invalid payloads
+or future schemas. Every original envelope clock, including omitted checklist
+clocks, still passes the original helper's operational eligibility check.
 
 ## Clock, transaction and protocol guarantees
 
@@ -80,8 +115,13 @@ task's maximum. The complete account maximum is now used for detached retry.
 
 ## Focused verification
 
-The corrected native helper passed 16 tests. Gateway verification passed
-26 tests with no skips and the actual helper. Checks cover mixed graphs,
+The corrected v2 helper initially passed 16 native tests. The subsequent
+validation memo and SQL statement reuse checkpoint passed 27 native tests.
+The component selector uses that unchanged, immutable helper; it does not
+rebuild or replace the original engine. Current gateway verification passed
+44 tests with no skips, including 40 component and 33 wire-specific
+full-versus-projected native comparisons. See PROJECTION_WIRE_GUARD.md for the
+preserved wire counterexamples and conservative correction. Checks cover mixed graphs,
 incoming/outgoing dependency cancellation, tag-name convergence repairs,
 recurrence children, malformed records, missing hard/soft references,
 operationally unusable clocks, detached successor identities, full-account
@@ -120,22 +160,59 @@ expansion, the cached native engine took 14.779 seconds for 5k + tag and exceede
 15 seconds for 10k + tag. The gateway still scans the account to prove
 eligibility and transfers its complete clock sequence.
 
-These are synthetic Linux x86_64 results, not production latency measurements.
-They do not establish general large-account completion. Task tombstones,
-unknown/ambiguous graphs, many retained child owners, rich tasks and custom-list
-tasks can still require full hydration. The measured bounds are:
+## Frozen tombstone and dense checklist accounts
 
-| Tasks | Additional account shape | Selected envelopes | Helper result |
-| --- | --- | --- | --- |
-| 5,000 | One task tombstone | 5,001, full snapshot | PASS 12.345 s |
-| 10,000 | One task tombstone | 10,001, full snapshot | TIMEOUT at original 15 s deadline |
-| 5,000 | Checklist on 10% of tasks | 1,002 | PASS 1.954 s |
-| 10,000 | Checklist on 10% of tasks | 2,002 | PASS 3.764 s |
-| 5,000 | Checklist on every task | 10,001, full snapshot | TIMEOUT at original 15 s deadline |
-| 10,000 | Checklist on every task | 20,001, full snapshot | TIMEOUT at original 15 s deadline |
+The component selector was also tested against the exact frozen inputs that
+still exceeded the deadline after native SQL reuse. The 10k dense input has
+20,001 envelopes; its envelope-array SHA-256 is
+c80f3bf6f06c5e9fc59b96226b8588c312592f450372d84d5fb69be60ad16e47,
+identical to the original failing input. Fixture IDs were not changed.
 
-All six bounds and the three timeout failures are preserved. General large-account
-performance remains open. No timeout was increased.
+Before this selector change, the same native helper required 9.393 seconds for
+5k tasks plus a tombstone and 12.888 seconds for 5k tasks with a checklist on
+every task. Both 10k cases still timed out at the original 15-second deadline.
+All earlier failure receipts remain preserved.
+
+| Tasks | Account shape | Actions | Retained envelopes / all clocks | Helper time | Gateway operation |
+| --- | --- | --- | --- | --- | --- |
+| 5,000 | One task tombstone | start / pause / complete | 3 / 5,001 | 246–270 ms | 494–535 ms |
+| 10,000 | One task tombstone | start / pause / complete | 3 / 10,001 | 311–361 ms | 756–850 ms |
+| 5,000 | Checklist on every task | start / pause / complete | 3 / 10,001 | 301–335 ms | 589–825 ms |
+| 10,000 | Checklist on every task | start / pause / complete | 3 / 20,001 | 463–717 ms | 1,087–1,552 ms |
+
+These 12 measurements bind the component checkpoint before the subsequent
+wire-eligibility correction. The corrected selector produces exactly the same
+selection for these frozen inputs; new combined-source timing is recorded
+separately. All 12 actions used the unchanged 15,000 ms helper deadline. Maximum input was
+762,710 bytes, including all 20,001 original clocks. Protected entity bytes and
+foreign accounts remained unchanged after every action; replay did not spawn a
+helper. All four persisted databases reopened with equal complete logical
+table hashes, integrity checks and foreign-key checks passing.
+
+These are synthetic Linux x86_64 measurements, not production latency or a
+general large-account completion claim. Rich tasks, custom-list tasks, unusual
+or ambiguous graphs, and dense checklists during recurring completion/cancel
+can retain many rows or select full hydration. The gateway still scans the
+account to prove eligibility and transfers its complete ordered clock sequence.
+The unsupported full-hydration bounds remain open; no deadline was raised.
+
+Evidence for the component checkpoint is preserved under
+/mnt/development/projects/evidence/lorvex-cloud-performance-ffe07f-20261204:
+
+- component-correctness-dispatch.json, component-correctness-result.json
+  and component-correctness.log: 37 passing tests, exact source bindings.
+- component-large-exit.json and component-large-regression.json: all
+  12 actual gateway actions, timing, isolation, replay and durable reopen.
+- component-frozen-dense-equivalence.json: exact equality with the original
+  20,001-envelope failing fixture.
+- component-projection-verification.json: final source and evidence hashes,
+  reference proof, accepted scope and remaining limits.
+
+The immutable helper SHA-256 is
+74ec0a77e3f82ce21be4317c4b2153b76816d5de44a5a672651434c85dbd33c7.
+These receipts bind the SQL-cache checkpoint and component candidate. A later
+combined-source helper must have its own build and affected-check receipt;
+these measurements must not be relabeled as results from a different binary.
 
 ## Build and rollout
 

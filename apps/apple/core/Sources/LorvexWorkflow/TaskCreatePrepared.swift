@@ -124,6 +124,13 @@ public enum TaskCreatePrepared {
     try throwOnValidationFailure(
       ValidationText.validateOptionalStringLength(
         rawInput, field: "raw_input", max: ValidationLimits.maxShortTextLength))
+    // Keep each field's original limits above; Apply also rejects nonempty
+    // metadata with no visible content after the original Unicode sanitizer.
+    for (field, value) in [("ai_notes", aiNotes), ("raw_input", rawInput)] {
+      if let value, !value.isEmpty, ValidationText.isVisuallyEmpty(value) {
+        throw ValidationError.empty(field)
+      }
+    }
     if let tags {
       for tag in tags {
         try throwOnValidationFailure(

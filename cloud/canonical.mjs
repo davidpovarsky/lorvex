@@ -35,11 +35,22 @@ const taskKeys=new Set([...taskContract.operations.upsert.required_keys,
   ...taskContract.operations.upsert.optional_keys]);
 const canonicalHlc=/^\d{13}_\d{4}_[0-9a-f]{16}$/;
 const canonicalUuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const loneSurrogate=/[\uD800-\uDFFF]/u;
+function omissionEnvelopeIsLossless(row,payload){
+  // Original SyncEnvelope bounds device IDs by UTF-8 bytes, and its JSON
+  // parser preserves numeric spelling and scans discarded duplicate values.
+  // Keep noncanonical/ambiguous encodings for that original parser. Current
+  // admitted task/checklist payloads are flat; never invent a second parser.
+  return Buffer.byteLength(row.device_id)<=128&&!loneSurrogate.test(row.device_id)&&
+    row.payload===JSON.stringify(payload)&&Object.entries(payload).every(([key,value])=>
+      !loneSurrogate.test(key)&&(value===null||typeof value==='number'||typeof value==='boolean'||
+      (typeof value==='string'&&!loneSurrogate.test(value))));
+}
 function plainTaskCanBeOmitted(row,payload){
   // The original recurrence engine can address a detached successor solely by
   // its reserved deterministic UUIDv8 identity, without an explicit lineage FK.
   // Keep that entire namespace; never duplicate native successor-ID generation.
-  if(row.entity_id[14]==='8')return false;
+  if(row.operation!=='upsert'||row.entity_id[14]==='8'||!omissionEnvelopeIsLossless(row,payload))return false;
   if(row.payload_schema_version!==PROJECTION_SCHEMA_VERSION||payload.version!==row.version||
      payload.id!==row.entity_id||payload.list_id!=='inbox'||payload.rich_content!=null||
      RECURRENCE_FIELDS.some(key=>payload[key]!=null)||
@@ -93,10 +104,52 @@ function plainTaskCanBeOmitted(row,payload){
   return true;
 }
 
+const checklistContract=payloadContract.entities.task_checklist_item;
+const checklistKeys=new Set(checklistContract.operations.upsert.required_keys);
+function plainChecklistCanBeOmitted(row,payload){
+  if(row.operation!=='upsert'||!omissionEnvelopeIsLossless(row,payload)||
+     row.payload_schema_version!==PROJECTION_SCHEMA_VERSION||payload.id!==row.entity_id||payload.version!==row.version||
+     checklistContract.operations.upsert.required_keys.some(key=>!(key in payload))||
+     Object.keys(payload).some(key=>!checklistKeys.has(key)))return false;
+  for(const [key,value] of Object.entries(payload)){
+    const field=checklistContract.fields[key];
+    const type=value===null?'null':Number.isSafeInteger(value)?'integer':typeof value;
+    if(!field?.types.includes(type))return false;
+    if(value===null)continue;
+    if(typeof value==='number'&&field.minimum!==undefined&&value<field.minimum)return false;
+    switch(field.format){
+      case undefined:break;
+      case 'uuid':if(!canonicalUuid.test(value))return false;break;
+      case 'hlc':if(!canonicalHlc.test(value)||value>row.version)return false;break;
+      case 'rfc3339-utc':
+        if(!/^[1-9]\d{3}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)||
+           new Date(value).toISOString()!==value)return false;
+        break;
+      default:return false;
+    }
+  }
+  // A small visible NFC subset is unchanged by the original Unicode scrubber.
+  // Retain controls, joiners, unusual text and larger values for original Apply.
+  const text=payload.text;
+  return Buffer.byteLength(JSON.stringify(text))<=1000&&text===text.trim()&&
+    text===text.normalize('NFC')&&/[\p{L}\p{N}\p{P}\p{S}]/u.test(text)&&
+    /^[\p{L}\p{M}\p{N}\p{P}\p{S}\p{Zs}]+$/u.test(text);
+}
+
+function checklistComponentsAreIndependent(action,target,payload){
+  if(!['complete_task','cancel_task'].includes(action))return true;
+  // Native recurrence completion/cancel may INSERT newly minted checklist IDs.
+  // Keep every existing checklist in that case, including uniqueness barriers.
+  return target?.operation==='upsert'&&target.payload_schema_version===PROJECTION_SCHEMA_VERSION&&
+    target.entity_id[14]!=='8'&&payload&&RECURRENCE_FIELDS.every(key=>payload[key]===null)&&
+    (payload.recurrence_exceptions===null||payload.recurrence_exceptions==='[]')&&
+    ['none','ended'].includes(payload.recurrence_rollover_state);
+}
+
 export function canonicalSnapshot(rows,action,id){
   const full={envelopes:rows};
   if(!LIFECYCLE_ACTIONS.has(action)||SCHEMA_VERSION!==PROJECTION_SCHEMA_VERSION)return full;
-  const parsed=new Map(),requiredTaskIds=new Set([id]),taskIds=new Set();
+  const parsed=new Map(),requiredTaskIds=new Set([id]),taskIds=new Set(),checklists=[];
   try{
     for(const row of rows){
       if(!PROJECTABLE_KINDS.has(row.entity_type)||
@@ -105,9 +158,8 @@ export function canonicalSnapshot(rows,action,id){
       const payload=JSON.parse(row.payload);
       parsed.set(row,payload);
       if(row.entity_type==='task'){
-        // A task death barrier can affect graph convergence. Preserve the full
-        // account until its omission semantics have their own native proof.
-        if(row.operation!=='upsert')return full;
+        // Keep every death barrier and its original recurrence/child closure.
+        // Only an independent live plain task can ever be omitted below.
         taskIds.add(row.entity_id);
         // Retain lineage endpoints even when that endpoint is otherwise plain.
         // Every task carrying recurrence metadata also fails the omission guard.
@@ -121,7 +173,8 @@ export function canonicalSnapshot(rows,action,id){
         for(const key of TASK_REFERENCES.get(row.entity_type)??[]){
           // Ownerless child/edge tombstones use the original full path.
           if(typeof payload[key]!=='string')return full;
-          requiredTaskIds.add(payload[key]);
+          if(row.entity_type==='task_checklist_item')checklists.push([row,payload[key]]);
+          else requiredTaskIds.add(payload[key]);
         }
         if(row.entity_type==='daily_review'){
           // These soft links are materialized by ApplyDayScoped, independently
@@ -132,9 +185,20 @@ export function canonicalSnapshot(rows,action,id){
         }
       }
     }
+    const target=rows.find(row=>row.entity_type==='task'&&row.entity_id===id);
+    const allowChecklistComponents=checklistComponentsAreIndependent(action,target,parsed.get(target));
+    const optionalChecklists=new Map();
+    for(const [row,owner] of checklists){
+      if(!taskIds.has(owner))return full;
+      if(allowChecklistComponents&&plainChecklistCanBeOmitted(row,parsed.get(row)))
+        optionalChecklists.set(row,owner);
+      else requiredTaskIds.add(owner);
+    }
     if([...requiredTaskIds].some(taskId=>!taskIds.has(taskId)))return full;
-    const selected=rows.filter(row=>row.entity_type!=='task'||
-      requiredTaskIds.has(row.entity_id)||!plainTaskCanBeOmitted(row,parsed.get(row)));
+    const omittedTaskIds=new Set(rows.filter(row=>row.entity_type==='task'&&
+      !requiredTaskIds.has(row.entity_id)&&plainTaskCanBeOmitted(row,parsed.get(row))).map(row=>row.entity_id));
+    const selected=rows.filter(row=>row.entity_type==='task'? !omittedTaskIds.has(row.entity_id):
+      !optionalChecklists.has(row)||!omittedTaskIds.has(optionalChecklists.get(row)));
     if(selected.length===rows.length)return full;
     return {envelopes:selected,snapshot_scope:SNAPSHOT_SCOPE,
       observed_versions:rows.map(row=>row.version)};
