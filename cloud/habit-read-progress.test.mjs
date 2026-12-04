@@ -97,17 +97,18 @@ test('equal and above-target counts retain the existing completed result and exa
   assert.deepEqual(answer,{date:day,habits:stored.map(h=>({...h,completed:true}))});
 });
 
-test('absence and tombstones remain incomplete and browsing preserves archived inclusion',async t=>{
+test('absence and tombstones remain incomplete and active browsing excludes archived rows',async t=>{
   const f=await fixture(t),empty=idFor(7),removed=idFor(8),archived=idFor(9),deleted=idFor(10);
   await f.push([f.putHabit(empty),f.putHabit(removed),f.putCompletion(removed,3),
     f.putHabit(archived,1,{archived:true}),f.putCompletion(archived,1),
     f.putHabit(deleted),f.putCompletion(deleted,3)]);
   await f.push([{kind:'habit_completion',id:removed+':'+day,operation:'delete',payload:{}},
     {kind:'habit',id:deleted,operation:'delete',payload:{}}]);
-  const answer=await f.read(),expected=new Map([[empty,false],[removed,false],[archived,true]]);
-  assert.deepEqual(answer.habits,f.store.list(f.owner.id,'habit').map(h=>({...h,completed:expected.get(h.id)})));
+  const answer=await f.read(),expected=new Map([[empty,false],[removed,false]]);
+  assert.deepEqual(answer.habits,f.store.list(f.owner.id,'habit').filter(h=>expected.has(h.id)).map(h=>({...h,completed:expected.get(h.id)})));
   assert.equal(answer.habits.some(h=>h.id===deleted),false);
-  assert.equal(answer.habits.find(h=>h.id===archived).archived,true);
+  assert.equal(answer.habits.some(h=>h.id===archived),false);
+  assert.equal(f.store.entity(f.owner.id,'habit',archived).archived,true);
 });
 
 test('only the current composite completion counts, without summing prior changes or other dates',async t=>{
