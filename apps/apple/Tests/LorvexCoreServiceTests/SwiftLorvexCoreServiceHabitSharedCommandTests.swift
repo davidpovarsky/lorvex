@@ -65,7 +65,9 @@ final class SwiftLorvexCoreServiceHabitSharedCommandTests: XCTestCase {
     _ service: SwiftLorvexCoreService, id: String, value: Int64,
     skips: [String] = []
   ) throws {
-    try service.write { db in
+    try service.write {
+      [day = self.day, authoredNote = self.authoredNote, floor = self.floor,
+       created = self.created, updated = self.updated] db in
       try db.execute(sql: """
         INSERT INTO habit_completions
           (habit_id, completed_date, value, note, version, created_at, updated_at)
@@ -86,7 +88,7 @@ final class SwiftLorvexCoreServiceHabitSharedCommandTests: XCTestCase {
   private func completion(
     _ service: SwiftLorvexCoreService, id: String
   ) throws -> JSONValue? {
-    try service.read { db in
+    try service.read { [day = self.day] db in
       try PayloadLoaders.loadHabitCompletionSyncPayload(db, habitId: id, completedDate: day)
     }
   }
