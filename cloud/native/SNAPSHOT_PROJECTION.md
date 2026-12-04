@@ -32,11 +32,15 @@ task can address a deterministic successor identity even after that existing
 row has been re-rooted and no longer carries lineage metadata. Node does not
 calculate successor identities or make recurrence decisions.
 
-Only current-schema live plain inbox tasks passing the conservative omission
-allowlist can be removed. The allowlist reads the existing immutable payload
-contract. Rich documents, custom-list tasks, large/unusual text, unknown keys,
-invalid fields, ambiguous lifecycle values and recurrence metadata remain for
-the original native validator.
+Only current-schema live plain tasks passing the conservative omission
+allowlist can be removed. Their parent is either the canonical inbox or a
+unique current-schema live custom-list identity retained in this same account
+snapshot. Every list row is retained; missing, deleted, historical or ambiguous
+custom-list parents keep their task components in native hydration. See
+CUSTOM_LIST_PROJECTION.md for the original parent/fallback proof and checks.
+The allowlist reads the existing immutable payload contract. Rich documents,
+large/unusual text, unknown keys, invalid fields, ambiguous lifecycle values and
+recurrence metadata remain for the original native validator.
 
 Unknown kinds, redirects, future schemas, unresolved task references, or
 ownerless task-child/edge tombstones select the full snapshot. Missing
@@ -87,8 +91,11 @@ change HLC counter advancement.
 Projected clocks pass the original public
 FutureRecordHold.clockDeferralReason(for:) rule. Canonical formatting alone
 does not establish that a version has operational successor headroom. An
-unusable omitted clock produces the same incomplete-snapshot rejection as
-the original Apply hydration path.
+unusable omitted clock produces an incomplete-snapshot rejection. When a
+retained row also fails Apply validation, the internal error-class precedence
+can differ from full hydration; the recorded case preserves the same public
+422 response and leaves every cloud table unchanged. Universal internal stderr
+parity is not claimed; see CUSTOM_LIST_PROJECTION.md.
 
 The adapter sends independent_tasks_v2 and requires the same scope in the
 response before any cloud entity, audit or receipt is committed. The corrected
@@ -190,8 +197,8 @@ helper. All four persisted databases reopened with equal complete logical
 table hashes, integrity checks and foreign-key checks passing.
 
 These are synthetic Linux x86_64 measurements, not production latency or a
-general large-account completion claim. Rich tasks, custom-list tasks, unusual
-or ambiguous graphs, and dense checklists during recurring completion/cancel
+general large-account completion claim. Rich tasks, custom-list tasks without
+a proven live parent, unusual or ambiguous graphs, and dense checklists during recurring completion/cancel
 can retain many rows or select full hydration. The gateway still scans the
 account to prove eligibility and transfers its complete ordered clock sequence.
 The unsupported full-hydration bounds remain open; no deadline was raised.

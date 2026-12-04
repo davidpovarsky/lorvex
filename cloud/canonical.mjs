@@ -46,13 +46,14 @@ function omissionEnvelopeIsLossless(row,payload){
       !loneSurrogate.test(key)&&(value===null||typeof value==='number'||typeof value==='boolean'||
       (typeof value==='string'&&!loneSurrogate.test(value))));
 }
-function plainTaskCanBeOmitted(row,payload){
+function plainTaskCanBeOmitted(row,payload,liveListIds){
   // The original recurrence engine can address a detached successor solely by
   // its reserved deterministic UUIDv8 identity, without an explicit lineage FK.
   // Keep that entire namespace; never duplicate native successor-ID generation.
   if(row.operation!=='upsert'||row.entity_id[14]==='8'||!omissionEnvelopeIsLossless(row,payload))return false;
   if(row.payload_schema_version!==PROJECTION_SCHEMA_VERSION||payload.version!==row.version||
-     payload.id!==row.entity_id||payload.list_id!=='inbox'||payload.rich_content!=null||
+     payload.id!==row.entity_id||
+     (payload.list_id!=='inbox'&&!liveListIds.has(payload.list_id))||payload.rich_content!=null||
      RECURRENCE_FIELDS.some(key=>payload[key]!=null)||
      (payload.recurrence_exceptions!=null&&payload.recurrence_exceptions!=='[]')||
      !['none','ended'].includes(payload.recurrence_rollover_state))return false;
@@ -149,7 +150,7 @@ function checklistComponentsAreIndependent(action,target,payload){
 export function canonicalSnapshot(rows,action,id){
   const full={envelopes:rows};
   if(!LIFECYCLE_ACTIONS.has(action)||SCHEMA_VERSION!==PROJECTION_SCHEMA_VERSION)return full;
-  const parsed=new Map(),requiredTaskIds=new Set([id]),taskIds=new Set(),checklists=[];
+  const parsed=new Map(),requiredTaskIds=new Set([id]),taskIds=new Set(),checklists=[],lists=new Map();
   try{
     for(const row of rows){
       if(!PROJECTABLE_KINDS.has(row.entity_type)||
@@ -157,6 +158,7 @@ export function canonicalSnapshot(rows,action,id){
       validateEnvelope(row);
       const payload=JSON.parse(row.payload);
       parsed.set(row,payload);
+      if(row.entity_type==='list')lists.set(row.entity_id,lists.has(row.entity_id)?null:row);
       if(row.entity_type==='task'){
         // Keep every death barrier and its original recurrence/child closure.
         // Only an independent live plain task can ever be omitted below.
@@ -185,6 +187,13 @@ export function canonicalSnapshot(rows,action,id){
         }
       }
     }
+    // All list rows stay in the original native snapshot. A unique current
+    // live parent materializes before tasks in the original topological Apply.
+    // Keep missing/deleted/ambiguous parents' tasks for native fallback/repair.
+    const liveListIds=new Set([...lists].filter(([listId,row])=>row&&
+      canonicalUuid.test(listId)&&row.operation==='upsert'&&
+      row.payload_schema_version===PROJECTION_SCHEMA_VERSION&&
+      parsed.get(row).id===listId&&parsed.get(row).version===row.version).map(([listId])=>listId));
     const target=rows.find(row=>row.entity_type==='task'&&row.entity_id===id);
     const allowChecklistComponents=checklistComponentsAreIndependent(action,target,parsed.get(target));
     const optionalChecklists=new Map();
@@ -196,7 +205,7 @@ export function canonicalSnapshot(rows,action,id){
     }
     if([...requiredTaskIds].some(taskId=>!taskIds.has(taskId)))return full;
     const omittedTaskIds=new Set(rows.filter(row=>row.entity_type==='task'&&
-      !requiredTaskIds.has(row.entity_id)&&plainTaskCanBeOmitted(row,parsed.get(row))).map(row=>row.entity_id));
+      !requiredTaskIds.has(row.entity_id)&&plainTaskCanBeOmitted(row,parsed.get(row),liveListIds)).map(row=>row.entity_id));
     const selected=rows.filter(row=>row.entity_type==='task'? !omittedTaskIds.has(row.entity_id):
       !optionalChecklists.has(row)||!omittedTaskIds.has(optionalChecklists.get(row)));
     if(selected.length===rows.length)return full;
