@@ -2,6 +2,12 @@ import LorvexCore
 import LorvexWidgetKitSupport
 
 extension MobileStore {
+  /// A captured read scope was revoked before dispatching its canonical write.
+  /// Throw only before calling a mutating Core API. A committed write must keep
+  /// its normal receipt and publication even if its originating view has left.
+  enum TaskMutationAdmissionError: Error {
+    case revokedBeforeDispatch
+  }
   /// Runs the full refresh fan-out under the shared `refreshFlight`, coalescing
   /// concurrent triggers.
   ///
@@ -384,6 +390,10 @@ extension MobileStore {
       endMutation()
       await publishTaskMutationSurfaces(publication)
       return true
+    } catch TaskMutationAdmissionError.revokedBeforeDispatch {
+      // Admission stopped before its canonical write; the existing defer
+      // releases the lease without changing current presentation or diagnostics.
+      return false
     } catch {
       await presentUserFacingError(error)
       return false
