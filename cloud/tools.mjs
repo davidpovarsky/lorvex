@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { CloudError, SCHEMA_VERSION } from './store.mjs';
 import {executeCanonicalTransition,executeCanonicalHabitCommand} from './canonical.mjs';
+import {readDailyBriefing} from './daily-briefing-read.mjs';
 import {requestFingerprint} from './request-fingerprint.mjs';
 import {hydrateCloudTask,hydrateCloudTasks} from './task-result.mjs';
 import {richContentPatch,optionalRichContentPatch,taskRichSummary,richDocumentCatalog,richContentPlainText} from './rich-content.mjs';
@@ -312,6 +313,11 @@ function invokeValidatedTool(store,accountId,name,args) {
       return a.id<b.id?-1:a.id>b.id?1:0;
     });
     answer={summary:openCount===0?'All clear.':openCount===1?'1 open task.':String(openCount)+' open tasks.',briefing:null,logicalDay:date,tasks:relevant.map(task=>taskRichSummary(taskFor(task)))};
+    if(process.env.LORVEX_DAILY_BRIEFING_READ_CONTRACT){
+      return readDailyBriefing(store,accountId,date).then(briefing=>({
+        content:[{type:'text',text:JSON.stringify({...answer,briefing})}],isError:false
+      }));
+    }
   } else if(name==='list_lists'){
     const catalog=orderListCatalog(store,accountId,listCatalog().filter(list=>!list.archived_at));
     answer={lists:catalog.length?withListCounts(catalog,store.list(accountId,'task')):catalog};
