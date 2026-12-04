@@ -7,12 +7,22 @@ import {payloadContract} from './payload.mjs';
 const MAX_BYTES=32*1024*1024;
 const MAX_ENTITIES=50000;
 
-// A flat task aggregate is independent of other task aggregates. Keep the
-// canonical workflow as the only mutation engine; only reduce its transport
-// snapshot when the absence of cross-task relationships is proven. All other
-// account shapes use the original full snapshot.
-const SNAPSHOT_SCOPE='independent_tasks_v1';
-const PROJECTABLE_KINDS=new Set(['task','list','preference','task_reminder','task_checklist_item']);
+// Keep the original workflow as the only mutation engine. Retain the complete
+// recognized non-task graph and every task it references; omit only proven
+// independent plain task roots. This inventory is pinned to payload schema 005.
+const SNAPSHOT_SCOPE='independent_tasks_v2';
+const PROJECTION_SCHEMA_VERSION=5;
+const PROJECTABLE_KINDS=new Set(['task','list','preference','tag','task_tag',
+  'task_dependency','task_calendar_event_link','task_delegation','task_reminder',
+  'task_checklist_item','habit','habit_completion','habit_skip','habit_reminder_policy',
+  'calendar_event','calendar_series_cutover','memory','daily_review','daily_briefing']);
+// The original ApplyFk.requiredDependencies is the hard-reference authority.
+// Keep both dependency endpoints, including edges unrelated to the action.
+const TASK_REFERENCES=new Map([
+  ['task_tag',['task_id']],['task_dependency',['task_id','depends_on_task_id']],
+  ['task_calendar_event_link',['task_id']],['task_delegation',['task_id']],
+  ['task_reminder',['task_id']],['task_checklist_item',['task_id']]
+]);
 const LIFECYCLE_ACTIONS=new Set(['start_task','pause_task','complete_task','cancel_task','reopen_task']);
 const RECURRENCE_FIELDS=['recurrence','recurrence_group_id','canonical_occurrence_date',
   'recurrence_instance_key','recurrence_successor_id','spawned_from','spawned_from_version'];
@@ -26,8 +36,15 @@ const taskKeys=new Set([...taskContract.operations.upsert.required_keys,
 const canonicalHlc=/^\d{13}_\d{4}_[0-9a-f]{16}$/;
 const canonicalUuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 function plainTaskCanBeOmitted(row,payload){
-  if(row.payload_schema_version!==SCHEMA_VERSION||payload.version!==row.version||
-     payload.id!==row.entity_id||payload.list_id!=='inbox'||payload.rich_content!=null)return false;
+  // The original recurrence engine can address a detached successor solely by
+  // its reserved deterministic UUIDv8 identity, without an explicit lineage FK.
+  // Keep that entire namespace; never duplicate native successor-ID generation.
+  if(row.entity_id[14]==='8')return false;
+  if(row.payload_schema_version!==PROJECTION_SCHEMA_VERSION||payload.version!==row.version||
+     payload.id!==row.entity_id||payload.list_id!=='inbox'||payload.rich_content!=null||
+     RECURRENCE_FIELDS.some(key=>payload[key]!=null)||
+     (payload.recurrence_exceptions!=null&&payload.recurrence_exceptions!=='[]')||
+     !['none','ended'].includes(payload.recurrence_rollover_state))return false;
   if(taskContract.operations.upsert.required_keys.some(key=>!(key in payload))||
      Object.keys(payload).some(key=>!taskKeys.has(key)))return false;
   for(const [key,value] of Object.entries(payload)){
@@ -78,26 +95,41 @@ function plainTaskCanBeOmitted(row,payload){
 
 export function canonicalSnapshot(rows,action,id){
   const full={envelopes:rows};
-  if(!LIFECYCLE_ACTIONS.has(action))return full;
+  if(!LIFECYCLE_ACTIONS.has(action)||SCHEMA_VERSION!==PROJECTION_SCHEMA_VERSION)return full;
   const parsed=new Map(),requiredTaskIds=new Set([id]),taskIds=new Set();
   try{
     for(const row of rows){
-      if(!PROJECTABLE_KINDS.has(row.entity_type)||row.payload_schema_version>SCHEMA_VERSION)return full;
+      if(!PROJECTABLE_KINDS.has(row.entity_type)||
+         row.payload_schema_version>PROJECTION_SCHEMA_VERSION)return full;
       validateEnvelope(row);
       const payload=JSON.parse(row.payload);
       parsed.set(row,payload);
       if(row.entity_type==='task'){
-        // Any incoming/outgoing recurrence or task tombstone keeps full graph
-        // hydration, including repairs that might affect other task roots.
-        if(row.operation!=='upsert'||RECURRENCE_FIELDS.some(key=>payload[key]!=null)||
-           (payload.recurrence_exceptions!=null&&payload.recurrence_exceptions!=='[]')||
-           !['none','ended'].includes(payload.recurrence_rollover_state))return full;
+        // A task death barrier can affect graph convergence. Preserve the full
+        // account until its omission semantics have their own native proof.
+        if(row.operation!=='upsert')return full;
         taskIds.add(row.entity_id);
-      }else if(row.entity_type==='task_reminder'||row.entity_type==='task_checklist_item'){
-        // Keep every child and its parent, not just the action's target. This
-        // preserves validation/repair of unrelated children and tombstones.
-        if(typeof payload.task_id!=='string')return full;
-        requiredTaskIds.add(payload.task_id);
+        // Retain lineage endpoints even when that endpoint is otherwise plain.
+        // Every task carrying recurrence metadata also fails the omission guard.
+        for(const key of ['spawned_from','recurrence_successor_id']){
+          if(payload[key]!=null){
+            if(typeof payload[key]!=='string')return full;
+            requiredTaskIds.add(payload[key]);
+          }
+        }
+      }else{
+        for(const key of TASK_REFERENCES.get(row.entity_type)??[]){
+          // Ownerless child/edge tombstones use the original full path.
+          if(typeof payload[key]!=='string')return full;
+          requiredTaskIds.add(payload[key]);
+        }
+        if(row.entity_type==='daily_review'){
+          // These soft links are materialized by ApplyDayScoped, independently
+          // of the hard FK preflight inventory.
+          if(!Array.isArray(payload.linked_task_ids)||
+             payload.linked_task_ids.some(taskId=>typeof taskId!=='string'))return full;
+          for(const taskId of payload.linked_task_ids)requiredTaskIds.add(taskId);
+        }
       }
     }
     if([...requiredTaskIds].some(taskId=>!taskIds.has(taskId)))return full;
