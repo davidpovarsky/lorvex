@@ -1,0 +1,42 @@
+import {DatabaseSync} from 'node:sqlite';
+
+// Test-only SQL reference, copied from the original TaskRepo read contracts.
+// It selects existing row identities; it never normalizes or hydrates payloads.
+// This is not compiled Swift validation, and it imports no product comparator.
+export function originalReadRows(rows,{kind='listTasks',listId,today}={}){
+  const db=new DatabaseSync(':memory:');
+  try{
+    db.exec('CREATE TABLE tasks(id TEXT PRIMARY KEY,list_id TEXT,status TEXT,priority INTEGER,'+
+      'due_date TEXT,planned_date TEXT,available_from TEXT,archived_at TEXT,'+
+      'priority_effective INTEGER GENERATED ALWAYS AS (COALESCE(priority,4)) VIRTUAL)');
+    const insert=db.prepare('INSERT INTO tasks(id,list_id,status,priority,due_date,planned_date,'+
+      'available_from,archived_at) VALUES(?,?,?,?,?,?,?,?)');
+    const byID=new Map();
+    for(const row of rows){
+      insert.run(row.id,row.list_id??null,row.status??null,row.priority??null,row.due_date??null,
+        row.planned_date??null,row.available_from??null,row.archived_at??null);
+      byID.set(row.id,row);
+    }
+    const listOrder='NULLIF(priority_effective, 4) ASC NULLS LAST, due_date ASC NULLS LAST, id ASC';
+    let sql,bindings=[];
+    if(kind==='listTasks'){
+      sql='SELECT id FROM tasks WHERE tasks.archived_at IS NULL ORDER BY '+listOrder;
+    }else if(kind==='listDetail'){
+      sql="SELECT id FROM tasks WHERE tasks.archived_at IS NULL AND status IN ('open', 'in_progress')"+
+        ' AND list_id = ? ORDER BY '+listOrder;
+      bindings=[listId];
+    }else if(kind==='todayPool'){
+      // TaskReadBuckets predicates and TaskRepo.Read.getTodayPoolTasks.
+      const overdue='tasks.due_date < :today';
+      const pool='(COALESCE(tasks.planned_date, tasks.due_date) <= :today'+
+        ' AND (tasks.due_date IS NULL OR tasks.due_date >= :today))';
+      const visible='(tasks.available_from IS NULL OR tasks.available_from <= :today'+
+        ' OR (tasks.due_date IS NOT NULL AND tasks.due_date < :today))';
+      sql="SELECT id FROM tasks WHERE status IN ('open', 'in_progress') AND tasks.archived_at IS NULL"+
+        ' AND ('+overdue+' OR ('+pool+' AND '+visible+") OR tasks.status = 'in_progress')"+
+        " ORDER BY tasks.status = 'in_progress' DESC, priority_effective ASC, due_date ASC NULLS LAST, id ASC";
+      bindings=[{':today':today}];
+    }else throw new Error('Unknown original read reference');
+    return db.prepare(sql).all(...bindings).map(row=>byID.get(row.id));
+  }finally{db.close();}
+}

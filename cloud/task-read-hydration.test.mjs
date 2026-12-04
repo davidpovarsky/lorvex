@@ -4,6 +4,7 @@ import {createCloudServer} from './server.mjs';
 import {hydrateCloudTask} from './task-result.mjs';
 import {taskRichSummary,richContentPlainText} from './rich-content.mjs';
 import {seedReadAccount,readNow,readID} from './read-hydration-fixtures.mjs';
+import {originalReadRows} from './read-contract-sql-fixture.mjs';
 
 async function fixture(t,{count=24}={}){
   const app=createCloudServer({dbFile:':memory:',publicOrigin:'https://read.example.invalid/cloud',
@@ -59,19 +60,18 @@ for(const tool of ['list_tasks','search_tasks','get_list_detail','get_today']){
 
 test('bulk public reads exactly match the preserved single-task hydration oracle, including ordering and rich summaries',async t=>{
   const f=await fixture(t),rows=originalRows(f),before=f.snapshot();
-  assert.deepEqual(await f.call('list_tasks',{limit:5,offset:4}),page(rows,{limit:5,offset:4}));
+  assert.deepEqual(await f.call('list_tasks',{limit:5,offset:4}),page(originalReadRows(rows),{limit:5,offset:4}));
   const filtered=rows.filter(r=>!['completed','cancelled','someday'].includes(r.status))
     .filter(r=>r.list_id===f.data.listId&&r.priority===2);
   assert.deepEqual(await f.call('list_tasks',{status:'actionable',list_id:f.data.listId,priority:2,limit:2}),
-    page(filtered,{limit:2}));
-  const listRows=rows.filter(r=>r.list_id===f.data.listId),list=f.store.entity(f.owner,'list',f.data.listId);
+    page(originalReadRows(filtered),{limit:2}));
+  const listRows=originalReadRows(rows,{kind:'listDetail',listId:f.data.listId}),list=f.store.entity(f.owner,'list',f.data.listId);
   assert.deepEqual(await f.call('get_list_detail',{id:f.data.listId,limit:3,offset:2}),
     {list,...page(listRows,{limit:3,offset:2})});
   const needle=rows.filter(r=>r.reminders.some(reminder=>richContentPlainText(reminder.rich_content).includes('reminder-needle')));
   assert.deepEqual(await f.call('search_tasks',{query:'reminder-needle',limit:2,offset:1}),
     page(needle,{limit:2,offset:1}));
-  const today=rows.filter(r=>!['completed','cancelled'].includes(r.status)&&
-    (r.planned_date==='2026-12-04'||r.due_date==='2026-12-04'));
+  const today=originalReadRows(rows,{kind:'todayPool',today:'2026-12-04'});
   assert.deepEqual(await f.call('get_today'),{summary:String(today.length)+' tasks scheduled today',
     briefing:null,logicalDay:'2026-12-04',tasks:today.map(r=>taskRichSummary(publicTask(r)))});
   assert.equal(f.snapshot(),before);
@@ -85,8 +85,8 @@ test('bulk public reads exactly match the preserved single-task hydration oracle
 test('invocation-local hydration isolates identical IDs across accounts and sees later relation changes',async t=>{
   const f=await fixture(t),before=f.snapshot();
   const own=await f.call('list_tasks'),foreign=await f.call('list_tasks',{},f.other);
-  assert.deepEqual(own,page(originalRows(f)));
-  assert.deepEqual(foreign,page(originalRows(f,f.other)));
+  assert.deepEqual(own,page(originalReadRows(originalRows(f))));
+  assert.deepEqual(foreign,page(originalReadRows(originalRows(f,f.other))));
   assert.ok(!JSON.stringify(own).includes('FOREIGN'));
   assert.ok(JSON.stringify(foreign).includes('FOREIGN'));
   assert.equal(f.snapshot(),before);
@@ -96,7 +96,7 @@ test('invocation-local hydration isolates identical IDs across accounts and sees
   const tag=f.store.entity(f.owner,'tag',readID(3,10));
   f.store.writeEntity(f.owner,'tag',tag.id,{...tag,display_name:'Changed tag'});
   const after=f.snapshot();
-  assert.deepEqual(await f.call('list_tasks'),page(originalRows(f)));
+  assert.deepEqual(await f.call('list_tasks'),page(originalReadRows(originalRows(f))));
   const task=(await f.call('get_task',{id:readID(1,12)})).task;
   assert.equal(task.reminders.find(r=>r.id===reminder.id).rich_content,JSON.stringify(document));
   assert.ok(task.tags.includes('Changed tag'));

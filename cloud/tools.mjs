@@ -107,6 +107,23 @@ const now=()=>new Date().toISOString().replace(/\.\d{3}Z$/,'.000Z');
 const paginate=(list,args)=>{const offset=args.offset??0,limit=args.limit??100;return {
   tasks:list.slice(offset,offset+limit).map(task=>taskRichSummary(taskFor(task))),totalMatching:list.length,
   truncated:list.length>offset+limit,nextOffset:list.length>offset+limit?offset+limit:null}};
+const compareTaskListRows=(a,b)=>{
+      // Original priorityDue ASC: NULLIF(priority_effective,4), then due/ID.
+      const aPriority=a.priority==null||a.priority===4?null:a.priority;
+      const bPriority=b.priority==null||b.priority===4?null:b.priority;
+      if(aPriority!==bPriority){
+        if(aPriority===null)return 1;
+        if(bPriority===null)return -1;
+        return aPriority-bPriority;
+      }
+      const aDue=a.due_date??null,bDue=b.due_date??null;
+      if(aDue!==bDue){
+        if(aDue===null)return 1;
+        if(bDue===null)return -1;
+        return aDue<bDue?-1:1;
+      }
+      return a.id<b.id?-1:a.id>b.id?1:0;
+};
 export function invokeCloudTool(store,accountId,name,args={}) {
   const spec=validateTool(name,args);
   const old=args.id?store.entity(accountId,'task',args.id):null;
@@ -200,23 +217,7 @@ function invokeValidatedTool(store,accountId,name,args) {
     const term=(name==='search_tasks'?args.query:args.text)?.trim().toLowerCase();
     if(term)list=list.filter(t=>[t.title,t.body,t.notes,richContentPlainText(t.rich_content),
       ...(t.reminders??[]).map(r=>richContentPlainText(r.rich_content))].some(x=>typeof x==='string'&&x.toLowerCase().includes(term)));
-    if(name==='list_tasks')list.sort((a,b)=>{
-      // Original priorityDue ASC: NULLIF(priority_effective,4), then due/ID.
-      const aPriority=a.priority==null||a.priority===4?null:a.priority;
-      const bPriority=b.priority==null||b.priority===4?null:b.priority;
-      if(aPriority!==bPriority){
-        if(aPriority===null)return 1;
-        if(bPriority===null)return -1;
-        return aPriority-bPriority;
-      }
-      const aDue=a.due_date??null,bDue=b.due_date??null;
-      if(aDue!==bDue){
-        if(aDue===null)return 1;
-        if(bDue===null)return -1;
-        return aDue<bDue?-1:1;
-      }
-      return a.id<b.id?-1:a.id>b.id?1:0;
-    });
+    if(name==='list_tasks')list.sort(compareTaskListRows);
     answer=paginate(list,args);
   } else if(name==='get_task'){
     const t=store.entity(accountId,'task',args.id);
@@ -263,7 +264,9 @@ function invokeValidatedTool(store,accountId,name,args) {
   } else if(name==='get_list_detail'){
     const list=listById(args.id);
     if(!list)throw new CloudError(404,'list_not_found');
-    answer={list,...paginate(tasks().filter(t=>t.list_id===args.id),args)};
+    const listTasks=tasks().filter(t=>t.list_id===args.id&&
+      (t.status==='open'||t.status==='in_progress')).sort(compareTaskListRows);
+    answer={list,...paginate(listTasks,args)};
   } else if(name==='list_events'){
     const from=validDay(args.from),to=validDay(args.to);
     if(from>to)throw new CloudError(422,'invalid_date_range');
