@@ -41,9 +41,7 @@ struct LorvexHanlinChatWorkspace: View {
                                     LorvexHanlinTaskWorkspaceCard(request: request, store: store)
                                 }
                             }
-                            if let summary = assistant.dashboard {
-                                LorvexHanlinDashboard(summary: summary)
-                            }
+                            LorvexHanlinDashboard(store: store)
                             if let request = assistant.pendingApproval,
                                let requestID = assistant.pendingApprovalID {
                                 HanlinInlineToolApproval(requestID: requestID.uuidString,

@@ -345,7 +345,7 @@ private struct MobileMatrixTaskFieldSheet: View {
 }
 
 @MainActor
-private struct MobileVisualTaskCreateSheet: View {
+struct MobileVisualTaskCreateSheet: View {
   let store: MobileStore
   let listID: String?
   let admission: MobileTaskWorkspaceEditorAdmission
