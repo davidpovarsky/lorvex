@@ -78,7 +78,7 @@ export function validateTool(name,args) {
         throw new CloudError(422,'invalid_argument_'+key);
     }
   }
-  const requiredText=name==='create_list'?'name':['create_task','update_task'].includes(name)?'title':null;
+  const requiredText=name==='create_list'?'name':['create_task','update_task','create_event'].includes(name)?'title':null;
   if(requiredText&&requiredText in args&&visuallyEmptyText.test(args[requiredText]))
     throw new CloudError(422,'invalid_argument_'+requiredText);
   if(['create_task','update_task'].includes(name)&&'notes' in args&&
