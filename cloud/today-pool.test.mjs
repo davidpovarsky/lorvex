@@ -34,6 +34,17 @@ function originalTodayIDs(tasks,date){
   }finally{db.close();}
 }
 
+// Original workspace-wide headline count; this independent SQL adds no store reads.
+function originalOpenCount(rows){
+  const db=new DatabaseSync(':memory:');
+  try{
+    db.exec('CREATE TABLE tasks(status TEXT,archived_at TEXT)');
+    const insert=db.prepare('INSERT INTO tasks(status,archived_at) VALUES(?,?)');
+    for(const row of rows)insert.run(row.status??null,row.archived_at??null);
+    return db.prepare("SELECT COUNT(*) AS n FROM tasks WHERE status IN ('open','in_progress') AND archived_at IS NULL").get().n;
+  }finally{db.close();}
+}
+
 async function fixture(t,{clock=Date.parse(stamp)}={}){
   const app=createCloudServer({dbFile:':memory:',clock:()=>clock,
     publicOrigin:'https://today.example.invalid/cloud'});
@@ -77,7 +88,10 @@ async function fixture(t,{clock=Date.parse(stamp)}={}){
     const before=snapshot(),answer=await call('get_today',{},acting);
     assert.deepEqual(snapshot(),before,'A Today read must not mutate any table, HLC or SQLite counter');
     assert.deepEqual(Object.keys(answer).sort(),['briefing','logicalDay','summary','tasks']);
-    assert.equal(answer.summary,String(answer.tasks.length)+' tasks scheduled today');
+    const openCount=originalOpenCount(before.rows.entities
+      .filter(row=>row.account_id===acting.id&&row.entity_type==='task'&&row.operation==='upsert')
+      .map(row=>JSON.parse(row.payload)));
+    assert.equal(answer.summary,openCount===0?'All clear.':openCount===1?'1 open task.':String(openCount)+' open tasks.');
     assert.equal(answer.briefing,null,'This task-list fix does not implement daily briefing parity');
     return answer;
   };
@@ -203,6 +217,6 @@ test('Today remains uncapped above 500 tasks and performs a constant number of c
 test('An empty Today preserves the existing public wire shape and performs no writes',async t=>{
   const f=await fixture(t);
   assert.deepEqual(await f.today(),{
-    summary:'0 tasks scheduled today',briefing:null,logicalDay:day,tasks:[],
+    summary:'All clear.',briefing:null,logicalDay:day,tasks:[],
   });
 });
