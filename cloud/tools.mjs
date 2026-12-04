@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { CloudError } from './store.mjs';
+import { CloudError, SCHEMA_VERSION } from './store.mjs';
 import {executeCanonicalTransition} from './canonical.mjs';
 import {requestFingerprint} from './request-fingerprint.mjs';
 import {hydrateCloudTask,hydrateCloudTasks} from './task-result.mjs';
@@ -242,9 +242,23 @@ function invokeValidatedTool(store,accountId,name,args) {
     if(args.list_id&&args.list_id!=='inbox'&&!store.entity(accountId,'list',args.list_id))throw new CloudError(404,'list_not_found');
     if(args.due_date)validDay(args.due_date);
     if(args.planned_date)validDay(args.planned_date);
+    let listId=args.list_id??'inbox';
+    if(args.list_id==null){
+      // Keep opaque newer schemas on the existing Inbox fallback. This reader
+      // does not implement the native engine's next-schema materialization.
+      const supportedEntity=(kind,entityId)=>{
+        const row=store.get('SELECT payload_schema_version FROM entities WHERE account_id=? AND entity_type=? AND entity_id=?',
+          accountId,kind,entityId);
+        return row&&row.payload_schema_version<=SCHEMA_VERSION?store.entity(accountId,kind,entityId):null;
+      };
+      // The original wire value is already the logical list-ID string.
+      const defaultListId=supportedEntity('preference','default_list_id')?.value;
+      if(typeof defaultListId==='string'&&supportedEntity('list',defaultListId))
+        listId=defaultListId;
+    }
     const entity={
       id,title:args.title.trim(),body:args.notes??null,status:'open',
-      list_id:args.list_id??'inbox',priority:args.priority??2,
+      list_id:listId,priority:args.priority??2,
       due_date:args.due_date??null,planned_date:args.planned_date??null,
       estimated_minutes:args.estimated_minutes??null,tags:args.tags??[],
       defer_count:0,created_at:date,updated_at:date
