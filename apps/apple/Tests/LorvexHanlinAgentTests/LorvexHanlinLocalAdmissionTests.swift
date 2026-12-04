@@ -88,7 +88,17 @@ struct LorvexHanlinLocalAdmissionTests {
     #expect(persisted.notes == fixture.dependent.notes)
     let committed = try fixture.databaseState()
     #expect(committed != before)
-    #expect(committed.outbox.count > before.outbox.count)
+    #expect(committed.outbox != before.outbox, "The original outbox coalesces unsynced entities")
+    let dependencyEnvelope = try fixture.upsert(
+      in: committed, entityType: "task_dependency",
+      entityID: "\(fixture.dependent.id):\(fixture.prerequisite.id)")
+    let storedEdge = try #require(committed.dependencies.first)
+    let edgeVersion: String = storedEdge["version"]
+    let envelopeVersion: String = dependencyEnvelope.row["version"]
+    #expect(dependencyEnvelope.payload["task_id"] as? String == fixture.dependent.id)
+    #expect(dependencyEnvelope.payload["depends_on_task_id"] as? String == fixture.prerequisite.id)
+    #expect(dependencyEnvelope.payload["version"] as? String == edgeVersion)
+    #expect(envelopeVersion == edgeVersion)
     #expect(committed.audit.count > before.audit.count)
     #expect(committed.localSequence == before.localSequence + 1)
     #expect(fixture.refreshes.count == 1)
@@ -211,7 +221,20 @@ struct LorvexHanlinLocalAdmissionTests {
     let rowBeforeReset = try await fixture.reader.loadTask(id: fixture.dependent.id)
     #expect(rowBeforeReset.status == .completed)
     #expect(committedBeforeReset.taskRows != before.taskRows)
-    #expect(committedBeforeReset.outbox.count > before.outbox.count)
+    #expect(committedBeforeReset.outbox != before.outbox,
+            "A coalesced replacement can keep the same number of queued envelopes")
+    let taskEnvelope = try fixture.upsert(
+      in: committedBeforeReset, entityType: "task", entityID: fixture.dependent.id)
+    let storedTask = try #require(committedBeforeReset.taskRows.first { row in
+      let id: String = row["id"]
+      return id == fixture.dependent.id
+    })
+    let storedVersion: String = storedTask["version"]
+    let envelopeVersion: String = taskEnvelope.row["version"]
+    #expect(taskEnvelope.payload["id"] as? String == fixture.dependent.id)
+    #expect(taskEnvelope.payload["status"] as? String == "completed")
+    #expect(taskEnvelope.payload["version"] as? String == storedVersion)
+    #expect(envelopeVersion == storedVersion)
     #expect(committedBeforeReset.audit.count > before.audit.count)
     #expect(committedBeforeReset.localSequence == before.localSequence + 1)
     await host.setContext(fixture.contextB)
@@ -311,6 +334,23 @@ private final class LorvexLocalHostDatabaseFixture {
         localSequence: try Int64.fetchOne(
           db, sql: "SELECT value FROM local_counters WHERE name = 'local_change_seq'") ?? -1)
     }
+  }
+
+  func upsert(
+    in snapshot: LorvexLocalDatabaseState, entityType: String, entityID: String
+  ) throws -> (row: Row, payload: [String: Any]) {
+    let matches = snapshot.outbox.filter { row in
+      let type: String = row["entity_type"]
+      let id: String = row["entity_id"]
+      let operation: String = row["operation"]
+      return type == entityType && id == entityID && operation == "upsert"
+    }
+    #expect(matches.count == 1, "The original queue coalesces this fixture's pending upsert")
+    let row = try #require(matches.first)
+    let payloadText: String = row["payload"]
+    let payload = try #require(
+      JSONSerialization.jsonObject(with: Data(payloadText.utf8)) as? [String: Any])
+    return (row, payload)
   }
 
   func invocation(
