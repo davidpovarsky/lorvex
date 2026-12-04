@@ -70,6 +70,8 @@ export class CloudStore {
       'CREATE TABLE IF NOT EXISTS oauth_codes(hash TEXT PRIMARY KEY,account_id TEXT NOT NULL,client_id TEXT NOT NULL,redirect TEXT NOT NULL,challenge TEXT NOT NULL,expires INTEGER NOT NULL);',
       'CREATE TABLE IF NOT EXISTS tokens(access_hash TEXT PRIMARY KEY,refresh_hash TEXT UNIQUE NOT NULL,account_id TEXT NOT NULL,client_id TEXT,scopes TEXT NOT NULL,access_exp INTEGER NOT NULL,refresh_exp INTEGER NOT NULL,created INTEGER NOT NULL);',
       'CREATE TABLE IF NOT EXISTS entities(account_id TEXT NOT NULL,entity_type TEXT NOT NULL,entity_id TEXT NOT NULL,version TEXT NOT NULL,operation TEXT NOT NULL,payload TEXT NOT NULL,payload_schema_version INTEGER NOT NULL,device_id TEXT NOT NULL,changed INTEGER NOT NULL,PRIMARY KEY(account_id,entity_type,entity_id));',
+      // Account-local HLC maximum must not scan and sort every stored payload.
+      'CREATE INDEX IF NOT EXISTS idx_cloud_entities_hlc ON entities(account_id,version DESC);',
       'CREATE TABLE IF NOT EXISTS changes(seq INTEGER PRIMARY KEY AUTOINCREMENT,account_id TEXT NOT NULL,entity_type TEXT NOT NULL,entity_id TEXT NOT NULL,version TEXT NOT NULL,operation TEXT NOT NULL,payload TEXT NOT NULL,payload_schema_version INTEGER NOT NULL,device_id TEXT NOT NULL,created INTEGER NOT NULL);',
       'CREATE INDEX IF NOT EXISTS idx_cloud_changes ON changes(account_id,seq);',
       'CREATE TABLE IF NOT EXISTS receipts(account_id TEXT NOT NULL,request_id TEXT NOT NULL,response TEXT NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(account_id,request_id));',
