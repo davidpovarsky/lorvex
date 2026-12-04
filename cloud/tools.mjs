@@ -12,6 +12,9 @@ const date=str(10);
 const int=(min,max)=>field('integer',{minimum:min,maximum:max});
 const commonID={id:str(128)};
 const richFields={rich_source:nullable(65536),rich_plain_text:nullable(65536),rich_reset_state:field('boolean')};
+// Presence follows native ValidationText.isVisuallyEmpty and
+// UnicodeHygiene.isInvisibleCodepoint. Inspect only: preserve authored text.
+const visuallyEmptyText=/^[\p{White_Space}\u0000-\u001f\u007f-\u009f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u{e0001}\u{e0020}-\u{e007f}]*$/u;
 const definitions=[
   ['list_tasks','List tasks with optional filters and pagination',false,{status:field('string',{enum:['all','open','actionable','completed','cancelled','someday']}),list_id:str(128),priority:int(1,3),text:nullable(250),limit:int(1,200),offset:int(0,50000)},[]],
   ['get_task','Read a task by its exact ID',false,commonID,['id']],
@@ -72,6 +75,9 @@ export function validateTool(name,args) {
         throw new CloudError(422,'invalid_argument_'+key);
     }
   }
+  const requiredText=name==='create_list'?'name':['create_task','update_task'].includes(name)?'title':null;
+  if(requiredText&&requiredText in args&&visuallyEmptyText.test(args[requiredText]))
+    throw new CloudError(422,'invalid_argument_'+requiredText);
   return spec;
 }
 const taskFor=t=>({...t,notes:t.body??t.notes??null,priority:t.priority??2,dueDate:t.due_date??null,plannedDate:t.planned_date??null});
