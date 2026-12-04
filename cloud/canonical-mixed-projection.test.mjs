@@ -40,13 +40,12 @@ test('recurrence lineage retains otherwise plain endpoints and ambiguous metadat
  }
 });
 
-test('unknown, future, missing-reference and task-death states retain the original full snapshot',()=>{
+test('unknown, future and missing-reference states retain the original full snapshot',()=>{
  const {rows,t}=canonicalMixedFixture();
  const cases=[
   rows.map(row=>row.entity_id===t[11]?{...row,payload_schema_version:6}:row),
   [...rows,{...rows[0],entity_type:'entity_redirect'}],
   [...rows,{...rows[0],entity_type:'future_entity'}],
-  rows.map(row=>row.entity_id===t[11]?{...row,operation:'delete',payload:JSON.stringify({version:mixedVersion})}:row),
   rows.filter(row=>row.entity_id!==t[1]),
   rows.filter(row=>row.entity_id!==t[4]),
   [...rows,mixedEnvelope('task_reminder',mixedId(998),{task_id:mixedId(999),reminder_at:mixedNow})],

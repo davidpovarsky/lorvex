@@ -41,13 +41,14 @@ test('flat projection retains target and the exact complete ordered account cloc
  assert.equal(canonicalSnapshot(rows,'start_task','missing').envelopes,rows);
 });
 
-test('all children and their owning tasks remain, including unrelated reminder/checklist state',()=>{
+test('related children remain while an independent checklist component can be omitted',()=>{
  const rows=ids.map(id=>task(id));
  const reminder=child('task_reminder',ids[0]),otherReminder=child('task_reminder',ids[1]);
  const checklist=child('task_checklist_item',ids[2]);
  rows.push(reminder,otherReminder,checklist);
  const snapshot=canonicalSnapshot(rows,'complete_task',ids[0]);
- assert.deepEqual(snapshot.envelopes,rows.filter(row=>row.entity_id!==ids[3]));
+ assert.deepEqual(snapshot.envelopes,rows.filter(row=>![ids[2],ids[3],checklist.entity_id].includes(row.entity_id)));
+ assert.ok(!snapshot.envelopes.includes(checklist));
  assert.deepEqual(snapshot.observed_versions,rows.map(row=>row.version));
  assert.ok(snapshot.envelopes.includes(otherReminder));
 });
@@ -59,7 +60,6 @@ test('unknown or unresolved references, future schema and unowned tombstones use
   [...base,{...base[0],entity_type:'entity_redirect'}],
   [...base,{...base[0],entity_type:'future_entity'}],
   base.map((row,i)=>i===1?{...row,payload_schema_version:SCHEMA_VERSION+1}:row),
-  base.map((row,i)=>i===1?{...row,operation:'delete',payload:JSON.stringify({version})}:row),
   [...base,{...child('task_reminder',ids[1]),operation:'delete',payload:JSON.stringify({version})}],
   [...base,child('task_checklist_item','019ad4b2-0000-7000-8000-000000000099')],
  ];
