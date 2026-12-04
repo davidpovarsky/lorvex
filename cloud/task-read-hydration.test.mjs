@@ -72,7 +72,8 @@ test('bulk public reads exactly match the preserved single-task hydration oracle
   assert.deepEqual(await f.call('search_tasks',{query:'reminder-needle',limit:2,offset:1}),
     page(needle,{limit:2,offset:1}));
   const today=originalReadRows(rows,{kind:'todayPool',today:'2026-12-04'});
-  assert.deepEqual(await f.call('get_today'),{summary:String(today.length)+' tasks scheduled today',
+  const openCount=rows.filter(r=>r.status==='open'||r.status==='in_progress').length;
+  assert.deepEqual(await f.call('get_today'),{summary:openCount===0?'All clear.':openCount===1?'1 open task.':String(openCount)+' open tasks.',
     briefing:null,logicalDay:'2026-12-04',tasks:today.map(r=>taskRichSummary(publicTask(r)))});
   assert.equal(f.snapshot(),before);
   // Raw documents/component state remain exact and the single-task API remains unchanged.

@@ -285,9 +285,12 @@ function invokeValidatedTool(store,accountId,name,args) {
     answer=store.summary(accountId);
   } else if(name==='get_today'){
     const date=accountDay(store,accountId);
+    const allTasks=tasks();
+    // Original countActionableTasks counts the workspace, independently of the day pool.
+    const openCount=allTasks.reduce((count,t)=>count+Number(t.status==='open'||t.status==='in_progress'),0);
     // Original TaskRepo.Read.getTodayPoolTasks: overdue wins over availability;
     // started work remains in the day independently of its dates.
-    const relevant=tasks().filter(t=>{
+    const relevant=allTasks.filter(t=>{
       if(t.status!=='open'&&t.status!=='in_progress')return false;
       if(t.status==='in_progress')return true;
       const overdue=t.due_date!=null&&t.due_date<date;
@@ -308,7 +311,7 @@ function invokeValidatedTool(store,accountId,name,args) {
       }
       return a.id<b.id?-1:a.id>b.id?1:0;
     });
-    answer={summary:String(relevant.length)+' tasks scheduled today',briefing:null,logicalDay:date,tasks:relevant.map(task=>taskRichSummary(taskFor(task)))};
+    answer={summary:openCount===0?'All clear.':openCount===1?'1 open task.':String(openCount)+' open tasks.',briefing:null,logicalDay:date,tasks:relevant.map(task=>taskRichSummary(taskFor(task)))};
   } else if(name==='list_lists'){
     const catalog=orderListCatalog(store,accountId,listCatalog().filter(list=>!list.archived_at));
     answer={lists:catalog.length?withListCounts(catalog,store.list(accountId,'task')):catalog};
