@@ -217,7 +217,29 @@ function invokeValidatedTool(store,accountId,name,args) {
     answer=store.summary(accountId);
   } else if(name==='get_today'){
     const date=accountDay(store,accountId);
-    const relevant=tasks().filter(t=>!['completed','cancelled'].includes(t.status)&&(t.planned_date===date||t.due_date===date));
+    // Original TaskRepo.Read.getTodayPoolTasks: overdue wins over availability;
+    // started work remains in the day independently of its dates.
+    const relevant=tasks().filter(t=>{
+      if(t.status!=='open'&&t.status!=='in_progress')return false;
+      if(t.status==='in_progress')return true;
+      const overdue=t.due_date!=null&&t.due_date<date;
+      const actionDate=t.planned_date??t.due_date;
+      const todayPool=actionDate!=null&&actionDate<=date&&
+        (t.due_date==null||t.due_date>=date);
+      const visible=t.available_from==null||t.available_from<=date||overdue;
+      return overdue||(todayPool&&visible);
+    }).sort((a,b)=>{
+      if(a.status!==b.status)return a.status==='in_progress'?-1:1;
+      const priority=(a.priority??4)-(b.priority??4);
+      if(priority)return priority;
+      const aDue=a.due_date??null,bDue=b.due_date??null;
+      if(aDue!==bDue){
+        if(aDue===null)return 1;
+        if(bDue===null)return -1;
+        return aDue<bDue?-1:1;
+      }
+      return a.id<b.id?-1:a.id>b.id?1:0;
+    });
     answer={summary:String(relevant.length)+' tasks scheduled today',briefing:null,logicalDay:date,tasks:relevant.map(task=>taskRichSummary(taskFor(task)))};
   } else if(name==='list_lists'){
     answer={lists:listCatalog()};
