@@ -62,7 +62,7 @@ export function validateTool(name,args) {
     if(!(k in args))throw new CloudError(422,'missing_required_'+k);
   }
   for(const [key,value] of Object.entries(args)) {
-    if(!(key in props))throw new CloudError(422,'unknown_argument_'+key);
+    if(!Object.hasOwn(props,key))throw new CloudError(422,'unknown_argument_'+key);
     const shape=props[key];
     if(shape.type==='string') {
       if(typeof value!=='string'||(shape.minLength&&value.length<shape.minLength)||
