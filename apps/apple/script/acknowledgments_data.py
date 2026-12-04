@@ -202,7 +202,7 @@ PACKAGE_METADATA: dict[str, PackageLicense] = {
 # Reviewed original rich documents and input/save/hydration fixes. Licenses and
 # third-party notices are preserved; Catalyst-only package edges and upstream
 # platform guards use the reviewed canonical dependency revisions.
-LOCAL_SDK_REVISION = "25835b93a02581174b137477177de7eedef6fbae"
+LOCAL_SDK_REVISION = "d65bb9a3c69bd78b0ed4da7279029019ea66726a"
 LOCAL_SDK_LOCK_PATH = ROOT.parents[1] / "HanlinSDK.lock.json"
 LOCAL_SDK_REPOSITORY = "https://github.com/davidpovarsky/hanlin-ai"
 

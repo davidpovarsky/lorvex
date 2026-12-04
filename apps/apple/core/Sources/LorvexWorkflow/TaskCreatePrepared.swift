@@ -112,12 +112,9 @@ public enum TaskCreatePrepared {
     try throwOnValidationFailure(
       ValidationText.validateStringLength(
         title, field: "title", max: ValidationLimits.maxTitleLength))
-    try throwOnValidationFailure(
-      ValidationText.validateOptionalStringLength(
-        body, field: "body", max: ValidationLimits.maxBodyLength))
-    try throwOnValidationFailure(
-      PayloadByteBudget.validateOptionalEscapedBudget(
-        body, field: "body", budget: PayloadByteBudget.longTextEscapedBytes))
+    if let body {
+      try throwOnValidationFailure(ValidationText.validateBody(body))
+    }
     try throwOnValidationFailure(
       ValidationText.validateOptionalStringLength(
         aiNotes, field: "ai_notes", max: maxAiNotesLength))

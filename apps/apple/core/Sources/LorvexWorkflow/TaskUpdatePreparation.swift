@@ -154,13 +154,9 @@ public enum TaskUpdatePreparation {
           t, field: "title", max: ValidationLimits.maxTitleLength))
       title = t
     }
-    try validateNullableStringLength(
-      update.body.value, fieldName: "body",
-      maxLen: ValidationLimits.maxBodyLength)
-    try throwOnValidationFailure(
-      PayloadByteBudget.validateOptionalEscapedBudget(
-        update.body.value, field: "body",
-        budget: PayloadByteBudget.longTextEscapedBytes))
+    if let body = update.body.value {
+      try throwOnValidationFailure(ValidationText.validateBody(body))
+    }
     try validateNullableStringLength(
       update.aiNotes.value, fieldName: "ai_notes", maxLen: maxAiNotesLength)
     try throwOnValidationFailure(
