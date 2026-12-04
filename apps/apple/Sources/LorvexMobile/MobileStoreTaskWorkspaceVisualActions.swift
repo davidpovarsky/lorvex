@@ -33,7 +33,11 @@ extension MobileStore {
   /// widget/reminder/badge tail is queued without keeping the editor busy;
   /// overlapping writes coalesce into a latest-state pass. Never persist a
   /// canvas-local model.
-  public func performVisualTaskAction(_ action: TaskWorkspaceAction) async throws {
+  public func performVisualTaskAction(
+    _ action: TaskWorkspaceAction,
+    isCurrentScope: @MainActor () -> Bool = { true }
+  ) async throws {
+    guard isCurrentScope() else { throw CancellationError() }
     let success: Bool
     switch action {
     case .setCompleted(let id, let completed):
@@ -44,6 +48,9 @@ extension MobileStore {
       switch laneID {
       case "open":
         let task = try await core.loadTask(id: id)
+        // This read can outlive the originating account or workspace. Recheck
+        // before entering the original Store mutation and its publication tail.
+        guard isCurrentScope() else { throw CancellationError() }
         success = task.status == .inProgress
           ? await pauseTask(id, publication: .deferred)
           : await reopenTask(id, publication: .deferred)

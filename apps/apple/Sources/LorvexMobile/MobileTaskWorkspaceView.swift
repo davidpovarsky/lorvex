@@ -263,7 +263,9 @@ public struct MobileTaskWorkspaceView: View {
       present(.create, scope: scope)
     default:
       do {
-        try await store.performVisualTaskAction(action)
+        try await store.performVisualTaskAction(action) { [store, loadState] in
+          scope.isCurrent(in: store) && loadState.isActive(scope)
+        }
       } catch {
         await reload(for: scope)
         throw error

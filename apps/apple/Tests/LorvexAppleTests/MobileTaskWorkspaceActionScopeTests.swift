@@ -124,8 +124,10 @@ private struct VisualActionDatabase {
   }
 
   func moveOpen(_ taskID: String, scope: MobileTaskWorkspaceReadScope) async throws {
-    // The RED fixture invokes the unchanged adapter at the host boundary.
-    try await store.performVisualTaskAction(.moveTask(taskID: taskID, laneID: "open"))
+    // Use the same captured scope predicate as the live visual host.
+    try await store.performVisualTaskAction(.moveTask(taskID: taskID, laneID: "open")) { [store, loadState] in
+      scope.isCurrent(in: store) && loadState.isActive(scope)
+    }
   }
 
   func queueOpenMove(
