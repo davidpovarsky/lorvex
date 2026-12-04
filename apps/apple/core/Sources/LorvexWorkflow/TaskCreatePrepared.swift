@@ -112,12 +112,9 @@ public enum TaskCreatePrepared {
     try throwOnValidationFailure(
       ValidationText.validateStringLength(
         title, field: "title", max: ValidationLimits.maxTitleLength))
-    try throwOnValidationFailure(
-      ValidationText.validateOptionalStringLength(
-        body, field: "body", max: ValidationLimits.maxBodyLength))
-    try throwOnValidationFailure(
-      PayloadByteBudget.validateOptionalEscapedBudget(
-        body, field: "body", budget: PayloadByteBudget.longTextEscapedBytes))
+    if let body {
+      try throwOnValidationFailure(ValidationText.validateBody(body))
+    }
     try throwOnValidationFailure(
       ValidationText.validateOptionalStringLength(
         aiNotes, field: "ai_notes", max: maxAiNotesLength))
@@ -127,6 +124,13 @@ public enum TaskCreatePrepared {
     try throwOnValidationFailure(
       ValidationText.validateOptionalStringLength(
         rawInput, field: "raw_input", max: ValidationLimits.maxShortTextLength))
+    // Keep each field's original limits above; Apply also rejects nonempty
+    // metadata with no visible content after the original Unicode sanitizer.
+    for (field, value) in [("ai_notes", aiNotes), ("raw_input", rawInput)] {
+      if let value, !value.isEmpty, ValidationText.isVisuallyEmpty(value) {
+        throw ValidationError.empty(field)
+      }
+    }
     if let tags {
       for tag in tags {
         try throwOnValidationFailure(

@@ -195,8 +195,23 @@ final class TaskMatrixIntegrationTests: XCTestCase {
 
   @MainActor
   private func selectConnection(_ title: String, app: XCUIApplication) {
-    let choice = app.collectionViews.buttons[title]
-    XCTAssertTrue(choice.waitForExistence(timeout: 5))
+    let matches = app.descendants(matching: .any)
+      .matching(NSPredicate(format: "label == %@", title))
+    func visibleChoices() -> [XCUIElement] {
+      let viewport = app.frame
+      return matches.allElementsBoundByAccessibilityElement.filter { item in
+        guard item.elementType == .button || item.elementType == .menuItem else { return false }
+        let frame = item.frame
+        return !frame.isEmpty && viewport.contains(frame) && item.isHittable
+      }
+    }
+    expectation(for: NSPredicate { _, _ in visibleChoices().count == 1 }, evaluatedWith: nil)
+    waitForExpectations(timeout: 5)
+    let choices = visibleChoices()
+    XCTAssertEqual(choices.count, 1,
+      "The open picker must expose exactly one visible choice with the expected title.")
+    guard choices.count == 1 else { return }
+    let choice = choices[0]
     XCTAssertTrue(choice.isHittable)
     choice.tap()
   }

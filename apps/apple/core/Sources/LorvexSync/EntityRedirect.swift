@@ -47,15 +47,13 @@ public enum EntityRedirect {
   public static func get(
     _ db: Database, sourceType: String, sourceId: String
   ) throws -> Record? {
-    return try Row.fetchOne(
-      db,
+    let statement = try db.cachedStatement(
       sql: """
         SELECT source_type, source_id, target_id, version, created_at
         FROM sync_entity_redirects
         WHERE source_type = ? AND source_id = ?
-        """,
-      arguments: [sourceType, sourceId]
-    ).map(record(from:))
+        """)
+    return try Row.fetchOne(statement, arguments: [sourceType, sourceId]).map(record(from:))
   }
 
   /// Resolves the opaque CloudKit identity back to its permanent local alias.

@@ -585,8 +585,8 @@
   "get_deferred_tasks": {
     "advertises_idempotency_key": false,
     "properties": {
-      "fields": "array<enum[ai_notes,available_from,checklist_items,completed_at,created_at,defer_count,delegation,depends_on,due_date,estimated_minutes,id,last_defer_reason,last_deferred_at,lateness_state,list_id,notes,planned_date,planned_end_time,planned_start_time,priority,priority_label,raw_input,recurrence,recurrence_exceptions,reminders,status,tags,title,updated_at]>",
-      "include": "array<enum[ai_notes,available_from,checklist,checklist_items,completed_at,created_at,defer,defer_count,delegation,dependencies,depends_on,due_date,estimated_minutes,id,last_defer_reason,last_deferred_at,lateness,lateness_state,lifecycle,list_id,notes,planned_date,planned_end_time,planned_start_time,priority,priority_label,raw_input,recurrence,recurrence_exceptions,reminders,scheduling,status,tags,title,updated_at]>",
+      "fields": "array<enum[ai_notes,available_from,checklist_items,completed_at,created_at,defer_count,delegation,depends_on,due_date,estimated_minutes,id,last_defer_reason,last_deferred_at,lateness_state,list_id,notes,planned_date,planned_end_time,planned_start_time,priority,priority_label,raw_input,recurrence,recurrence_exceptions,reminders,rich_content,status,tags,title,updated_at]>",
+      "include": "array<enum[ai_notes,available_from,checklist,checklist_items,completed_at,created_at,defer,defer_count,delegation,dependencies,depends_on,due_date,estimated_minutes,id,last_defer_reason,last_deferred_at,lateness,lateness_state,lifecycle,list_id,notes,planned_date,planned_end_time,planned_start_time,priority,priority_label,raw_input,recurrence,recurrence_exceptions,reminders,rich_content,scheduling,status,tags,title,updated_at]>",
       "include_nulls": "boolean",
       "limit": "integer",
       "list_id": "string",
@@ -781,8 +781,8 @@
     "advertises_idempotency_key": false,
     "properties": {
       "days": "integer",
-      "fields": "array<enum[ai_notes,available_from,checklist_items,completed_at,created_at,defer_count,delegation,depends_on,due_date,estimated_minutes,id,last_defer_reason,last_deferred_at,lateness_state,list_id,notes,planned_date,planned_end_time,planned_start_time,priority,priority_label,raw_input,recurrence,recurrence_exceptions,reminders,status,tags,title,updated_at]>",
-      "include": "array<enum[ai_notes,available_from,checklist,checklist_items,completed_at,created_at,defer,defer_count,delegation,dependencies,depends_on,due_date,estimated_minutes,id,last_defer_reason,last_deferred_at,lateness,lateness_state,lifecycle,list_id,notes,planned_date,planned_end_time,planned_start_time,priority,priority_label,raw_input,recurrence,recurrence_exceptions,reminders,scheduling,status,tags,title,updated_at]>",
+      "fields": "array<enum[ai_notes,available_from,checklist_items,completed_at,created_at,defer_count,delegation,depends_on,due_date,estimated_minutes,id,last_defer_reason,last_deferred_at,lateness_state,list_id,notes,planned_date,planned_end_time,planned_start_time,priority,priority_label,raw_input,recurrence,recurrence_exceptions,reminders,rich_content,status,tags,title,updated_at]>",
+      "include": "array<enum[ai_notes,available_from,checklist,checklist_items,completed_at,created_at,defer,defer_count,delegation,dependencies,depends_on,due_date,estimated_minutes,id,last_defer_reason,last_deferred_at,lateness,lateness_state,lifecycle,list_id,notes,planned_date,planned_end_time,planned_start_time,priority,priority_label,raw_input,recurrence,recurrence_exceptions,reminders,rich_content,scheduling,status,tags,title,updated_at]>",
       "include_nulls": "boolean",
       "limit": "integer",
       "offset": "integer",
@@ -847,8 +847,8 @@
       "due_from": "string",
       "due_presence": "enum[absent,any,present]",
       "due_to": "string",
-      "fields": "array<enum[ai_notes,available_from,checklist_items,completed_at,created_at,defer_count,delegation,depends_on,due_date,estimated_minutes,id,last_defer_reason,last_deferred_at,lateness_state,list_id,notes,planned_date,planned_end_time,planned_start_time,priority,priority_label,raw_input,recurrence,recurrence_exceptions,reminders,status,tags,title,updated_at]>",
-      "include": "array<enum[ai_notes,available_from,checklist,checklist_items,completed_at,created_at,defer,defer_count,delegation,dependencies,depends_on,due_date,estimated_minutes,id,last_defer_reason,last_deferred_at,lateness,lateness_state,lifecycle,list_id,notes,planned_date,planned_end_time,planned_start_time,priority,priority_label,raw_input,recurrence,recurrence_exceptions,reminders,scheduling,status,tags,title,updated_at]>",
+      "fields": "array<enum[ai_notes,available_from,checklist_items,completed_at,created_at,defer_count,delegation,depends_on,due_date,estimated_minutes,id,last_defer_reason,last_deferred_at,lateness_state,list_id,notes,planned_date,planned_end_time,planned_start_time,priority,priority_label,raw_input,recurrence,recurrence_exceptions,reminders,rich_content,status,tags,title,updated_at]>",
+      "include": "array<enum[ai_notes,available_from,checklist,checklist_items,completed_at,created_at,defer,defer_count,delegation,dependencies,depends_on,due_date,estimated_minutes,id,last_defer_reason,last_deferred_at,lateness,lateness_state,lifecycle,list_id,notes,planned_date,planned_end_time,planned_start_time,priority,priority_label,raw_input,recurrence,recurrence_exceptions,reminders,rich_content,scheduling,status,tags,title,updated_at]>",
       "include_nulls": "boolean",
       "limit": "integer",
       "list_id": "string",
@@ -1101,8 +1101,8 @@
   "search_tasks": {
     "advertises_idempotency_key": false,
     "properties": {
-      "fields": "array<enum[ai_notes,available_from,checklist_items,completed_at,created_at,defer_count,delegation,depends_on,due_date,estimated_minutes,id,last_defer_reason,last_deferred_at,lateness_state,list_id,notes,planned_date,planned_end_time,planned_start_time,priority,priority_label,raw_input,recurrence,recurrence_exceptions,reminders,status,tags,title,updated_at]>",
-      "include": "array<enum[ai_notes,available_from,checklist,checklist_items,completed_at,created_at,defer,defer_count,delegation,dependencies,depends_on,due_date,estimated_minutes,id,last_defer_reason,last_deferred_at,lateness,lateness_state,lifecycle,list_id,notes,planned_date,planned_end_time,planned_start_time,priority,priority_label,raw_input,recurrence,recurrence_exceptions,reminders,scheduling,status,tags,title,updated_at]>",
+      "fields": "array<enum[ai_notes,available_from,checklist_items,completed_at,created_at,defer_count,delegation,depends_on,due_date,estimated_minutes,id,last_defer_reason,last_deferred_at,lateness_state,list_id,notes,planned_date,planned_end_time,planned_start_time,priority,priority_label,raw_input,recurrence,recurrence_exceptions,reminders,rich_content,status,tags,title,updated_at]>",
+      "include": "array<enum[ai_notes,available_from,checklist,checklist_items,completed_at,created_at,defer,defer_count,delegation,dependencies,depends_on,due_date,estimated_minutes,id,last_defer_reason,last_deferred_at,lateness,lateness_state,lifecycle,list_id,notes,planned_date,planned_end_time,planned_start_time,priority,priority_label,raw_input,recurrence,recurrence_exceptions,reminders,rich_content,scheduling,status,tags,title,updated_at]>",
       "include_nulls": "boolean",
       "limit": "integer",
       "offset": "integer",
