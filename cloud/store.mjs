@@ -101,7 +101,9 @@ export class CloudStore {
     if(this.account(normalized))throw new CloudError(409,'account_exists');
     const id=randomUUID(),salt=randomBytes(24).toString('base64url');
     const verifier=scryptSync(password,salt,64,{N:16384,r:8,p:1}).toString('base64url');
-    this.run('INSERT INTO accounts(id,email,salt,verifier,created) VALUES(?,?,?,?,?)',id,normalized,salt,verifier,this.clock());
+    // SQLite also arbitrates registrations that raced the earlier lookup in another process.
+    const inserted=this.run('INSERT INTO accounts(id,email,salt,verifier,created) VALUES(?,?,?,?,?) ON CONFLICT(email) DO NOTHING',id,normalized,salt,verifier,this.clock());
+    if(inserted.changes===0)throw new CloudError(409,'account_exists');
     return this.get('SELECT * FROM accounts WHERE id=?',id);
   }
   login(email,password){

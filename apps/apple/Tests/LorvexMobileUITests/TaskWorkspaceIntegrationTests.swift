@@ -594,8 +594,8 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
     XCTAssertTrue(actions.isHittable && app.frame.contains(actions.frame))
     XCTAssertGreaterThanOrEqual(actions.frame.width, 44)
     XCTAssertGreaterThanOrEqual(actions.frame.height, 44)
-    let dismissMenu = app.buttons["task-workspace.tab.board"]
-      .coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+    let dismissPoint = app.buttons["task-workspace.tab.board"]
+      .coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).screenPoint
     actions.tap()
     let openCommand = app.buttons[language.openTask]
     XCTAssertTrue(openCommand.waitForExistence(timeout: 5))
@@ -608,6 +608,11 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
       XCTAssertTrue(command.exists && command.isEnabled && command.isHittable)
     }
     attachHierarchy(app, "Lorvex \(language.rawValue) - explicit Board menu preserves task commands")
+    // Keep the same outside point without resolving a covered descendant.
+    let appOrigin = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
+    let originPoint = appOrigin.screenPoint
+    let dismissMenu = appOrigin.withOffset(CGVector(
+      dx: dismissPoint.x - originPoint.x, dy: dismissPoint.y - originPoint.y))
     dismissMenu.tap()
     XCTAssertTrue(openCommand.waitForNonExistence(timeout: 5))
     collapse.tap()
