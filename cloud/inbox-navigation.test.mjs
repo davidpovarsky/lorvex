@@ -2,11 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createCloudServer} from './server.mjs';
 import {SCHEMA_VERSION} from './store.mjs';
+import {originalListCounts} from './read-contract-sql-fixture.mjs';
 
 const epoch='1970-01-01T00:00:00.000Z';
 const canonicalInbox={id:'inbox',name:'Inbox',color:null,icon:'📥',description:null,ai_notes:null,
   version:'0000000000000_0000_0000000000000000',created_at:epoch,updated_at:epoch,
   archived_at:null,position:0};
+
+const countedList=(f,list,account=f.owner)=>({...list,
+  ...originalListCounts(f.store.list(account.id,'task'),list.id)});
 
 async function fixture(t){
   const app=createCloudServer({dbFile:':memory:',publicOrigin:'https://inbox.example.invalid/cloud',
@@ -57,9 +61,9 @@ test('fresh account exposes canonical Inbox through both existing HTTP read tool
   const catalog=await f.read('list_lists'),detail=await f.read('get_list_detail',{id:'inbox'});
   console.log('INBOX_FRESH_HTTP '+JSON.stringify({catalog,detail}));
   assert.equal(catalog.isError,false);assert.equal(detail.isError,false);
-  assert.deepEqual(JSON.parse(catalog.content[0].text),{lists:[canonicalInbox]});
+  assert.deepEqual(JSON.parse(catalog.content[0].text),{lists:[countedList(f,canonicalInbox)]});
   const page=JSON.parse(detail.content[0].text);
-  assert.deepEqual(page.list,canonicalInbox);
+  assert.deepEqual(page.list,countedList(f,canonicalInbox));
   assert.deepEqual(page.tasks,[]);assert.equal(page.totalMatching,0);
   assert.equal(page.truncated,false);assert.equal(page.nextOffset,null);
   assert.equal(f.store.list(f.owner.id,'list').length,0);
@@ -84,7 +88,7 @@ test('default and explicit Inbox tasks retain filtering pagination and rich byte
   let page=await f.readValue('get_list_detail',{id:'inbox',limit:2});
   const ids=[];
   for(let n=0;n<3;n++){
-    assert.deepEqual(page.list,canonicalInbox);assert.equal(page.totalMatching,3);
+    assert.deepEqual(page.list,countedList(f,canonicalInbox));assert.equal(page.totalMatching,3);
     assert.ok(page.tasks.length<=2);
     for(const task of page.tasks){assert.equal(task.list_id,'inbox');ids.push(task.id);}
     if(page.nextOffset===null)break;
@@ -112,7 +116,7 @@ test('persisted customized Inbox wins exactly and never appears twice or stays c
   const actual=f.store.entity(f.owner.id,'list','inbox');
   const persistedOrder=f.store.list(f.owner.id,'list');
   const catalog=await f.readValue('list_lists'),page=await f.readValue('get_list_detail',{id:'inbox'});
-  assert.deepEqual(catalog.lists,persistedOrder);assert.deepEqual(page.list,actual);
+  assert.deepEqual(catalog.lists,persistedOrder.map(list=>countedList(f,list)));assert.deepEqual(page.list,countedList(f,actual));
   assert.equal(catalog.lists.filter(row=>row.id==='inbox').length,1);
   assert.ok(catalog.lists.some(row=>row.id===customA.id));assert.ok(catalog.lists.some(row=>row.id===customB.id));
 });
@@ -124,7 +128,7 @@ test('Inbox fallback and list tasks remain account isolated and unknown custom I
   await f.call('create_task',{title:'Foreign task'},foreign);
   const own=(await f.call('create_task',{title:'Own task'})).task;
   const ownCatalog=await f.readValue('list_lists');
-  assert.deepEqual(ownCatalog.lists,[canonicalInbox]);
+  assert.deepEqual(ownCatalog.lists,[countedList(f,canonicalInbox)]);
   const ownDetail=await f.readValue('get_list_detail',{id:'inbox'});
   assert.deepEqual(ownDetail.tasks.map(row=>row.id),[own.id]);
   const other=await f.readValue('get_list_detail',{id:'inbox'},foreign);
@@ -158,7 +162,7 @@ test('stored future-schema Inbox keeps original cloud read behavior and exact op
     JSON.stringify(payload),SCHEMA_VERSION+1,f.owner.id,'list','inbox');
   const original=f.store.entity(f.owner.id,'list','inbox');
   const catalog=await f.readValue('list_lists'),page=await f.readValue('get_list_detail',{id:'inbox'});
-  assert.deepEqual(catalog.lists,[original]);assert.deepEqual(page.list,original);
+  assert.deepEqual(catalog.lists,[countedList(f,original)]);assert.deepEqual(page.list,countedList(f,original));
   assert.deepEqual(page.list.future_list_state,{view:'Keep exactly'});
   assert.equal(f.store.get('SELECT payload_schema_version FROM entities WHERE account_id=? AND entity_type=? AND entity_id=?',
     f.owner.id,'list','inbox').payload_schema_version,SCHEMA_VERSION+1);

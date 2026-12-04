@@ -40,3 +40,22 @@ export function originalReadRows(rows,{kind='listTasks',listId,today}={}){
     return db.prepare(sql).all(...bindings).map(row=>byID.get(row.id));
   }finally{db.close();}
 }
+
+
+// Test-only counts are the original CoreService.listCounts / ListRepo SQL.
+// These queries describe supplied current cloud rows; they do not decode or
+// assert native acceptance of opaque/future sync records.
+export function originalListCounts(rows,listId){
+  const db=new DatabaseSync(':memory:');
+  try{
+    db.exec('CREATE TABLE tasks(list_id TEXT,status TEXT,archived_at TEXT)');
+    const insert=db.prepare('INSERT INTO tasks(list_id,status,archived_at) VALUES(?,?,?)');
+    for(const row of rows)insert.run(row.list_id??null,row.status??null,row.archived_at??null);
+    const count=(sql)=>db.prepare(sql).get(listId).n;
+    return {
+      openCount:count("SELECT COUNT(*) AS n FROM tasks WHERE list_id = ? AND status IN ('open', 'in_progress') AND archived_at IS NULL"),
+      completedCount:count("SELECT COUNT(*) AS n FROM tasks WHERE list_id = ? AND status = 'completed' AND archived_at IS NULL"),
+      totalCount:count('SELECT COUNT(*) AS n FROM tasks WHERE list_id = ? AND archived_at IS NULL')
+    };
+  }finally{db.close();}
+}

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createCloudServer} from './server.mjs';
 import {richContentPatch} from './rich-content.mjs';
-import {originalReadRows} from './read-contract-sql-fixture.mjs';
+import {originalReadRows,originalListCounts} from './read-contract-sql-fixture.mjs';
 
 const stamp='2026-12-04T12:00:00.000Z';
 const idFor=n=>'40000000-0000-4000-8000-'+String(n).padStart(12,'0');
@@ -77,6 +77,8 @@ async function fixture(t){
 }
 const expectedIDs=(rows,listId)=>originalReadRows(rows,{kind:'listDetail',listId}).map(row=>row.id);
 const ids=page=>page.tasks.map(row=>row.id);
+const countedList=(f,list,account=f.owner)=>({...list,
+  ...originalListCounts(f.store.list(account.id,'task'),list.id)});
 
 test('list detail uses only the original open and started working set without imposing Today availability',async t=>{
   const f=await fixture(t),list=f.list(900),other=f.list(901);
@@ -93,7 +95,7 @@ test('list detail uses only the original open and started working set without im
   const expected=[2,1,3].map(idFor);
   assert.deepEqual(expectedIDs(rows,list.id),expected);
   const page=await f.read({id:list.id});
-  assert.deepEqual(page.list,f.store.entity(f.owner.id,'list',list.id));
+  assert.deepEqual(page.list,countedList(f,f.store.entity(f.owner.id,'list',list.id)));
   assert.deepEqual(ids(page),expected);assert.equal(page.totalMatching,3);
   assert.equal(page.tasks[2].available_from,'2026-12-20');
 });
@@ -144,7 +146,7 @@ test('list detail preserves exact rich state, relationships, metadata and same-I
   const before=f.snapshot(),original=f.store.list,counts=new Map();
   f.store.list=function(account,kind){counts.set(kind,(counts.get(kind)??0)+1);return original.call(this,account,kind);};
   let page;try{page=await f.read({id:list.id,limit:1,offset:1});}finally{f.store.list=original;}
-  assert.deepEqual(ids(page),[task.id]);assert.deepEqual(page.list,f.store.entity(f.owner.id,'list',list.id));
+  assert.deepEqual(ids(page),[task.id]);assert.deepEqual(page.list,countedList(f,f.store.entity(f.owner.id,'list',list.id)));
   for(const kind of ['task','task_tag','tag','task_dependency','task_reminder'])assert.ok((counts.get(kind)??0)<=1,kind);
   const row=page.tasks[0];assert.equal(row.title,task.title);assert.equal(row.notes,'Exact authored note');
   assert.equal(row.has_rich_content,true);assert.equal('rich_content' in row,false);
@@ -159,16 +161,16 @@ test('list detail preserves exact rich state, relationships, metadata and same-I
 
 test('list detail keeps absent and stored Inbox metadata, default task routing and tombstone refusal unchanged',async t=>{
   const f=await fixture(t),empty=await f.read({id:'inbox'});
-  assert.deepEqual(empty.list,canonicalInbox);assert.deepEqual(empty.tasks,[]);
+  assert.deepEqual(empty.list,countedList(f,canonicalInbox));assert.deepEqual(empty.tasks,[]);
   assert.equal(f.store.entity(f.owner.id,'list','inbox'),null);
   const first=(await f.call('create_task',{title:'Default Inbox'})).task;
   const second=(await f.call('create_task',{title:'Explicit Inbox',list_id:'inbox'})).task;
   const detail=await f.read({id:'inbox'});
-  assert.deepEqual(ids(detail),expectedIDs([first,second],'inbox'));assert.deepEqual(detail.list,canonicalInbox);
+  assert.deepEqual(ids(detail),expectedIDs([first,second],'inbox'));assert.deepEqual(detail.list,countedList(f,canonicalInbox));
   f.store.writeEntity(f.owner.id,'list','inbox',{...canonicalInbox,name:'תיבת קבלה خاصة',position:7});
   const stored=f.store.entity(f.owner.id,'list','inbox');
-  assert.deepEqual((await f.read({id:'inbox'})).list,stored);
-  assert.deepEqual((await f.read({id:'inbox'},f.foreign)).list,canonicalInbox);
+  assert.deepEqual((await f.read({id:'inbox'})).list,countedList(f,stored));
+  assert.deepEqual((await f.read({id:'inbox'},f.foreign)).list,countedList(f,canonicalInbox,f.foreign));
   f.store.writeEntity(f.owner.id,'list','inbox',{},'delete');
   const refused=await f.readRaw({id:'inbox'});
   assert.equal(refused.isError,true);assert.equal(refused.content[0].text,'list_not_found');
@@ -179,7 +181,7 @@ test('archived-list lookup, missing and foreign errors, schema bounds and empty 
   const task=f.seed(1,{list_id:list.id,status:'in_progress'});
   f.seed(2,{list_id:list.id,status:'completed',completed_at:stamp});
   const page=await f.read({id:list.id});
-  assert.deepEqual(page.list,f.store.entity(f.owner.id,'list',list.id));assert.deepEqual(ids(page),[task.id]);
+  assert.deepEqual(page.list,countedList(f,f.store.entity(f.owner.id,'list',list.id)));assert.deepEqual(ids(page),[task.id]);
   const empty=f.list(902);
   assert.deepEqual((await f.read({id:empty.id,offset:50000,limit:200})).tasks,[]);
   for(const args of [{id:'missing-list'},{id:foreign.id}]){

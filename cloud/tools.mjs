@@ -162,6 +162,24 @@ const inboxBaseline=Object.freeze({
   created_at:'1970-01-01T00:00:00.000Z',updated_at:'1970-01-01T00:00:00.000Z',
   archived_at:null,position:0
 });
+// Counts describe this invocation's current cloud rows; future records retain
+// the existing cloud projection, without claiming native materialization.
+const withListCounts=(catalog,taskRows)=>{
+  const byList=new Map();
+  for(const task of taskRows){
+    if(task.archived_at)continue;
+    let count=byList.get(task.list_id);
+    if(!count){
+      count={openCount:0,completedCount:0,totalCount:0};
+      byList.set(task.list_id,count);
+    }
+    count.totalCount++;
+    if(task.status==='open'||task.status==='in_progress')count.openCount++;
+    if(task.status==='completed')count.completedCount++;
+  }
+  return catalog.map(list=>({...list,...(byList.get(list.id)??
+    {openCount:0,completedCount:0,totalCount:0})}));
+};
 function invokeValidatedTool(store,accountId,name,args) {
   const hydrateTask=task=>hydrateCloudTask(store,accountId,task);
   const tasks=()=>hydrateCloudTasks(store,accountId,store.list(accountId,'task').filter(t=>!t.archived_at));
@@ -260,13 +278,14 @@ function invokeValidatedTool(store,accountId,name,args) {
     });
     answer={summary:String(relevant.length)+' tasks scheduled today',briefing:null,logicalDay:date,tasks:relevant.map(task=>taskRichSummary(taskFor(task)))};
   } else if(name==='list_lists'){
-    answer={lists:listCatalog()};
+    const catalog=listCatalog();
+    answer={lists:catalog.length?withListCounts(catalog,store.list(accountId,'task')):catalog};
   } else if(name==='get_list_detail'){
     const list=listById(args.id);
     if(!list)throw new CloudError(404,'list_not_found');
-    const listTasks=tasks().filter(t=>t.list_id===args.id&&
+    const allTasks=tasks(),listTasks=allTasks.filter(t=>t.list_id===args.id&&
       (t.status==='open'||t.status==='in_progress')).sort(compareTaskListRows);
-    answer={list,...paginate(listTasks,args)};
+    answer={list:withListCounts([list],allTasks)[0],...paginate(listTasks,args)};
   } else if(name==='list_events'){
     const from=validDay(args.from),to=validDay(args.to);
     if(from>to)throw new CloudError(422,'invalid_date_range');

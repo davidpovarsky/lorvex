@@ -4,7 +4,7 @@ import {createCloudServer} from './server.mjs';
 import {hydrateCloudTask} from './task-result.mjs';
 import {taskRichSummary,richContentPlainText} from './rich-content.mjs';
 import {seedReadAccount,readNow,readID} from './read-hydration-fixtures.mjs';
-import {originalReadRows} from './read-contract-sql-fixture.mjs';
+import {originalReadRows,originalListCounts} from './read-contract-sql-fixture.mjs';
 
 async function fixture(t,{count=24}={}){
   const app=createCloudServer({dbFile:':memory:',publicOrigin:'https://read.example.invalid/cloud',
@@ -67,7 +67,7 @@ test('bulk public reads exactly match the preserved single-task hydration oracle
     page(originalReadRows(filtered),{limit:2}));
   const listRows=originalReadRows(rows,{kind:'listDetail',listId:f.data.listId}),list=f.store.entity(f.owner,'list',f.data.listId);
   assert.deepEqual(await f.call('get_list_detail',{id:f.data.listId,limit:3,offset:2}),
-    {list,...page(listRows,{limit:3,offset:2})});
+    {list:{...list,...originalListCounts(rows,list.id)},...page(listRows,{limit:3,offset:2})});
   const needle=rows.filter(r=>r.reminders.some(reminder=>richContentPlainText(reminder.rich_content).includes('reminder-needle')));
   assert.deepEqual(await f.call('search_tasks',{query:'reminder-needle',limit:2,offset:1}),
     page(needle,{limit:2,offset:1}));
