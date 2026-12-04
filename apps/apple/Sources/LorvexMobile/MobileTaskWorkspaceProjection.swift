@@ -19,7 +19,7 @@ enum MobileTaskWorkspaceProjection {
     return TaskWorkspaceSnapshot(
       title: title,
       tasks: tasks.map { task in
-        let parts = [task.listID.flatMap { listNames[$0] }, task.priority.rawValue].compactMap { $0 }
+        let parts = [task.listID.flatMap { listNames[$0] }, task.priority.localizedPhrase].compactMap { $0 }
         return VisualTask(
           id: task.id, title: task.title, subtitle: parts.joined(separator: " · "),
           laneID: task.status.rawValue, isCompleted: task.status == .completed,

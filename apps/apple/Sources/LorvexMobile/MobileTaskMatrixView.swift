@@ -169,7 +169,9 @@ struct MobileTaskMatrixView: View {
   }
 
   private func perform(_ action: TaskWorkspaceAction, taskID: String? = nil) {
-    if let taskID { pending.insert(taskID) }
+    if let taskID {
+      guard pending.insert(taskID).inserted else { return }
+    }
     actionError = nil
     Task {
       defer { if let taskID { pending.remove(taskID) } }
