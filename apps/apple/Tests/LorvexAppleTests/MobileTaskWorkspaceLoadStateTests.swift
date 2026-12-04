@@ -55,7 +55,7 @@ struct MobileTaskWorkspaceLoadStateTests {
         return snapshot("Old delayed list")
       }, describeError: { _ in "Old error" })
     }
-    await gate.waitForEntry()
+    try await gate.waitForEntry()
     state.select(current)
     await state.reload(scope: current, isCurrent: { true }, read: { snapshot("Current list") },
       describeError: { _ in "Unexpected" })
@@ -79,7 +79,7 @@ struct MobileTaskWorkspaceLoadStateTests {
         throw WorkspaceReadFailure.failed
       }, describeError: { _ in "Obsolete failure" })
     }
-    await gate.waitForEntry()
+    try await gate.waitForEntry()
     await state.reload(scope: scope, isCurrent: { true }, read: { snapshot("Fresh") },
       describeError: { _ in "Unexpected" })
     await gate.release()
@@ -117,7 +117,7 @@ struct MobileTaskWorkspaceLoadStateTests {
       await state.reload(scope: old, isCurrent: { true }, read: { throw WorkspaceReadFailure.failed },
         describeError: { _ in await gate.suspend(); return "Previous scope error" })
     }
-    await gate.waitForEntry()
+    try await gate.waitForEntry()
     state.select(current)
     await state.reload(scope: current, isCurrent: { true }, read: { snapshot("Root") },
       describeError: { _ in "Unexpected" })
@@ -140,7 +140,7 @@ struct MobileTaskWorkspaceLoadStateTests {
         return snapshot("Cancelled")
       }, describeError: { _ in "Unexpected" })
     }
-    await gate.waitForEntry()
+    try await gate.waitForEntry()
     pending.cancel()
     await gate.release()
     await pending.value
@@ -151,6 +151,10 @@ struct MobileTaskWorkspaceLoadStateTests {
   @Test(.timeLimit(.minutes(1)))
   func returningToTheSameAccountRejectsADelayedReadBeforeItCachesTasks() async throws {
     let core = StubCoreService(preview: try SwiftLorvexCoreService.inMemory())
+    core.dependencyGraphProvider = { [preview = core.preview] rootTaskID, listID, includeInactive in
+      try await preview.getDependencyGraph(
+        rootTaskID: rootTaskID, listID: listID, includeInactive: includeInactive)
+    }
     let task = try await core.preview.createTask(TaskCreateDraft(title: "Previous account task"))
     let store = MobileStore(core: core)
     let preferences = store.taskWorkspacePreferences
@@ -161,7 +165,7 @@ struct MobileTaskWorkspaceLoadStateTests {
     let read = Task {
       try await store.loadVisualTaskWorkspace(isCurrentScope: { scope.isCurrent(in: store) })
     }
-    await gate.waitForEntry()
+    try await gate.waitForEntry()
     preferences.accountDidChange("second")
     preferences.accountDidChange("first")
     #expect(!scope.isCurrent(in: store))
@@ -220,20 +224,33 @@ private enum WorkspaceReadFailure: Error { case failed }
 
 private actor WorkspaceReadGate {
   private var entered = false
-  private var entryWaiters: [CheckedContinuation<Void, Never>] = []
+  private var entryWaiters: [UUID: CheckedContinuation<Void, Error>] = [:]
   private var blocked: CheckedContinuation<Void, Never>?
 
   func suspend() async {
     entered = true
-    let waiters = entryWaiters
-    entryWaiters = []
+    let waiters = entryWaiters.values
+    entryWaiters = [:]
     for waiter in waiters { waiter.resume() }
     await withCheckedContinuation { blocked = $0 }
   }
 
-  func waitForEntry() async {
+  func waitForEntry() async throws {
+    try Task.checkCancellation()
     if entered { return }
-    await withCheckedContinuation { entryWaiters.append($0) }
+    let id = UUID()
+    try await withTaskCancellationHandler {
+      try await withCheckedThrowingContinuation { continuation in
+        if Task.isCancelled { continuation.resume(throwing: CancellationError()) }
+        else { entryWaiters[id] = continuation }
+      }
+    } onCancel: {
+      Task { await self.cancelEntryWaiter(id) }
+    }
+  }
+
+  private func cancelEntryWaiter(_ id: UUID) {
+    entryWaiters.removeValue(forKey: id)?.resume(throwing: CancellationError())
   }
 
   func release() {

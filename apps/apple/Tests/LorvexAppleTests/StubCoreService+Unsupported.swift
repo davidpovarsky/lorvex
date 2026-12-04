@@ -448,6 +448,9 @@ extension StubCoreService {
   func getDependencyGraph(rootTaskID: LorvexTask.ID?, listID: LorvexList.ID?, includeInactive: Bool)
     async throws -> DependencyGraph
   {
+    if let dependencyGraphProvider {
+      return try await dependencyGraphProvider(rootTaskID, listID, includeInactive)
+    }
     throw unsupportedStubCoreOperation()
   }
   func getUpcomingTasks(daysAhead: Int, limit: Int) async throws -> [LorvexTask] {
