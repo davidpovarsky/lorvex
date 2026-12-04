@@ -235,8 +235,25 @@ function invokeValidatedTool(store,accountId,name,args) {
     answer={event};
   } else if(name==='list_habits'){
     const day=validDay(args.date??accountDay(store,accountId));
-    const records=store.list(accountId,'habit_completion');
-    answer={date:day,habits:habits().map(h=>({...h,completed:records.some(c=>c.habit_id===h.id&&(c.completed_date??c.date)===day)}))};
+    const records=store.list(accountId,'habit_completion'),catalog=habits();
+    // Keep the original read errors/order. One account-scoped metadata batch
+    // admits only lossless encodings of this cloud's supported schema versions.
+    const supported=new Map(store.all(
+      'SELECT entity_type,entity_id,version,payload FROM entities WHERE account_id=? AND entity_type IN (?,?) AND operation=? AND payload_schema_version BETWEEN ? AND ?',
+      accountId,'habit','habit_completion','upsert',1,SCHEMA_VERSION
+    ).filter(row=>row.payload===JSON.stringify(JSON.parse(row.payload)))
+      .map(row=>[row.entity_type+':'+row.entity_id,row.version]));
+    const comparable=(h,c)=>supported.get('habit:'+h.id)===h.version&&
+      supported.get('habit_completion:'+c.id)===c.version&&
+      Number.isSafeInteger(h.target_count)&&h.target_count>=1&&
+      // Original ApplyEdge / ValidationLimits.maxHabitTargetCount: 1...1000.
+      Number.isSafeInteger(c.value)&&c.value>=1&&c.value<=1000&&
+      c.completed_date===day&&c.id===h.id+':'+day;
+    // Opaque rows retain legacy presence semantics, without asserting native
+    // acceptance or normalizing their stored values. Only represented counts compare.
+    answer={date:day,habits:catalog.map(h=>({...h,completed:records.some(c=>
+      c.habit_id===h.id&&(c.completed_date??c.date)===day&&
+      (comparable(h,c)?c.value>=h.target_count:true))}))};
   } else if(name==='create_task'){
     const id=randomUUID(),date=now();
     if(!args.title.trim())throw new CloudError(422,'invalid_argument_title');
