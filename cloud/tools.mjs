@@ -200,6 +200,23 @@ function invokeValidatedTool(store,accountId,name,args) {
     const term=(name==='search_tasks'?args.query:args.text)?.trim().toLowerCase();
     if(term)list=list.filter(t=>[t.title,t.body,t.notes,richContentPlainText(t.rich_content),
       ...(t.reminders??[]).map(r=>richContentPlainText(r.rich_content))].some(x=>typeof x==='string'&&x.toLowerCase().includes(term)));
+    if(name==='list_tasks')list.sort((a,b)=>{
+      // Original priorityDue ASC: NULLIF(priority_effective,4), then due/ID.
+      const aPriority=a.priority==null||a.priority===4?null:a.priority;
+      const bPriority=b.priority==null||b.priority===4?null:b.priority;
+      if(aPriority!==bPriority){
+        if(aPriority===null)return 1;
+        if(bPriority===null)return -1;
+        return aPriority-bPriority;
+      }
+      const aDue=a.due_date??null,bDue=b.due_date??null;
+      if(aDue!==bDue){
+        if(aDue===null)return 1;
+        if(bDue===null)return -1;
+        return aDue<bDue?-1:1;
+      }
+      return a.id<b.id?-1:a.id>b.id?1:0;
+    });
     answer=paginate(list,args);
   } else if(name==='get_task'){
     const t=store.entity(accountId,'task',args.id);
