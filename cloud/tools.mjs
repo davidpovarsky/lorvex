@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { CloudError, SCHEMA_VERSION } from './store.mjs';
-import {executeCanonicalTransition} from './canonical.mjs';
+import {executeCanonicalTransition,executeCanonicalHabitCommand} from './canonical.mjs';
 import {requestFingerprint} from './request-fingerprint.mjs';
 import {hydrateCloudTask,hydrateCloudTasks} from './task-result.mjs';
 import {richContentPatch,optionalRichContentPatch,taskRichSummary,richDocumentCatalog,richContentPlainText} from './rich-content.mjs';
@@ -110,7 +110,7 @@ const paginate=(list,args)=>{const offset=args.offset??0,limit=args.limit??100;r
 export function invokeCloudTool(store,accountId,name,args={}) {
   const spec=validateTool(name,args);
   const old=args.id?store.entity(accountId,'task',args.id):null;
-  const canonical=['add_dependency','remove_dependency','delete_task'].includes(name)||
+  const canonical=['add_dependency','remove_dependency','delete_task','complete_habit','uncomplete_habit'].includes(name)||
     (['complete_task','reopen_task','start_task','pause_task','cancel_task'].includes(name)&&
       (process.env.LORVEX_CANONICAL_CORE_EXECUTABLE||old?.recurrence||
        (old?.recurrence_rollover_state&&old.recurrence_rollover_state!=='none')||old?.recurrence_successor_id));
@@ -347,16 +347,7 @@ function invokeValidatedTool(store,accountId,name,args) {
     };
     answer={event:store.writeEntity(accountId,'calendar_event',id,entity,'upsert',requestId,name).entity};
   } else if(name==='complete_habit'||name==='uncomplete_habit'){
-    const habit=store.entity(accountId,'habit',args.id);
-    if(!habit)throw new CloudError(404,'habit_not_found');
-    const day=validDay(args.date),id=args.id+':'+day;
-    if(name==='complete_habit'){
-      const row={habit_id:args.id,completed_date:day,value:1,note:null,created_at:now(),updated_at:now()};
-      store.writeEntity(accountId,'habit_completion',id,row,'upsert',requestId,name);
-    } else {
-      store.writeEntity(accountId,'habit_completion',id,{habit_id:args.id,completed_date:day},'delete',requestId,name);
-    }
-    answer={habits:habits()};
+    return executeCanonicalHabitCommand(store,accountId,name,args,{validateDate:validDay});
   } else throw new CloudError(404,'unknown_tool');
   return {content:[{type:'text',text:JSON.stringify(answer)}],isError:false};
 }
