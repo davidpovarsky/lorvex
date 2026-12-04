@@ -38,9 +38,13 @@ struct MobileTaskOverviewTests {
     #expect(small.buckets(for: .priority).map(\.count) == [2, 2, 1])
     let originalOpenQuery = try await fixture.core.listTasks(
       status: "open", listID: nil, priority: nil, text: nil, limit: 200, offset: 0)
-    #expect(Set(originalOpenQuery.tasks.map(\.id)) == Set([open.id, started.id]))
+    #expect(originalOpenQuery.tasks.map(\.id) == [open.id])
+    let originalActionableQuery = try await fixture.core.listTasks(
+      status: LorvexTask.Status.actionableFilter,
+      listID: nil, priority: nil, text: nil, limit: 200, offset: 0)
+    #expect(Set(originalActionableQuery.tasks.map(\.id)) == Set([open.id, started.id]))
     // A chart's exact .open bucket must not reuse the Core's actionable query.
-    #expect(small.tasks(matching: .status(.open)).count != originalOpenQuery.tasks.count)
+    #expect(small.tasks(matching: .status(.open)).count != originalActionableQuery.tasks.count)
 
     for index in 0..<200 {
       _ = try await fixture.core.createTask(
