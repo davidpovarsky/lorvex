@@ -139,14 +139,15 @@ export class CloudStore {
     return {...request,language};
   }
   approveOAuth(requestId,accountId){
-    const req=this.oauthRequest(requestId);
-    if(!req)throw new CloudError(400,'expired_oauth_request');
-    const code=randomToken();
-    this.tx(()=>{
+    // Check and consume one consent under the same SQLite writer lock.
+    return this.tx(()=>{
+      const req=this.oauthRequest(requestId);
+      if(!req)throw new CloudError(400,'expired_oauth_request');
+      const code=randomToken();
       this.run('DELETE FROM oauth_requests WHERE id=?',requestId);
       this.run('INSERT INTO oauth_codes(hash,account_id,client_id,redirect,challenge,expires,scopes,resource) VALUES(?,?,?,?,?,?,?,?)',hash(code),accountId,req.client_id,req.redirect,req.challenge,this.clock()+600000,req.scopes,req.resource);
+      return {code,redirect:req.redirect,state:req.state};
     });
-    return {code,redirect:req.redirect,state:req.state};
   }
   issueToken(accountId,clientId=null,scopes=DEFAULT_SCOPES,resource=this.resource){
     const access=randomToken(),refresh=randomToken(),at=this.clock();
@@ -156,18 +157,25 @@ export class CloudStore {
   }
   exchange(code,clientId,redirect,verifier,resource=this.resource){
     if(typeof verifier!=='string'||verifier.length<43||verifier.length>128)throw new CloudError(400,'invalid_grant');
-    const record=this.get('SELECT * FROM oauth_codes WHERE hash=?',hash(code||''));
     const challenge=createHash('sha256').update(verifier).digest('base64url');
-    if(!record||record.expires<=this.clock()||record.client_id!==clientId||record.redirect!==redirect||record.challenge!==challenge||(record.resource||'')!==(resource||''))throw new CloudError(400,'invalid_grant');
-    return this.tx(()=>{this.run('DELETE FROM oauth_codes WHERE hash=?',hash(code));return this.issueToken(record.account_id,clientId,record.scopes,record.resource);});
+    return this.tx(()=>{
+      const record=this.get('SELECT * FROM oauth_codes WHERE hash=?',hash(code||''));
+      if(!record||record.expires<=this.clock()||record.client_id!==clientId||record.redirect!==redirect||record.challenge!==challenge||(record.resource||'')!==(resource||''))throw new CloudError(400,'invalid_grant');
+      this.run('DELETE FROM oauth_codes WHERE hash=?',hash(code));
+      return this.issueToken(record.account_id,clientId,record.scopes,record.resource);
+    });
   }
   refresh(token,clientId=null,resource=this.resource,scope=null){
-    const record=this.get('SELECT * FROM tokens WHERE refresh_hash=?',hash(token||''));
-    if(!record||record.refresh_exp<=this.clock()||record.client_id!==(clientId||null)||(record.resource||'')!==(resource||''))throw new CloudError(400,'invalid_grant');
-    if(record.client_id!==null&&!record.scopes.split(' ').includes('offline_access'))throw new CloudError(400,'invalid_grant');
-    const scopes=scope===null?record.scopes:oauthScopes(scope);
-    if(scopes.split(' ').some(s=>!record.scopes.split(' ').includes(s)))throw new CloudError(400,'invalid_scope');
-    return this.tx(()=>{this.run('DELETE FROM tokens WHERE refresh_hash=?',hash(token));return this.issueToken(record.account_id,clientId,scopes,record.resource);});
+    // A concurrent rotation or revocation must be visible before validation.
+    return this.tx(()=>{
+      const record=this.get('SELECT * FROM tokens WHERE refresh_hash=?',hash(token||''));
+      if(!record||record.refresh_exp<=this.clock()||record.client_id!==(clientId||null)||(record.resource||'')!==(resource||''))throw new CloudError(400,'invalid_grant');
+      if(record.client_id!==null&&!record.scopes.split(' ').includes('offline_access'))throw new CloudError(400,'invalid_grant');
+      const scopes=scope===null?record.scopes:oauthScopes(scope);
+      if(scopes.split(' ').some(s=>!record.scopes.split(' ').includes(s)))throw new CloudError(400,'invalid_scope');
+      this.run('DELETE FROM tokens WHERE refresh_hash=?',hash(token));
+      return this.issueToken(record.account_id,clientId,scopes,record.resource);
+    });
   }
   authenticate(token,scope='lorvex.read'){
     if(typeof token!=='string'||token.length<25)throw new CloudError(401,'unauthorized');
