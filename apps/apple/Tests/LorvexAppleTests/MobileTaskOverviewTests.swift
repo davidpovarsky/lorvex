@@ -116,19 +116,17 @@ struct MobileTaskOverviewTests {
     let oldScope = fixture.selectAccount("first")
     let oldGate = OverviewReadGate()
     let pending = fixture.heldRead(oldScope, gate: oldGate)
-    do { try await oldGate.waitForEntry() }
-    catch { await oldGate.release(); await pending.value; throw error }
-
-    fixture.store.taskWorkspacePreferences.accountDidChange("second")
-    let newScope = fixture.selectAccount("first")
-    #expect(newScope != oldScope)
-    #expect(!oldScope.isCurrent(in: fixture.store))
-    let newTask = try await fixture.core.createTask(TaskCreateDraft(title: "Current page"))
-    await fixture.reload(newScope)
-    let current = try #require(fixture.loadState.projection(for: newScope))
-    #expect(current.tasks.contains { $0.id == newTask.id })
-    await oldGate.release()
-    await pending.value
+    let (newScope, current) = try await withOverviewGate(oldGate, pending: pending) {
+      fixture.store.taskWorkspacePreferences.accountDidChange("second")
+      let newScope = fixture.selectAccount("first")
+      #expect(newScope != oldScope)
+      #expect(!oldScope.isCurrent(in: fixture.store))
+      let newTask = try await fixture.core.createTask(TaskCreateDraft(title: "Current page"))
+      await fixture.reload(newScope)
+      let current = try #require(fixture.loadState.projection(for: newScope))
+      #expect(current.tasks.contains { $0.id == newTask.id })
+      return (newScope, current)
+    }
 
     #expect(fixture.loadState.projection(for: oldScope) == nil)
     #expect(fixture.loadState.projection(for: newScope) == current)
@@ -145,24 +143,21 @@ struct MobileTaskOverviewTests {
     let scope = fixture.selectAccount(nil)
     let oldGate = OverviewReadGate()
     let oldRead = fixture.heldRead(scope, gate: oldGate)
-    do { try await oldGate.waitForEntry() }
-    catch { await oldGate.release(); await oldRead.value; throw error }
-    let newest = try await fixture.core.createTask(TaskCreateDraft(title: "Newest page"))
-    await fixture.reload(scope)
-    let accepted = try #require(fixture.loadState.projection(for: scope))
-    #expect(accepted.tasks.contains { $0.id == newest.id })
-    await oldGate.release()
-    await oldRead.value
+    let accepted = try await withOverviewGate(oldGate, pending: oldRead) {
+      let newest = try await fixture.core.createTask(TaskCreateDraft(title: "Newest page"))
+      await fixture.reload(scope)
+      let accepted = try #require(fixture.loadState.projection(for: scope))
+      #expect(accepted.tasks.contains { $0.id == newest.id })
+      return accepted
+    }
     #expect(fixture.loadState.projection(for: scope) == accepted)
 
     let cancelledTask = try await fixture.core.createTask(TaskCreateDraft(title: "Cancelled read page"))
     let cancelledGate = OverviewReadGate()
     let cancelledRead = fixture.heldRead(scope, gate: cancelledGate)
-    do { try await cancelledGate.waitForEntry() }
-    catch { await cancelledGate.release(); await cancelledRead.value; throw error }
-    fixture.loadState.cancel()
-    await cancelledGate.release()
-    await cancelledRead.value
+    try await withOverviewGate(cancelledGate, pending: cancelledRead) {
+      fixture.loadState.cancel()
+    }
     #expect(fixture.loadState.projection(for: scope) == accepted)
     #expect(fixture.loadState.projection(for: scope)?.tasks.contains { $0.id == cancelledTask.id } == false)
     #expect(!fixture.loadState.isLoading(for: scope))
@@ -228,17 +223,16 @@ struct MobileTaskOverviewTests {
         })
       await gate.finished()
     }
-    do { try await gate.waitForEntry() }
-    catch { await gate.release(); await pending.value; throw error }
-    // The diagnostic was already dispatched while the old account was valid.
-    #expect(try await fixture.diagnostics().count == 1)
-    let currentScope = fixture.selectAccount("second")
-    let task = try await fixture.core.createTask(TaskCreateDraft(title: "Replacement account view"))
-    await fixture.reload(currentScope)
-    await gate.release()
-    await pending.value
+    let (currentScope, taskID) = try await withOverviewGate(gate, pending: pending) {
+      // The diagnostic was already dispatched while the old account was valid.
+      #expect(try await fixture.diagnostics().count == 1)
+      let currentScope = fixture.selectAccount("second")
+      let task = try await fixture.core.createTask(TaskCreateDraft(title: "Replacement account view"))
+      await fixture.reload(currentScope)
+      return (currentScope, task.id)
+    }
     #expect(fixture.loadState.error(for: currentScope) == nil)
-    #expect(fixture.loadState.projection(for: currentScope)?.tasks.map(\.id) == [task.id])
+    #expect(fixture.loadState.projection(for: currentScope)?.tasks.map(\.id) == [taskID])
     #expect(fixture.store.errorMessage == nil)
   }
 }
@@ -311,6 +305,26 @@ private struct OverviewDatabase {
     for suffix in ["", "-wal", "-shm"] {
       try? FileManager.default.removeItem(atPath: path.path + suffix)
     }
+  }
+}
+
+/// A failing setup/assertion must settle the deliberately noncooperative read
+/// before the fixture's database cleanup, as must the successful path.
+@MainActor
+private func withOverviewGate<Value>(
+  _ gate: OverviewReadGate, pending: Task<Void, Never>,
+  operation: @MainActor () async throws -> Value
+) async throws -> Value {
+  do {
+    try await gate.waitForEntry()
+    let value = try await operation()
+    await gate.release()
+    await pending.value
+    return value
+  } catch {
+    await gate.release()
+    await pending.value
+    throw error
   }
 }
 
