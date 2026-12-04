@@ -12,10 +12,10 @@ public struct MobileTaskWorkspaceView: View {
   private let listID: String?
   private let embedded: Bool
   @Environment(\.lorvexTaskWorkspaceAccountID) private var accountID
-  @State private var snapshot: TaskWorkspaceSnapshot?
-  @State private var loadError: String?
-  @State private var loadID: UUID?
+  @State private var loadState = MobileTaskWorkspaceLoadState()
   @State private var sheet: WorkspaceSheet?
+  @State private var sheetScope: MobileTaskWorkspaceReadScope?
+  @State private var undoFailure: String?
   @State private var showsMatrix = false
 
   /// String boundary keeps the app executable from linking a second static
@@ -52,7 +52,7 @@ public struct MobileTaskWorkspaceView: View {
           #endif
           .toolbar {
             Button(MobileTaskWorkspaceCopy.refresh, systemImage: "arrow.clockwise") {
-              Task { await reload() }
+              Task { await reload(for: readScope) }
             }
             .accessibilityIdentifier("lorvex.visual.refresh")
           }
@@ -60,23 +60,42 @@ public struct MobileTaskWorkspaceView: View {
     }
   }
 
+  private var readScope: MobileTaskWorkspaceReadScope {
+    .init(store: store, accountID: accountID, rootTaskID: rootTaskID, listID: listID)
+  }
+
   private var workspace: some View {
+    let scope = readScope
+    let snapshot = loadState.snapshot(for: scope)
+    let loadError = loadState.error(for: scope)
     // The live graph footer can report an intrinsic width beyond its proposal.
     // Give both presentations the actual host viewport, including in RTL.
-    GeometryReader { viewport in
+    return GeometryReader { viewport in
       VStack(spacing: 0) {
         if let loadError {
           HStack {
             Label(loadError, systemImage: "exclamationmark.triangle")
               .font(.caption)
             Spacer()
-            Button(MobileTaskWorkspaceCopy.retry) { Task { await reload() } }
+            Button(MobileTaskWorkspaceCopy.retry) { Task { await reload(for: scope) } }
               .accessibilityIdentifier("lorvex.visual.retry")
           }
           .padding(12)
           .background(LorvexDesign.Palette.warning.opacity(0.12))
         }
         if let snapshot {
+          if let offer = store.undoOffer, scope.isCurrent(in: store) {
+            HStack {
+              Text(verbatim: offer.message).font(.caption).frame(maxWidth: .infinity, alignment: .leading)
+              Button(MobileUndoCopy.undo, systemImage: "arrow.uturn.backward") {
+                Task { await undo(offerID: offer.id, scope: scope) }
+              }
+              .buttonStyle(.bordered)
+              .frame(minHeight: 44)
+              .accessibilityIdentifier("lorvex.visual.undo")
+            }
+            .padding(.horizontal, 12)
+          }
           Picker(MobileTaskWorkspaceCopy.title, selection: $showsMatrix) {
             Text(MobileTaskWorkspaceCopy.title).tag(false)
             Text(MobileTaskMatrixCopy.title).tag(true)
@@ -90,7 +109,8 @@ public struct MobileTaskWorkspaceView: View {
             // selected shared tab, zoom and pan survive returning to it.
             TaskWorkspaceView(
               snapshot: snapshot, initialPresentation: initialPresentation,
-              presentationState: presentationStateBinding(for: snapshot), onAction: perform)
+              presentationState: presentationStateBinding(for: snapshot),
+              onAction: { action in try await perform(action, scope: scope) })
               .opacity(showsMatrix ? 0 : 1)
               .allowsHitTesting(!showsMatrix)
               .accessibilityHidden(showsMatrix)
@@ -99,10 +119,15 @@ public struct MobileTaskWorkspaceView: View {
                 snapshot: snapshot,
                 entries: MobileTaskMatrixProjection.entries(
                   snapshot: snapshot, canonicalTasks: store.taskCache, logicalDay: store.logicalTodayString),
-                onAction: perform,
-                edit: { task, field in sheet = .field(task, field) })
+                onAction: { action in try await perform(action, scope: scope) },
+                edit: { task, field in
+                  guard scope.isCurrent(in: store), loadState.isActive(scope) else { return }
+                  sheetScope = scope
+                  sheet = .field(task, field)
+                })
             }
           }
+          .id(scope)
         } else if loadError == nil {
           ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -112,8 +137,17 @@ public struct MobileTaskWorkspaceView: View {
       }
       .frame(width: viewport.size.width, height: viewport.size.height, alignment: .top)
     }
-    .task(id: store.taskWorkspaceRevision) { await reload() }
-    .sheet(item: $sheet, onDismiss: { Task { await reload() } }) { item in
+    .task(id: MobileTaskWorkspaceReadKey(scope: scope, revision: store.taskWorkspaceRevision)) {
+      if !loadState.isActive(scope) {
+        sheet = nil
+        sheetScope = nil
+        undoFailure = nil
+      }
+      loadState.select(scope)
+      await reload(for: scope)
+    }
+    .onDisappear { loadState.cancel() }
+    .sheet(item: sheetBinding(for: scope), onDismiss: { Task { await reload(for: scope) } }) { item in
       switch item {
       case .task(let id):
         NavigationStack {
@@ -135,6 +169,16 @@ public struct MobileTaskWorkspaceView: View {
         MobileMatrixTaskFieldSheet(store: store, task: task, field: field)
       }
     }
+    .alert(MobileTaskWorkspaceCopy.failed, isPresented: Binding(
+      get: { undoFailure != nil }, set: { if !$0 { undoFailure = nil } }
+    )) {
+      Button(MobileTaskWorkspaceCopy.close) {
+        if store.errorMessage == undoFailure { store.errorMessage = nil }
+        undoFailure = nil
+      }
+    } message: {
+      Text(undoFailure ?? MobileTaskWorkspaceCopy.failed)
+    }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("lorvex.visual.workspace")
   }
@@ -147,40 +191,61 @@ public struct MobileTaskWorkspaceView: View {
       visibleLaneIDs: Set(snapshot.lanes.map(\.id)))
   }
 
-  private func reload() async {
-    let request = UUID()
-    loadID = request
-    do {
-      let next = try await store.loadVisualTaskWorkspace(rootTaskID: rootTaskID, listID: listID)
-      guard loadID == request, !Task.isCancelled else { return }
-      snapshot = next
-      loadError = nil
-    } catch is CancellationError {
-      return
-    } catch {
-      guard loadID == request, !Task.isCancelled else { return }
-      let message = await store.userFacingBannerMessage(for: error, source: "ios.visual_tasks.read")
-      guard loadID == request, !Task.isCancelled else { return }
-      loadError = message
-    }
+  private func sheetBinding(for scope: MobileTaskWorkspaceReadScope) -> Binding<WorkspaceSheet?> {
+    Binding(
+      get: { sheetScope == scope && scope.isCurrent(in: store) ? sheet : nil },
+      set: { value in
+        guard sheetScope == scope else { return }
+        sheet = value
+        if value == nil { sheetScope = nil }
+      })
   }
 
-  private func perform(_ action: TaskWorkspaceAction) async throws {
+  private func reload(for scope: MobileTaskWorkspaceReadScope) async {
+    guard scope.isCurrent(in: store), loadState.isActive(scope) else { return }
+    await loadState.reload(
+      scope: scope,
+      isCurrent: { scope.isCurrent(in: store) && loadState.isActive(scope) },
+      read: {
+        try await store.loadVisualTaskWorkspace(
+          rootTaskID: scope.rootTaskID, listID: scope.listID,
+          isCurrentScope: { scope.isCurrent(in: store) && loadState.isActive(scope) })
+      },
+      describeError: { error in
+        await store.userFacingBannerMessage(for: error, source: "ios.visual_tasks.read")
+      })
+  }
+
+  private func undo(offerID: UUID, scope: MobileTaskWorkspaceReadScope) async {
+    // The original undo may wait for another mutation; recheck its account and
+    // offer after that wait, before handing it the canonical action.
+    await store.waitUntilTaskMutationsSettle()
+    guard scope.isCurrent(in: store), loadState.isActive(scope),
+      store.undoOffer?.id == offerID else { return }
+    await store.performUndoOffer()
+    guard scope.isCurrent(in: store), loadState.isActive(scope) else { return }
+    undoFailure = store.errorMessage
+    await reload(for: scope)
+  }
+
+  private func perform(_ action: TaskWorkspaceAction, scope: MobileTaskWorkspaceReadScope) async throws {
+    guard scope.isCurrent(in: store), loadState.isActive(scope) else { throw CancellationError() }
     switch action {
-    case .openTask(let id): sheet = .task(id)
-    case .createTask: sheet = .create
+    case .openTask(let id):
+      sheetScope = scope
+      sheet = .task(id)
+    case .createTask:
+      sheetScope = scope
+      sheet = .create
     default:
       do {
         try await store.performVisualTaskAction(action)
       } catch {
-        // The upstream Kanban binding is optimistic. Refresh from the database
-        // on rejection, then let the kit display the actual failure.
-        await reload()
+        await reload(for: scope)
         throw error
       }
-      // A read-back failure cannot change a committed write into a retryable
-      // failure. reload shows a separate read warning and preserves the view.
-      await reload()
+      // A committed write remains successful if navigation or a read changes.
+      await reload(for: scope)
     }
   }
 

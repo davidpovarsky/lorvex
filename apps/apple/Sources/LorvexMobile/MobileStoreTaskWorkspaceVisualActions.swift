@@ -6,8 +6,10 @@ extension MobileStore {
   /// Include independent tasks as well as the scoped dependency neighbourhood.
   /// Inactive tasks stay visible so their existing records can be reopened.
   public func loadVisualTaskWorkspace(
-    rootTaskID: String? = nil, listID: String? = nil
+    rootTaskID: String? = nil, listID: String? = nil,
+    isCurrentScope: @MainActor () -> Bool = { true }
   ) async throws -> TaskWorkspaceSnapshot {
+    guard isCurrentScope() else { throw CancellationError() }
     let rootTitle: String?
     if let rootTaskID { rootTitle = try await core.loadTask(id: rootTaskID).title }
     else { rootTitle = nil }
@@ -16,6 +18,8 @@ extension MobileStore {
     let tasks = workspace.tasks
     let blocked = try await core.blockedTaskIDs(in: tasks)
     try Task.checkCancellation()
+    // A manual refresh may outlive its account even without caller cancellation.
+    guard isCurrentScope() else { throw CancellationError() }
     cacheTasks(tasks)
     let names = Dictionary((lists?.lists ?? []).map { ($0.id, $0.displayName) }, uniquingKeysWith: { first, _ in first })
     return MobileTaskWorkspaceProjection.snapshot(
