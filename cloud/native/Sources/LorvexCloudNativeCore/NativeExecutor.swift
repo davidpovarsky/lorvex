@@ -33,8 +33,9 @@ public enum NativeExecutor {
     // that unrelated flat task payloads can be omitted. This retains the same
     // HLC advance/order and future-stamp hygiene as full snapshot hydration.
     var snapshotHighWatermark: Hlc?
+    var projectedClockRequiresReconciliation = false
     if let scope = request.snapshotScope {
-      guard scope == "independent_tasks_v1",
+      guard ["independent_tasks_v1", "independent_tasks_v2"].contains(scope),
         ["start_task", "pause_task", "complete_task", "cancel_task", "reopen_task"].contains(request.action),
         let versions = request.observedVersions,
         versions.count >= request.envelopes.count, versions.count <= 100_000 else {
@@ -43,6 +44,11 @@ public enum NativeExecutor {
       var counts: [String: Int] = [:]
       for raw in versions {
         let version = try Hlc.parseCanonical(raw)
+        // Apply would defer an operationally unusable external clock. Reuse
+        // that exact native rule even when its otherwise plain row is omitted.
+        if FutureRecordHold.clockDeferralReason(for: version) != nil {
+          projectedClockRequiresReconciliation = true
+        }
         clock.observe(version)
         snapshotHighWatermark = max(snapshotHighWatermark ?? version, version)
         counts[raw, default: 0] += 1
@@ -72,6 +78,10 @@ public enum NativeExecutor {
       }
       if request.snapshotScope == nil { clock.observe(envelope.version) }
       snapshotHighWatermark = max(snapshotHighWatermark ?? envelope.version, envelope.version)
+    }
+
+    guard !projectedClockRequiresReconciliation else {
+      throw NativeError.incompleteSnapshot("canonical invariant requires reconciliation")
     }
 
     // Hydration and any canonical convergence repairs share one transaction.

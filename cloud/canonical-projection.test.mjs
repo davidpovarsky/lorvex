@@ -32,7 +32,7 @@ const semantic=response=>({envelopes:response.envelopes,result:response.result,c
 test('flat projection retains target and the exact complete ordered account clock sequence',()=>{
  const rows=ids.map(id=>task(id));
  const snapshot=canonicalSnapshot(rows,'start_task',ids[0]);
- assert.equal(snapshot.snapshot_scope,'independent_tasks_v1');
+ assert.equal(snapshot.snapshot_scope,'independent_tasks_v2');
  assert.deepEqual(snapshot.envelopes,[rows[0]]);
  assert.deepEqual(snapshot.observed_versions,rows.map(row=>row.version));
  assert.equal(canonicalSnapshot(rows,'get_task',ids[0]).envelopes,rows);
@@ -52,20 +52,19 @@ test('all children and their owning tasks remain, including unrelated reminder/c
  assert.ok(snapshot.envelopes.includes(otherReminder));
 });
 
-test('dependencies, recurrence in either direction, unknown kinds/schema and unowned tombstones use full snapshot',()=>{
+test('unknown or unresolved references, future schema and unowned tombstones use full snapshot',()=>{
  const base=ids.map(id=>task(id));
  const cases=[
   [...base,{...base[0],entity_type:'task_dependency',entity_id:ids[1]+':'+ids[0]}],
-  [...base,{...base[0],entity_type:'tag'}],
+  [...base,{...base[0],entity_type:'entity_redirect'}],
   [...base,{...base[0],entity_type:'future_entity'}],
   base.map((row,i)=>i===1?{...row,payload_schema_version:SCHEMA_VERSION+1}:row),
   base.map((row,i)=>i===1?{...row,operation:'delete',payload:JSON.stringify({version})}:row),
   [...base,{...child('task_reminder',ids[1]),operation:'delete',payload:JSON.stringify({version})}],
   [...base,child('task_checklist_item','019ad4b2-0000-7000-8000-000000000099')],
  ];
- for(const field of ['recurrence','recurrence_group_id','canonical_occurrence_date',
-   'recurrence_instance_key','recurrence_successor_id','spawned_from','spawned_from_version'])
-  cases.push(base.map((row,i)=>i===1?replace(row,{[field]:'related'}):row));
+ for(const field of ['recurrence_successor_id','spawned_from'])
+  cases.push(base.map((row,i)=>i===1?replace(row,{[field]:'missing'}):row));
  for(const rows of cases){
   assert.deepEqual(canonicalSnapshot(rows,'complete_task',ids[0]),{envelopes:rows});
  }
@@ -104,7 +103,7 @@ test('old helper response cannot silently commit a projected operation',()=>fixt
  const prior=counts();
  await assert.rejects(executeCanonicalTransition(s,a,'start_task',{id:tasks[0].id,request_id:'old-helper-0001'},{
   execute:async request=>{
-   assert.equal(request.snapshot_scope,'independent_tasks_v1');
+   assert.equal(request.snapshot_scope,'independent_tasks_v2');
    return {envelopes:[],result:{task:tasks[0]},changed:false};
   }}),/canonical_snapshot_protocol_mismatch/);
  assert.equal(JSON.stringify(s.all('SELECT * FROM entities WHERE account_id=? ORDER BY entity_type,entity_id',a)),before);
@@ -144,7 +143,7 @@ test('actual native outputs match full hydration with children, rich text, Unico
  for(const action of ['start_task','start_task','pause_task','complete_task','complete_task','reopen_task','cancel_task','reopen_task']){
   const request=input(rows,action),full={...request,envelopes:rows};
   delete full.snapshot_scope;delete full.observed_versions;
-  assert.equal(request.snapshot_scope,'independent_tasks_v1');
+  assert.equal(request.snapshot_scope,'independent_tasks_v2');
   const expected=await runCanonicalProcess(full);
   const actual=await runCanonicalProcess(request);
   assert.deepEqual(semantic(actual),semantic(expected),action);
@@ -169,6 +168,6 @@ test('projected detached HLC retry preserves the complete account high-water mar
  }
  const rows=[future(ids[0],'9000000000000_1234_fffffffffffffffe'),future(ids[1],'9000000000000_6789_fffffffffffffffe')];
  const request=input(rows),full={...request,envelopes:rows};delete full.snapshot_scope;delete full.observed_versions;
- assert.equal(request.snapshot_scope,'independent_tasks_v1');
+ assert.equal(request.snapshot_scope,'independent_tasks_v2');
  assert.deepEqual(semantic(await runCanonicalProcess(request)),semantic(await runCanonicalProcess(full)));
 });

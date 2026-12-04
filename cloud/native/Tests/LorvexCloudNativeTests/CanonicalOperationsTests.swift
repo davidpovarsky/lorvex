@@ -129,4 +129,28 @@ public final class CanonicalOperationsTests: XCTestCase {
       Array(repeating: "0000000000001_0000_0000000000000001", count: baseline.count))))
   }
 
+  public func testProjectedSnapshotPreservesOriginalUnusableClockHold() throws {
+    let baseline = try fixture()
+    let unsafe = [
+      try Hlc(physicalMs: Hlc.maxOperationalWirePhysicalMs + 1, counter: 0,
+        deviceSuffix: "abcdabcdabcdabcd"),
+      try Hlc(physicalMs: Hlc.maxOperationalWirePhysicalMs, counter: Hlc.maxCounter,
+        deviceSuffix: "abcdabcdabcdabcd"),
+    ]
+    for scope in ["independent_tasks_v1", "independent_tasks_v2"] {
+      for clock in unsafe {
+        XCTAssertNotNil(FutureRecordHold.clockDeferralReason(for: clock))
+        XCTAssertThrowsError(try NativeExecutor.execute(.init(
+          envelopes: baseline, action: "start_task", arguments: .init(id: a),
+          now: now, timezone: "UTC", snapshotScope: scope,
+          observedVersions: baseline.map { $0.version.description } + [clock.description]))) { error in
+          guard case NativeError.incompleteSnapshot(let message) = error else {
+            return XCTFail("Unexpected projected clock error: \(error)")
+          }
+          XCTAssertEqual(message, "canonical invariant requires reconciliation")
+        }
+      }
+    }
+  }
+
 }
