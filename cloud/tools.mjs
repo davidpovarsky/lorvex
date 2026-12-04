@@ -89,7 +89,8 @@ export function validateTool(name,args) {
 const taskFor=t=>({...t,notes:t.body??t.notes??null,priority:t.priority??2,dueDate:t.due_date??null,plannedDate:t.planned_date??null});
 const dayPattern=/^\d{4}-\d{2}-\d{2}$/;
 function validDay(day) {
-  if(typeof day!=='string'||!dayPattern.test(day)||Number.isNaN(Date.parse(day+'T00:00:00Z'))||new Date(day+'T00:00:00Z').toISOString().slice(0,10)!==day)throw new CloudError(422,'invalid_date');
+  // Original IsoDate's Gregorian round-trip rejects year zero; JavaScript Date accepts it.
+  if(typeof day!=='string'||!dayPattern.test(day)||day.startsWith('0000-')||Number.isNaN(Date.parse(day+'T00:00:00Z'))||new Date(day+'T00:00:00Z').toISOString().slice(0,10)!==day)throw new CloudError(422,'invalid_date');
   return day;
 }
 function accountDay(store,accountId){
