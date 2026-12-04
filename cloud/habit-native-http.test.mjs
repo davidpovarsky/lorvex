@@ -131,3 +131,267 @@ test('unkeyed HTTP habit calls also refuse a missing helper without changing an 
  for(const action of ['complete_habit','uncomplete_habit'])
   await f.reject(action,{id:defaultId,date:day},'canonical_core_required');
 });
+
+
+// Selected follow-up cases use the actual new original Swift command.
+// This observer changes no request bytes or helper response.
+import childProcess from 'node:child_process';
+import {syncBuiltinESMExports} from 'node:module';
+import {mkdirSync,mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+
+const sharedHelper=process.env.LORVEX_HABIT_NATIVE_EXECUTABLE;
+const sharedHelperSha=process.env.LORVEX_HABIT_NATIVE_SHA256;
+const sharedEvidence=process.env.LORVEX_HABIT_NATIVE_EVIDENCE;
+const nativeOptions={skip:!sharedHelper,concurrency:false};
+const priorDay='2026-12-03',authoredCreated='2026-11-01T00:00:00.000Z';
+const authoredNote='שָׁלוֹם · العربية · 東京 🧭 e\u0301';
+let nativeFixtureNumber=0;
+
+function observeActualHelper({cohortSize=0,directory}){
+ const originalSpawn=childProcess.spawn,records=[],pending=[];
+ let held=0,timer=null,barrierError=null;
+ const killOwned=()=>{for(const r of records)if(r.child.exitCode===null&&r.child.signalCode===null)r.child.kill('SIGTERM');};
+ const flush=()=>{
+  clearTimeout(timer);timer=null;
+  const cohort=pending.splice(0);
+  for(const entry of cohort){
+   try {Reflect.apply(entry.end,entry.stream,entry.args);entry.record.forwardedSha256=digest(entry.record.input);}
+   catch(error){barrierError='stdin forwarding failed: '+error.message;killOwned();throw error;}
+  }
+ };
+ childProcess.spawn=function(...args){
+  const child=Reflect.apply(originalSpawn,childProcess,args);
+  if(args[0]!==sharedHelper)return child;
+  const record={child,pid:child.pid,executable:args[0],argv:args[1]??[],input:Buffer.alloc(0),stdout:[],stderr:[],exit:null,signal:null,closed:false};
+  records.push(record);
+  child.stdout.on('data',chunk=>record.stdout.push(Buffer.from(chunk)));
+  child.stderr.on('data',chunk=>record.stderr.push(Buffer.from(chunk)));
+  child.once('close',(code,signal)=>{record.exit=code;record.signal=signal;record.closed=true;});
+  const end=child.stdin.end;
+  child.stdin.end=function(...endArgs){
+   const chunk=endArgs[0];
+   record.input=chunk===undefined?Buffer.alloc(0):Buffer.isBuffer(chunk)?Buffer.from(chunk):Buffer.from(chunk,typeof endArgs[1]==='string'?endArgs[1]:'utf8');
+   if(held<cohortSize){
+    held++;pending.push({record,stream:this,end,args:endArgs});
+    if(!timer)timer=setTimeout(()=>{barrierError='Two actual helper requests did not rendezvous within 5 seconds';killOwned();},5000);
+    if(pending.length===cohortSize)flush();
+    return this;
+   }
+   record.forwardedSha256=digest(record.input);
+   return Reflect.apply(end,this,endArgs);
+  };
+  return child;
+ };
+ syncBuiltinESMExports();
+ return {
+  records,
+  assertCohort(){
+   assert.equal(barrierError,null);assert.equal(held,cohortSize);assert.equal(pending.length,0);
+   for(const r of records)assert.equal(r.forwardedSha256,digest(r.input),'Forward exactly the original stdin bytes');
+  },
+  async finish(){
+   clearTimeout(timer);childProcess.spawn=originalSpawn;syncBuiltinESMExports();
+   const cleanup={sigterm:[],sigkill:[],unclosed:[]};
+   const waitForClosed=rows=>Promise.all(rows.map(r=>new Promise(resolve=>{
+    if(r.closed)return resolve();
+    const onClose=()=>{clearTimeout(stop);resolve();};
+    const stop=setTimeout(()=>{r.child.off('close',onClose);resolve();},1500);
+    r.child.once('close',onClose);
+   })));
+   const live=records.filter(r=>!r.closed);
+   if(live.length){
+    cleanup.sigterm=live.filter(r=>r.child.exitCode===null&&r.child.signalCode===null).map(r=>r.pid);
+    killOwned();await waitForClosed(live);
+    const stubborn=records.filter(r=>!r.closed);
+    for(const r of stubborn)if(r.child.exitCode===null&&r.child.signalCode===null){
+     cleanup.sigkill.push(r.pid);r.child.kill('SIGKILL');
+    }
+    await waitForClosed(stubborn);
+   }
+   cleanup.unclosed=records.filter(r=>!r.closed).map(r=>r.pid);
+   const summary=[];
+   for(const [index,r] of records.entries()){
+    const stdout=Buffer.concat(r.stdout),stderr=Buffer.concat(r.stderr),prefix='native-'+String(index+1);
+    if(directory){
+     writeFileSync(join(directory,prefix+'.stdin.json'),r.input);
+     writeFileSync(join(directory,prefix+'.stdout'),stdout);writeFileSync(join(directory,prefix+'.stderr'),stderr);
+    }
+    summary.push({pid:r.pid,executable:r.executable,argv:r.argv,exit:r.exit,signal:r.signal,closed:r.closed,
+     inputSha256:digest(r.input),forwardedSha256:r.forwardedSha256,stdoutSha256:digest(stdout),stderrSha256:digest(stderr)});
+   }
+   const proof={actualExecutableSha256:sharedHelperSha,cohortSize,held,barrierError,cleanup,records:summary,
+    scheduling:'Only paired cases hold two exact stdin buffers until two real children exist; no response is substituted.',timingAcceptance:false};
+   if(directory)writeFileSync(join(directory,'native-processes.json'),JSON.stringify(proof,null,2)+'\n');
+   console.log('HABIT_ACTUAL_NATIVE '+JSON.stringify(proof));
+   assert.deepEqual(cleanup.unclosed,[],'Every observer-owned helper must be reaped; see preserved process receipt');
+  }
+ };
+}
+
+async function actualNativeFixture(t,{value=2,target=3,note=authoredNote,skips=[],archived=false,persistent=false,cohortSize=0}={}){
+ assert.ok(sharedHelper);assert.match(sharedHelperSha??'',/^[0-9a-f]{64}$/);
+ assert.equal(digest(readFileSync(sharedHelper)),sharedHelperSha);
+ const number=++nativeFixtureNumber;
+ const directory=sharedEvidence?join(sharedEvidence,'case-'+number):mkdtempSync(join(tmpdir(),'lorvex-habit-native-'));
+ if(sharedEvidence)mkdirSync(directory,{recursive:false});
+ const dbFile=persistent?join(directory,'account.sqlite'):':memory:';
+ const previous=process.env.LORVEX_CANONICAL_CORE_EXECUTABLE;
+ let app,rpcId=0,closed=true,observer;
+ t.after(async()=>{
+  try{
+   try{if(observer)await observer.finish();}finally{if(app&&!closed){await app.close();closed=true;}}
+   assert.equal(digest(readFileSync(sharedHelper)),sharedHelperSha);
+  }
+  finally{if(previous===undefined)delete process.env.LORVEX_CANONICAL_CORE_EXECUTABLE;else process.env.LORVEX_CANONICAL_CORE_EXECUTABLE=previous;if(!sharedEvidence)rmSync(directory,{recursive:true,force:true});}
+ });
+ process.env.LORVEX_CANONICAL_CORE_EXECUTABLE=sharedHelper;
+ observer=observeActualHelper({cohortSize,directory});
+ const open=async()=>{
+  const next=createCloudServer({dbFile,publicOrigin:'https://habit-integration.example.invalid/cloud',clock:()=>clock});
+  app=next;closed=false;
+  await new Promise((resolve,reject)=>{
+   const onError=error=>{next.server.off('listening',onListening);reject(error);};
+   const onListening=()=>{next.server.off('error',onError);resolve();};
+   next.server.once('error',onError);next.server.once('listening',onListening);
+   next.server.listen(0,'127.0.0.1');
+  });
+  return next;
+ };
+ app=await open();
+ const account=email=>{const a=app.store.createAccount(email,'Synthetic actual habit integration password');return {id:a.id,token:app.store.issueToken(a.id).access_token};};
+ const owner=account('habit-integration-owner@example.invalid'),foreign=account('habit-integration-other@example.invalid');
+ const seed=(acting,settings)=>{
+  app.store.writeEntity(acting.id,'habit',defaultId,{id:defaultId,name:'הרגל محفوظ 😀',icon:'💧',color:null,cue:'Keep original cue',
+   frequency_type:'daily',weekdays:[],per_period_target:1,day_of_month:null,target_count:settings.target,milestone_target:null,
+   archived:settings.archived,position:0,created_at:authoredCreated,updated_at:instant});
+  if(settings.value!==null)app.store.writeEntity(acting.id,'habit_completion',defaultId+':'+day,
+   {habit_id:defaultId,completed_date:day,value:settings.value,note:settings.note,created_at:authoredCreated,updated_at:instant});
+  for(const date of settings.skips)app.store.writeEntity(acting.id,'habit_skip',defaultId+':'+date,
+   {habit_id:defaultId,skipped_date:date,created_at:authoredCreated,updated_at:instant});
+ };
+ seed(owner,{value,target,note,skips,archived});
+ seed(foreign,{value:2,target:3,note:'Foreign authored note',skips:[day],archived:false});
+ const rpc=async(name,args,acting=owner)=>{
+  const id=++rpcId,response=await fetch('http://127.0.0.1:'+app.server.address().port+'/cloud/mcp',{
+   method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+acting.token},
+   body:JSON.stringify({jsonrpc:'2.0',id,method:'tools/call',params:{name,arguments:args}})});
+  assert.equal(response.status,200);const body=await response.json();assert.equal(body.id,id);assert.equal(body.error,undefined);return body.result;
+ };
+ const call=async(name,args,acting=owner)=>{const r=await rpc(name,args,acting);assert.equal(r.isError,false,JSON.stringify(r));return JSON.parse(r.content[0].text);};
+ const snapshot=()=>({rows:Object.fromEntries(tables.map(table=>[table,app.store.all('SELECT * FROM '+table+' ORDER BY rowid')])),
+  previousPhysical:app.store.previousPhysical,counter:app.store.counter,totalChanges:app.store.get('SELECT total_changes() AS n').n});
+ const raw=(kind,id=defaultId,acting=owner)=>app.store.get('SELECT * FROM entities WHERE account_id=? AND entity_type=? AND entity_id=?',acting.id,kind,id);
+ const row=(kind,id=defaultId)=>app.store.entity(owner.id,kind,id);
+ const changes=cursor=>app.store.all('SELECT * FROM changes WHERE account_id=? AND seq>? ORDER BY seq',owner.id,cursor);
+ const cursor=()=>app.store.get('SELECT coalesce(max(seq),0) AS n FROM changes WHERE account_id=?',owner.id).n;
+ const foreignRows=()=>app.store.all('SELECT * FROM entities WHERE account_id=? ORDER BY entity_type,entity_id',foreign.id);
+ const command=(action,key)=>rpc(action,{id:defaultId,date:day,request_id:key});
+ return {owner,foreign,rpc,call,snapshot,raw,row,changes,cursor,foreignRows,command,observer,directory,
+  get store(){return app.store;},
+  async restart(){assert.equal(persistent,true);await app.close();closed=true;app=await open();closed=false;},
+  assertCalls(count){
+   assert.equal(observer.records.length,count);observer.assertCohort();
+   for(const r of observer.records){const input=JSON.parse(r.input);assert.equal(input.command_contract,'habit_completion_v1');assert.equal(input.snapshot_scope,undefined);assert.equal(input.observed_versions,undefined);}
+  }
+ };
+}
+
+
+test('actual native partial completion preserves authored metadata, rich state and other-account rows',nativeOptions,async t=>{
+ const f=await actualNativeFixture(t,{skips:[day,priorDay]});
+ const {task}=await f.call('create_task',{title:'Preserve rich task',rich_source:'Original document',rich_plain_text:'תוכן محفوظ 😀'});
+ const protectedTask=f.raw('task',task.id),foreign=f.foreignRows(),before=f.raw('habit_completion',defaultId+':'+day);
+ const oldSkip=f.raw('habit_skip',defaultId+':'+day),cursor=f.cursor();
+ const answer=await f.command('complete_habit','native-partial');assert.equal(answer.isError,false);
+ assert.equal(answer.content[0].text,JSON.stringify({habits:f.store.list(f.owner.id,'habit')}));
+ const row=f.row('habit_completion',defaultId+':'+day);
+ assert.equal(row.value,3);assert.equal(row.created_at,JSON.parse(before.payload).created_at);
+ assert.deepEqual(Buffer.from(row.note),Buffer.from(authoredNote));
+ assert.equal(f.row('habit_skip',defaultId+':'+day),null);assert.ok(f.row('habit_skip',defaultId+':'+priorDay));
+ const deleted=f.raw('habit_skip',defaultId+':'+day);assert.equal(deleted.operation,'delete');
+ assert.deepEqual(JSON.parse(deleted.payload),JSON.parse(oldSkip.payload));assert.ok(deleted.version>JSON.parse(deleted.payload).version);
+ assert.deepEqual(f.raw('task',task.id),protectedTask);assert.deepEqual(f.foreignRows(),foreign);
+ assert.deepEqual(f.changes(cursor).map(r=>r.entity_type).sort(),['habit_completion','habit_skip']);
+ assert.equal((await f.call('list_habits',{date:day})).habits.find(h=>h.id===defaultId).completed,true);f.assertCalls(1);
+});
+
+test('actual native absent completion creates the original nullable note and one dated row',nativeOptions,async t=>{
+ const f=await actualNativeFixture(t,{value:null}),cursor=f.cursor();
+ assert.equal((await f.command('complete_habit','native-create-completion')).isError,false);
+ const row=f.row('habit_completion',defaultId+':'+day);
+ assert.equal(row.value,1);assert.equal(row.note,null);assert.equal(row.habit_id,defaultId);assert.equal(row.completed_date,day);
+ assert.equal(f.changes(cursor).length,1);assert.equal(f.changes(cursor)[0].operation,'upsert');
+ assert.equal((await f.call('list_habits',{date:day})).habits[0].completed,false);f.assertCalls(1);
+});
+
+test('actual native completion after a reduced target preserves note and creation date',nativeOptions,async t=>{
+ const f=await actualNativeFixture(t,{value:5,target:3}),before=f.row('habit_completion',defaultId+':'+day),cursor=f.cursor();
+ assert.equal((await f.command('complete_habit','native-reduced-target')).isError,false);
+ const row=f.row('habit_completion',defaultId+':'+day);assert.equal(row.value,3);assert.equal(row.note,before.note);assert.equal(row.created_at,before.created_at);
+ assert.equal(f.changes(cursor).length,1);f.assertCalls(1);
+});
+
+test('actual native at-target no-op retains the inconsistent skip and records only receipt and audit',nativeOptions,async t=>{
+ const f=await actualNativeFixture(t,{value:3,target:3,skips:[day]}),before=f.snapshot(),cursor=f.cursor();
+ assert.equal((await f.command('complete_habit','native-noop')).isError,false);
+ const after=f.snapshot();assert.deepEqual(after.rows.entities,before.rows.entities);assert.deepEqual(after.rows.changes,before.rows.changes);
+ assert.equal(after.rows.receipts.length,before.rows.receipts.length+1);assert.equal(after.rows.audit.length,before.rows.audit.length+1);
+ assert.equal(f.changes(cursor).length,0);assert.ok(f.row('habit_skip',defaultId+':'+day));f.assertCalls(1);
+});
+
+test('actual native uncomplete retains the full prior payload and preserves both skips, including absent retry',nativeOptions,async t=>{
+ const f=await actualNativeFixture(t,{skips:[day,priorDay]}),before=f.raw('habit_completion',defaultId+':'+day),cursor=f.cursor();
+ assert.equal((await f.command('uncomplete_habit','native-uncomplete')).isError,false);
+ const deleted=f.raw('habit_completion',defaultId+':'+day);assert.equal(deleted.operation,'delete');
+ assert.deepEqual(JSON.parse(deleted.payload),JSON.parse(before.payload));assert.ok(deleted.version>JSON.parse(deleted.payload).version);
+ assert.equal(f.row('habit_completion',defaultId+':'+day),null);
+ assert.ok(f.row('habit_skip',defaultId+':'+day));assert.ok(f.row('habit_skip',defaultId+':'+priorDay));
+ assert.equal(f.changes(cursor).length,1);const noOpCursor=f.cursor();
+ assert.equal((await f.command('uncomplete_habit','native-uncomplete-absent')).isError,false);
+ assert.equal(f.changes(noOpCursor).length,0);assert.deepEqual(f.raw('habit_completion',defaultId+':'+day),deleted);f.assertCalls(2);
+});
+
+test('actual native archived refusal has no effects and leaves the same request ID usable after restoration',nativeOptions,async t=>{
+ const f=await actualNativeFixture(t,{archived:true}),before=f.snapshot();
+ const rejected=await f.command('complete_habit','native-retry-archive');
+ assert.equal(rejected.isError,true);assert.equal(rejected.content[0].text,'canonical_transition_rejected');assert.deepEqual(f.snapshot(),before);
+ f.store.writeEntity(f.owner.id,'habit',defaultId,{...f.row('habit'),archived:false});
+ assert.equal((await f.command('complete_habit','native-retry-archive')).isError,false);
+ assert.equal(f.row('habit_completion',defaultId+':'+day).value,3);
+ assert.equal(f.store.get('SELECT count(*) AS n FROM receipts WHERE account_id=? AND request_id=?',f.owner.id,'native-retry-archive').n,1);f.assertCalls(2);
+ assert.notEqual(f.observer.records[0].exit,0);assert.equal(f.observer.records[1].exit,0);
+});
+
+test('actual native first response survives database reopen and later deletion while helper-free replay starts no process',nativeOptions,async t=>{
+ const f=await actualNativeFixture(t,{persistent:true}),first=await f.command('complete_habit','native-durable-replay');
+ assert.equal(first.isError,false);f.assertCalls(1);
+ f.store.writeEntity(f.owner.id,'habit',defaultId,{...f.row('habit'),name:'Later catalog name'});
+ f.store.writeEntity(f.owner.id,'habit',defaultId,{},'delete');
+ const rows=f.snapshot().rows;assert.equal(f.store.get('PRAGMA integrity_check').integrity_check,'ok');
+ await f.restart();assert.deepEqual(f.snapshot().rows,rows);assert.equal(f.store.get('PRAGMA integrity_check').integrity_check,'ok');
+ delete process.env.LORVEX_CANONICAL_CORE_EXECUTABLE;
+ const before=f.snapshot(),again=await f.command('complete_habit','native-durable-replay');
+ assert.deepEqual(again,first);assert.deepEqual(f.snapshot(),before);f.assertCalls(1);
+ writeFileSync(join(f.directory,'durable-logical-state.json'),JSON.stringify({beforeRestartSha256:digest(JSON.stringify(rows)),
+  afterRestartSha256:digest(JSON.stringify(f.snapshot().rows)),integrity:'ok',nativeInvocations:f.observer.records.length},null,2)+'\n');
+});
+
+test('actual native distinct concurrent HTTP requests preserve both increments through the original checkpoint retry',nativeOptions,async t=>{
+ const f=await actualNativeFixture(t,{value:1,target:5,cohortSize:2}),cursor=f.cursor(),foreign=f.foreignRows();
+ const [a,b]=await Promise.all([f.command('complete_habit','native-concurrent-a'),f.command('complete_habit','native-concurrent-b')]);
+ assert.equal(a.isError,false);assert.equal(b.isError,false);assert.equal(f.row('habit_completion',defaultId+':'+day).value,3);
+ assert.equal(f.changes(cursor).length,2);assert.equal(f.store.get('SELECT count(*) AS n FROM receipts WHERE account_id=?',f.owner.id).n,2);
+ assert.equal(f.store.get('SELECT count(*) AS n FROM audit WHERE account_id=? AND action=?',f.owner.id,'complete_habit').n,2);
+ assert.deepEqual(f.foreignRows(),foreign);f.assertCalls(3);
+ assert.equal(digest(f.observer.records[0].input),digest(f.observer.records[1].input));
+ assert.notEqual(digest(f.observer.records[0].input),digest(f.observer.records[2].input));
+});
+
+test('actual native concurrent duplicate HTTP request commits once and shares the first cached response',nativeOptions,async t=>{
+ const f=await actualNativeFixture(t,{value:1,target:5,cohortSize:2}),cursor=f.cursor();
+ const [a,b]=await Promise.all([f.command('complete_habit','native-concurrent-same'),f.command('complete_habit','native-concurrent-same')]);
+ assert.equal(a.isError,false);assert.deepEqual(a,b);assert.equal(f.row('habit_completion',defaultId+':'+day).value,2);
+ assert.equal(f.changes(cursor).length,1);assert.equal(f.store.get('SELECT count(*) AS n FROM receipts WHERE account_id=?',f.owner.id).n,1);
+ assert.equal(f.store.get('SELECT count(*) AS n FROM audit WHERE account_id=? AND action=?',f.owner.id,'complete_habit').n,1);f.assertCalls(2);
+});
