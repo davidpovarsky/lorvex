@@ -11,7 +11,7 @@ final class RichContentIntegrationTests: XCTestCase {
     let app = launch(language)
     let title = language.taskPrefix + String(UUID().uuidString.prefix(8))
     let taskID = try createAndOpen(title, app: app, language: language)
-    reveal(app.buttons["task.richContent.edit"], app: app)
+    reveal(app.buttons["task.richContent.edit"], app: app, withinTaskContent: true)
     app.buttons["task.richContent.edit"].tap()
 
     insertText(language.prose, app: app)
@@ -26,12 +26,12 @@ final class RichContentIntegrationTests: XCTestCase {
     XCTAssertFalse(element("hanlin-openui-unsupported-component", app: app).exists)
 
     let field = richField(language.fieldLabel, app: app)
-    reveal(field, app: app)
+    reveal(field, app: app, withinTaskContent: true)
     field.tap(); field.typeText(language.fieldValue + "\n")
     assertValue(language.fieldValue, of: field)
 
     let check = app.switches[language.checklistItem].firstMatch
-    reveal(check, app: app)
+    reveal(check, app: app, withinTaskContent: true)
     XCTAssertEqual(check.value as? String, "0")
     capture(app, "Lorvex rich task \(language.rawValue) - original checklist before tap")
     tapActualSwitch(in: check, app: app)
@@ -44,21 +44,21 @@ final class RichContentIntegrationTests: XCTestCase {
     app.launch()
     try reopen(title, id: taskID, app: app, language: language)
     let restoredField = richField(language.fieldLabel, app: app)
-    reveal(restoredField, app: app)
+    reveal(restoredField, app: app, withinTaskContent: true)
     assertValue(language.fieldValue, of: restoredField)
     let restoredCheck = app.switches[language.checklistItem].firstMatch
-    reveal(restoredCheck, app: app)
+    reveal(restoredCheck, app: app, withinTaskContent: true)
     assertValue("1", of: restoredCheck)
 
     // This is the original rich component's button, not the host toolbar.
     let action = richAction(language.completeAction, app: app)
-    reveal(action, app: app); action.tap()
+    reveal(action, app: app, withinTaskContent: true); action.tap()
     XCTAssertTrue(app.buttons["task.detail.reopen"].waitForExistence(timeout: 10))
     XCTAssertFalse(app.buttons["task.detail.complete"].exists)
     capture(app, "Lorvex rich task \(language.rawValue) - canonical completion from content")
     app.buttons["task.detail.reopen"].tap()
     XCTAssertTrue(app.buttons["task.detail.complete"].waitForExistence(timeout: 10))
-    reveal(restoredField, app: app)
+    reveal(restoredField, app: app, withinTaskContent: true)
     assertValue(language.fieldValue, of: restoredField)
 
     // A final edit closes immediately through the real host Done. No Return,
@@ -72,10 +72,10 @@ final class RichContentIntegrationTests: XCTestCase {
     app.launch()
     try reopen(title, id: taskID, app: app, language: language)
     let committedField = richField(language.fieldLabel, app: app)
-    reveal(committedField, app: app)
+    reveal(committedField, app: app, withinTaskContent: true)
     assertValue(valueAtClose, of: committedField)
     let committedCheck = app.switches[language.checklistItem].firstMatch
-    reveal(committedCheck, app: app)
+    reveal(committedCheck, app: app, withinTaskContent: true)
     assertValue("1", of: committedCheck)
     capture(app, "Lorvex rich task \(language.rawValue) - immediate Done after final input")
 
@@ -84,11 +84,12 @@ final class RichContentIntegrationTests: XCTestCase {
     let fullEdit = app.buttons["task.detail.edit"]
     XCTAssertTrue(fullEdit.waitForExistence(timeout: 5)); fullEdit.tap()
     let form = element("task.edit.richContent", app: app)
+    let formMountDeadline = ProcessInfo.processInfo.systemUptime + 10
     XCTAssertTrue(form.waitForExistence(timeout: 10))
     let formField = form.textFields.matching(NSPredicate(
       format: "identifier BEGINSWITH %@ AND placeholderValue == %@",
       "openui-native-Input-", language.fieldLabel)).firstMatch
-    reveal(formField, app: app)
+    revealInTaskForm(formField, app: app, mountDeadline: formMountDeadline)
     assertValue(valueAtClose, of: formField)
     let valueAtFormSave = language.fieldValue + " 3"
     // Use the field's logical end and native deletion. Cmd+A in the enclosing
@@ -109,10 +110,10 @@ final class RichContentIntegrationTests: XCTestCase {
     app.launch()
     try reopen(title, id: taskID, app: app, language: language)
     let committedFormField = richField(language.fieldLabel, app: app)
-    reveal(committedFormField, app: app)
+    reveal(committedFormField, app: app, withinTaskContent: true)
     assertValue(valueAtFormSave, of: committedFormField)
     let committedFormCheck = app.switches[language.checklistItem].firstMatch
-    reveal(committedFormCheck, app: app)
+    reveal(committedFormCheck, app: app, withinTaskContent: true)
     assertValue("1", of: committedFormCheck)
     capture(app, "Lorvex rich task \(language.rawValue) - immediate full-form Save persisted")
   }
@@ -124,7 +125,7 @@ final class RichContentIntegrationTests: XCTestCase {
     let app = launch(language)
     let title = language.reminderPrefix + String(UUID().uuidString.prefix(8))
     let taskID = try createAndOpen(title, app: app, language: language)
-    reveal(app.buttons["task.detail.add"], app: app)
+    reveal(app.buttons["task.detail.add"], app: app, withinTaskContent: true)
     app.buttons["task.detail.add"].tap()
     app.buttons[language.reminder].tap()
     let hour = app.buttons["task.detail.reminders.preset.inOneHour"]
@@ -132,23 +133,23 @@ final class RichContentIntegrationTests: XCTestCase {
 
     let row = app.descendants(matching: .any).matching(NSPredicate(
       format: "identifier BEGINSWITH %@", "task.detail.reminder.")).firstMatch
-    reveal(row, app: app)
+    reveal(row, app: app, withinTaskContent: true)
     let reminderID = String(row.identifier.dropFirst("task.detail.reminder.".count))
     XCTAssertFalse(reminderID.isEmpty)
     let originalTime = row.label
     let edit = app.buttons["reminder.richContent.edit." + reminderID]
-    reveal(edit, app: app); edit.tap()
+    reveal(edit, app: app, withinTaskContent: true); edit.tap()
     insertRows("form", title: language.reminderContentTitle,
                label: language.reminderField, app: app)
     insertAction(language.remindLaterAction, app: app)
     saveEditor(app)
 
     let field = richField(language.reminderField, app: app)
-    reveal(field, app: app); field.tap(); field.typeText(language.reminderValue + "\n")
+    reveal(field, app: app, withinTaskContent: true); field.tap(); field.typeText(language.reminderValue + "\n")
     assertValue(language.reminderValue, of: field)
     waitForSaved(reminderID, app: app)
     let later = richAction(language.remindLaterAction, app: app)
-    reveal(later, app: app); later.tap()
+    reveal(later, app: app, withinTaskContent: true); later.tap()
     let sameRow = element("task.detail.reminder." + reminderID, app: app)
     expectation(for: NSPredicate(format: "label != %@", originalTime), evaluatedWith: sameRow)
     waitForExpectations(timeout: 10)
@@ -162,10 +163,10 @@ final class RichContentIntegrationTests: XCTestCase {
     app.launch()
     try reopen(title, id: taskID, app: app, language: language)
     let restoredRow = element("task.detail.reminder." + reminderID, app: app)
-    reveal(restoredRow, app: app)
+    reveal(restoredRow, app: app, withinTaskContent: true)
     XCTAssertEqual(restoredRow.label, changedTime)
     let restoredField = richField(language.reminderField, app: app)
-    reveal(restoredField, app: app)
+    reveal(restoredField, app: app, withinTaskContent: true)
     assertValue(language.reminderValue, of: restoredField)
     XCTAssertFalse(element("lorvex-rich-save-error", app: app).exists)
     capture(app, "Lorvex rich reminder \(language.rawValue) - durable content after process restart")
@@ -178,7 +179,7 @@ final class RichContentIntegrationTests: XCTestCase {
     let app = launch(language)
     let title = language.tablePrefix + String(UUID().uuidString.prefix(8))
     let taskID = try createAndOpen(title, app: app, language: language)
-    reveal(app.buttons["task.richContent.edit"], app: app)
+    reveal(app.buttons["task.richContent.edit"], app: app, withinTaskContent: true)
     app.buttons["task.richContent.edit"].tap()
     chooseTemplate("table", app: app)
     let first = app.textFields["hanlin-rich-insert-first-column"]
@@ -481,7 +482,7 @@ final class RichContentIntegrationTests: XCTestCase {
   @MainActor
   private func waitForSaved(_ id: String, app: XCUIApplication) {
     let saved = app.staticTexts["lorvex-rich-saved-" + id]
-    reveal(saved, app: app)
+    reveal(saved, app: app, withinTaskContent: true)
     XCTAssertTrue(saved.waitForExistence(timeout: 10))
     XCTAssertFalse(element("lorvex-rich-save-error", app: app).exists)
   }
@@ -506,35 +507,165 @@ final class RichContentIntegrationTests: XCTestCase {
   }
 
   @MainActor
-  private func reveal(_ item: XCUIElement, app: XCUIApplication, withinTaskContent: Bool = false) {
+  private func revealInTaskForm(_ item: XCUIElement, app: XCUIApplication, mountDeadline: TimeInterval) {
+    // The editor mounts asynchronously. Share the form's existing ten-second
+    // window; never scroll a missing native control while its row is mounting.
+    let mounted = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+      item.exists && !item.frame.isEmpty
+    }, object: item)
+    let mountResult = XCTWaiter.wait(for: [mounted],
+      timeout: max(0, mountDeadline - ProcessInfo.processInfo.systemUptime))
+    XCTAssertEqual(mountResult, .completed, "The actual form field must finish mounting.")
+    guard mountResult == .completed else { return }
+
+    let navigation = app.navigationBars.containing(.button, identifier: "task.edit.save").firstMatch
+    func formViewport(_ content: XCUIElement) -> CGRect {
+      guard content.exists, navigation.exists else { return .null }
+      let bounds = content.frame.intersection(app.frame)
+      let bar = navigation.frame
+      guard !bounds.isNull, abs(bounds.minX - bar.minX) < 1,
+            abs(bounds.width - bar.width) < 1 else { return .null }
+      let top = max(bounds.minY, bar.maxY)
+      guard bounds.maxY > top else { return .null }
+      return CGRect(x: bounds.minX, y: top, width: bounds.width, height: bounds.maxY - top)
+    }
+    // Apply the active Save navigation's geometry before requiring one Form.
+    // Keep the selected collection by index when the Form virtualizes its rich row.
+    let candidates = app.collectionViews.allElementsBoundByIndex.filter {
+      $0.descendants(matching: .any).matching(identifier: "task.edit.richContent").firstMatch.exists
+    }
+    let collections = candidates.filter { !formViewport($0).isNull }
+    if collections.count != 1 {
+      let frames = candidates.prefix(8).enumerated().map { index, candidate in
+        "candidate[\(index)] frame=\(candidate.exists ? candidate.frame : .null) viewport=\(formViewport(candidate))"
+      }
+      let diagnostic = XCTAttachment(string: ([
+        "candidates=\(candidates.count) eligible=\(collections.count) recorded=\(frames.count)",
+        "navigation=\(navigation.exists ? navigation.frame : .null) app=\(app.frame)",
+        "field=\(item.exists ? item.frame : .null)"
+      ] + frames).joined(separator: "\n"))
+      diagnostic.name = "Lorvex rich full-form collection candidates"
+      diagnostic.lifetime = .keepAlways; add(diagnostic)
+      capture(app, "Lorvex rich full-form collection selection")
+    }
+    XCTAssertEqual(collections.count, 1, "The rich editor must belong to one front Form.")
+    guard collections.count == 1 else { return }
+    let content = collections[0]
+    func viewport() -> CGRect { formViewport(content) }
+
+    var lastVisibleSwipeUp: Bool?
     for _ in 0..<14 {
-      let viewport = withinTaskContent ? taskContentViewport(app) : app.frame
+      let visible = viewport()
+      guard !visible.isNull else { break }
+      let frame = item.exists ? item.frame : .null
+      let swipeUp: Bool
+      if !frame.isNull && !frame.isEmpty {
+        if visible.contains(frame) {
+          if item.isHittable { return }
+          // A visible field that is still mounting is not a reason to scroll.
+          let hittable = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            item.exists && viewport().contains(item.frame) && item.isHittable
+          }, object: item)
+          if XCTWaiter.wait(for: [hittable],
+              timeout: max(0, mountDeadline - ProcessInfo.processInfo.systemUptime)) == .completed {
+            return
+          }
+          break
+        }
+        if frame.minY < visible.minY { swipeUp = false }
+        else if frame.maxY > visible.maxY { swipeUp = true }
+        else { break }
+      } else {
+        guard let previous = lastVisibleSwipeUp else { break }
+        swipeUp = !previous
+      }
+      let origin = content.coordinate(withNormalizedOffset: .zero)
+      let bounds = content.frame
+      let offset = visible.height * 0.15
+      let startY = visible.midY + (swipeUp ? offset : -offset)
+      let endY = visible.midY + (swipeUp ? -offset : offset)
+      let start = origin.withOffset(CGVector(dx: visible.midX - bounds.minX, dy: startY - bounds.minY))
+      let end = origin.withOffset(CGVector(dx: visible.midX - bounds.minX, dy: endY - bounds.minY))
+      start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.2)
+      if !frame.isNull && !frame.isEmpty { lastVisibleSwipeUp = swipeUp }
+    }
+    capture(app, "Lorvex rich full-form control unreachable")
+    XCTAssertTrue(item.exists)
+    XCTAssertTrue(item.isHittable, "The actual form control must be reachable.")
+    XCTAssertTrue(viewport().contains(item.frame), "The control must fit inside its visible content viewport.")
+  }
+
+  @MainActor
+  private func reveal(_ item: XCUIElement, app: XCUIApplication, withinTaskContent: Bool = false) {
+    let scrollTarget: XCUIElement
+    if withinTaskContent {
+      // Detail rows are virtualized. Use their semantic family only to select
+      // the front collection, then retain the unfiltered base-query element.
+      let detailRows = NSPredicate(
+        format: "identifier BEGINSWITH %@ OR identifier == %@ OR identifier BEGINSWITH %@",
+        "task.detail.", "task.richContent", "reminder.richContent.")
+      let candidates = app.collectionViews.allElementsBoundByIndex.filter {
+        $0.descendants(matching: .any).matching(detailRows).firstMatch.exists
+      }
+      let collections = candidates.filter { content in
+        guard !taskContentViewport(app, content: content).isNull else { return false }
+        guard item.exists else { return true }
+        let targets = content.descendants(matching: item.elementType)
+        let identifier = item.identifier
+        if !identifier.isEmpty { return targets.matching(identifier: identifier).firstMatch.exists }
+        return targets.matching(NSPredicate(format: "label == %@", item.label)).firstMatch.exists
+      }
+      if collections.count != 1 {
+        let frames = candidates.prefix(8).enumerated().map { index, candidate in
+          "candidate[\(index)] frame=\(candidate.exists ? candidate.frame : .null) viewport=\(taskContentViewport(app, content: candidate))"
+        }
+        let diagnostic = XCTAttachment(string: ([
+          "candidates=\(candidates.count) eligible=\(collections.count) recorded=\(frames.count)",
+          "target=\(item.exists ? item.frame : .null)"
+        ] + frames).joined(separator: "\n"))
+        diagnostic.name = "Lorvex rich task-detail collection candidates"
+        diagnostic.lifetime = .keepAlways; add(diagnostic)
+        capture(app, "Lorvex rich task-detail collection selection")
+      }
+      XCTAssertEqual(collections.count, 1, "The control must belong to one front task-detail collection.")
+      guard collections.count == 1 else { return }
+      scrollTarget = collections[0]
+    } else {
+      scrollTarget = app
+    }
+    for _ in 0..<14 {
+      let viewport = withinTaskContent ? taskContentViewport(app, content: scrollTarget) : app.frame
+      guard !viewport.isNull && !viewport.isEmpty else {
+        capture(app, "Lorvex rich task-detail viewport unavailable")
+        break
+      }
       if item.exists && viewport.contains(item.frame) && item.isHittable { return }
       let upperEdge = withinTaskContent ? viewport.minY : app.frame.minY + 100
       if item.exists && !item.frame.isEmpty && item.frame.minY < upperEdge {
-        app.swipeDown(velocity: .slow)
-      } else { app.swipeUp(velocity: .slow) }
+        scrollTarget.swipeDown(velocity: .slow)
+      } else { scrollTarget.swipeUp(velocity: .slow) }
     }
     capture(app, "Lorvex rich control unreachable - " + item.identifier)
     XCTAssertTrue(item.exists)
     XCTAssertTrue(item.isHittable, "The actual control must be reachable: " + item.identifier)
-    let viewport = withinTaskContent ? taskContentViewport(app) : app.frame
+    let viewport = withinTaskContent ? taskContentViewport(app, content: scrollTarget) : app.frame
     XCTAssertTrue(viewport.contains(item.frame), "The control must fit inside its visible content viewport.")
   }
 
   @MainActor
-  private func taskContentViewport(_ app: XCUIApplication) -> CGRect {
-    let content = app.collectionViews.containing(.any, identifier: "task.richContent").firstMatch
+  private func taskContentViewport(_ app: XCUIApplication, content: XCUIElement) -> CGRect {
     let navigation = app.navigationBars.containing(.button, identifier: "lorvex.visual.detail.close").firstMatch
     guard content.exists, navigation.exists else { return .null }
     let bounds = content.frame.intersection(app.frame)
-    guard !bounds.isNull else { return .null }
-    let top = max(bounds.minY, navigation.frame.maxY)
+    let bar = navigation.frame
+    guard !bounds.isNull, abs(bounds.minX - bar.minX) < 1,
+          abs(bounds.width - bar.width) < 1 else { return .null }
+    let top = max(bounds.minY, bar.maxY)
     let keyboard = app.keyboards.firstMatch
     let bottom = keyboard.exists ? min(bounds.maxY, keyboard.frame.minY) : bounds.maxY
     guard bottom > top else { return .null }
     // WebKit may report off-content cells as hittable, including behind the
-    // actual sheet navigation bar. Only table/chart calls opt into this guard.
+    // actual sheet navigation bar. Task-detail calls opt into this guard.
     return CGRect(x: bounds.minX, y: top, width: bounds.width, height: bottom - top)
   }
 
