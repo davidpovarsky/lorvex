@@ -24,6 +24,13 @@ extension JSONValue {
   ///   (e.g. `1e999`), which has no valid JSON form and which serde_json also
   ///   rejects.
   public static func parse(_ s: String) -> JSONValue? {
+    if let session = JSONParseSession.current {
+      return session.value(for: s) { parseUncached(s) }
+    }
+    return parseUncached(s)
+  }
+
+  private static func parseUncached(_ s: String) -> JSONValue? {
     var parser = JSONParser(Array(s.utf8))
     parser.skipWhitespace()
     guard let value = parser.parseValue(depth: 0) else { return nil }

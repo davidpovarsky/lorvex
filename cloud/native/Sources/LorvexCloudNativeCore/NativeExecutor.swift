@@ -142,7 +142,11 @@ public enum NativeExecutor {
       try validationSession.withScope {
         try SyncCheckpoints.set(db, key: SyncCheckpoints.keyDeviceId, value: request.deviceId)
         try SyncHlcObserver.withTransactionObserver({ clock.observe($0) }) {
-          try hydrate(db, envelopes: request.envelopes, clock: clock, deviceId: request.deviceId)
+          let parsing = JSONParseSession()
+          defer { parsing.finish() }
+          try parsing.withScope {
+            try hydrate(db, envelopes: request.envelopes, clock: clock, deviceId: request.deviceId)
+          }
         }
         if let timezone = fallbackTimezone,
           !request.envelopes.contains(where: {
