@@ -1758,7 +1758,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## TaskVisualizationKit e11b142e561158e9a8a6e7693eb0d128772560ac
+## TaskVisualizationKit 1872b87ca5fb433617f281e39e929a29ddec650d
 
 - Repository: https://github.com/davidpovarsky/task-visualization-kit.git
 - License: MIT
