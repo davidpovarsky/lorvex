@@ -155,7 +155,11 @@ public struct MobileTaskWorkspaceView: View {
             .toolbar {
               ToolbarItem(placement: .cancellationAction) {
                 Button(MobileTaskWorkspaceCopy.close) {
-                  store.navigateAfterSavingRichContent { sheet = nil }
+                  store.navigateAfterSavingRichContent {
+                    guard scope.isCurrent(in: store), sheetScope == scope,
+                      sheet?.id == item.id else { return }
+                    sheet = nil
+                  }
                 }
                   .disabled(store.richContentSaveCoordinator.isCommitting)
                   .accessibilityIdentifier("lorvex.visual.detail.close")
@@ -170,9 +174,13 @@ public struct MobileTaskWorkspaceView: View {
       }
     }
     .alert(MobileTaskWorkspaceCopy.failed, isPresented: Binding(
-      get: { undoFailure != nil }, set: { if !$0 { undoFailure = nil } }
+      get: { undoFailure != nil && scope.isCurrent(in: store) && loadState.isActive(scope) },
+      set: { value in
+        if !value, scope.isCurrent(in: store), loadState.isActive(scope) { undoFailure = nil }
+      }
     )) {
       Button(MobileTaskWorkspaceCopy.close) {
+        guard scope.isCurrent(in: store), loadState.isActive(scope) else { return }
         if store.errorMessage == undoFailure { store.errorMessage = nil }
         undoFailure = nil
       }
