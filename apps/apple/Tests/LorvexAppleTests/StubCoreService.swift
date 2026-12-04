@@ -74,6 +74,7 @@ final class StubCoreService: @unchecked Sendable, LorvexCoreServicing, EnvelopeS
   /// value is captured before the gate suspends, modelling a stale read that
   /// completes after the window closes or changes generation.
   var loadTaskOverride: LorvexTask?
+  var loadTaskError: (any Error)?
   var loadTaskGate: (@Sendable () async -> Void)?
   var loadWeeklyReviewError: LorvexCoreError?
   var loadOverviewTaskListError: LorvexCoreError?
