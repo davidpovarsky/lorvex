@@ -144,11 +144,13 @@ const sharedHelper=process.env.LORVEX_HABIT_NATIVE_EXECUTABLE;
 const sharedHelperSha=process.env.LORVEX_HABIT_NATIVE_SHA256;
 const sharedEvidence=process.env.LORVEX_HABIT_NATIVE_EVIDENCE;
 const nativeOptions={skip:!sharedHelper,concurrency:false};
+const sharedSnapshotMode=process.env.LORVEX_HABIT_NATIVE_SNAPSHOT_MODE??'full';
+const projectedSnapshotScope='independent_tasks_for_habits_v1';
 const priorDay='2026-12-03',authoredCreated='2026-11-01T00:00:00.000Z';
 const authoredNote='שָׁלוֹם · العربية · 東京 🧭 e\u0301';
 let nativeFixtureNumber=0;
 
-function observeActualHelper({cohortSize=0,directory}){
+function observeActualHelper({cohortSize=0,directory,captureAccountRows}){
  const originalSpawn=childProcess.spawn,records=[],pending=[];
  let held=0,timer=null,barrierError=null;
  const killOwned=()=>{for(const r of records)if(r.child.exitCode===null&&r.child.signalCode===null)r.child.kill('SIGTERM');};
@@ -172,6 +174,8 @@ function observeActualHelper({cohortSize=0,directory}){
   child.stdin.end=function(...endArgs){
    const chunk=endArgs[0];
    record.input=chunk===undefined?Buffer.alloc(0):Buffer.isBuffer(chunk)?Buffer.from(chunk):Buffer.from(chunk,typeof endArgs[1]==='string'?endArgs[1]:'utf8');
+   // Observe the same account before forwarding; never select or rewrite input.
+   if(captureAccountRows)record.accountRows=captureAccountRows();
    if(held<cohortSize){
     held++;pending.push({record,stream:this,end,args:endArgs});
     if(!timer)timer=setTimeout(()=>{barrierError='Two actual helper requests did not rendezvous within 5 seconds';killOwned();},5000);
@@ -216,9 +220,11 @@ function observeActualHelper({cohortSize=0,directory}){
     if(directory){
      writeFileSync(join(directory,prefix+'.stdin.json'),r.input);
      writeFileSync(join(directory,prefix+'.stdout'),stdout);writeFileSync(join(directory,prefix+'.stderr'),stderr);
+     if(r.accountRows)writeFileSync(join(directory,prefix+'.account-rows.json'),JSON.stringify(r.accountRows,null,2)+'\n');
     }
     summary.push({pid:r.pid,executable:r.executable,argv:r.argv,exit:r.exit,signal:r.signal,closed:r.closed,
-     inputSha256:digest(r.input),forwardedSha256:r.forwardedSha256,stdoutSha256:digest(stdout),stderrSha256:digest(stderr)});
+     inputSha256:digest(r.input),forwardedSha256:r.forwardedSha256,stdoutSha256:digest(stdout),stderrSha256:digest(stderr),
+     ...(r.accountRows?{accountRowsSha256:digest(JSON.stringify(r.accountRows,null,2)+'\n'),accountRowsCount:r.accountRows.length}:{})});
    }
    const proof={actualExecutableSha256:sharedHelperSha,cohortSize,held,barrierError,cleanup,records:summary,
     scheduling:'Only paired cases hold two exact stdin buffers until two real children exist; no response is substituted.',timingAcceptance:false};
@@ -231,6 +237,7 @@ function observeActualHelper({cohortSize=0,directory}){
 
 async function actualNativeFixture(t,{value=2,target=3,note=authoredNote,skips=[],archived=false,persistent=false,cohortSize=0}={}){
  assert.ok(sharedHelper);assert.match(sharedHelperSha??'',/^[0-9a-f]{64}$/);
+ assert.ok(['full','projected'].includes(sharedSnapshotMode),'Choose an explicit full or projected snapshot test mode');
  assert.equal(digest(readFileSync(sharedHelper)),sharedHelperSha);
  const number=++nativeFixtureNumber;
  const directory=sharedEvidence?join(sharedEvidence,'case-'+number):mkdtempSync(join(tmpdir(),'lorvex-habit-native-'));
@@ -246,7 +253,8 @@ async function actualNativeFixture(t,{value=2,target=3,note=authoredNote,skips=[
   finally{if(previous===undefined)delete process.env.LORVEX_CANONICAL_CORE_EXECUTABLE;else process.env.LORVEX_CANONICAL_CORE_EXECUTABLE=previous;if(!sharedEvidence)rmSync(directory,{recursive:true,force:true});}
  });
  process.env.LORVEX_CANONICAL_CORE_EXECUTABLE=sharedHelper;
- observer=observeActualHelper({cohortSize,directory});
+ observer=observeActualHelper({cohortSize,directory,captureAccountRows:sharedSnapshotMode==='projected'?
+  ()=>app.store.all('SELECT * FROM entities WHERE account_id=? ORDER BY entity_type,entity_id',owner.id):undefined});
  const open=async()=>{
   const next=createCloudServer({dbFile,publicOrigin:'https://habit-integration.example.invalid/cloud',clock:()=>clock});
   app=next;closed=false;
@@ -286,13 +294,44 @@ async function actualNativeFixture(t,{value=2,target=3,note=authoredNote,skips=[
  const changes=cursor=>app.store.all('SELECT * FROM changes WHERE account_id=? AND seq>? ORDER BY seq',owner.id,cursor);
  const cursor=()=>app.store.get('SELECT coalesce(max(seq),0) AS n FROM changes WHERE account_id=?',owner.id).n;
  const foreignRows=()=>app.store.all('SELECT * FROM entities WHERE account_id=? ORDER BY entity_type,entity_id',foreign.id);
- const command=(action,key)=>rpc(action,{id:defaultId,date:day,request_id:key});
- return {owner,foreign,rpc,call,snapshot,raw,row,changes,cursor,foreignRows,command,observer,directory,
+  const command=(action,key)=>rpc(action,{id:defaultId,date:day,request_id:key});
+  const omittedTaskIds=new Set(),protectedTasks=new Map();
+  if(sharedSnapshotMode==='projected'){
+   // Original HTTP creation supplies the ordinary schema; this fixture names its
+   // sole omit candidate explicitly and never calls the production selector.
+   const {task}=await call('create_task',{title:'Independent task preserved through habit commands',list_id:'inbox'});
+   assert.match(task.id,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+   const stored=raw('task',task.id),payload=JSON.parse(stored.payload);
+   assert.equal(stored.operation,'upsert');assert.equal(stored.payload_schema_version,5);
+   assert.equal(payload.list_id,'inbox');assert.equal(Object.hasOwn(payload,'rich_content'),false);
+   omittedTaskIds.add(task.id);protectedTasks.set(task.id,stored);
+   writeFileSync(join(directory,'projection-protected-task.json'),JSON.stringify({task_id:task.id,row:stored},null,2)+'\n');
+  }
+  return {owner,foreign,rpc,call,snapshot,raw,row,changes,cursor,foreignRows,command,observer,directory,
   get store(){return app.store;},
   async restart(){assert.equal(persistent,true);await app.close();closed=true;app=await open();closed=false;},
   assertCalls(count){
    assert.equal(observer.records.length,count);observer.assertCohort();
-   for(const r of observer.records){const input=JSON.parse(r.input);assert.equal(input.command_contract,'habit_completion_v1');assert.equal(input.snapshot_scope,undefined);assert.equal(input.observed_versions,undefined);}
+    for(const r of observer.records){
+     const input=JSON.parse(r.input);assert.equal(input.command_contract,'habit_completion_v1');
+     if(sharedSnapshotMode==='full'){
+      assert.equal(input.snapshot_scope,undefined);assert.equal(input.observed_versions,undefined);
+     }else{
+      assert.equal(input.snapshot_scope,projectedSnapshotScope);
+      assert.ok(Array.isArray(r.accountRows),'Capture every original account row before stdin forwarding');
+      const rows=r.accountRows;
+      assert.ok(rows.every(row=>row.account_id===owner.id));
+      assert.deepEqual(input.observed_versions,rows.map(row=>row.version),'Preserve full ordered clocks, including multiplicity');
+      assert.equal(rows.filter(row=>row.entity_type==='task'&&omittedTaskIds.has(row.entity_id)).length,omittedTaskIds.size);
+      const expected=rows.filter(row=>!(row.entity_type==='task'&&omittedTaskIds.has(row.entity_id))).map(row=>({
+       entity_type:row.entity_type,entity_id:row.entity_id,operation:row.operation,version:row.version,
+       payload_schema_version:row.payload_schema_version,payload:row.payload,device_id:row.device_id}));
+      assert.deepEqual(Buffer.from(JSON.stringify(input.envelopes)),Buffer.from(JSON.stringify(expected)),
+       'Retain every other original wire row byte-for-byte and in order, including the rich task');
+      for(const task of rows.filter(row=>row.entity_type==='task'))assert.deepEqual(raw('task',task.entity_id),task);
+     }
+    }
+    for(const [id,stored] of protectedTasks)assert.deepEqual(raw('task',id),stored);
   }
  };
 }

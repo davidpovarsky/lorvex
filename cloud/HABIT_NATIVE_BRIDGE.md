@@ -242,3 +242,121 @@ This is functional local HTTP/account/storage evidence on the qualified
 x86_64 artifact. It does not establish natural-contention latency, a
 large-account deadline, Apple app integration, personal OAuth acceptance,
 ARM runtime behavior or a production/TestFlight release.
+
+
+## Projected HTTP composition (prepared)
+
+A separate test-only composition change is based on integrated source
+`a8deb71082ff8223dd3e335982e3804181dc8ca7`. It changes this document and the
+existing HTTP fixture only. The accepted native 54 tests, original full-snapshot
+HTTP nine, projection differential matrix and performance receipts remain
+separate evidence; none is rerun by this preparation.
+
+`LORVEX_HABIT_NATIVE_SNAPSHOT_MODE` has exactly two supported values. Its default,
+`full`, retains the original full-request assertions and performs no additional
+fixture write or account-capture query. Explicit `projected` requires
+`independent_tasks_for_habits_v1`; the fixture never accepts either form
+interchangeably.
+
+Before the existing case obtains its cursors or snapshots, projected mode
+creates one ordinary independent Inbox task through the actual authenticated
+HTTP `create_task` tool. Its generated task ID is the sole expected omission.
+The original task creator and schema projector supply the normal UUIDv4,
+current schema, omitted optional rich content, null recurrence fields and a
+complete canonical row. No
+second payload builder or production selection function is used by the
+expectation. The first case's existing rich task remains required: the original
+omission guard explicitly retains non-null `rich_content`. Every other account
+row is expected in the helper input unchanged.
+
+At each real helper's `stdin.end`, before forwarding its exact original buffer,
+the test captures the account's raw SQLite entity rows in the original
+`entity_type, entity_id` order. The two-request scheduling barrier, original
+five-second rendezvous and original 15-second product deadline are unchanged.
+For every invocation the assertions require the exact projected scope, the full
+ordered version array including multiplicity, and exact serialized wire bytes
+for all retained rows. They also require all captured task rows and the seeded
+independent task to remain unchanged after the habit operations. Raw account
+captures and their hashes are retained beside each actual stdin/stdout/stderr
+receipt. The capture is an observation, never a replacement request or response.
+
+All nine existing test bodies remain byte-identical, including their habit
+outcomes, authored-note and creation-time checks, account/rich protection,
+request receipts, deterministic parallel requests, checkpoint retry and durable
+reopen/replay assertions. The original seven baseline tests remain an exact
+prefix and are not included in this composition execution.
+
+The owned controller is a scoped adaptation of the previously reviewed HTTP
+runner. It binds this integrated source, the qualified `c230fb9f` helper, its
+`3a8784df` manifest and the original native/runtime acceptance receipts. It
+observes and, on failure, cleans only its recorded fresh process session,
+including descendant process groups within that same session. PID identity,
+start time and session checks remain required before any cleanup signal.
+
+Preparation and independent source/controller reviews were recorded before the
+single actual execution. The accepted composed result is recorded below; the
+original preparation receipts remain unchanged. The scope is functional
+HTTP-to-native composition, not a new helper build,
+natural-contention test, performance benchmark, Apple app or ARM acceptance,
+personal OAuth verification, production deployment or TestFlight release.
+
+
+### Actual projected composition result
+
+The single composed execution finished on 4 December 2026 at 17:22:10 UTC:
+**nine tests passed, zero failures, zero skips and zero cancellations**. The
+exact integrated base was `a8deb71082ff8223dd3e335982e3804181dc8ca7`, including
+the projected canonical bridge and current cloud read fixes. This acceptance is
+bound to that source; later product changes need their own interaction review.
+
+The unchanged nine outcome bodies launched 14 real helper processes. Thirteen
+returned their original successful protocol responses. The remaining invocation
+was the expected archived-habit refusal, followed in the same case by restoration
+and successful reuse of the request ID. All 14 helpers closed. The Node process
+was reaped with exit zero, no cleanup signal was required, and no member remained
+in the owned session. All 17 recorded helper/Node/controller/launch PIDs were
+also absent at the post-run check.
+
+Every one of the 14 captured account snapshots was checked against its original
+stdin. Each request omitted exactly the single ordinary task created by its
+fixture and retained all other rows, with exact payload bytes and full ordered
+version arrays. The first case's rich task was retained. Existing assertions
+proved protected task/account bytes, original completion/deletion/no-op behavior,
+request receipts, checkpoint retry, concurrent duplicate suppression and replay
+after SQLite reopen. No successful helper output was substituted.
+
+The phase binds 134 evidence files, 53 Node source files and all 338 original
+native source files, plus the helper, manifest and SwiftPM runtime resources.
+All bound sources and artifacts remained unchanged during execution.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Executed HTTP fixture | `2b9f59c22a6f02626681388f761cdcee3ea7fc124ef2834f57f579183621e3a2` |
+| Executed controller | `c38171158c7f81bf777ba1ec523c4d7549583f18e83acc6c71ba1f8854aecb6b` |
+| Actual nine-case result | `fa61b7c200526123aa9ef28f67fcaff2706bd33e93ae2d42e99bb7351a5af8b4` |
+| Original TAP log | `53e19cbf5dae166a1751a6c2be2661e7acdc65812b3b39729202945f298df9f5` |
+| All-capture/source/process verification | `3ec5d87f64b74484dc7dd0dd340057e7d0df17546ec26c51d1e6551977edb692` |
+| Independent fixture source review | `a7b6e95cd0d080f702f0cad2b9cc7e6f0baa9d5ced6986cfd5463709f6a92613` |
+| Independent controller source review | `6252e7bb554c7962bc3ceba8c9591e45f218aa5c28123fa90fb0c801892eb30c` |
+
+Before execution, source review corrected a new setup assertion that had expected
+literal null for optional rich content. Original `optionalRichContentPatch`
+returns an empty patch when no rich arguments are supplied, and schema 005 does
+not require `rich_content`; ordinary creation therefore omits that field. The
+final fixture asserts its exact absence. The non-null authored rich task remains
+retained by the original selector. The earlier prepared fixture/controller and
+the precise correction are preserved as **unexecuted source history**, not as a
+product RED result. No test body or product behavior was changed for this correction.
+
+The execution-bound documentation snapshot is
+`0a3aab294acb396498bf4444b4300385dce8bd250fc5260ae8859026511af6f3`;
+it is preserved separately before this outcome-only update. Evidence is in the
+`lorvex-habit-http-projection-ffe07f-20261204` directory, phase
+`actual-native-projected1`, with raw account captures beside each helper's original
+stdin/stdout/stderr.
+
+This is local functional composition with synthetic accounts and the qualified
+x86_64 original engine. The earlier 54-test native gate, full-snapshot HTTP nine,
+projection differential matrix and load measurements are reused as separate
+prerequisites. This run makes no new performance, natural-contention, Apple app,
+ARM, personal OAuth, production or TestFlight claim.
