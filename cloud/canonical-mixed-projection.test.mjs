@@ -20,7 +20,7 @@ async function compare(rows,action,id,normalize=semantic){
 test('typed closure retains both dependency endpoints, soft review links and all non-task graphs',()=>{
  const {rows,t}=canonicalMixedFixture(),p=canonicalSnapshot(rows,'start_task',t[0]);
  assert.equal(p.snapshot_scope,'independent_tasks_v2');
- assert.deepEqual(p.envelopes,rows.filter(row=>!t.slice(10).includes(row.entity_id)));
+ assert.deepEqual(p.envelopes,rows.filter(row=>![t[8],...t.slice(10)].includes(row.entity_id)));
  assert.deepEqual(p.observed_versions,rows.map(row=>row.version));
  for(const row of rows.filter(row=>row.entity_type!=='task'))assert.ok(p.envelopes.includes(row));
 });
