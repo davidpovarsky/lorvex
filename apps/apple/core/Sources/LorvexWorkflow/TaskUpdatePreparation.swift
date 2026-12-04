@@ -166,6 +166,13 @@ public enum TaskUpdatePreparation {
     try validateNullableStringLength(
       update.rawInput.value, fieldName: "raw_input",
       maxLen: ValidationLimits.maxShortTextLength)
+    // Keep each field's original limits above; Apply also rejects nonempty
+    // metadata with no visible content after the original Unicode sanitizer.
+    for (field, value) in [("ai_notes", update.aiNotes.value), ("raw_input", update.rawInput.value)] {
+      if let value, !value.isEmpty, ValidationText.isVisuallyEmpty(value) {
+        throw ValidationError.empty(field)
+      }
+    }
 
     let richContent = try update.richContent.tryMap(RichContentDocument.canonicalJSON)
     if update.body.isSetOrClear || update.aiNotes.isSetOrClear || richContent.isSetOrClear {
