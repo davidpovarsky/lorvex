@@ -324,9 +324,9 @@ enum MobileTaskOverviewCopy {
       table: "Localizable", bundle: MobileL10n.bundle)
   }
   static func sample(shown: Int, total: Int) -> String {
-    String(format: String(localized: "hanlin.dashboard.sample",
-      defaultValue: "Tasks shown: %1$lld of %2$lld",
-      table: "Localizable", bundle: MobileL10n.bundle), locale: Locale.current, Int64(shown), Int64(total))
+    String(localized: "hanlin.dashboard.sample",
+      defaultValue: "Tasks shown: \(shown) of \(total)",
+      table: "Localizable", bundle: MobileL10n.bundle)
   }
   static var partial: String {
     String(localized: "hanlin.dashboard.partial", defaultValue: "Charts and groups use the tasks shown.",
