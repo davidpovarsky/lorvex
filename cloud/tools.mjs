@@ -40,7 +40,7 @@ const definitions=[
   ['remove_dependency','Remove a prerequisite using the canonical task workflow',true,{...commonID,depends_on_id:str(128),request_id:str(128)},['id','depends_on_id']],
   ['delete_task','Move a task to Trash using the canonical archive workflow. The task remains recoverable in Lorvex.',true,{...commonID,request_id:str(128)},['id']],
   ['plan_task','Schedule a task for a date',true,{...commonID,date:str(10),request_id:str(128)},['id','date']],
-  ['create_event','Create a Lorvex calendar event',true,{title:str(500),start_date:str(10),end_date:str(10),start_time:str(8),end_time:str(8),all_day:field('boolean'),location:nullable(500),notes:nullable(8000),request_id:str(128)},['title','start_date']],
+  ['create_event','Create a Lorvex calendar event. Set all_day=true for an all-day event; otherwise start_time is required. A timed event ending after start_date also requires end_time.',true,{title:str(500),start_date:str(10),end_date:str(10),start_time:str(8),end_time:str(8),all_day:field('boolean'),location:nullable(500),notes:nullable(8000),request_id:str(128)},['title','start_date']],
   ['create_list','Create a Lorvex task list',true,{name:str(150),description:nullable(3000),request_id:str(128)},['name']],
   ['complete_habit','Record a habit completion on a date',true,{...commonID,date:str(10),request_id:str(128)},['id','date']],
   ['uncomplete_habit','Clear a habit completion on a date',true,{...commonID,date:str(10),request_id:str(128)},['id','date']]
@@ -260,12 +260,21 @@ function invokeValidatedTool(store,accountId,name,args) {
     answer={list:store.writeEntity(accountId,'list',id,entity,'upsert',requestId,name).entity};
   } else if(name==='create_event'){
     const start=validDay(args.start_date),end=validDay(args.end_date??args.start_date);
-    for(const t of [args.start_time,args.end_time])if(t!==undefined&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(t))throw new CloudError(422,'invalid_time');
+    // Match the original native MCP boundary: explicit all-day events discard
+    // clocks; otherwise CalendarEventTiming requires a start and a valid span.
+    const allDay=args.all_day??false;
+    const startTime=allDay?null:args.start_time??null,endTime=allDay?null:args.end_time??null;
+    for(const t of [startTime,endTime])if(t!==null&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(t))throw new CloudError(422,'invalid_time');
     if(end<start)throw new CloudError(422,'invalid_date_range');
+    if(!allDay){
+      if(startTime===null)throw new CloudError(422,'missing_start_time');
+      if(end>start&&endTime===null)throw new CloudError(422,'missing_end_time');
+      if(end===start&&endTime!==null&&endTime<startTime)throw new CloudError(422,'invalid_time_range');
+    }
     const id=randomUUID(),date=now();
     const entity={
-      id,title:args.title,start_date:start,end_date:end,start_time:args.start_time??null,
-      end_time:args.end_time??null,all_day:args.all_day??false,
+      id,title:args.title,start_date:start,end_date:end,start_time:startTime,
+      end_time:endTime,all_day:allDay,
       location:args.location??null,description:args.notes??null,event_type:'event',
       recurrence:null,created_at:date,updated_at:date
     };
