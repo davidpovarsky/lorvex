@@ -310,6 +310,12 @@ function invokeValidatedTool(store,accountId,name,args) {
     if(name==='start_task')Object.assign(patch,{status:'in_progress'});
     if(name==='pause_task')Object.assign(patch,{status:'open'});
     if(name==='plan_task'){patch.planned_date=validDay(args.date);}
+    // Original TaskRepo.Write binds a planned time to its day.
+    if(Object.hasOwn(patch,'planned_date')&&
+       (patch.planned_date===null||patch.planned_date!==old.planned_date)){
+      patch.planned_start_minutes=null;
+      patch.planned_end_minutes=null;
+    }
     answer={task:taskFor(hydrateTask(writeTask(args.id,{...old,...patch})))};
   } else if(name==='create_list'){
     const id=randomUUID(),date=now();
