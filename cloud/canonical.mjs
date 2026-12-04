@@ -11,6 +11,7 @@ const MAX_ENTITIES=50000;
 // recognized non-task graph and every task it references; omit only proven
 // independent plain task roots. This inventory is pinned to payload schema 005.
 const SNAPSHOT_SCOPE='independent_tasks_v2';
+const HABIT_SNAPSHOT_SCOPE='independent_tasks_for_habits_v1';
 const PROJECTION_SCHEMA_VERSION=5;
 const PROJECTABLE_KINDS=new Set(['task','list','preference','tag','task_tag',
   'task_dependency','task_calendar_event_link','task_delegation','task_reminder',
@@ -24,6 +25,7 @@ const TASK_REFERENCES=new Map([
   ['task_reminder',['task_id']],['task_checklist_item',['task_id']]
 ]);
 const LIFECYCLE_ACTIONS=new Set(['start_task','pause_task','complete_task','cancel_task','reopen_task']);
+const HABIT_ACTIONS=new Set(['complete_habit','uncomplete_habit']);
 const RECURRENCE_FIELDS=['recurrence','recurrence_group_id','canonical_occurrence_date',
   'recurrence_instance_key','recurrence_successor_id','spawned_from','spawned_from_version'];
 
@@ -148,9 +150,20 @@ function checklistComponentsAreIndependent(action,target,payload){
 }
 
 export function canonicalSnapshot(rows,action,id){
+  return selectCanonicalSnapshot(rows,action,id,false);
+}
+
+export function canonicalHabitSnapshot(rows,action,id){
+  return selectCanonicalSnapshot(rows,action,id,true);
+}
+
+function selectCanonicalSnapshot(rows,action,id,habit){
   const full={envelopes:rows};
-  if(!LIFECYCLE_ACTIONS.has(action)||SCHEMA_VERSION!==PROJECTION_SCHEMA_VERSION)return full;
-  const parsed=new Map(),requiredTaskIds=new Set([id]),taskIds=new Set(),checklists=[],lists=new Map();
+  if(!(habit?HABIT_ACTIONS:LIFECYCLE_ACTIONS).has(action)||SCHEMA_VERSION!==PROJECTION_SCHEMA_VERSION)return full;
+  // The original shared habit command reads only the retained habit graph.
+  // An equal textual task ID is not a relationship to the habit being changed.
+  // Keep the same original Apply/recurrence/repair closure and omission guards.
+  const parsed=new Map(),requiredTaskIds=new Set(habit?[]:[id]),taskIds=new Set(),checklists=[],lists=new Map();
   try{
     for(const row of rows){
       if(!PROJECTABLE_KINDS.has(row.entity_type)||
@@ -209,7 +222,7 @@ export function canonicalSnapshot(rows,action,id){
     const selected=rows.filter(row=>row.entity_type==='task'? !omittedTaskIds.has(row.entity_id):
       !optionalChecklists.has(row)||!omittedTaskIds.has(optionalChecklists.get(row)));
     if(selected.length===rows.length)return full;
-    return {envelopes:selected,snapshot_scope:SNAPSHOT_SCOPE,
+    return {envelopes:selected,snapshot_scope:habit?HABIT_SNAPSHOT_SCOPE:SNAPSHOT_SCOPE,
       observed_versions:rows.map(row=>row.version)};
   }catch{return full;}
 }
@@ -308,7 +321,7 @@ async function executeCanonicalCommand(store,accountId,action,args,{execute,habi
       const rows=store.all('SELECT * FROM entities WHERE account_id=? ORDER BY entity_type,entity_id LIMIT ?',accountId,MAX_ENTITIES+1);
       if(rows.length>MAX_ENTITIES)throw new CloudError(413,'canonical_snapshot_too_large');
       return {seq:checkpoint(store,accountId),input:{
-        ...canonicalSnapshot(rows.map(row=>store.wire(row)),action,args.id),action,arguments:parameters,
+        ...(habit?canonicalHabitSnapshot:canonicalSnapshot)(rows.map(row=>store.wire(row)),action,args.id),action,arguments:parameters,
         device_id:'lorvex-cloud-server',now:new Date(store.clock()).toISOString(),timezone:account.timezone,
         ...(habit?{command_contract:HABIT_COMMAND_CONTRACT}:{})
       }};
