@@ -10,11 +10,58 @@ import LorvexWorkflow
 /// the returned outbox against its account snapshot revision.
 public enum NativeExecutor {
   public static func execute(_ request: NativeRequest) throws -> NativeResponse {
+    try validateLimits(request)
+    let taskId = try TaskId.parse(request.arguments.id).get()
+    return try executeCanonical(
+      request,
+      projectedScopes: ["independent_tasks_v1", "independent_tasks_v2"],
+      projectedActions: ["start_task", "pause_task", "complete_task", "cancel_task", "reopen_task"],
+      operation: { db, now, session in
+        try applyAction(db, request: request, taskId: taskId, now: now, session: session)
+      },
+      response: { db, envelopes, changed in
+        let payload = try OutboxEnqueue.readEntityPayloadSnapshot(
+          db, entityType: EntityName.task, entityId: taskId.rawValue)
+        return NativeResponse(envelopes: envelopes,
+          result: .init(task: payload), changed: changed,
+          snapshotScope: request.snapshotScope)
+      })
+  }
+
+  /// Additive habit entry; task callers keep their original typed result.
+  public static func executeHabit(_ request: NativeRequest) throws -> NativeHabitResponse {
+    try validateLimits(request)
+    let command = try NativeHabitOperations.command(for: request)
+    return try executeCanonical(
+      request,
+      projectedScopes: ["independent_tasks_for_habits_v1"],
+      projectedActions: NativeHabitOperations.actions,
+      operation: { db, now, session in
+        try NativeHabitOperations.apply(
+          db, command: command, session: session, deviceId: request.deviceId, now: now)
+      },
+      response: { _, envelopes, changed in
+        NativeHabitResponse(
+          commandContract: NativeHabitOperations.commandContract,
+          envelopes: envelopes,
+          result: .init(habitId: command.habitId, date: command.date),
+          changed: changed, snapshotScope: request.snapshotScope)
+      })
+  }
+
+  private static func validateLimits(_ request: NativeRequest) throws {
     guard request.deviceId.utf8.count <= SyncEnvelope.maxEnvelopeDeviceIdLen,
       !request.deviceId.isEmpty, request.envelopes.count <= 100_000 else {
       throw NativeError.invalidRequest("device identity or snapshot limit")
     }
-    let taskId = try TaskId.parse(request.arguments.id).get()
+  }
+
+  /// One original hydration, clock, outbox and retry path for both typed entries.
+  private static func executeCanonical<Response>(
+    _ request: NativeRequest, projectedScopes: [String], projectedActions: [String],
+    operation: (Database, String, HlcSession) throws -> Bool,
+    response: (Database, [SyncEnvelope], Bool) throws -> Response
+  ) throws -> Response {
     guard let timestamp = SyncTimestamp.parse(request.now ?? SyncTimestampFormat.syncTimestampNow()),
       timestamp.date.timeIntervalSince1970 >= 0 else {
       throw NativeError.invalidRequest("now must be an RFC3339 UTC timestamp")
@@ -35,8 +82,8 @@ public enum NativeExecutor {
     var snapshotHighWatermark: Hlc?
     var projectedClockRequiresReconciliation = false
     if let scope = request.snapshotScope {
-      guard ["independent_tasks_v1", "independent_tasks_v2"].contains(scope),
-        ["start_task", "pause_task", "complete_task", "cancel_task", "reopen_task"].contains(request.action),
+      guard projectedScopes.contains(scope),
+        projectedActions.contains(request.action),
         let versions = request.observedVersions,
         versions.count >= request.envelopes.count, versions.count <= 100_000 else {
         throw NativeError.invalidRequest("invalid projected snapshot clock context")
@@ -120,8 +167,7 @@ public enum NativeExecutor {
       do {
         return try store.writer.write { db in
           try SyncHlcObserver.withTransactionObserver({ clock.observe($0) }) {
-            let changed = try applyAction(db, request: request, taskId: taskId,
-              now: now, session: session)
+            let changed = try operation(db, now, session)
             var envelopes: [SyncEnvelope] = []
             var cursor: Int64?
             while true {
@@ -144,11 +190,7 @@ public enum NativeExecutor {
                 throw NativeError.incompleteSnapshot("canonical output validation failed")
               }
             }
-            let payload = try OutboxEnqueue.readEntityPayloadSnapshot(
-              db, entityType: EntityName.task, entityId: taskId.rawValue)
-            return NativeResponse(envelopes: envelopes,
-              result: .init(task: payload), changed: changed || !envelopes.isEmpty,
-              snapshotScope: request.snapshotScope)
+            return try response(db, envelopes, changed || !envelopes.isEmpty)
           }
         }
       } catch {
