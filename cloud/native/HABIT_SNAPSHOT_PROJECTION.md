@@ -193,9 +193,10 @@ separate 29 native differential comparisons.
 
 The original plan sought an uncontended window. The actual window was an
 explicitly shared development-host sample: the independent original ARM job
-continued. The runner required at least 50% measured CPU idle, 4 GiB available
-memory and 3 GiB free disk before each case. Actual admission showed about
-71–73% idle CPU and more than 12 GB available memory. Per-second CPU, memory
+continued. The runner required an `idle_percent` admission metric of at least 50%,
+4 GiB available memory and 3 GiB free disk before each case. This Linux
+metric is explicitly CPU idle plus iowait, not pure idle CPU. Actual admission
+showed about 71–73% in that metric and more than 12 GB available memory. Per-second CPU, memory
 and pressure observations are retained; pressure was not uniformly zero.
 These observations therefore do not qualify as uncontended or production
 benchmark acceptance.
@@ -252,8 +253,8 @@ apart from the required scope acknowledgement. A timed-out full path remains
 censored and cannot supply a successful output comparison.
 
 The first corrected attempt ended at 2026-12-04 15:42:21 UTC with
-`PARTIAL_ADMISSION_BLOCKED`: measured CPU idle was 0%, below the unchanged
-50% requirement. Available memory was 11,984,773,120 bytes and free disk was
+`PARTIAL_ADMISSION_BLOCKED`: the measured idle-plus-iowait metric was 0%,
+below the unchanged 50% admission requirement. Available memory was 11,984,773,120 bytes and free disk was
 11,679,748,096 bytes. No benchmark Node process or native helper was launched;
 zero corrected cases ran. The supervisor is absent. That blocked attempt is
 retained separately from the later admitted phase below. No native 54-test
@@ -289,8 +290,9 @@ request-replay and foreign-refusal assertions. The full timed-out request
 left all persistent rows unchanged and passed reopen/integrity assertions.
 
 The original ARM build/test job was already terminal for this phase. Actual
-per-case admission samples ranged from 63.0% to 97.481% CPU idle; the original
-memory and disk guards also passed. Per-second pressure observations remain
+per-case admission samples ranged from 63.0% to 97.481% for the controller's
+`idle_percent` metric, which sums CPU idle and iowait. That range is not pure
+idle CPU. The original memory and disk guards also passed. Per-second pressure observations remain
 part of the receipt, including nonzero memory and I/O pressure. These are
 single synthetic observations on a shared development host. The controlled
 input checks do not turn them into an uncontended benchmark, repeated latency
