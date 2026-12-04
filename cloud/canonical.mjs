@@ -35,11 +35,22 @@ const taskKeys=new Set([...taskContract.operations.upsert.required_keys,
   ...taskContract.operations.upsert.optional_keys]);
 const canonicalHlc=/^\d{13}_\d{4}_[0-9a-f]{16}$/;
 const canonicalUuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const loneSurrogate=/[\uD800-\uDFFF]/u;
+function omissionEnvelopeIsLossless(row,payload){
+  // Original SyncEnvelope bounds device IDs by UTF-8 bytes, and its JSON
+  // parser preserves numeric spelling and scans discarded duplicate values.
+  // Keep noncanonical/ambiguous encodings for that original parser. Current
+  // admitted task/checklist payloads are flat; never invent a second parser.
+  return Buffer.byteLength(row.device_id)<=128&&!loneSurrogate.test(row.device_id)&&
+    row.payload===JSON.stringify(payload)&&Object.entries(payload).every(([key,value])=>
+      !loneSurrogate.test(key)&&(value===null||typeof value==='number'||typeof value==='boolean'||
+      (typeof value==='string'&&!loneSurrogate.test(value))));
+}
 function plainTaskCanBeOmitted(row,payload){
   // The original recurrence engine can address a detached successor solely by
   // its reserved deterministic UUIDv8 identity, without an explicit lineage FK.
   // Keep that entire namespace; never duplicate native successor-ID generation.
-  if(row.operation!=='upsert'||row.entity_id[14]==='8')return false;
+  if(row.operation!=='upsert'||row.entity_id[14]==='8'||!omissionEnvelopeIsLossless(row,payload))return false;
   if(row.payload_schema_version!==PROJECTION_SCHEMA_VERSION||payload.version!==row.version||
      payload.id!==row.entity_id||payload.list_id!=='inbox'||payload.rich_content!=null||
      RECURRENCE_FIELDS.some(key=>payload[key]!=null)||
@@ -96,8 +107,8 @@ function plainTaskCanBeOmitted(row,payload){
 const checklistContract=payloadContract.entities.task_checklist_item;
 const checklistKeys=new Set(checklistContract.operations.upsert.required_keys);
 function plainChecklistCanBeOmitted(row,payload){
-  if(row.operation!=='upsert'||row.payload_schema_version!==PROJECTION_SCHEMA_VERSION||
-     payload.id!==row.entity_id||payload.version!==row.version||
+  if(row.operation!=='upsert'||!omissionEnvelopeIsLossless(row,payload)||
+     row.payload_schema_version!==PROJECTION_SCHEMA_VERSION||payload.id!==row.entity_id||payload.version!==row.version||
      checklistContract.operations.upsert.required_keys.some(key=>!(key in payload))||
      Object.keys(payload).some(key=>!checklistKeys.has(key)))return false;
   for(const [key,value] of Object.entries(payload)){

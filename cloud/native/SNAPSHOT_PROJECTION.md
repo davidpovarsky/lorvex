@@ -119,8 +119,9 @@ The corrected v2 helper initially passed 16 native tests. The subsequent
 validation memo and SQL statement reuse checkpoint passed 27 native tests.
 The component selector uses that unchanged, immutable helper; it does not
 rebuild or replace the original engine. Current gateway verification passed
-37 tests with no skips, including 40 additional full-versus-projected native
-comparisons for the component expansion. Checks cover mixed graphs,
+44 tests with no skips, including 40 component and 33 wire-specific
+full-versus-projected native comparisons. See PROJECTION_WIRE_GUARD.md for the
+preserved wire counterexamples and conservative correction. Checks cover mixed graphs,
 incoming/outgoing dependency cancellation, tag-name convergence repairs,
 recurrence children, malformed records, missing hard/soft references,
 operationally unusable clocks, detached successor identities, full-account
@@ -179,7 +180,10 @@ All earlier failure receipts remain preserved.
 | 5,000 | Checklist on every task | start / pause / complete | 3 / 10,001 | 301–335 ms | 589–825 ms |
 | 10,000 | Checklist on every task | start / pause / complete | 3 / 20,001 | 463–717 ms | 1,087–1,552 ms |
 
-All 12 actions used the unchanged 15,000 ms helper deadline. Maximum input was
+These 12 measurements bind the component checkpoint before the subsequent
+wire-eligibility correction. The corrected selector produces exactly the same
+selection for these frozen inputs; new combined-source timing is recorded
+separately. All 12 actions used the unchanged 15,000 ms helper deadline. Maximum input was
 762,710 bytes, including all 20,001 original clocks. Protected entity bytes and
 foreign accounts remained unchanged after every action; replay did not spawn a
 helper. All four persisted databases reopened with equal complete logical
