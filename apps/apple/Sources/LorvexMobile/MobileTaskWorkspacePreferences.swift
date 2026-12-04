@@ -143,6 +143,7 @@ public final class MobileTaskWorkspacePreferences {
     guard previous.isWritable,
       isActive(previous.scope, generation: previous.accountGeneration),
       Self.isValid(zoom: proposed.timelineViewport.zoom, centerDate: proposed.timelineViewport.centerDate),
+      StoredCalendar(proposed.calendarPresentation).isValid,
       let current = read(previous.scope)
     else { return false }
 
@@ -154,8 +155,11 @@ public final class MobileTaskWorkspacePreferences {
     let lanes = current.collapsedLaneIDs.subtracting(expanded).union(collapsed)
     let viewport = proposed.timelineViewport == old.timelineViewport
       ? current.timelineViewport : proposed.timelineViewport
+    let calendar = Self.mergingCalendar(
+      proposed.calendarPresentation, from: old.calendarPresentation,
+      into: current.calendarPresentation)
     let next = TaskWorkspacePresentationState(
-      collapsedLaneIDs: lanes, timelineViewport: viewport)
+      collapsedLaneIDs: lanes, timelineViewport: viewport, calendarPresentation: calendar)
 
     guard next != current else {
       if current != old { changeID = UUID() }
@@ -164,7 +168,8 @@ public final class MobileTaskWorkspacePreferences {
     let record = Record(
       formatVersion: 1, collapsedLaneIDs: next.collapsedLaneIDs.sorted(),
       timelineViewport: StoredViewport(
-        zoom: next.timelineViewport.zoom, centerDate: next.timelineViewport.centerDate))
+        zoom: next.timelineViewport.zoom, centerDate: next.timelineViewport.centerDate),
+      calendarPresentation: StoredCalendar(next.calendarPresentation))
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys]
     guard let data = try? encoder.encode(record) else { return false }
@@ -184,10 +189,34 @@ public final class MobileTaskWorkspacePreferences {
     let centerDate: Date?
   }
 
+  private struct StoredCalendar: Codable {
+    let displayMode: TaskTimelineDisplayMode
+    let span: TaskCalendarSpan
+    let visibleDate: Date?
+    let selectedDate: Date?
+
+    init(_ value: TaskCalendarPresentationState) {
+      displayMode = value.displayMode
+      span = value.span
+      visibleDate = value.visibleDate
+      selectedDate = value.selectedDate
+    }
+
+    var presentation: TaskCalendarPresentationState {
+      .init(displayMode: displayMode, span: span,
+        visibleDate: visibleDate, selectedDate: selectedDate)
+    }
+
+    var isValid: Bool {
+      presentation.visibleDate == visibleDate && presentation.selectedDate == selectedDate
+    }
+  }
+
   private struct Record: Codable {
     let formatVersion: Int
     let collapsedLaneIDs: [String]
     let timelineViewport: StoredViewport
+    let calendarPresentation: StoredCalendar?
   }
 
   private func read(_ scope: Scope) -> TaskWorkspacePresentationState? {
@@ -196,18 +225,44 @@ public final class MobileTaskWorkspacePreferences {
     // nested fields. The original defaults object is never rewritten on read.
     guard let data = object as? Data,
       let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-      Set(json.keys) == ["formatVersion", "collapsedLaneIDs", "timelineViewport"],
+      Set(json.keys).isSuperset(of: ["formatVersion", "collapsedLaneIDs", "timelineViewport"]),
+      Set(json.keys).isSubset(of: [
+        "formatVersion", "collapsedLaneIDs", "timelineViewport", "calendarPresentation"]),
       let viewportJSON = json["timelineViewport"] as? [String: Any],
       Set(viewportJSON.keys).isSubset(of: ["zoom", "centerDate"]),
+      Self.hasKnownCalendarFields(json["calendarPresentation"]),
       let record = try? JSONDecoder().decode(Record.self, from: data),
       record.formatVersion == 1,
       Set(record.collapsedLaneIDs).count == record.collapsedLaneIDs.count,
+      record.calendarPresentation?.isValid ?? true,
       Self.isValid(zoom: record.timelineViewport.zoom, centerDate: record.timelineViewport.centerDate)
     else { return nil }
     let viewport = TaskTimelineViewport(
       zoom: record.timelineViewport.zoom, centerDate: record.timelineViewport.centerDate)
     return TaskWorkspacePresentationState(
-      collapsedLaneIDs: Set(record.collapsedLaneIDs), timelineViewport: viewport)
+      collapsedLaneIDs: Set(record.collapsedLaneIDs), timelineViewport: viewport,
+      calendarPresentation: record.calendarPresentation?.presentation ?? .init())
+  }
+
+  private static func hasKnownCalendarFields(_ value: Any?) -> Bool {
+    guard let value else { return true }
+    guard let json = value as? [String: Any] else { return false }
+    return Set(json.keys).isSuperset(of: ["displayMode", "span"])
+      && Set(json.keys).isSubset(of: ["displayMode", "span", "visibleDate", "selectedDate"])
+  }
+
+  /// Each calendar control changes one field. A stale sheet binding must not
+  /// discard the embedded card's navigation or display choice.
+  private static func mergingCalendar(
+    _ proposed: TaskCalendarPresentationState,
+    from old: TaskCalendarPresentationState,
+    into current: TaskCalendarPresentationState
+  ) -> TaskCalendarPresentationState {
+    .init(
+      displayMode: proposed.displayMode == old.displayMode ? current.displayMode : proposed.displayMode,
+      span: proposed.span == old.span ? current.span : proposed.span,
+      visibleDate: proposed.visibleDate == old.visibleDate ? current.visibleDate : proposed.visibleDate,
+      selectedDate: proposed.selectedDate == old.selectedDate ? current.selectedDate : proposed.selectedDate)
   }
 
   private static func isValid(zoom: Double, centerDate: Date?) -> Bool {
