@@ -132,6 +132,8 @@ final class TaskWorkspaceCalendarPersistenceTests: XCTestCase {
             let title = hebrew ? "בדיקת לוח שנה \(letter) \(token)" : "Calendar acceptance \(letter) \(token)"
             let task = try createTask(title, in: app)
             tasks.append(task)
+            receipt["tasks"] = tasks.map(\.json)
+            try persist()
             try changeDatePresence(true, action: app.buttons["task-workspace.date.\(task.id)"],
                                    save: true, in: app)
             try require(logicalToday() == receipt["expectedLogicalDay"] as? String,
