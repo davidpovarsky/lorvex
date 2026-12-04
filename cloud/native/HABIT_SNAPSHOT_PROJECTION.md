@@ -25,8 +25,10 @@ actually exercised on 2026-12-04. Its product and test files remain unchanged:
   5,000- and 10,000-task fixtures using the same qualified native executable.
   A later independent review found different setup timestamps in the three
   added habit rows. These observations do not qualify as identical-input
-  paired performance results. The corrected fixture is prepared; its first
-  admission attempt ran zero cases because the CPU capacity guard failed.
+  paired performance results. The corrected fixture's first admission ran
+  zero cases because the CPU capacity guard failed. A later admitted phase
+  recorded all four fixed-input cases and passed explicit paired-identity
+  checks. Its separate observations are recorded below.
 - These results do not establish Apple service/UI acceptance, ARM or Oracle
   behavior, deployment, or production availability. The Apple reference gate
   remains a separate required dependency.
@@ -253,9 +255,51 @@ The first corrected attempt ended at 2026-12-04 15:42:21 UTC with
 `PARTIAL_ADMISSION_BLOCKED`: measured CPU idle was 0%, below the unchanged
 50% requirement. Available memory was 11,984,773,120 bytes and free disk was
 11,679,748,096 bytes. No benchmark Node process or native helper was launched;
-zero corrected cases ran. The supervisor is absent. The strict paired result
-remains pending a new admitted execution window. No native 54-test gate or
-29-comparison differential gate is repeated for this fixture-only correction.
+zero corrected cases ran. The supervisor is absent. That blocked attempt is
+retained separately from the later admitted phase below. No native 54-test
+gate or 29-comparison differential gate was repeated for this fixture-only
+correction.
+
+
+### Phase 3: actual fixed-input observations
+
+Phase 3 started at 2026-12-04 16:08:21 UTC and ended at 16:09:25 UTC. Its
+controller differs from the prior controller only in its new evidence path.
+All four cases were recorded, and its explicit paired-identity assertions
+passed. The original task fixtures, added wire envelopes and complete account
+fixture hashes match within each size. Command fields, retained raw envelopes
+and the full ordered version sequence match. The successful 5,000-task native
+responses are equal after removing only the required scope acknowledgement;
+their embedded payload strings remain exact.
+
+| Tasks | Path | Gateway command | Native boundary | Input entities | Input bytes | Outcome |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| 5,000 | Full account | 10,244.070 ms | 10,142.085 ms | 5,004 | 6,981,241 | Success |
+| 5,000 | Projected | 948.629 ms | 462.425 ms | 4 | 192,576 | Success |
+| 10,000 | Full account | Original 15-second timeout | Censored | 10,004 | 13,971,241 | Rejected; persistent state unchanged |
+| 10,000 | Projected | 1,154.852 ms | 334.753 ms | 4 | 382,576 | Success |
+
+The 10,000-task full path returned its timeout error at 15,414.322 ms including
+termination overhead. It has no completed native response for comparison and
+is not a completed-operation latency. The controller explicitly records that
+limitation. Both projected requests retain all 5,004 or 10,004 ordered clocks.
+Each successful case produced the original two envelopes and passed the
+protected-row, foreign-account, durable-reopen, integrity, foreign-key,
+request-replay and foreign-refusal assertions. The full timed-out request
+left all persistent rows unchanged and passed reopen/integrity assertions.
+
+The original ARM build/test job was already terminal for this phase. Actual
+per-case admission samples ranged from 63.0% to 97.481% CPU idle; the original
+memory and disk guards also passed. Per-second pressure observations remain
+part of the receipt, including nonzero memory and I/O pressure. These are
+single synthetic observations on a shared development host. The controlled
+input checks do not turn them into an uncontended benchmark, repeated latency
+distribution, Oracle result or device acceptance.
+
+All four owned Node process groups were reaped with exit 0, no cleanup signals
+and no remaining descendants; the supervisor is absent. The full timeout is
+still a rejected product outcome, even though the measurement harness correctly
+recorded it. Independent final evidence review remains a separate seal step.
 
 This change still reads and inspects the full account in Node and sends every
 ordered clock. It does not make input size or CPU cost constant. Dense graphs,
@@ -310,6 +354,20 @@ Terminal results retained for the unchanged `18bb30ae` product/test source:
   `9a3019a06cda85d5bce790ee28b53eb6b7dfba5f9565dc842e72926b0aad1168`.
 - Zero-case admission result `habit-large-phase2/result.json`: SHA256
   `b7e9553005403cf274ae8104bcadb89e1df3d0e0625d77e31b2424dc975f3cbe`.
+- Actual fixed-input phase `habit-large-phase3/result.json`: SHA256
+  `25a83b00d9c6d7ecab26dc8eba030b38af930c1d31126e400f8ddbff61299afa`.
+  Four cases recorded; paired input identity passed; terminal 16:09:25 UTC.
+- Phase 3 controller SHA256:
+  `84169a7b5d34c5e16915d3ff06930d87703126bd636f91e3227dbf70e8bee841`.
+  Only the phase path differs from the prior controller.
+- Phase 3 preparation and dispatch SHA256:
+  `9f6d7444b070eb8c1da2148ea7b406259aa24a94ed53a9596c90344f9f5b575e`
+  and `6dd2b1d419611da2944145c9f8a291c906a722b719ea0efba4ce929fbe478ec6`.
+- Fixed-input case receipts, full5k/projected5k/projected10k/full10k:
+  `3faab209dad1bd4ec0ef256215f09de4693aa12cc0bb7d61ed0b7985c0590580`,
+  `b51664594f2fac7f23595f959163cba8c0cb9803401c689a0c54b8dba1822caa`,
+  `a1000988dc88ce5d2eea61ea80bfde8db9828c9132dcedb07a717b2c600df001`,
+  `006186a947de3498146516f3eb9f5b07619b66bd7491c83f3c621a63ceb4569d`.
 - Qualified helper SHA256:
   `c230fb9f9bc7a78a3718823cb1ad46d7a417fdbda25a71c5079e6e4cf32efe92`.
 - Helper source manifest SHA256:
