@@ -155,7 +155,7 @@ test('read projection preserves authored text, catalog order and unrelated rich 
       cue:'Keep exact whitespace  \n  and text',icon:'🌱'}),
     f.putCompletion(id,index+1)]));
   const stored=f.store.list(f.owner.id,'habit'),answer=await f.read();
-  assert.deepEqual(answer.habits,stored.map(h=>({...h,completed:h.id===ids[2]})));
+  assert.deepEqual(answer.habits,[ids[2],ids[1],ids[0]].map(id=>({...stored.find(h=>h.id===id),completed:id===ids[2]})));
   assert.equal(f.store.entity(f.owner.id,'task',rich.id).rich_content,richBytes);
 });
 
