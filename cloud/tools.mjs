@@ -136,10 +136,29 @@ export function invokeCloudTool(store,accountId,name,args={}) {
     return result;
   });
 }
+// The original schema seeds this built-in row on every managed native open.
+// Cloud browsing exposes the same baseline only when no account row exists.
+const inboxBaseline=Object.freeze({
+  id:'inbox',name:'Inbox',color:null,icon:'📥',description:null,ai_notes:null,
+  version:'0000000000000_0000_0000000000000000',
+  created_at:'1970-01-01T00:00:00.000Z',updated_at:'1970-01-01T00:00:00.000Z',
+  archived_at:null,position:0
+});
 function invokeValidatedTool(store,accountId,name,args) {
   const hydrateTask=task=>hydrateCloudTask(store,accountId,task);
   const tasks=()=>hydrateCloudTasks(store,accountId,store.list(accountId,'task').filter(t=>!t.archived_at));
+  // A tombstone or any stored row remains authoritative; it is not absence.
+  const unstoredInbox=()=>store.get(
+    'SELECT 1 AS present FROM entities WHERE account_id=? AND entity_type=? AND entity_id=?',
+    accountId,'list','inbox')?null:{...inboxBaseline};
+  const listById=id=>store.entity(accountId,'list',id)??(id==='inbox'?unstoredInbox():null);
   const lists=()=>store.list(accountId,'list');
+  const listCatalog=()=>{
+    const stored=lists();
+    if(stored.some(list=>list.id==='inbox'))return stored;
+    const inbox=unstoredInbox();
+    return inbox?[...stored,inbox]:stored;
+  };
   const events=()=>store.list(accountId,'calendar_event');
   const habits=()=>store.list(accountId,'habit');
   const requestId=args.request_id??null;
@@ -200,9 +219,9 @@ function invokeValidatedTool(store,accountId,name,args) {
     const relevant=tasks().filter(t=>!['completed','cancelled'].includes(t.status)&&(t.planned_date===date||t.due_date===date));
     answer={summary:String(relevant.length)+' tasks scheduled today',briefing:null,logicalDay:date,tasks:relevant.map(task=>taskRichSummary(taskFor(task)))};
   } else if(name==='list_lists'){
-    answer={lists:lists()};
+    answer={lists:listCatalog()};
   } else if(name==='get_list_detail'){
-    const list=store.entity(accountId,'list',args.id);
+    const list=listById(args.id);
     if(!list)throw new CloudError(404,'list_not_found');
     answer={list,...paginate(tasks().filter(t=>t.list_id===args.id),args)};
   } else if(name==='list_events'){
