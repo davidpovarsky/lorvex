@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { CloudError } from './store.mjs';
 import {executeCanonicalTransition} from './canonical.mjs';
 import {requestFingerprint} from './request-fingerprint.mjs';
-import {hydrateCloudTask} from './task-result.mjs';
+import {hydrateCloudTask,hydrateCloudTasks} from './task-result.mjs';
 import {richContentPatch,optionalRichContentPatch,taskRichSummary,richDocumentCatalog,richContentPlainText} from './rich-content.mjs';
 
 const field=(type,more={})=>({type,...more});
@@ -132,7 +132,7 @@ export function invokeCloudTool(store,accountId,name,args={}) {
 }
 function invokeValidatedTool(store,accountId,name,args) {
   const hydrateTask=task=>hydrateCloudTask(store,accountId,task);
-  const tasks=()=>store.list(accountId,'task').filter(t=>!t.archived_at).map(hydrateTask);
+  const tasks=()=>hydrateCloudTasks(store,accountId,store.list(accountId,'task').filter(t=>!t.archived_at));
   const lists=()=>store.list(accountId,'list');
   const events=()=>store.list(accountId,'calendar_event');
   const habits=()=>store.list(accountId,'habit');
