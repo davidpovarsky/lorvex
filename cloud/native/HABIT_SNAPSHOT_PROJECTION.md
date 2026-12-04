@@ -21,9 +21,12 @@ actually exercised on 2026-12-04. Its product and test files remain unchanged:
 - The complete gate passed all nine functions: four selection checks and five
   native differential functions covering 29 full/projected comparisons through
   56 actual helper processes. No function was skipped or cancelled.
-- Four synthetic shared-host measurements completed for the original 5,000-
-  and 10,000-task accounts, using the same qualified native executable.
-  Their results and limitations are recorded below.
+- Four synthetic shared-host observations were recorded for the original
+  5,000- and 10,000-task fixtures using the same qualified native executable.
+  A later independent review found different setup timestamps in the three
+  added habit rows. These observations do not qualify as identical-input
+  paired performance results. The corrected fixture is prepared; its first
+  admission attempt ran zero cases because the CPU capacity guard failed.
 - These results do not establish Apple service/UI acceptance, ARM or Oracle
   behavior, deployment, or production availability. The Apple reference gate
   remains a separate required dependency.
@@ -167,12 +170,24 @@ helper needs it.
 
 ## Performance and remaining limits
 
-The four actual measurements used the same frozen synthetic account at each
-size and the same qualified new helper through the full and projected bridges.
-Each case used a fresh Node process and a fresh synthetic SQLite database.
-The fixture preserves every original task and tag; it adds only the named
-habit, dated completion and skip needed for this command. The two versions use
-the same fixed logical time and request.
+### Phase 1: retained observations with a setup-identity limitation
+
+The four actual observations used the same frozen original task/tag fixture
+at each size and the same qualified helper through the full and projected
+bridges. Each case used a fresh Node process and a fresh synthetic SQLite
+database. The fixture added a habit, dated completion and skip for the command.
+The logical time, command, original task/tag payloads and ordered HLC versions
+were fixed. However, the complete canonical account inputs were not identical.
+
+Independent review found that the original `projectServerPayload` stamps
+`updated_at` using the actual wall clock. Those fields differed in the three
+added payloads between full and projected cases. The previously written claim
+that the entire synthetic account was frozen across each pair was therefore
+incorrect. The original source, receipts and inputs are retained unchanged.
+The table below records individual observations and their per-case functional
+postconditions; it does not establish a controlled paired performance result
+or cross-case output equality. This fixture issue does not invalidate the
+separate 29 native differential comparisons.
 
 The original plan sought an uncontended window. The actual window was an
 explicitly shared development-host sample: the independent original ARM job
@@ -218,6 +233,30 @@ Each entry is one observed sample, not a median, percentile or SLA. These runs
 do not measure peak RSS, cold operating-system caches, device UI latency,
 network transport, Oracle production hardware or dense linked-task graphs.
 
+### Corrected fixture and phase 2 admission
+
+A separate benchmark source now loads the exact three added wire envelopes
+from each original full-path input. Their raw payload strings, field order,
+metadata and setup timestamps are fixed identically for the full and projected
+case at each size. The original benchmark remains unchanged. From the account
+row construction onward, the corrected benchmark's measured boundary,
+assertions, command and cleanup are byte-identical to the original source.
+An independent source review verified this preparation.
+
+The new controller retains the original capacity and timeout guards and adds
+explicit paired checks for whole fixture identity, command fields, ordered
+clock versions, retained raw envelopes and successful native output equality
+apart from the required scope acknowledgement. A timed-out full path remains
+censored and cannot supply a successful output comparison.
+
+The first corrected attempt ended at 2026-12-04 15:42:21 UTC with
+`PARTIAL_ADMISSION_BLOCKED`: measured CPU idle was 0%, below the unchanged
+50% requirement. Available memory was 11,984,773,120 bytes and free disk was
+11,679,748,096 bytes. No benchmark Node process or native helper was launched;
+zero corrected cases ran. The supervisor is absent. The strict paired result
+remains pending a new admitted execution window. No native 54-test gate or
+29-comparison differential gate is repeated for this fixture-only correction.
+
 This change still reads and inspects the full account in Node and sends every
 ordered clock. It does not make input size or CPU cost constant. Dense graphs,
 rich/recurring tasks, unresolved/future records and large habit history may
@@ -256,6 +295,21 @@ Terminal results retained for the unchanged `18bb30ae` product/test source:
   Four cases completed 14:57:32 UTC, with all owned Node/helper processes closed.
 - Benchmark source `habit-large-regression.mjs`: SHA256
   `11d180c77aea8b5a87c9fe55431fa6348c9cf8ab7a4f8933a71b6c282b513581`.
+- Phase 1 independent setup-identity limitation review SHA256:
+  `68f0fa619ef76e804f8c2abfdf523af6701d9ea98c48badef16e2ce6af36e83e`.
+- Corrected benchmark `habit-large-regression-fixed-input.mjs`: SHA256
+  `c94f7b3f5ce8c61c32a6e2a3ad3c5652f133a2868c481cf7bc1ee73b7ad78bbd`.
+- Frozen added-envelope fixtures, 5,000 and 10,000 tasks: SHA256
+  `e22eefa114c0336fd35b8aa508f4d8bf8ce4d9e0deb64ef743fa2e31a9095781`
+  and `73274278081f015c081de1376edf9c3c352d84667843812aa9f7b94a03986de9`.
+- Fixed-input preparation receipt SHA256:
+  `e08d68492b50cb5df024e07eb79b83592dd72ec9fc66937a54ffefe2b7ca7120`.
+- Independent corrected-fixture source review SHA256:
+  `aad2f2b8e6dd098428ef684f7d1e6d155f34dd4bbce5f1dfc2b0f94eabba415a`.
+- Corrected controller `run-habit-large-phase2.py`: SHA256
+  `9a3019a06cda85d5bce790ee28b53eb6b7dfba5f9565dc842e72926b0aad1168`.
+- Zero-case admission result `habit-large-phase2/result.json`: SHA256
+  `b7e9553005403cf274ae8104bcadb89e1df3d0e0625d77e31b2424dc975f3cbe`.
 - Qualified helper SHA256:
   `c230fb9f9bc7a78a3718823cb1ad46d7a417fdbda25a71c5079e6e4cf32efe92`.
 - Helper source manifest SHA256:
