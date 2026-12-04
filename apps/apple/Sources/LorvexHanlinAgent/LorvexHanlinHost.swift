@@ -75,9 +75,18 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
   private let authorizer: WriteAuthorizer
   private let didWrite: @Sendable () async -> Void
   private var contextValue: HanlinHostContext
+  private var localContextEpoch = UUID()
   private var cancelled = Set<String>()
   private var receipts: [String: HanlinHostExecutionResult] = [:]
   private var remoteReceipts: [String: LorvexHanlinRemoteToolResult] = [:]
+
+  private struct LocalInvocationAdmission: Sendable {
+    let epoch: UUID
+    let context: HanlinHostContext
+    let invocationID: HanlinToolInvocationID
+  }
+
+  private enum LocalAdmissionError: Error { case revoked }
 
   public init(
     core: any LorvexCoreServicing, context: HanlinHostContext,
@@ -91,6 +100,7 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
   }
 
   public func setContext(_ context: HanlinHostContext) {
+    localContextEpoch = UUID()
     contextValue = context
     receipts.removeAll()
     remoteReceipts.removeAll()
@@ -120,9 +130,19 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
     progress: @escaping HanlinHostProgressHandler
   ) async throws -> HanlinHostExecutionResult {
     let request = invocation.request
-    if let old = receipts[request.id.rawValue] { return old }
+    let localAdmission = LocalInvocationAdmission(
+      epoch: localContextEpoch, context: invocation.session.context, invocationID: request.id)
+    guard invocation.session.context == contextValue else {
+      return failed(invocation, effect: .notDispatched)
+    }
+    if let old = receipts[request.id.rawValue] {
+      guard old.context == invocation.session.context else {
+        return failed(invocation, effect: .notDispatched)
+      }
+      // Preserve a truthful committed receipt even if the invocation was later cancelled.
+      return old
+    }
     guard !cancelled.contains(request.id.rawValue),
-          invocation.session.context == contextValue,
           request.routingTableRevision == .init(1),
           invocation.expectedRevision == nil,
           let spec = LorvexHanlinToolCatalog.specs.first(where: { $0.alias == request.aliasUsed }),
@@ -155,33 +175,32 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
         objectIDs: args.targetIDs,
         description: "\(spec.summary): \(args.title ?? args.name ?? args.id ?? "current selection")")
       let authorized = await authorizer(approval)
-      guard authorized, !cancelled.contains(request.id.rawValue),
-            contextValue == invocation.session.context,
-            !_Concurrency.Task<Never, Never>.isCancelled else {
+      guard authorized, isLocalAdmissionCurrent(localAdmission) else {
         return failed(invocation, effect: .notDispatched)
       }
     }
 
     do {
-      try _Concurrency.Task<Never, Never>.checkCancellation()
-      guard !cancelled.contains(request.id.rawValue),
-            contextValue == invocation.session.context else { throw HanlinHostError.staleContext }
-      let json = try await perform(spec.alias, args)
+      try requireLocalAdmission(localAdmission)
+      let json = try await perform(spec.alias, args, localAdmission: localAdmission)
       let receipt = HanlinHostExecutionResult(
         result: .init(invocationID: request.id, logicalToolID: request.logicalToolID,
                       outcome: .completed([.text(json)]), completedAt: .now),
         effectState: spec.writes ? .confirmedCommitted : .confirmedNoEffect,
         context: invocation.session.context,
         reconciliationReference: spec.writes ? request.id.rawValue : nil)
-      receipts[request.id.rawValue] = receipt
+      if localAdmission.epoch == localContextEpoch { receipts[request.id.rawValue] = receipt }
       if spec.writes { await didWrite() }
       return receipt
+    } catch is LocalAdmissionError {
+      // This private error is emitted only before entering the original Core mutator.
+      return failed(invocation, effect: .notDispatched)
     } catch {
       // A mutation can have committed before cancellation or transport failure.
       // Never retry an uncertain write without reconciling in the original context.
       let receipt = failed(invocation,
         effect: spec.writes ? .uncertain : .confirmedNoEffect)
-      receipts[request.id.rawValue] = receipt
+      if localAdmission.epoch == localContextEpoch { receipts[request.id.rawValue] = receipt }
       return receipt
     }
   }
@@ -262,7 +281,22 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
       reconciliationReference: effect == .uncertain ? invocation.request.id.rawValue : nil)
   }
 
-  private func perform(_ tool: String, _ a: LorvexHanlinArgs) async throws -> String {
+  private func isLocalAdmissionCurrent(_ admission: LocalInvocationAdmission) -> Bool {
+    admission.epoch == localContextEpoch && admission.context == contextValue
+      && !cancelled.contains(admission.invocationID.rawValue)
+      && !_Concurrency.Task<Never, Never>.isCancelled
+  }
+
+  private func requireLocalAdmission(_ admission: LocalInvocationAdmission?) throws {
+    // The original remote path omits this local-only admission.
+    guard let admission else { return }
+    guard isLocalAdmissionCurrent(admission) else { throw LocalAdmissionError.revoked }
+  }
+
+  private func perform(
+    _ tool: String, _ a: LorvexHanlinArgs,
+    localAdmission: LocalInvocationAdmission? = nil
+  ) async throws -> String {
     switch tool {
     case "list_tasks":
       let page = try await core.listTasks(
@@ -339,6 +373,7 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
       } else {
         ids.removeAll { $0 == prerequisiteID }
       }
+      try requireLocalAdmission(localAdmission)
       let task = try await core.updateTask(TaskUpdateDraft(id: dependentID, dependsOn: ids))
       return try Self.encode(["task": Self.taskData(task)])
     case "get_today":
@@ -373,6 +408,7 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
       return try Self.encode(["date": date, "habits": catalog.habits.map(Self.habitData)])
     case "create_task":
       guard let title = a.title else { throw HanlinHostError.invalidArguments }
+      try requireLocalAdmission(localAdmission)
       let task = try await core.createTask(.init(
         title: title, notes: a.notes ?? "", listID: a.listId,
         priority: a.priority.flatMap(LorvexTask.Priority.init(tier:)) ?? .p2,
@@ -394,10 +430,12 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
         draft.plannedDate = .set(try Self.parseDay(planned))
       }
       if let estimate = a.estimatedMinutes { draft.estimatedMinutes = .set(estimate) }
+      try requireLocalAdmission(localAdmission)
       let task = try await core.updateTask(draft)
       return try Self.encode(["task": Self.taskData(task)])
     case "complete_task", "reopen_task", "start_task", "pause_task", "cancel_task":
       guard let id = a.id else { throw HanlinHostError.invalidArguments }
+      try requireLocalAdmission(localAdmission)
       switch tool {
       case "complete_task": _ = try await core.completeTask(id: id)
       case "reopen_task": _ = try await core.reopenTask(id: id)
@@ -408,6 +446,7 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
       return try Self.encode(["task": Self.taskData(try await core.loadTask(id: id))])
     case "plan_task":
       guard let id = a.id, let date = a.date else { throw HanlinHostError.invalidArguments }
+      try requireLocalAdmission(localAdmission)
       let updated = try await core.updateTask(.init(
         id: id, plannedDate: .set(try Self.parseDay(date))))
       return try Self.encode(["task": Self.taskData(updated)])
@@ -417,6 +456,7 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
       }
       _ = try Self.parseDay(start)
       if let end = a.endDate { _ = try Self.parseDay(end) }
+      try requireLocalAdmission(localAdmission)
       let event = try await core.createCalendarEvent(
         title: title, startDate: start, endDate: a.endDate,
         startTime: a.startTime, endTime: a.endTime,
@@ -427,12 +467,14 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
       return try Self.encode(["event": Self.eventData(event)])
     case "create_list":
       guard let name = a.name else { throw HanlinHostError.invalidArguments }
+      try requireLocalAdmission(localAdmission)
       let list = try await core.createList(name: name, description: a.description)
       return try Self.encode(["list": Self.listData(list)])
     case "complete_habit", "uncomplete_habit":
       guard let id = a.id, let date = a.date else { throw HanlinHostError.invalidArguments }
       _ = try Self.parseDay(date)
       let catalog: HabitCatalogSnapshot
+      try requireLocalAdmission(localAdmission)
       if tool == "complete_habit" {
         catalog = try await core.completeHabit(id: id, date: date)
       } else {
