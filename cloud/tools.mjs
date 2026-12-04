@@ -180,6 +180,38 @@ const withListCounts=(catalog,taskRows)=>{
   return catalog.map(list=>({...list,...(byList.get(list.id)??
     {openCount:0,completedCount:0,totalCount:0})}));
 };
+// Original ListRepo orders active lists by position, raw created_at, then id.
+// Only a losslessly represented current row is comparable here. If any retained
+// row is opaque or ambiguous, preserve the complete existing catalog order.
+const orderListCatalog=(store,accountId,catalog)=>{
+  if(catalog.length<2)return catalog;
+  const metadata=new Map(store.all(
+    'SELECT entity_id,version,operation,payload_schema_version,payload FROM entities WHERE account_id=? AND entity_type=?',
+    accountId,'list').map(row=>[row.entity_id,row]));
+  const asciiKey=value=>typeof value==='string'&&/^[\x20-\x7e]+$/.test(value);
+  for(const list of catalog){
+    const row=metadata.get(list.id);
+    if(!row){
+      if(list.id==='inbox'&&Object.keys(inboxBaseline).every(key=>list[key]===inboxBaseline[key]))continue;
+      return catalog;
+    }
+    if(row.operation!=='upsert'||row.version!==list.version||
+       !Number.isInteger(row.payload_schema_version)||row.payload_schema_version<1||
+       row.payload_schema_version>SCHEMA_VERSION)return catalog;
+    let value;
+    // The original list read already parsed its payloads. A changed metadata
+    // snapshot may only retain compatibility order, never add a new read error.
+    try{value=JSON.parse(row.payload);}catch{return catalog;}
+    if(!value||typeof value!=='object'||Array.isArray(value)||
+       row.payload!==JSON.stringify(value)||value.id!==list.id||
+       value.position!==list.position||value.created_at!==list.created_at||
+       !Number.isSafeInteger(list.position)||list.position<0||
+       !asciiKey(list.created_at)||!asciiKey(list.id))return catalog;
+  }
+  const textOrder=(a,b)=>a<b?-1:a>b?1:0;
+  return [...catalog].sort((a,b)=>a.position-b.position||
+    textOrder(a.created_at,b.created_at)||textOrder(a.id,b.id));
+};
 function invokeValidatedTool(store,accountId,name,args) {
   const hydrateTask=task=>hydrateCloudTask(store,accountId,task);
   const tasks=()=>hydrateCloudTasks(store,accountId,store.list(accountId,'task').filter(t=>!t.archived_at));
@@ -278,7 +310,7 @@ function invokeValidatedTool(store,accountId,name,args) {
     });
     answer={summary:String(relevant.length)+' tasks scheduled today',briefing:null,logicalDay:date,tasks:relevant.map(task=>taskRichSummary(taskFor(task)))};
   } else if(name==='list_lists'){
-    const catalog=listCatalog().filter(list=>!list.archived_at);
+    const catalog=orderListCatalog(store,accountId,listCatalog().filter(list=>!list.archived_at));
     answer={lists:catalog.length?withListCounts(catalog,store.list(accountId,'task')):catalog};
   } else if(name==='get_list_detail'){
     const list=listById(args.id);

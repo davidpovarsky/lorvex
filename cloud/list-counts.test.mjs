@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createCloudServer} from './server.mjs';
 import {SCHEMA_VERSION} from './store.mjs';
 import {richContentPatch} from './rich-content.mjs';
-import {originalListCounts} from './read-contract-sql-fixture.mjs';
+import {originalListCounts,originalListCatalog} from './read-contract-sql-fixture.mjs';
 
 const stamp='2026-12-04T16:00:00.000Z';
 const idFor=n=>'50000000-0000-4000-8000-'+String(n).padStart(12,'0');
@@ -174,7 +174,7 @@ test('current cloud projection keeps opaque metadata and rich bytes while reserv
 test('catalog counts use a constant bounded account read budget and detail reuses its existing task collection',async t=>{
   const f=await fixture(t);
   for(let n=900;n<925;n++){const list=f.list(n,{position:925-n});f.task(n-899,{list_id:list.id});}
-  const catalogOrder=[...f.store.list(f.owner.id,'list').map(row=>row.id),'inbox'];
+  const catalogOrder=originalListCatalog([...f.store.list(f.owner.id,'list'),canonicalInbox]).map(row=>row.id);
   const original=f.store.list,seen=[];
   f.store.list=function(account,kind){seen.push({account,kind});return original.call(this,account,kind);};
   let catalog,detail;

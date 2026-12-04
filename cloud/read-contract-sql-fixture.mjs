@@ -59,3 +59,22 @@ export function originalListCounts(rows,listId){
     };
   }finally{db.close();}
 }
+
+// Test-only reference from ListRepo.getListsWithCountsPage's active catalog.
+// Valid input rows retain the original raw TEXT ordering; no date conversion,
+// product comparator, native decoder, or implicit historical position is used.
+export function originalListCatalog(rows){
+  const db=new DatabaseSync(':memory:');
+  try{
+    db.exec('CREATE TABLE lists(id TEXT PRIMARY KEY,position INTEGER NOT NULL,'+
+      'created_at TEXT NOT NULL,archived_at TEXT)');
+    const insert=db.prepare('INSERT INTO lists(id,position,created_at,archived_at) VALUES(?,?,?,?)');
+    const byID=new Map();
+    for(const row of rows){
+      insert.run(row.id,row.position,row.created_at,row.archived_at??null);
+      byID.set(row.id,row);
+    }
+    return db.prepare('SELECT id FROM lists WHERE archived_at IS NULL '+
+      'ORDER BY position ASC, created_at ASC, id ASC').all().map(row=>byID.get(row.id));
+  }finally{db.close();}
+}
