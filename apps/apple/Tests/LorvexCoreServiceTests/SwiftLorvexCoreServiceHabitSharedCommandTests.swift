@@ -267,7 +267,7 @@ final class SwiftLorvexCoreServiceHabitSharedCommandTests: XCTestCase {
         BEGIN
           SELECT habit_shared_capture((
             SELECT version FROM sync_outbox WHERE entity_type = 'habit_completion'
-            ORDER BY outbox_id DESC LIMIT 1));
+            ORDER BY id DESC LIMIT 1));
           SELECT RAISE(ABORT, 'synthetic_habit_skip_failure');
         END;
         """)
@@ -277,7 +277,7 @@ final class SwiftLorvexCoreServiceHabitSharedCommandTests: XCTestCase {
       _ = try await service.completeHabit(id: habit.id, date: day)
       XCTFail("late skip failure must abort the entire completion")
     } catch let error as DatabaseError {
-      XCTAssertTrue(error.message?.contains("synthetic_habit_skip_failure") == true)
+      XCTAssertTrue(error.message?.contains("synthetic_habit_skip_failure") == true, "\(error)")
     }
 
     XCTAssertEqual(try completion(service, id: habit.id), beforeRow)
