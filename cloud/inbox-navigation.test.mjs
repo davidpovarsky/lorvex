@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createCloudServer} from './server.mjs';
 import {SCHEMA_VERSION} from './store.mjs';
-import {originalListCounts} from './read-contract-sql-fixture.mjs';
+import {originalListCounts,originalListCatalog} from './read-contract-sql-fixture.mjs';
 
 const epoch='1970-01-01T00:00:00.000Z';
 const canonicalInbox={id:'inbox',name:'Inbox',color:null,icon:'📥',description:null,ai_notes:null,
@@ -101,7 +101,7 @@ test('default and explicit Inbox tasks retain filtering pagination and rich byte
   assert.equal(exact.task.rich_content,richBytes);
   assert.equal(exact.task.body,'שורה ראשונה\nسطر ثانٍ');
   const catalog=await f.readValue('list_lists');
-  assert.deepEqual(catalog.lists.map(list=>list.id),[custom.id,'inbox']);
+  assert.deepEqual(catalog.lists.map(list=>list.id),originalListCatalog([custom,canonicalInbox]).map(list=>list.id));
   const customPage=await f.readValue('get_list_detail',{id:custom.id});
   assert.equal(customPage.tasks.length,1);assert.equal(customPage.tasks[0].title,'Outside Inbox');
 });
@@ -114,7 +114,7 @@ test('persisted customized Inbox wins exactly and never appears twice or stays c
   f.store.writeEntity(f.owner.id,'list','inbox',{...canonicalInbox,name:'תיבת קבלה خاصة 😀',
     color:'#123456',icon:'📬',description:'First line\nSecond line',ai_notes:'Stored list notes',position:8});
   const actual=f.store.entity(f.owner.id,'list','inbox');
-  const persistedOrder=f.store.list(f.owner.id,'list');
+  const persistedOrder=originalListCatalog(f.store.list(f.owner.id,'list'));
   const catalog=await f.readValue('list_lists'),page=await f.readValue('get_list_detail',{id:'inbox'});
   assert.deepEqual(catalog.lists,persistedOrder.map(list=>countedList(f,list)));assert.deepEqual(page.list,countedList(f,actual));
   assert.equal(catalog.lists.filter(row=>row.id==='inbox').length,1);
