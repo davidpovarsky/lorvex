@@ -13,14 +13,20 @@ The change is limited to `cloud/canonical.mjs`, the focused test
 selector and one existing snapshot/checkpoint/receive transaction. No second
 mutation engine, parser, database, MCP server or plugin is introduced.
 
-At the source checkpoint on 2026-12-04:
+The source candidate `18bb30aef8d502ea8dffc04950d78321c7b04040` was
+actually exercised on 2026-12-04. Its product and test files remain unchanged:
 
 - Product SHA256: `728c1721e4d6bf624e14cc821e60796b75d141a02fc25bdfcf92c7d2d942314e`.
 - Test SHA256: `083c926ada93c2a16ea977c5d949259b779855e6a7ad0d5fc08cbee754e7523c`.
-- Four selected omission/closure/original-selector checks passed with zero skips.
-  The actual native comparison functions have **not run**.
-- No 5,000/10,000-task habit latency, native success, Apple acceptance or
-  production availability result is claimed.
+- The complete gate passed all nine functions: four selection checks and five
+  native differential functions covering 29 full/projected comparisons through
+  56 actual helper processes. No function was skipped or cancelled.
+- Four synthetic shared-host measurements completed for the original 5,000-
+  and 10,000-task accounts, using the same qualified native executable.
+  Their results and limitations are recorded below.
+- These results do not establish Apple service/UI acceptance, ARM or Oracle
+  behavior, deployment, or production availability. The Apple reference gate
+  remains a separate required dependency.
 
 ## Why a habit command can use the original selector
 
@@ -74,8 +80,8 @@ scope, while the original task entry must refuse it.
 
 The ordered sequence of **all** account envelope versions is retained, including
 duplicates and clocks from omitted tasks/checklists. Retained entity order is
-unchanged. Safe high-water and unusable-clock outcomes must be compared against
-the actual original full hydration path before acceptance.
+unchanged. Safe high-water and unusable-clock outcomes were compared against
+the actual original full hydration path in the retained native gate.
 
 The original Node bridge requires an exact command and scope acknowledgement
 before committing. A projected request cannot be committed using an old helper
@@ -103,7 +109,7 @@ this change.
 
 ## Focused verification
 
-The four executed selection tests cover:
+The four selection tests, also included in the final nine-function gate, cover:
 
 1. Equal task/habit textual IDs without aliasing, exact retained history and
    full behavior when there are no eligible tasks.
@@ -116,7 +122,7 @@ The four executed selection tests cover:
 These tests prove selection and source preservation only. They do not execute
 the Swift command or prove its semantic independence.
 
-Five additional native functions contain 29 planned full/projected comparisons:
+Five additional native functions executed 29 full/projected comparisons:
 
 - Partial, absent, equal-target, above-target, uncomplete and archived behavior.
 - Mixed native graphs, histories, recurrence, list repair and death barriers.
@@ -161,15 +167,56 @@ helper needs it.
 
 ## Performance and remaining limits
 
-The intended performance comparison uses the same frozen synthetic account and
-the same new helper through the full bridge and the projected bridge. Record
-account/entity counts, exact request bytes, full ordered clock counts, actual
-native process-boundary time, total canonical gateway-command time, outcome,
-durable state and evidence hashes. These measurements exclude HTTP and OAuth;
-those public paths have separate actual integration tests.
-Run the 5,000 and 10,000-task comparisons only in a measured, uncontended window.
-A 15-second full-path timeout is a censored failure, not a latency value from
-which to claim a speedup ratio.
+The four actual measurements used the same frozen synthetic account at each
+size and the same qualified new helper through the full and projected bridges.
+Each case used a fresh Node process and a fresh synthetic SQLite database.
+The fixture preserves every original task and tag; it adds only the named
+habit, dated completion and skip needed for this command. The two versions use
+the same fixed logical time and request.
+
+The original plan sought an uncontended window. The actual window was an
+explicitly shared development-host sample: the independent original ARM job
+continued. The runner required at least 50% measured CPU idle, 4 GiB available
+memory and 3 GiB free disk before each case. Actual admission showed about
+71–73% idle CPU and more than 12 GB available memory. Per-second CPU, memory
+and pressure observations are retained; pressure was not uniformly zero.
+These observations therefore do not qualify as uncontended or production
+benchmark acceptance.
+
+The measured boundary starts immediately before the existing canonical gateway
+command and ends when it returns or throws. Seeding, evidence encoding, file
+writes and postcondition assertions are outside that interval. Native time is
+the recorded helper-process boundary within the command. HTTP and OAuth are
+outside both intervals.
+
+| Tasks | Path | Gateway command | Native boundary | Input entities | Input bytes | Outcome |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| 5,000 | Full account | 9,385.365 ms | 9,295.579 ms | 5,004 | 6,981,241 | Success |
+| 5,000 | Projected | 642.353 ms | 256.312 ms | 4 | 192,576 | Success |
+| 10,000 | Full account | Original 15-second timeout | Censored | 10,004 | 13,971,241 | Rejected; persistent state unchanged |
+| 10,000 | Projected | 1,908.446 ms | 573.318 ms | 4 | 382,576 | Success |
+
+The projected inputs retain all 5,004 or 10,004 ordered account clocks,
+respectively. The smaller entity set avoids hydrating thousands of unrelated
+tasks in the original native temporary store; it does not discard their clock
+constraints. Both successful projected cases and the successful 5,000-task
+full case emitted the original two native envelopes. They reached completion
+value 3 from 2, retained the original note and creation time, and removed the
+matching skip. All other owner rows and the foreign account remained identical.
+
+The successful-case receipts also verify durable reopening, SQLite integrity
+and foreign keys, exact request replay without another helper invocation, and
+a foreign account refusal without writes or changes to HLC state/counters. The timed-out
+10,000-task full request left all persistent rows unchanged.
+
+The observed 10,000-task full command returned its timeout error after
+15,432.817 ms at the gateway boundary, including process termination overhead.
+This is a censored failure, not a completed-operation latency or a denominator
+for a speedup claim. Every helper retained the original 15,000 ms limit.
+
+Each entry is one observed sample, not a median, percentile or SLA. These runs
+do not measure peak RSS, cold operating-system caches, device UI latency,
+network transport, Oracle production hardware or dense linked-task graphs.
 
 This change still reads and inspects the full account in Node and sends every
 ordered clock. It does not make input size or CPU cost constant. Dense graphs,
@@ -196,5 +243,36 @@ The private evidence root is
 - `selection1.tap`: SHA256
   `020b49bf62b995caffb2258a804f0299c2a8b354d98a81c3983686db2b84f5e8`.
 
-Append terminal native/performance results only after actual execution; retain
-every original failure and distinguish product, fixture and environment errors.
+Terminal results retained for the unchanged `18bb30ae` product/test source:
+
+- `native-differential1/result.json`: SHA256
+  `41ce2985838425bb766e407dfadcbc22dfb32be22e9acb1c5cb2f34547010012`.
+  Completed 14:37:12 UTC: nine functions, 29 comparisons, 56 actual processes,
+  zero failures/skips/cancellations.
+- Raw native gate log SHA256:
+  `373f64a164847333285f6e9651286c6bf0cce858327ae22204f9b9c13bf30007`.
+- `habit-large-phase1/result.json`: SHA256
+  `dbe2393e826821ece982fd3b818cc64a87c80c92df51bcbcc6fc726b900a4ee9`.
+  Four cases completed 14:57:32 UTC, with all owned Node/helper processes closed.
+- Benchmark source `habit-large-regression.mjs`: SHA256
+  `11d180c77aea8b5a87c9fe55431fa6348c9cf8ab7a4f8933a71b6c282b513581`.
+- Qualified helper SHA256:
+  `c230fb9f9bc7a78a3718823cb1ad46d7a417fdbda25a71c5079e6e4cf32efe92`.
+- Helper source manifest SHA256:
+  `3a8784df6e36f16436d81ee2dc56eb1b28fa12e3cb1ec7104bfd8901f0b89ef2`,
+  source revision `2be39bde11a620145f31fc527126fc670b41630c`.
+- Original native 54-test build receipt SHA256:
+  `970beddfcacb2c164d178e60461e525c52fa48c84cb040f98affa149414b98c1`.
+- Qualified copied-helper runtime receipt SHA256:
+  `a4388a0c05ba890e485d448c9f40d896c74eef82adbc440aff72de21f121a6a7`.
+
+The native supervisor's pre-execution count check was corrected to count 29
+distinct process-receipt identities, since the unchanged task lifecycle family
+intentionally reuses a descriptive label for two different reopen operations.
+No test assertion, selected case or product byte changed. The original
+unexecuted supervisor and exact correction proof are retained; this was not
+an actual failing native run.
+
+The original full-path 10,000-task timeout remains a failed/censored outcome.
+Later documentation commits do not reattribute these runs to changed product
+sources, and no build or test was repeated merely to change the document.
