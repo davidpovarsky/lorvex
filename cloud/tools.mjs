@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { CloudError, SCHEMA_VERSION } from './store.mjs';
-import {executeCanonicalTransition} from './canonical.mjs';
+import {executeCanonicalTransition,executeCanonicalHabitCommand} from './canonical.mjs';
 import {requestFingerprint} from './request-fingerprint.mjs';
 import {hydrateCloudTask,hydrateCloudTasks} from './task-result.mjs';
 import {richContentPatch,optionalRichContentPatch,taskRichSummary,richDocumentCatalog,richContentPlainText} from './rich-content.mjs';
@@ -107,10 +107,27 @@ const now=()=>new Date().toISOString().replace(/\.\d{3}Z$/,'.000Z');
 const paginate=(list,args)=>{const offset=args.offset??0,limit=args.limit??100;return {
   tasks:list.slice(offset,offset+limit).map(task=>taskRichSummary(taskFor(task))),totalMatching:list.length,
   truncated:list.length>offset+limit,nextOffset:list.length>offset+limit?offset+limit:null}};
+const compareTaskListRows=(a,b)=>{
+      // Original priorityDue ASC: NULLIF(priority_effective,4), then due/ID.
+      const aPriority=a.priority==null||a.priority===4?null:a.priority;
+      const bPriority=b.priority==null||b.priority===4?null:b.priority;
+      if(aPriority!==bPriority){
+        if(aPriority===null)return 1;
+        if(bPriority===null)return -1;
+        return aPriority-bPriority;
+      }
+      const aDue=a.due_date??null,bDue=b.due_date??null;
+      if(aDue!==bDue){
+        if(aDue===null)return 1;
+        if(bDue===null)return -1;
+        return aDue<bDue?-1:1;
+      }
+      return a.id<b.id?-1:a.id>b.id?1:0;
+};
 export function invokeCloudTool(store,accountId,name,args={}) {
   const spec=validateTool(name,args);
   const old=args.id?store.entity(accountId,'task',args.id):null;
-  const canonical=['add_dependency','remove_dependency','delete_task'].includes(name)||
+  const canonical=['add_dependency','remove_dependency','delete_task','complete_habit','uncomplete_habit'].includes(name)||
     (['complete_task','reopen_task','start_task','pause_task','cancel_task'].includes(name)&&
       (process.env.LORVEX_CANONICAL_CORE_EXECUTABLE||old?.recurrence||
        (old?.recurrence_rollover_state&&old.recurrence_rollover_state!=='none')||old?.recurrence_successor_id));
@@ -145,6 +162,24 @@ const inboxBaseline=Object.freeze({
   created_at:'1970-01-01T00:00:00.000Z',updated_at:'1970-01-01T00:00:00.000Z',
   archived_at:null,position:0
 });
+// Counts describe this invocation's current cloud rows; future records retain
+// the existing cloud projection, without claiming native materialization.
+const withListCounts=(catalog,taskRows)=>{
+  const byList=new Map();
+  for(const task of taskRows){
+    if(task.archived_at)continue;
+    let count=byList.get(task.list_id);
+    if(!count){
+      count={openCount:0,completedCount:0,totalCount:0};
+      byList.set(task.list_id,count);
+    }
+    count.totalCount++;
+    if(task.status==='open'||task.status==='in_progress')count.openCount++;
+    if(task.status==='completed')count.completedCount++;
+  }
+  return catalog.map(list=>({...list,...(byList.get(list.id)??
+    {openCount:0,completedCount:0,totalCount:0})}));
+};
 function invokeValidatedTool(store,accountId,name,args) {
   const hydrateTask=task=>hydrateCloudTask(store,accountId,task);
   const tasks=()=>hydrateCloudTasks(store,accountId,store.list(accountId,'task').filter(t=>!t.archived_at));
@@ -200,6 +235,7 @@ function invokeValidatedTool(store,accountId,name,args) {
     const term=(name==='search_tasks'?args.query:args.text)?.trim().toLowerCase();
     if(term)list=list.filter(t=>[t.title,t.body,t.notes,richContentPlainText(t.rich_content),
       ...(t.reminders??[]).map(r=>richContentPlainText(r.rich_content))].some(x=>typeof x==='string'&&x.toLowerCase().includes(term)));
+    if(name==='list_tasks')list.sort(compareTaskListRows);
     answer=paginate(list,args);
   } else if(name==='get_task'){
     const t=store.entity(accountId,'task',args.id);
@@ -217,14 +253,39 @@ function invokeValidatedTool(store,accountId,name,args) {
     answer=store.summary(accountId);
   } else if(name==='get_today'){
     const date=accountDay(store,accountId);
-    const relevant=tasks().filter(t=>!['completed','cancelled'].includes(t.status)&&(t.planned_date===date||t.due_date===date));
+    // Original TaskRepo.Read.getTodayPoolTasks: overdue wins over availability;
+    // started work remains in the day independently of its dates.
+    const relevant=tasks().filter(t=>{
+      if(t.status!=='open'&&t.status!=='in_progress')return false;
+      if(t.status==='in_progress')return true;
+      const overdue=t.due_date!=null&&t.due_date<date;
+      const actionDate=t.planned_date??t.due_date;
+      const todayPool=actionDate!=null&&actionDate<=date&&
+        (t.due_date==null||t.due_date>=date);
+      const visible=t.available_from==null||t.available_from<=date||overdue;
+      return overdue||(todayPool&&visible);
+    }).sort((a,b)=>{
+      if(a.status!==b.status)return a.status==='in_progress'?-1:1;
+      const priority=(a.priority??4)-(b.priority??4);
+      if(priority)return priority;
+      const aDue=a.due_date??null,bDue=b.due_date??null;
+      if(aDue!==bDue){
+        if(aDue===null)return 1;
+        if(bDue===null)return -1;
+        return aDue<bDue?-1:1;
+      }
+      return a.id<b.id?-1:a.id>b.id?1:0;
+    });
     answer={summary:String(relevant.length)+' tasks scheduled today',briefing:null,logicalDay:date,tasks:relevant.map(task=>taskRichSummary(taskFor(task)))};
   } else if(name==='list_lists'){
-    answer={lists:listCatalog()};
+    const catalog=listCatalog().filter(list=>!list.archived_at);
+    answer={lists:catalog.length?withListCounts(catalog,store.list(accountId,'task')):catalog};
   } else if(name==='get_list_detail'){
     const list=listById(args.id);
     if(!list)throw new CloudError(404,'list_not_found');
-    answer={list,...paginate(tasks().filter(t=>t.list_id===args.id),args)};
+    const allTasks=tasks(),listTasks=allTasks.filter(t=>t.list_id===args.id&&
+      (t.status==='open'||t.status==='in_progress')).sort(compareTaskListRows);
+    answer={list:withListCounts([list],allTasks)[0],...paginate(listTasks,args)};
   } else if(name==='list_events'){
     const from=validDay(args.from),to=validDay(args.to);
     if(from>to)throw new CloudError(422,'invalid_date_range');
@@ -347,16 +408,7 @@ function invokeValidatedTool(store,accountId,name,args) {
     };
     answer={event:store.writeEntity(accountId,'calendar_event',id,entity,'upsert',requestId,name).entity};
   } else if(name==='complete_habit'||name==='uncomplete_habit'){
-    const habit=store.entity(accountId,'habit',args.id);
-    if(!habit)throw new CloudError(404,'habit_not_found');
-    const day=validDay(args.date),id=args.id+':'+day;
-    if(name==='complete_habit'){
-      const row={habit_id:args.id,completed_date:day,value:1,note:null,created_at:now(),updated_at:now()};
-      store.writeEntity(accountId,'habit_completion',id,row,'upsert',requestId,name);
-    } else {
-      store.writeEntity(accountId,'habit_completion',id,{habit_id:args.id,completed_date:day},'delete',requestId,name);
-    }
-    answer={habits:habits()};
+    return executeCanonicalHabitCommand(store,accountId,name,args,{validateDate:validDay});
   } else throw new CloudError(404,'unknown_tool');
   return {content:[{type:'text',text:JSON.stringify(answer)}],isError:false};
 }

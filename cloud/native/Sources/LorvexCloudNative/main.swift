@@ -17,10 +17,14 @@ do {
     input.append(chunk)
   }
   let request = try JSONDecoder().decode(NativeRequest.self, from: input)
-  let response = try NativeExecutor.execute(request)
   let encoder = JSONEncoder()
   encoder.outputFormatting = [.sortedKeys]
-  let output = try encoder.encode(response)
+  let output: Data
+  if ["complete_habit", "uncomplete_habit"].contains(request.action) {
+    output = try encoder.encode(NativeExecutor.executeHabit(request))
+  } else {
+    output = try encoder.encode(NativeExecutor.execute(request))
+  }
   guard output.count <= limit else { throw NativeError.invalidRequest("result exceeds 32 MiB") }
   FileHandle.standardOutput.write(output)
   FileHandle.standardOutput.write(Data([0x0a]))

@@ -11,6 +11,7 @@ const MAX_ENTITIES=50000;
 // recognized non-task graph and every task it references; omit only proven
 // independent plain task roots. This inventory is pinned to payload schema 005.
 const SNAPSHOT_SCOPE='independent_tasks_v2';
+const HABIT_SNAPSHOT_SCOPE='independent_tasks_for_habits_v1';
 const PROJECTION_SCHEMA_VERSION=5;
 const PROJECTABLE_KINDS=new Set(['task','list','preference','tag','task_tag',
   'task_dependency','task_calendar_event_link','task_delegation','task_reminder',
@@ -24,6 +25,7 @@ const TASK_REFERENCES=new Map([
   ['task_reminder',['task_id']],['task_checklist_item',['task_id']]
 ]);
 const LIFECYCLE_ACTIONS=new Set(['start_task','pause_task','complete_task','cancel_task','reopen_task']);
+const HABIT_ACTIONS=new Set(['complete_habit','uncomplete_habit']);
 const RECURRENCE_FIELDS=['recurrence','recurrence_group_id','canonical_occurrence_date',
   'recurrence_instance_key','recurrence_successor_id','spawned_from','spawned_from_version'];
 
@@ -148,9 +150,20 @@ function checklistComponentsAreIndependent(action,target,payload){
 }
 
 export function canonicalSnapshot(rows,action,id){
+  return selectCanonicalSnapshot(rows,action,id,false);
+}
+
+export function canonicalHabitSnapshot(rows,action,id){
+  return selectCanonicalSnapshot(rows,action,id,true);
+}
+
+function selectCanonicalSnapshot(rows,action,id,habit){
   const full={envelopes:rows};
-  if(!LIFECYCLE_ACTIONS.has(action)||SCHEMA_VERSION!==PROJECTION_SCHEMA_VERSION)return full;
-  const parsed=new Map(),requiredTaskIds=new Set([id]),taskIds=new Set(),checklists=[],lists=new Map();
+  if(!(habit?HABIT_ACTIONS:LIFECYCLE_ACTIONS).has(action)||SCHEMA_VERSION!==PROJECTION_SCHEMA_VERSION)return full;
+  // The original shared habit command reads only the retained habit graph.
+  // An equal textual task ID is not a relationship to the habit being changed.
+  // Keep the same original Apply/recurrence/repair closure and omission guards.
+  const parsed=new Map(),requiredTaskIds=new Set(habit?[]:[id]),taskIds=new Set(),checklists=[],lists=new Map();
   try{
     for(const row of rows){
       if(!PROJECTABLE_KINDS.has(row.entity_type)||
@@ -209,7 +222,7 @@ export function canonicalSnapshot(rows,action,id){
     const selected=rows.filter(row=>row.entity_type==='task'? !omittedTaskIds.has(row.entity_id):
       !optionalChecklists.has(row)||!omittedTaskIds.has(optionalChecklists.get(row)));
     if(selected.length===rows.length)return full;
-    return {envelopes:selected,snapshot_scope:SNAPSHOT_SCOPE,
+    return {envelopes:selected,snapshot_scope:habit?HABIT_SNAPSHOT_SCOPE:SNAPSHOT_SCOPE,
       observed_versions:rows.map(row=>row.version)};
   }catch{return full;}
 }
@@ -271,30 +284,59 @@ function receipt(store,accountId,requestId,action,id,fingerprint){
 const checkpoint=(store,accountId)=>Number(store.get('SELECT coalesce(max(seq),0) AS seq FROM changes WHERE account_id=?',accountId).seq);
 const retry=Symbol('retry_canonical_snapshot');
 
-export async function executeCanonicalTransition(store,accountId,action,args,{execute=runCanonicalProcess}={}){
+const HABIT_COMMAND_CONTRACT='habit_completion_v1';
+function habitReceipt(store,accountId,requestId,action,id,fingerprint){
+  if(!requestId)return null;
+  const row=store.get('SELECT response FROM receipts WHERE account_id=? AND request_id=?',accountId,requestId);
+  if(!row)return null;
+  const prior=JSON.parse(row.response);
+  if(!prior.request_fingerprint)throw new CloudError(409,'idempotency_reconciliation_required');
+  if(prior.mcp_tool!==action||prior.request_fingerprint!==fingerprint||!prior.mcp_response)
+    throw new CloudError(409,'idempotency_conflict');
+  return prior.mcp_response;
+}
+
+// Both command families use this original snapshot/checkpoint/receive transaction.
+// Task-specific response and receipt contracts remain in their original branches.
+async function executeCanonicalCommand(store,accountId,action,args,{execute,habit=false,validateDate}){
+  const readReceipt=habit?habitReceipt:receipt;
   const requestId=args.request_id??null;
   const fingerprint=requestFingerprint(action,args);
   const {request_id,...parameters}=args;
   for(let attempt=0;attempt<3;attempt++){
-    const prior=receipt(store,accountId,requestId,action,args.id,fingerprint);
+    const prior=readReceipt(store,accountId,requestId,action,args.id,fingerprint);
     if(prior)return prior;
     const snapshot=store.tx(()=>{
       const account=store.get('SELECT timezone FROM accounts WHERE id=?',accountId);
       if(!account)throw new CloudError(404,'account_not_found');
-      if(!store.entity(accountId,'task',args.id))throw new CloudError(404,'task_not_found');
-      if(args.depends_on_id&&!store.entity(accountId,'task',args.depends_on_id))throw new CloudError(404,'dependency_task_not_found');
+      if(habit){
+        if(!store.entity(accountId,'habit',args.id))throw new CloudError(404,'habit_not_found');
+        // The caller supplies the existing tool date validator; no second parser.
+        if(typeof validateDate!=='function')throw new CloudError(500,'habit_date_validator_required');
+        validateDate(args.date);
+      }else{
+        if(!store.entity(accountId,'task',args.id))throw new CloudError(404,'task_not_found');
+        if(args.depends_on_id&&!store.entity(accountId,'task',args.depends_on_id))throw new CloudError(404,'dependency_task_not_found');
+      }
       const rows=store.all('SELECT * FROM entities WHERE account_id=? ORDER BY entity_type,entity_id LIMIT ?',accountId,MAX_ENTITIES+1);
       if(rows.length>MAX_ENTITIES)throw new CloudError(413,'canonical_snapshot_too_large');
       return {seq:checkpoint(store,accountId),input:{
-        ...canonicalSnapshot(rows.map(row=>store.wire(row)),action,args.id),action,arguments:parameters,
-        device_id:'lorvex-cloud-server',now:new Date(store.clock()).toISOString(),timezone:account.timezone
+        ...(habit?canonicalHabitSnapshot:canonicalSnapshot)(rows.map(row=>store.wire(row)),action,args.id),action,arguments:parameters,
+        device_id:'lorvex-cloud-server',now:new Date(store.clock()).toISOString(),timezone:account.timezone,
+        ...(habit?{command_contract:HABIT_COMMAND_CONTRACT}:{})
       }};
     });
     const result=await execute(snapshot.input);
+    if(habit&&result?.command_contract!==HABIT_COMMAND_CONTRACT)
+      throw new CloudError(503,'canonical_command_protocol_mismatch');
+    if(habit&&(result.snapshot_scope??null)!==(snapshot.input.snapshot_scope??null))
+      throw new CloudError(503,'canonical_snapshot_protocol_mismatch');
     if(snapshot.input.snapshot_scope&&result?.snapshot_scope!==snapshot.input.snapshot_scope)
       throw new CloudError(503,'canonical_snapshot_protocol_mismatch');
     if(!result||!Array.isArray(result.envelopes)||typeof result.changed!=='boolean'||
-       result.envelopes.length>MAX_ENTITIES||!result.result?.task||result.result.task.id!==args.id)
+       result.envelopes.length>MAX_ENTITIES||
+       (habit?result.result?.habit_id!==args.id||result.result?.date!==args.date:
+         !result.result?.task||result.result.task.id!==args.id))
       throw new CloudError(502,'invalid_canonical_response');
     const seen=new Set();
     for(const envelope of result.envelopes){
@@ -313,22 +355,46 @@ export async function executeCanonicalTransition(store,accountId,action,args,{ex
     }
     try{
       return store.tx(()=>{
-        const cached=receipt(store,accountId,requestId,action,args.id,fingerprint);
+        const cached=readReceipt(store,accountId,requestId,action,args.id,fingerprint);
         if(cached)return cached;
         if(checkpoint(store,accountId)!==snapshot.seq)throw retry;
         for(const envelope of result.envelopes){
           const outcome=store.receive(accountId,envelope);
           if(outcome.status==='stale')throw new CloudError(409,'canonical_result_stale');
         }
-        const task=store.entity(accountId,'task',args.id);
-        if(!task)throw new CloudError(502,'canonical_task_missing');
-        const entity=hydrateCloudTask(store,accountId,task);
-        store.run('INSERT INTO audit(account_id,action,entity_id,created) VALUES(?,?,?,?)',accountId,action,args.id,store.clock());
+        let entity;
+        if(habit){
+          if(!store.entity(accountId,'habit',args.id))throw new CloudError(502,'canonical_habit_missing');
+          entity={content:[{type:'text',text:JSON.stringify({habits:store.list(accountId,'habit')})}],isError:false};
+        }else{
+          const task=store.entity(accountId,'task',args.id);
+          if(!task)throw new CloudError(502,'canonical_task_missing');
+          entity=hydrateCloudTask(store,accountId,task);
+        }
+        const auditId=habit?args.id+':'+args.date:args.id;
+        store.run('INSERT INTO audit(account_id,action,entity_id,created) VALUES(?,?,?,?)',accountId,action,auditId,store.clock());
         if(requestId)store.run('INSERT INTO receipts(account_id,request_id,response,created) VALUES(?,?,?,?)',accountId,requestId,
-          JSON.stringify({canonical_tool:action,entity_id:args.id,request_fingerprint:fingerprint,entity}),store.clock());
+          JSON.stringify(habit?{mcp_tool:action,request_fingerprint:fingerprint,mcp_response:entity,
+            command_contract:HABIT_COMMAND_CONTRACT,entity_id:args.id}:
+            {canonical_tool:action,entity_id:args.id,request_fingerprint:fingerprint,entity}),store.clock());
         return entity;
       });
     }catch(error){if(error!==retry)throw error;}
   }
   throw new CloudError(409,'canonical_snapshot_changed_retry');
+}
+
+export async function executeCanonicalTransition(store,accountId,action,args,{execute=runCanonicalProcess}={}){
+  return executeCanonicalCommand(store,accountId,action,args,{execute});
+}
+
+export async function executeCanonicalHabitCommand(store,accountId,action,args,{execute=runCanonicalProcess,validateDate}={}){
+  if(!['complete_habit','uncomplete_habit'].includes(action))throw new CloudError(422,'invalid_habit_command');
+  const run=input=>{
+    // Receipt replay and original target/date errors precede helper availability.
+    if(execute===runCanonicalProcess&&!process.env.LORVEX_CANONICAL_CORE_EXECUTABLE)
+      throw new CloudError(503,'canonical_core_required');
+    return execute(input);
+  };
+  return executeCanonicalCommand(store,accountId,action,args,{execute:run,habit:true,validateDate});
 }
