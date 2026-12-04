@@ -47,7 +47,19 @@ extension MobileStore {
     case .moveTask(let id, let laneID):
       switch laneID {
       case "open":
-        let task = try await core.loadTask(id: id)
+        let task: LorvexTask
+        do {
+          task = try await core.loadTask(id: id)
+        } catch {
+          if error is CancellationError { throw error }
+          guard isCurrentScope() else { throw CancellationError() }
+          let message = await userFacingBannerMessage(
+            for: error, source: "ios.task_workspace.action_failed")
+          // The diagnostic may suspend; an expired surface must not present
+          // its result in a replacement account or workspace.
+          guard isCurrentScope() else { throw CancellationError() }
+          throw MobileTaskWorkspaceActionError(message: message)
+        }
         // This read can outlive the originating account or workspace. Recheck
         // before entering the original Store mutation and its publication tail.
         guard isCurrentScope() else { throw CancellationError() }
