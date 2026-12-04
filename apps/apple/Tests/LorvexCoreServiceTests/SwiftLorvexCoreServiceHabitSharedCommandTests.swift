@@ -276,8 +276,14 @@ final class SwiftLorvexCoreServiceHabitSharedCommandTests: XCTestCase {
     do {
       _ = try await service.completeHabit(id: habit.id, date: day)
       XCTFail("late skip failure must abort the entire completion")
-    } catch let error as DatabaseError {
-      XCTAssertTrue(error.message?.contains("synthetic_habit_skip_failure") == true, "\(error)")
+    } catch let error as LorvexCoreError {
+      // The original public write surface maps SQLite constraints to this error.
+      guard case .validation(let field, let message) = error else { return XCTFail("\(error)") }
+      XCTAssertEqual(field, "stored_data")
+      XCTAssertEqual(message,
+        "The change was refused because it would break a rule on the stored data, and "
+          + "nothing was changed. Check the values that were sent; if they look right, this is a "
+          + "bug in Lorvex.")
     }
 
     XCTAssertEqual(try completion(service, id: habit.id), beforeRow)
