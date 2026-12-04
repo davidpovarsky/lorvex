@@ -85,8 +85,8 @@ async function fixture(t){
 
 // Independent original HabitRows SQL oracle. Boolean -> 0/1 is the original
 // ApplyJSON.optionalBoolAsInt64 storage mapping; all inputs here are explicit
-// synthetic current-contract rows. Returned native order is used only as a set:
-// cloud ordering is intentionally unchanged by this membership-only correction.
+// synthetic current-contract rows. The supported-schema case has distinct
+// explicit positions, so the original primary position key decides its order.
 function nativeActiveIDs(rows){
   const db=new DatabaseSync(':memory:');
   try{
@@ -113,7 +113,7 @@ test('active catalog: schemas one through five exclude archived rows using the o
   await f.push(entries);
   const stored=f.store.list(f.owner.id,'habit'),ids=nativeActiveIDs(sqlRows),answer=await f.read();
   console.log('ACTIVE_HABIT_NATIVE_SQL '+JSON.stringify({expected:[...ids],actual:answer.habits.map(h=>h.id)}));
-  assert.deepEqual(answer,{date:day,habits:stored.filter(h=>ids.has(h.id)).map(h=>({...h,completed:progress.get(h.id)}))});
+  assert.deepEqual(answer,{date:day,habits:[...ids].map(id=>({...stored.find(h=>h.id===id),completed:progress.get(id)}))});
   assert.equal(answer.habits.length,5);
 });
 
