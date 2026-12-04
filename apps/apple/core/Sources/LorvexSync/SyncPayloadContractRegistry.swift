@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import LorvexDomain
 
 /// Fail-closed production errors for the numbered sync-payload contract.
@@ -27,6 +28,8 @@ enum SyncPayloadContractError: Error, Equatable, Sendable, CustomStringConvertib
 /// manifests. This is the single typed trust boundary shared by inbound Apply,
 /// final outbox enqueue, import writers, and contract tests.
 enum SyncPayloadContractRegistry {
+  @TaskLocal fileprivate static var validationSession: SyncPayloadTransportValidation.Session?
+
   private static let loadedContracts: Result<
     [UInt32: SyncPayloadContractManifest], SyncPayloadContractError
   > = {
@@ -64,6 +67,15 @@ enum SyncPayloadContractRegistry {
   }
 
   static func violations(for envelope: SyncEnvelope) throws -> [String] {
+    if let session = validationSession {
+      return try session.violations(for: envelope) {
+        try uncachedViolations(for: envelope)
+      }
+    }
+    return try uncachedViolations(for: envelope)
+  }
+
+  private static func uncachedViolations(for envelope: SyncEnvelope) throws -> [String] {
     guard envelope.payloadSchemaVersion > 0 else {
       return ["payload_schema_version 0 is unsupported; versions start at 1"]
     }
@@ -391,6 +403,82 @@ public enum SyncPayloadTransportValidationError: LocalizedError, Sendable, Equat
 }
 
 public enum SyncPayloadTransportValidation {
+  /// Invocation-local memo for the original immutable-manifest validator.
+  /// It stores only pure contract violations, never Apply, HLC, FK or DB state.
+  /// Callers must explicitly install the same session on a writer queue and
+  /// clear it on every exit. A full budget falls back to normal validation.
+  public final class Session: Sendable {
+    private struct Key: Hashable, Sendable {
+      let entityType: Data
+      let entityId: Data
+      let operation: Data
+      let version: Data
+      let schemaVersion: UInt32
+      let payload: Data
+      let deviceId: Data
+
+      init(_ envelope: SyncEnvelope) {
+        // Swift String equality is canonically equivalent Unicode equality.
+        // Data binds exact UTF-8 bytes, including diagnostic-message spelling.
+        entityType = Data(envelope.entityType.asString.utf8)
+        entityId = Data(envelope.entityId.utf8)
+        operation = Data(envelope.operation.asString.utf8)
+        version = Data(envelope.version.description.utf8)
+        schemaVersion = envelope.payloadSchemaVersion
+        payload = Data(envelope.payload.utf8)
+        deviceId = Data(envelope.deviceId.utf8)
+      }
+
+      var byteCount: Int {
+        entityType.count + entityId.count + operation.count + version.count
+          + MemoryLayout<UInt32>.size + payload.count + deviceId.count
+      }
+    }
+
+    private struct State: Sendable {
+      var values: [Key: [String]] = [:]
+      var retainedBytes = 0
+    }
+
+    private let state = Mutex(State())
+    private let maximumEntries: Int
+    private let maximumRetainedBytes: Int
+
+    public init(maximumEntries: Int, maximumRetainedBytes: Int) {
+      self.maximumEntries = max(0, maximumEntries)
+      self.maximumRetainedBytes = max(0, maximumRetainedBytes)
+    }
+
+    /// Task-local installation is explicit because a DispatchQueue writer need
+    /// not inherit the caller's context. Nested scopes restore their predecessor.
+    public func withScope<Result>(_ operation: () throws -> Result) rethrows -> Result {
+      try SyncPayloadContractRegistry.$validationSession.withValue(self, operation: operation)
+    }
+
+    public func clear() {
+      state.withLock { $0 = State() }
+    }
+
+    fileprivate func violations(
+      for envelope: SyncEnvelope, compute: () throws -> [String]
+    ) rethrows -> [String] {
+      let key = Key(envelope)
+      if let existing = state.withLock({ $0.values[key] }) { return existing }
+
+      // Never hold the mutex while computing validation. Infrastructure errors
+      // propagate through the original caller-specific wrapper and are uncached.
+      let result = try compute()
+      let bytes = key.byteCount + result.reduce(0) { $0 + $1.utf8.count }
+      state.withLock { current in
+        guard current.values[key] == nil, current.values.count < maximumEntries,
+          bytes <= maximumRetainedBytes - current.retainedBytes else { return }
+        current.values[key] = result
+        current.retainedBytes += bytes
+      }
+      return result
+    }
+  }
+
   /// Returns every peer-payload violation. An empty result is valid. Bundled
   /// contract loading failures still throw: those are local infrastructure
   /// failures and are never evidence that the remote slot is corrupt.
