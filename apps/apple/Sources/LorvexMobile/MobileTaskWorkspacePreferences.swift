@@ -11,6 +11,12 @@ import TaskVisualizationKit
 public final class MobileTaskWorkspacePreferences {
   public private(set) var accountID: String?
   private var accountGeneration = UUID()
+
+  var identityRevision: UUID { accountGeneration }
+
+  func isCurrentAccount(_ accountID: String?, generation: UUID) -> Bool {
+    isActive(Scope(accountID: accountID, rootTaskID: nil, listID: nil), generation: generation)
+  }
   private var changeID = UUID()
   @ObservationIgnored private let defaults: UserDefaults
   @ObservationIgnored private var accountIDProvider: (@MainActor () -> String?)?
