@@ -134,7 +134,7 @@ extension ApplyTask {
       "version": row.version,
       "archived_at": row.archivedAt, "archived_at_present": row.archivedAtPresent,
     ]
-    do { try db.execute(sql: taskUpdateSQL(tieBreak), arguments: args) }
+    do { try db.cachedStatement(sql: taskUpdateSQL(tieBreak)).execute(arguments: args) }
     catch { throw try classifyTaskWriteError(db, row: row, error: error) }
   }
 
@@ -167,7 +167,7 @@ extension ApplyTask {
       "recurrence_successor_id": row.recurrenceSuccessorId,
       "version": row.version, "archived_at": row.archivedAt,
     ]
-    try db.execute(sql: taskInsertSQL, arguments: args)
+    try db.cachedStatement(sql: taskInsertSQL).execute(arguments: args)
   }
 
   static func executeTaskInsert(_ db: Database, row: TaskRow) throws -> Bool {
