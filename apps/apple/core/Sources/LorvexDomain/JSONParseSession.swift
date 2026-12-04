@@ -5,16 +5,7 @@ import Synchronization
 /// hydration. It retains at most one input of 64 KiB and its value; the parsed
 /// value's allocation overhead is additional to that input-byte bound.
 public final class JSONParseSession: Sendable {
-  @TaskLocal private static var scopedSession: JSONParseSession?
-  // A process-wide hint contains no inputs or results. Zero takes the original
-  // uncached path; a positive count still requires this caller's task-local
-  // session. A stale hint can only miss a memo opportunity.
-  private static let activeScopes = Atomic<UInt>(0)
-
-  static var current: JSONParseSession? {
-    guard activeScopes.load(ordering: .relaxed) != 0 else { return nil }
-    return scopedSession
-  }
+  @TaskLocal static var current: JSONParseSession?
 
   private struct Entry: Sendable {
     let bytes: Data
@@ -35,9 +26,7 @@ public final class JSONParseSession: Sendable {
   /// The caller installs this on the queue that performs the synchronous work.
   /// Nested scopes restore their predecessor on both return and throw.
   public func withScope<Result>(_ operation: () throws -> Result) rethrows -> Result {
-    Self.activeScopes.wrappingAdd(1, ordering: .relaxed)
-    defer { Self.activeScopes.wrappingSubtract(1, ordering: .relaxed) }
-    return try Self.$scopedSession.withValue(self, operation: operation)
+    try Self.$current.withValue(self, operation: operation)
   }
 
   /// Release retained data and make any escaped scope permanently uncached.
