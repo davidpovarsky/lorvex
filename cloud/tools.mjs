@@ -347,7 +347,8 @@ function invokeValidatedTool(store,accountId,name,args) {
       c.completed_date===day&&c.id===h.id+':'+day;
     // Opaque rows retain legacy presence semantics, without asserting native
     // acceptance or normalizing their stored values. Only represented counts compare.
-    answer={date:day,habits:catalog.map(h=>({...h,completed:records.some(c=>
+    const activeCatalog=catalog.filter(h=>!(supported.get('habit:'+h.id)===h.version&&h.archived===true));
+    answer={date:day,habits:activeCatalog.map(h=>({...h,completed:records.some(c=>
       c.habit_id===h.id&&(c.completed_date??c.date)===day&&
       (comparable(h,c)?c.value>=h.target_count:true))}))};
   } else if(name==='create_task'){
