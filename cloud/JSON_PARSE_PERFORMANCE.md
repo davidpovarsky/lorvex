@@ -141,3 +141,101 @@ The qualified prior helper, native67 source and runtime receipts, and its
 independently restored Products remain preserved. Native79 correctness and
 these scoped observations are accepted evidence for this change; robust 10k
 margin and broader large-account performance remain unfinished work.
+
+
+## Successor: direct JSON runs and canonical HLC parsing (2026-12-05)
+
+The successor starts at source `42b470109bbc5c2f16fda80a7e362dfcab9442bf`,
+the documentation-only successor of the original memo candidate. It retains
+the single-entry scoped cache, original hydration and Apply order, conservative
+snapshot selection, original task engine, storage and wire protocols.
+
+Two narrow production changes reduce repeated work:
+
+- An unescaped JSON string returns the same strict Foundation UTF-8 run decode
+  directly. It no longer creates a scalar buffer and traverses the decoded
+  string again. Escaped strings enter the original scalar/escape implementation
+  at their first backslash, with the same previously decoded prefix. Control,
+  malformed escape, surrogate, depth, number and trailing-input rules are
+  unchanged. No lossy decoder was introduced.
+- Canonical HLC inputs take a fixed-width ASCII path in `parse` and
+  `parseCanonical`. Exactly 13 decimal digits, an underscore, 4 decimal
+  digits, an underscore and 16 lowercase hex bytes must be present. The fixed
+  widths bound both numeric accumulators. Every other input runs through the
+  original parser and its original typed errors, normalization and refusal
+  order. The existing formatter and clock/state rules are unchanged. Removing
+  the new helper and two early-return lines restores the prior `Hlc.swift`
+  byte for byte.
+
+### Apple source qualification
+
+The combined source passed **91/91 XCTest methods**, without failures or skips,
+on the shared Mac2 host: the original 79 plus eight string controls and four
+HLC compatibility controls. This is a qualification of the original canonical
+source and native adapter on Apple; it does not substitute for Linux packaging,
+whole-app UI behavior or current TestFlight acceptance.
+
+The new string controls cover exact UTF-8 values, composed/decomposed text,
+multilingual runs, escapes and surrogate pairs, every unescaped control,
+malformed/truncated escape boundaries, long runs on both sides of the memo
+limit, nested-container syntax, 512 deterministic independently encoded strings,
+and malformed raw UTF-8 at the original native request decoder boundary.
+
+The first new baseline control exposed existing Foundation run behavior:
+U+FEFF at the beginning of an unescaped run is consumed, including after an
+escape, while an escaped `\uFEFF` remains a scalar. The source optimization
+preserves that behavior. The initial failing control remains in the evidence;
+explicit run-boundary controls subsequently passed on the original source.
+This optimization does not claim to repair that existing behavior.
+
+The HLC controls retain a test-only oracle based on the original parser.
+They compare 50 canonical/noncanonical/error/Unicode vectors, all 10,000
+counter values at four physical boundaries, every ASCII substitution at every
+one of 35 canonical byte positions, Unicode substitutions, and 2,048
+deterministic canonical/Codable values. The prior 50-method HLC qualification
+remains attributed to its original source and was not relabeled as a new run.
+
+The Linux-native manifest has a CryptoKit shim target which conflicts with
+Apple's system CryptoKit. The Apple verification package links the same
+canonical source files and uses the system CryptoKit, as the original Apple
+package does. Its schema, migrations and payload contracts have exact original
+resource bytes. The production package manifest was not changed. An initial
+dangling resource-link failure was retained; only the affected Apply control
+was retried after materializing the original resources, then the combined
+91-method gate passed.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Apple combined 91-method receipt | `4114153c7f8ee4d194a8db94c725c0b1244d36f2ef35e43b7b9b835823f09200` |
+| New JSON parser source | `6dfbee44e587455528fd1480a626fe88e06a17ea2bc215a3cbffe2dcfc2886e3` |
+| New HLC source | `94c0924be77c00e0f861f7cff57f09b04e462639f2d1d4c65f9d224136be261f` |
+| Apple combined helper | `d65c3007a1c5802d92778d6ac58245877803800825b77521f8060a51c5fc5568` |
+| Parser-only paired observation receipt | `b1c6312f73b7dc0afbc5e1437516c1c64767cb68113a13c4efc6ae604691f1d7` |
+
+### Isolated parser contribution on Apple
+
+Twelve completed observations interleaved the original memo helper and the
+parser-only candidate, three per variant at each workload size. They used the
+same frozen complete request fixtures and original `runCanonicalProcess`
+transport. Its 15,000 ms deadline and byte limits were unchanged. There was
+exact raw stdin, stdout and stderr equality for both sizes; no output
+normalization was used.
+
+| Full snapshot | Original memo median | Parser-only median | Candidate range | Median decrease |
+| --- | ---: | ---: | ---: | ---: |
+| 5,000 tasks | 2,144.980 ms | 1,807.087 ms | 1,630.947–1,819.536 ms | 15.75% |
+| 10,000 tasks | 4,034.748 ms | 3,353.559 ms | 3,325.729–3,767.253 ms | 16.88% |
+
+These observations cover this shared Apple environment. They are not estimates
+of the prior Linux helper's absolute runtime or production tail latency.
+An earlier first baseline invocation reached the original 15-second deadline
+at 5,000 tasks. Its next 10,000-task observer hit an outer supervisor timeout
+and did not yield a completed transport receipt. Both observations remain
+preserved separately; no cause or improvement percentage is inferred from
+them. Later instrumented CPU samples are also separate from this timing table.
+
+The combined Linux package gate and repeated original Linux transport
+qualification are pending at this source checkpoint. They must establish the
+actual margin below 15 seconds before this work can close large-account
+performance. Prior 24-hour evidence and previously accepted native/HTTP
+receipts remain unchanged and source-bound.
