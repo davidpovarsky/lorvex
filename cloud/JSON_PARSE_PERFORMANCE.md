@@ -324,3 +324,47 @@ incremental operation was retried through the existing authorized route,
 without changing system limits. This is Apple core qualification only.
 The original Linux95 package and repeated large-snapshot margin remain pending
 at this follow-up source checkpoint.
+
+
+## Profile-directed rollover hydration preflight (2026-12-05)
+
+Published comparator source 388f2bb passed all 95 original Linux package tests.
+Its repeated whole-snapshot margin still failed: all three candidate and three
+reference 10,000-task calls timed out at the unchanged 15,000 ms deadline.
+Six completed 5,000-task calls had identical raw input/output; candidate median
+10,979.185 ms versus reference 12,646.770 ms was 13.19% lower. No 10k equality,
+safe-margin or release claim follows from that series.
+
+A separately recorded, child-only CPU profile of the frozen synthetic helper
+stopped at its own 15-second diagnostic ceiling before a response completed.
+About 1K samples, with zero lost samples, identified full task materialization
+inside rollover reconciliation as a cost. Production deadlines and profiling
+policy were unchanged; partial profile timings are excluded from acceptance.
+
+The new production delta prepends one cached SQL existence query to
+TaskRolloverReconciliation.reconcileDescendants. No parent means the original
+empty result. A parent with no successor pointer and no row whose spawned_from
+equals its ID cannot enter the original tombstone branch or nonempty descendant
+loop. Those cases avoid materializing 35 task columns and ordered EXDATE JSON.
+Every possible child or successor pointer, including an absent/tombstoned child,
+runs the original full body byte-for-byte. Validation, typed repair obligations,
+savepoints and transaction boundaries remain unchanged. Only SQL is prepared
+once; no result or task data is cached.
+
+The authoritative schema's macOS SQLite query-plan diagnostic uses the parent
+primary-key index and existing covering idx_tasks_spawned_from index. It adds no
+index or table scan. That diagnostic is distinct from actual Swift/GRDB behavior
+qualification. Removing the 17-line addition restores the former file exactly:
+7cca88a41773ea33696dcdbff6b0ab542aa1dd7d56e128c2bbb92c3a83adf76c.
+
+Four new public original Apply/repair controls passed on unchanged 388f2bb first
+(0.501 seconds, receipt19b12521a47168a1214061b0a888e59c247de00b7b362f8a4683fa993c25d3c7).
+They cover ordinary task rebinding and independent stores; late descendants with
+no parent pointer; savepoint rollback and fresh reads; older/newer tombstones;
+and preservation/reroot of causally advanced descendants. Changed source then
+passed these4 plus lifecycle9, operations/dependencies7 and cached-statements4:
+24/24, zero failures/skips, 2.892 seconds. Apple receipt f4d5830f77cc047ef27ddb2520e7e39e481826fd5eedc58b9ead226ce032932a.
+
+Original Linux packaging and repeated whole-workload measurements for this delta
+remain pending at publication. Prior accepted 24-hour evidence remains attached
+to its original source. These core controls do not establish UI or release acceptance.

@@ -73,6 +73,23 @@ enum TaskRolloverReconciliation {
   static func reconcileDescendants(
     _ db: Database, parentId: String, applyTs: String
   ) throws -> [TaskGraphRepairTarget] {
+    // Ordinary tasks have no successor to reconcile. Prove that from the
+    // existing parent/lineage indexes before materializing every task column
+    // and its ordered EXDATE JSON. A pointer is sufficient even when its row
+    // is absent: its tombstone can still revoke the parent's authorization.
+    // This caches only the prepared SQL, never a result; later arrivals and
+    // savepoint rollbacks on the same connection remain visible.
+    guard
+      try Bool.fetchOne(
+        db.cachedStatement(sql: """
+          SELECT parent.recurrence_successor_id IS NOT NULL
+                 OR EXISTS (SELECT 1 FROM tasks AS child WHERE child.spawned_from = parent.id)
+            FROM tasks AS parent
+           WHERE parent.id = ?
+          """),
+        arguments: [parentId]) == true
+    else { return [] }
+
     guard var parent = try TaskSyncRow.load(db, id: parentId) else { return [] }
     var changed: [TaskGraphRepairTarget] = []
 
