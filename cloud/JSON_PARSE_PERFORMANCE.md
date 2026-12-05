@@ -239,3 +239,88 @@ qualification are pending at this source checkpoint. They must establish the
 actual margin below 15 seconds before this work can close large-account
 performance. Prior 24-hour evidence and previously accepted native/HTTP
 receipts remain unchanged and source-bound.
+
+### Original Linux qualification and first repeated successor series
+
+Published source ba6674b3b39db96519c1d7025f7419c6fcd7589c passed the
+original, unmodified Linux packaging program: **91/91 XCTest methods**,
+zero failures or skips, in 64.531 seconds of XCTest runtime. All 340
+production input hashes and the source revision in the packaged manifest
+were checked. The original native79 reference remained byte-identical.
+The Apple verification manifest was not used for Linux packaging.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Original Linux 91-method gate | 5198cd7133ed06621d8767474eabdb7964b7bca2a422162414644d8bb47751ad |
+| Packaged Linux helper | e222832c16436b6d8815dce94912976003fbdd8647f9674447465bb4e8a89af7 |
+| Packaged source manifest | ecb9505a96c30b158ee4994e2edcad0b52948529f702b92c3f90b66ace2d8bd4 |
+| First repeated Linux full-snapshot series | 6cf7e168a745531bab67451331a7c8696eaea2b77b32ed86246a3bf723d8c076 |
+
+Two earlier Linux attempts refused relocated Clang module-cache paths before
+running any tests. Their receipts are retained separately. Fresh owned module
+and build-output caches resolved the location issue; no production manifest,
+compiler setting, test expectation or original dependency changed. All
+staging and compilation used private RAM directories on the authorized Linux
+development host after Apple source qualification.
+
+The first repeated Linux series **did not meet the performance requirement**.
+Twelve calls interleaved three original native79 and three combined successor
+observations at each size. The original 15,000 ms transport deadline, complete
+input, request size limits and action stayed unchanged.
+
+| Workload | Native79 reference | Combined successor ba6674 |
+| --- | --- | --- |
+| 5,000 tasks, three calls | 3 successes; median 8,645.776 ms | 3 successes; median 8,688.481 ms |
+| 10,000 tasks, three calls | 3 original-deadline timeouts | 1 success at 14,768.829 ms; 2 original-deadline timeouts |
+
+The 5k median was 0.49% slower; this series does not establish a Linux speedup.
+All six completed 5k calls have exact raw stdout, stderr and input equality.
+No completed 10k reference/candidate pair exists in this series, so it does
+not establish 10k completed-output equivalence or a precise 10k speedup.
+The single successful 10k result is insufficient margin and remains explicitly
+unaccepted. All sampled helper processes closed, including the original
+transport's SIGKILL on timeouts.
+
+The later Apple HLC-only series is also retained without a speedup claim:
+12 observations yielded 7 completions and 5 original-deadline timeouts across
+both variants. Completed pairs matched in raw output, but variability prevents
+a causal HLC speedup or reliable current-Mac margin claim.
+
+The first Linux source, fixtures, native products, logs and negative evidence
+were sealed as a 27,963,920-byte archive with SHA-256
+8be71194b6f81b385e154f0b075455c6596811b9bd654572cc5c703c80409f79,
+uploaded through the existing encrypted Development Archive and restored to a
+new path with identical SHA-256 and byte count. Original products and the
+accepted 24-hour evidence remain preserved.
+
+### Follow-up: remove redundant version comparison parsing
+
+The next narrow change removes canonical numeric parsing from
+compareVersionsWithFallback. Its original raw UTF-8 comparison body now
+handles every input. For two canonical versions, fixed-width decimal segments
+have identical numeric and byte ordering, followed by the same lowercase-hex
+suffix byte order. Every other input already used raw UTF-8 comparison.
+Thus the former parsing, validation and allocation work could not change
+this function's result. The canonical-preferring reconciliation policy,
+HLC parsing, validation, typed errors, formatting and operational clock rules
+remain unchanged.
+
+Four new controls use a frozen copy of the original comparator. They cover the
+192-value canonical boundary matrix, all 10,000 counter values and carries,
+malformed and Unicode pairs, all 128 ASCII substitutions at all 35 positions,
+long tainted versions and the deliberate distinction between raw ordering and
+canonical-preferring dominance. The new controls first passed 4/4 on unchanged
+ba6674 on Mac1; receipt
+63b9b5ef37f95feaf06affb9512dac4def12d1bad4e199dcf8d0d571df21bad4.
+
+The changed source then passed all 24 focused Apple methods (HLC compatibility
+and comparison, lifecycle, and dependency/operation behavior), with zero
+failures or skips in 4.202 seconds. Receipt:
+35993e022778e8d233ac2ddf011dc649fb7ab0525128a72a733a0d6e5da161ec.
+The earlier attempt failed before any XCTest because macOS refused a compiler
+process spawn; its receipt98a5e416e9e70e536124a3b759431777133cb03b88cb564cf10d1ef7f2fd09a4
+is retained. The same source and expectations passed after the affected
+incremental operation was retried through the existing authorized route,
+without changing system limits. This is Apple core qualification only.
+The original Linux95 package and repeated large-snapshot margin remain pending
+at this follow-up source checkpoint.

@@ -249,15 +249,14 @@ public enum HlcSurface: String, Sendable, CaseIterable {
   ]
 }
 
-/// Compare two HLC version strings, falling back to a byte compare when
-/// either side fails to parse — preserves LWW safety against tainted
-/// envelopes (a malformed local value that byte-sorts above a
-/// well-formed remote still wins, refusing a delete).
+/// Compare version strings by raw UTF-8 bytes. Fixed-width canonical HLCs
+/// have exactly the same byte and numeric order; all noncanonical values retain
+/// the original byte fallback. A malformed local value that sorts above a
+/// well-formed remote still wins, refusing a delete.
 public func compareVersionsWithFallback(_ left: String, _ right: String)
   -> ComparisonResult
 {
-  if let ordering = compareCanonicalHlcStrs(left, right) { return ordering }
-  // Byte compare fallback.
+  // The same ordering contract applies to canonical and tainted values.
   if left.utf8.lexicographicallyPrecedes(right.utf8) { return .orderedAscending }
   if right.utf8.lexicographicallyPrecedes(left.utf8) { return .orderedDescending }
   return .orderedSame
@@ -300,46 +299,6 @@ public func canonicalPreferringDominates(incoming: String, existing: String) -> 
 
 private func canonicalHlc(_ value: String) -> Hlc? {
   try? Hlc.parseCanonical(value)
-}
-
-private func compareCanonicalHlcStrs(_ left: String, _ right: String)
-  -> ComparisonResult?
-{
-  guard let l = splitCanonicalHlcSegments(left),
-        let r = splitCanonicalHlcSegments(right) else { return nil }
-  if l.phys != r.phys { return l.phys < r.phys ? .orderedAscending : .orderedDescending }
-  if l.ctr != r.ctr { return l.ctr < r.ctr ? .orderedAscending : .orderedDescending }
-  // The suffix is guaranteed 16 lowercase-hex bytes by the split, so a plain
-  // byte compare matches SQLite BINARY exactly — no case folding.
-  if l.suffix.utf8.lexicographicallyPrecedes(r.suffix.utf8) { return .orderedAscending }
-  if r.suffix.utf8.lexicographicallyPrecedes(l.suffix.utf8) { return .orderedDescending }
-  return .orderedSame
-}
-
-/// Split a string into canonical HLC segments, or `nil` if it is not exactly
-/// canonical. Returning `nil` routes the caller to the byte-compare fallback,
-/// which is the ground truth for ordering; the numeric fast path here must only
-/// fire for strings whose three fixed-width segments byte-sort identically to
-/// numeric order. Each segment is held to its exact width AND charset — the two
-/// numeric segments all ASCII digits, the suffix 16 lowercase-hex bytes — so a
-/// sign-prefixed digit, an over-range width, a non-hex suffix, or mixed case
-/// (any string that byte-sorts differently from its numeric interpretation) is
-/// rejected rather than parsed.
-private func splitCanonicalHlcSegments(_ s: String)
-  -> (phys: UInt64, ctr: UInt32, suffix: String)?
-{
-  let parts = s.split(separator: "_", omittingEmptySubsequences: false)
-  guard parts.count == 3,
-        parts[0].count == HlcConstants.physicalMsDigits,
-        parts[1].count == HlcConstants.counterDigits,
-        parts[2].count == HlcConstants.deviceSuffixHexLen,
-        parts[0].utf8.allSatisfy(hlcIsAsciiDigit),
-        parts[1].utf8.allSatisfy(hlcIsAsciiDigit),
-        parts[2].utf8.allSatisfy(hlcIsLowercaseHex),
-        let phys = UInt64(parts[0]),
-        let ctr = UInt32(parts[1])
-  else { return nil }
-  return (phys, ctr, String(parts[2]))
 }
 
 /// ASCII digit `0`…`9`. Canonical HLC numeric segments admit no sign or other
