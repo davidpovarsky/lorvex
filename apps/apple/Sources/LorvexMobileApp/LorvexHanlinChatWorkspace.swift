@@ -20,6 +20,7 @@ struct LorvexHanlinChatWorkspace: View {
     let send: () -> Void
     @State private var composerHeight: CGFloat = 110
     @State private var autoFollow = ChatAutoFollowController()
+    @State private var expandedWorkspace: LorvexHanlinTaskWorkspace?
 
     var body: some View {
         GeometryReader { geometry in
@@ -39,7 +40,9 @@ struct LorvexHanlinChatWorkspace: View {
                                 }
                                 .id(entry.id)
                                 ForEach(entry.workspaces) { request in
-                                    LorvexHanlinTaskWorkspaceCard(request: request, store: store)
+                                    LorvexHanlinTaskWorkspaceCard(request: request, store: store) {
+                                        expandedWorkspace = request
+                                    }
                                 }
                             }
                             if let request = assistant.pendingApproval,
@@ -59,7 +62,6 @@ struct LorvexHanlinChatWorkspace: View {
                             Color.clear.frame(height: 1).id("hanlin.transcript.bottom")
                         }
                         .padding(.horizontal, 16).padding(.top, 12)
-                        .padding(.bottom, composerHeight + 12)
                     }
                     .scrollDismissesKeyboard(.interactively)
                     .onScrollGeometryChange(for: LorvexHanlinScrollMetrics.self) { value in
@@ -91,11 +93,12 @@ struct LorvexHanlinChatWorkspace: View {
                                 requestScroll(proxy, force: true)
                             }
                             .buttonStyle(.bordered).labelStyle(.iconOnly)
-                            .padding(.trailing, 20).padding(.bottom, composerHeight + 12)
+                            .padding(.trailing, 20).padding(.bottom, 8)
                             .accessibilityIdentifier("hanlin.transcript.latest")
                         }
                     }
                     .accessibilityIdentifier("hanlin.transcript")
+                    .padding(.bottom, composerHeight + 12)
                 }
             } composer: {
                 LorvexHanlinComposer(draft: draft, availableHeight: geometry.size.height,
@@ -109,6 +112,21 @@ struct LorvexHanlinChatWorkspace: View {
                         if height.isFinite, height > 0, abs(height - composerHeight) > 1 { composerHeight = height }
                     }
             }
+        }
+        .sheet(item: $expandedWorkspace) { request in
+            NavigationStack {
+                MobileTaskWorkspaceView(
+                    store: store, presentationName: request.presentation,
+                    rootTaskID: request.rootTaskID, listID: request.listID)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(String(localized: "Close")) { expandedWorkspace = nil }
+                                .accessibilityIdentifier("hanlin.workspace.expanded.close")
+                        }
+                    }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("hanlin.workspace.expanded")
         }
     }
 

@@ -76,7 +76,7 @@ struct LorvexHanlinComposer: View {
                         placeholderText: String(localized: "Ask Hanlin…"),
                         minHeight: HanlinMorphStyle.editorMinimumHeight,
                         maxHeight: layout.editorMaximumHeight, usesAutomaticLineLimits: true,
-                        onSendMessage: send,
+                        onSendMessage: submit,
                         onLifecycleEvent: { view, event in
                             switch event {
                             case .attached: editorHandle.editor = view
@@ -95,7 +95,7 @@ struct LorvexHanlinComposer: View {
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("hanlin.composer.model")
                         Spacer(minLength: 4)
-                        Button(action: isRunning ? stop : send) {
+                        Button(action: isRunning ? stop : submit) {
                             Image(systemName: isRunning ? "stop.fill" : "arrow.up")
                                 .font(HanlinTypography.body.weight(.semibold))
                                 .frame(width: HanlinMorphStyle.sendButtonSize, height: HanlinMorphStyle.sendButtonSize)
@@ -116,6 +116,12 @@ struct LorvexHanlinComposer: View {
                 .padding(.top, HanlinMorphStyle.inputTopInset)
                 .padding(.bottom, HanlinMorphStyle.inputControlsInset)
             }
+    }
+
+    private func submit() {
+        guard !isRunning, !draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        editorHandle.editor?.resignFirstResponder()
+        send()
     }
 }
 @MainActor
