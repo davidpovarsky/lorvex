@@ -78,7 +78,7 @@ public struct MobileStoreTaskOverviewView: View {
       }
     }
     .padding(16)
-    .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 18))
+    .background(.thinMaterial, in: RoundedRectangle(cornerRadius: LorvexDesign.Radius.m))
     .task(id: MobileTaskWorkspaceReadKey(scope: scope, revision: store.taskWorkspaceRevision)) {
       if !loadState.isActive(scope) {
         dismissCurrentSheet()
