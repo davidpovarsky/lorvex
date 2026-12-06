@@ -78,7 +78,7 @@ final class TaskRegisterLocalIntentReplayTests: XCTestCase {
     let first = try SyncCanonicalize.canonicalizeJSON(
       .object([
         "title": .string("Local title"),
-        "body": .null, "raw_input": .null, "ai_notes": .null,
+        "body": .null, "rich_content": .null, "raw_input": .null, "ai_notes": .null,
         "list_id": .string("inbox"), "priority": .null,
         "content_version": .string(contentVersion.description),
         "version": .string(firstTransport.description),
@@ -86,7 +86,7 @@ final class TaskRegisterLocalIntentReplayTests: XCTestCase {
     let sameContent = try SyncCanonicalize.canonicalizeJSON(
       .object([
         "title": .string("Local title"),
-        "body": .null, "raw_input": .null, "ai_notes": .null,
+        "body": .null, "rich_content": .null, "raw_input": .null, "ai_notes": .null,
         "list_id": .string("inbox"), "priority": .null,
         "content_version": .string(contentVersion.description),
         "version": .string(secondTransport.description),
@@ -94,7 +94,17 @@ final class TaskRegisterLocalIntentReplayTests: XCTestCase {
     let changedContent = try SyncCanonicalize.canonicalizeJSON(
       .object([
         "title": .string("Different title"),
-        "body": .null, "raw_input": .null, "ai_notes": .null,
+        "body": .null, "rich_content": .null, "raw_input": .null, "ai_notes": .null,
+        "list_id": .string("inbox"), "priority": .null,
+        "content_version": .string(contentVersion.description),
+        "version": .string(secondTransport.description),
+      ]))
+    let changedRichContent = try SyncCanonicalize.canonicalizeJSON(
+      .object([
+        "title": .string("Local title"),
+        "body": .null,
+        "rich_content": .string(#"{"schemaVersion":1,"source":"doc","plainText":"doc"}"#),
+        "raw_input": .null, "ai_notes": .null,
         "list_id": .string("inbox"), "priority": .null,
         "content_version": .string(contentVersion.description),
         "version": .string(secondTransport.description),
@@ -107,6 +117,10 @@ final class TaskRegisterLocalIntentReplayTests: XCTestCase {
     XCTAssertEqual(
       TaskRegisterIntent.content.retainingUnchangedRegisters(
         existingPayload: first, replacementPayload: changedContent),
+      [])
+    XCTAssertEqual(
+      TaskRegisterIntent.content.retainingUnchangedRegisters(
+        existingPayload: first, replacementPayload: changedRichContent),
       [])
   }
 

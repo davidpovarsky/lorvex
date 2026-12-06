@@ -486,6 +486,8 @@ final class SyncFieldRoundTripProbeTests: XCTestCase {
           // CHECK), all of which the heuristic seeds. Excluded from the value
           // assertion because apply normalizes it to canonical form.
           "recurrence": .text(#"{"FREQ":"DAILY"}"#),
+          // v5 CHECK requires a valid JSON object for rich_content.
+          "rich_content": .text(#"{"schemaVersion":1,"source":"probe","plainText":"probe rich"}"#),
         ],
         exclusions: ["recurrence"],
         parents: [.recurringTask]))
@@ -663,6 +665,7 @@ final class SyncFieldRoundTripProbeTests: XCTestCase {
         overrides: [
           "id": .text(uuid(8)), "task_id": .text(pTask),
           "original_tz": .text("America/Los_Angeles"),
+          "rich_content": .text(#"{"schemaVersion":1,"source":"probe","plainText":"probe rich"}"#),
         ],
         parents: [.task]))
   }

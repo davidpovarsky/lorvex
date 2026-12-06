@@ -155,20 +155,53 @@ final class WriteSyncBenchmarks: XCTestCase {
       // Pre-build envelopes so envelope construction isn't timed.
       let envelopes: [SyncEnvelope] = (0..<batch).map { i in
         let id = uuid(t * batch + i)
+        let version = try! Hlc(
+          physicalMs: UInt64(1_716_768_000_000 + t * batch + i), counter: 0,
+          deviceSuffix: "fedcba9876543210")
+        let v = version.description
         let payload =
           (try? SyncCanonicalize.canonicalizeJSON(
             .object([
+              "id": .string(id),
               "title": .string("inbound \(t)-\(i)"),
+              "body": .string(""),
+              "rich_content": .null,
               "status": .string("open"),
+              "priority": .null,
+              "due_date": .null,
+              "planned_date": .null,
+              "planned_start_minutes": .null,
+              "planned_end_minutes": .null,
+              "available_from": .null,
+              "estimated_minutes": .null,
               "list_id": .string(inboxListId),
+              "recurrence": .null,
+              "recurrence_group_id": .null,
+              "recurrence_instance_key": .null,
+              "canonical_occurrence_date": .null,
+              "recurrence_rollover_state": .string("none"),
+              "recurrence_successor_id": .null,
+              "recurrence_exceptions": .null,
+              "spawned_from": .null,
+              "raw_input": .null,
+              "ai_notes": .null,
+              "defer_count": .int(0),
+              "last_deferred_at": .null,
+              "last_defer_reason": .null,
               "created_at": .string(BenchmarkSeeder.todayStartUtc),
               "updated_at": .string(BenchmarkSeeder.todayStartUtc),
+              "completed_at": .null,
+              "archived_at": .null,
+              "version": .string(v),
+              "content_version": .string(v),
+              "schedule_version": .string(v),
+              "lifecycle_version": .string(v),
+              "archive_version": .string(v),
+              "spawned_from_version": .null,
             ]))) ?? "{}"
         return SyncEnvelope(
           entityType: .task, entityId: id, operation: .upsert,
-          version: try! Hlc(
-            physicalMs: UInt64(1_716_768_000_000 + t * batch + i), counter: 0,
-            deviceSuffix: "fedcba9876543210"),
+          version: version,
           payloadSchemaVersion: LorvexVersion.payloadSchemaVersion, payload: payload,
           deviceId: "remote-device")
       }

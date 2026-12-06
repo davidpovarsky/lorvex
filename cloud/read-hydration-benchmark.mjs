@@ -14,7 +14,15 @@ try{
   const seedMs=performance.now()-seededAt;
   const token=app.store.issueToken(account.id).access_token;
   await new Promise(resolve=>app.server.listen(0,'127.0.0.1',resolve));
-  const expectedIds=app.store.list(account.id,'task').slice(count-100).map(t=>t.id);
+  const priorityRank=t=>(t.priority==null||t.priority===4)?Number.MAX_SAFE_INTEGER:t.priority;
+  const canonicalTasks=app.store.list(account.id,'task').slice().sort((a,b)=>{
+    const pd=priorityRank(a)-priorityRank(b); if(pd!==0)return pd;
+    const ad=a.due_date??'\uffff',bd=b.due_date??'\uffff';
+    if(ad!==bd)return ad<bd?-1:1;
+    return a.id<b.id?-1:a.id>b.id?1:0;
+  });
+  const expectedSlice=canonicalTasks.slice(count-100);
+  const expectedIds=expectedSlice.map(t=>t.id);
   const relationCounts=Object.fromEntries(['task','task_tag','tag','task_dependency','task_reminder']
     .map(kind=>[kind,app.store.get('SELECT COUNT(*) n FROM entities WHERE account_id=? AND entity_type=?',account.id,kind).n]));
   let parsedRows=0;const scans={},original=app.store.list.bind(app.store);
@@ -34,7 +42,7 @@ try{
   assert.equal(result.tasks.length,100);assert.equal(result.totalMatching,count);
   assert.equal(result.truncated,false);assert.equal(result.nextOffset,null);
   for(let i=0;i<100;i++){
-    const index=count-100+i,task=result.tasks[i];
+    const task=result.tasks[i],index=Number.parseInt(task.id.split('-').pop(),16);
     assert.deepEqual(task.tags,['Benchmark tag 20']);
     assert.deepEqual(task.depends_on,index?[readID(1,index-1)]:[]);
     assert.equal(task.reminders.length,1);

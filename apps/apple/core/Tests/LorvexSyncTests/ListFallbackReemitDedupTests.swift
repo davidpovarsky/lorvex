@@ -32,7 +32,7 @@ final class ListFallbackReemitDedupTests: XCTestCase {
   ) -> SyncEnvelope {
     let base = try! SyncTestSupport.completeEnvelope(
       entityType: .task, entityId: taskT, operation: .upsert,
-      version: try! Hlc.parse(version), payloadSchemaVersion: 1,
+      version: try! Hlc.parse(version), payloadSchemaVersion: LorvexVersion.payloadSchemaVersion,
       payload: """
         {"list_id":"\(listId)","title":"\(title)","status":"open",\
         "created_at":"2026-01-01T09:00:00.000Z","updated_at":"2026-01-01T09:00:00.000Z",\

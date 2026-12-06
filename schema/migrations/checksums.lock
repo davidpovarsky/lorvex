@@ -26,5 +26,9 @@
   "007": {
     "name": "007_rich_content.sql",
     "sha256": "68d071ff57b5cd06fb5fd9798015664d9c10789136ba743bdd4c489b9affbf8f"
+  },
+  "008": {
+    "name": "008_rich_content_search_index.sql",
+    "sha256": "54d428e1ddad715754178bc8d665da0e7d5f72e8a906f55e02383a0c8b2bd53d"
   }
 }
