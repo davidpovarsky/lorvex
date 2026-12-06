@@ -24,6 +24,7 @@ struct LorvexHanlinChatWorkspace: View {
 
     var body: some View {
         GeometryReader { geometry in
+            let transcriptHeight = geometry.size.height - composerHeight - 12
             HanlinChatView(shell: .init(id: "lorvex.agent", title: "Hanlin AI")) {
                 ScrollViewReader { proxy in
                     ScrollView {
@@ -40,7 +41,9 @@ struct LorvexHanlinChatWorkspace: View {
                                 }
                                 .id(entry.id)
                                 ForEach(entry.workspaces) { request in
-                                    LorvexHanlinTaskWorkspaceCard(request: request, store: store) {
+                                    LorvexHanlinTaskWorkspaceCard(
+                                        request: request, store: store, transcriptHeight: transcriptHeight
+                                    ) {
                                         expandedWorkspace = request
                                     }
                                 }

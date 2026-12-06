@@ -7,6 +7,7 @@ import SwiftUI
 struct LorvexHanlinTaskWorkspaceCard: View {
   let request: LorvexHanlinTaskWorkspace
   let store: MobileStore
+  let transcriptHeight: CGFloat
   let expand: () -> Void
 
   var body: some View {
@@ -15,17 +16,20 @@ struct LorvexHanlinTaskWorkspaceCard: View {
         Label(String(localized: "Live task workspace"), systemImage: "point.3.connected.trianglepath.dotted")
           .font(.headline)
         Spacer()
-        Button(String(localized: "Expand workspace"), systemImage: "arrow.up.left.and.arrow.down.right",
-          action: expand)
-        .labelStyle(.iconOnly)
+        Button(action: expand) {
+          Label(String(localized: "Expand workspace"), systemImage: "arrow.up.left.and.arrow.down.right")
+            .labelStyle(.iconOnly)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+        }
         .accessibilityIdentifier("hanlin.workspace.expand")
       }
       .padding(12)
       MobileTaskWorkspaceView(
         store: store, presentationName: request.presentation, rootTaskID: request.rootTaskID,
         listID: request.listID, embedded: true)
-        .frame(height: 580)
     }
+    .frame(height: min(648, max(360, transcriptHeight - 16)))
     .background(.background, in: RoundedRectangle(cornerRadius: 18))
     .overlay { RoundedRectangle(cornerRadius: 18).stroke(.quaternary) }
     .accessibilityElement(children: .contain)
