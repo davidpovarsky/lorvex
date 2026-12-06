@@ -1,0 +1,69 @@
+name: Lorvex ARM64 173 cloud acceptance
+on:
+  push:
+    branches: [ci/lorvex-arm64-173-a81ecac4]
+    paths: [.github/workflows/lorvex-arm64-173-acceptance.yml]
+permissions:
+  contents: read
+concurrency:
+  group: lorvex-arm64-173-a81ecac4
+  cancel-in-progress: false
+jobs:
+  native:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    env:
+      PRODUCT_SOURCE: 56d74b282672066c8466896cba3b53cda4308882
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 56d74b282672066c8466896cba3b53cda4308882
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install the signed ARM64 Swift toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          sudo apt-get update -qq
+          sudo apt-get install --no-install-recommends -y libsqlite3-dev libcurl4-openssl-dev libedit2 libncurses-dev libxml2-dev libz3-dev
+          cd "$RUNNER_TEMP"
+          tarball=swift-6.4.3-RELEASE-ubuntu24.04-aarch64.tar.gz
+          url="https://download.swift.org/swift-6.4.3-release/ubuntu2404-aarch64/swift-6.4.3-RELEASE/$tarball"
+          curl --fail --silent --show-error --location --retry 2 "$url" --output "$tarball"
+          curl --fail --silent --show-error --location --retry 2 "$url.sig" --output "$tarball.sig"
+          curl --fail --silent --show-error --location --retry 2 https://swift.org/keys/all-keys.asc --output swift-keys.asc
+          GNUPGHOME="$RUNNER_TEMP/swift-release-keyring"
+          mkdir -m 700 "$GNUPGHOME"
+          export GNUPGHOME
+          gpg --batch --import swift-keys.asc
+          gpg --batch --verify "$tarball.sig" "$tarball"
+          tar -xzf "$tarball"
+          toolchain="$RUNNER_TEMP/swift-6.4.3-RELEASE-ubuntu24.04-aarch64/usr"
+          echo "$toolchain/bin" >> "$GITHUB_PATH"
+          echo "LD_LIBRARY_PATH=$toolchain/lib/swift/linux" >> "$GITHUB_ENV"
+      - name: Build and exercise the original Swift and HTTP boundaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PRODUCT_SOURCE"
+          mkdir -p evidence
+          printf '%s\n' "$PRODUCT_SOURCE" > evidence/product-source.txt
+          swift --version | tee evidence/swift-version.txt
+          python3 cloud/native/build.py --jobs 2 2>&1 | tee evidence/apple-core-linux-arm64.log
+          file cloud/native/dist/lorvex-cloud-native | tee evidence/arm64-file.txt
+          grep -qi aarch64 evidence/arm64-file.txt
+          node cloud/live-acceptance.mjs "$PWD/evidence/live-receipt.json" 2>&1 | tee evidence/http-acceptance.log
+          test -z "$(git status --porcelain --untracked-files=no)"
+          tar -czf evidence/lorvex-cloud-native-arm64.tar.gz -C cloud/native dist
+          sha256sum evidence/lorvex-cloud-native-arm64.tar.gz > evidence/archive.sha256
+      - name: Retain build and acceptance receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lorvex-cloud-arm64-173
+          path: evidence
+          if-no-files-found: ignore
+          retention-days: 14
