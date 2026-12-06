@@ -11,6 +11,10 @@ public enum LorvexHanlinWorkspaceAcceptance {
   public static let completion = "Native workspace acceptance completed."
   private static let createCallID = "lorvex-acceptance-create"
   private static let workspaceCallID = "lorvex-acceptance-workspace"
+  private static let summaryCallID = "lorvex-acceptance-summary"
+  private static var summaryOnly: Bool {
+    ProcessInfo.processInfo.environment["LORVEX_HANLIN_SUMMARY_ACCEPTANCE"] == "1"
+  }
 
   public static var isEnabled: Bool {
     #if targetEnvironment(simulator)
@@ -35,7 +39,8 @@ public enum LorvexHanlinWorkspaceAcceptance {
 
   private static func reply(to request: URLRequest) throws -> (Data, HTTPURLResponse) {
     let title = ProcessInfo.processInfo.environment["LORVEX_HANLIN_WORKSPACE_TASK_TITLE"] ?? ""
-    guard !title.isEmpty, title.utf8.count <= 200,
+    let expectedPrompt = summaryOnly ? "Show a live task summary." : title
+    guard !expectedPrompt.isEmpty, expectedPrompt.utf8.count <= 200,
           let url = request.url, url.host == "lorvex-workspace-acceptance.invalid",
           url.path == "/v1/chat/completions", request.httpMethod == "POST",
           let data = request.httpBody,
@@ -43,12 +48,26 @@ public enum LorvexHanlinWorkspaceAcceptance {
           body["stream"] as? Bool == true,
           let messages = body["messages"] as? [[String: Any]],
           messages.contains(where: { $0["role"] as? String == "user"
-            && text($0["content"]).contains(title) }),
+            && text($0["content"]).contains(expectedPrompt) }),
           let tools = body["tools"] as? [[String: Any]] else { throw FixtureError.invalidRequest }
 
     let delta: [String: Any]
     let finish: String
-    if let created = try toolResult(createCallID, in: messages) {
+    if summaryOnly {
+      if let result = try toolResult(summaryCallID, in: messages) {
+        guard let total = result["totalMatching"] as? Int,
+              let sample = result["sampleSize"] as? Int,
+              total >= sample, sample >= 0,
+              result["byPriority"] is [String: Int],
+              result["byStatus"] is [String: Int],
+              result["partial"] is Bool else { throw FixtureError.invalidToolResult }
+        delta = ["role": "assistant", "content": "Native summary acceptance completed."]
+        finish = "stop"
+      } else {
+        delta = try toolCall(alias: "get_summary", callID: summaryCallID, arguments: [:], tools: tools)
+        finish = "tool_calls"
+      }
+    } else if let created = try toolResult(createCallID, in: messages) {
       guard let task = created["task"] as? [String: Any],
             let id = task["id"] as? String, !id.isEmpty,
             task["title"] as? String == title else { throw FixtureError.invalidToolResult }

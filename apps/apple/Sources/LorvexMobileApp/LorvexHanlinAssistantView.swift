@@ -213,10 +213,19 @@ struct LorvexHanlinAssistantView: View {
     private func consumeQuickPrompt(scope: LorvexHanlinConversationScope?) {
         #if canImport(UIKit)
         guard let pending = panel.pendingQuickPrompt else { return }
-        panel.pendingQuickPrompt = nil
         guard pending.localAccountID == cloudAccount?.accountID,
-              pending.provider == provider,
-              pending.expectedScope == nil || pending.expectedScope == scope else { return }
+              pending.provider == provider else {
+            panel.pendingQuickPrompt = nil
+            return
+        }
+        if let expected = pending.expectedScope {
+            guard let scope else { return }
+            guard expected == scope else {
+                panel.pendingQuickPrompt = nil
+                return
+            }
+        }
+        panel.pendingQuickPrompt = nil
         composerDraft.text = pending.text
         if let scope, pending.expectedScope == scope, assistant.conversationScope == scope, assistant.isConversationReady,
            (provider == "ChatGPT" ? chatGPTAccount.canUsePlan : !configuredToken.isEmpty && !modelID.isEmpty) {

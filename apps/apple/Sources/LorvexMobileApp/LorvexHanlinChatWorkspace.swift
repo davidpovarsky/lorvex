@@ -39,6 +39,14 @@ struct LorvexHanlinChatWorkspace: View {
                                     requestScroll(proxy)
                                 }
                                 .id(entry.id)
+                                if assistant.dashboard != nil,
+                                   entry.id == assistant.messages.last(where: { message in
+                                       message.activities.contains {
+                                           $0.name == "get_summary" && $0.phase == .completed
+                                       }
+                                   })?.id {
+                                    LorvexHanlinDashboard(store: store)
+                                }
                                 ForEach(entry.workspaces) { request in
                                     LorvexHanlinTaskWorkspaceCard(
                                         request: request, store: store, transcriptHeight: transcriptHeight

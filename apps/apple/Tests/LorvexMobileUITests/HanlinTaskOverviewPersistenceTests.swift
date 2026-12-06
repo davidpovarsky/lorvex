@@ -2,7 +2,8 @@ import Foundation
 import UIKit
 import XCTest
 
-/// One new real-app path for the live Hanlin overview, without a model request.
+/// Real app path: only an explicit get_summary tool result may present the live overview.
+/// The isolated provider fixture uses the original SDK and unchanged store.
 /// The separate observer reads the owned simulator's original SQLite database.
 @MainActor
 final class HanlinTaskOverviewPersistenceTests: XCTestCase {
@@ -23,6 +24,8 @@ final class HanlinTaskOverviewPersistenceTests: XCTestCase {
         let app = XCUIApplication(bundleIdentifier: "com.itorah.lorvex")
         app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launchEnvironment["LORVEX_CLOUD_SYNC"] = "off"
+        app.launchEnvironment["LORVEX_HANLIN_WORKSPACE_ACCEPTANCE"] = "1"
+        app.launchEnvironment["LORVEX_HANLIN_SUMMARY_ACCEPTANCE"] = "1"
         defer { app.terminate() }
         do {
             try exercise(app)
@@ -62,7 +65,9 @@ final class HanlinTaskOverviewPersistenceTests: XCTestCase {
             "language": "en", "deviceFamily": "phone",
             "scope": "live_hanlin_dashboard_original_tasks_native_actions_and_cold_relaunch",
             "demoSeed": false, "inMemoryStore": false, "personalAccount": false,
-            "aiRequestSent": false, "taskMutationRoute": "original_ui_actions",
+            "aiRequestSent": true, "externalProviderRequest": false,
+            "providerFixture": "real SDK get_summary, isolated simulator transport",
+            "taskMutationRoute": "original_ui_actions",
             "chartInteraction": "accessible_typed_bucket_selection",
             "chartCoordinateGestureClaim": false, "richEditorEditClaim": false,
             "systemVersion": UIDevice.current.systemVersion,
@@ -75,10 +80,20 @@ final class HanlinTaskOverviewPersistenceTests: XCTestCase {
     private func exercise(_ app: XCUIApplication) throws {
         app.launch()
         try openAssistant(app)
+        try require(!element("hanlin.dashboard", in: app).exists,
+                    "A fresh assistant must not display a task overview before a tool request.")
+        try require(!app.buttons["hanlin.workspace.open"].exists, "No duplicate workspace toolbar.")
+        try checked("noUnsolicitedDashboard")
+        let editor = app.textViews["hanlin-chat-input"]
+        try require(editor.waitForExistence(timeout: 10), "Original composer required.")
+        editor.tap()
+        editor.typeText("Show a live task summary.")
+        try tapButton("hanlin.composer.send", in: app, timeout: 10)
+        try waitForDashboard(app)
         try require(element("hanlin.dashboard.empty", in: app).waitForExistence(timeout: 10),
                     "A fresh real store must show the live overview's empty state.")
         try requireSample(0, app: app)
-        try checked("liveDashboardAvailableWithoutToolRequest")
+        try checked("liveDashboardAvailableAfterActualGetSummary")
         try capture(app, "01-live-empty-dashboard")
 
         let token = String(UUID().uuidString.prefix(8))
@@ -138,6 +153,7 @@ final class HanlinTaskOverviewPersistenceTests: XCTestCase {
         try require(app.wait(for: .notRunning, timeout: 10), "Cold relaunch requires actual process termination.")
         app.launch()
         try openAssistant(app)
+        try waitForDashboard(app)
         try requireSample(2, app: app)
         try selectBucket("status.completed", in: app)
         try requireRows([tasks[0]], in: app)
@@ -178,7 +194,7 @@ final class HanlinTaskOverviewPersistenceTests: XCTestCase {
             receipt["welcomeSkippedThroughUI"] = true
             try persist()
         }
-        try tapButton("hanlin.open", in: app, timeout: 20)
+        try tapButton("hanlin-launcher-floating", in: app, timeout: 20)
         let cancel = app.buttons["hanlin.model.cancel"]
         if cancel.waitForExistence(timeout: 3) {
             try require(cancel.isEnabled && cancel.isHittable, "Original model settings Cancel must be touchable.")
@@ -187,8 +203,13 @@ final class HanlinTaskOverviewPersistenceTests: XCTestCase {
             receipt["modelSettingsCancelledThroughUI"] = true
             try persist()
         }
-        try require(element("hanlin.dashboard", in: app).waitForExistence(timeout: 15),
-                    "The real Store-backed overview must mount inside the original chat.")
+        try require(app.textViews["hanlin-chat-input"].waitForExistence(timeout: 10),
+                    "Original chat composer must mount.")
+    }
+
+    private func waitForDashboard(_ app: XCUIApplication) throws {
+        try require(element("hanlin.dashboard", in: app).waitForExistence(timeout: 30),
+                    "The actual successful get_summary result must present the Store-backed overview.")
         try until("The live overview must finish loading without a rendered error.") {
             element("hanlin.dashboard.sample", in: app).exists
                 && app.buttons["hanlin.dashboard.refresh"].isEnabled

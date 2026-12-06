@@ -50,6 +50,7 @@ struct LorvexHanlinComposer: View {
                         .accessibilityIdentifier("hanlin.composer.tools")
                     Button("Model settings", systemImage: "gearshape", action: showModelSettings)
                     Button("Connect to ChatGPT", systemImage: "network", action: showRemoteBridgeSettings)
+                        .accessibilityIdentifier("hanlin.composer.mcp")
                 }
                 .buttonStyle(.plain).font(HanlinTypography.body)
                 .frame(maxWidth: .infinity, alignment: .leading)

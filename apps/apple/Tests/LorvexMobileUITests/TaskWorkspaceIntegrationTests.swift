@@ -271,11 +271,13 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
   private func verifyHanlinToolWorkspace(
     _ app: XCUIApplication, title: String, language: TestLanguage
   ) -> String {
-    let open = app.buttons["hanlin.open"]
+    let open = app.buttons["hanlin-launcher-floating"]
     XCTAssertTrue(open.waitForExistence(timeout: 10))
     open.tap()
     let editor = app.textViews["hanlin-chat-input"]
     XCTAssertTrue(editor.waitForExistence(timeout: 10))
+    XCTAssertFalse(app.otherElements["hanlin.dashboard"].exists)
+    XCTAssertFalse(app.buttons["hanlin.workspace.open"].exists)
     editor.tap()
     editor.typeText(language == .he
       ? "צור משימה בשם \"\(title)\" והצג אותה בטבלה."
@@ -325,20 +327,26 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
     app.buttons["hanlin.workspace.expanded.close"].tap()
     XCTAssertTrue(expanded.waitForNonExistence(timeout: 10))
 
-    // The shipped assistant toolbar opens the same current database as the
-    // tool result card. Read the exact tool-created ID through that route too.
-    app.buttons["hanlin.workspace.open"].tap()
-    let sheet = app.otherElements["hanlin.workspace.sheet"]
-    XCTAssertTrue(sheet.waitForExistence(timeout: 10))
-    let toolbarTask = sheet.buttons["task-workspace.open." + taskID]
-    fitGraphToTask(toolbarTask, app: app, language: language)
-    XCTAssertEqual(toolbarTask.label, title)
-    toolbarTask.tap()
+    // The duplicate assistant toolbar is intentionally removed. Reopen
+    // the actual tool result to retain the canonical-ID/detail verification.
+    XCTAssertFalse(app.buttons["hanlin.workspace.open"].exists)
+    for _ in 0..<4 {
+      if expand.isHittable && app.frame.contains(expand.frame) { break }
+      if expand.frame.minY < transcript.frame.minY { transcript.swipeDown() }
+      else { transcript.swipeUp() }
+    }
+    XCTAssertTrue(expand.isHittable)
+    expand.tap()
+    XCTAssertTrue(expanded.waitForExistence(timeout: 10))
+    let reopenedTask = expanded.buttons["task-workspace.open." + taskID]
+    XCTAssertTrue(reopenedTask.waitForExistence(timeout: 10))
+    XCTAssertEqual(reopenedTask.label, title)
+    reopenedTask.tap()
     XCTAssertTrue(app.buttons["task.detail.reopen"].waitForExistence(timeout: 10))
     app.buttons["lorvex.visual.detail.close"].tap()
-    app.buttons["hanlin.workspace.close"].tap()
-    XCTAssertTrue(sheet.waitForNonExistence(timeout: 10))
-    app.buttons["hanlin.close"].tap()
+    app.buttons["hanlin.workspace.expanded.close"].tap()
+    XCTAssertTrue(expanded.waitForNonExistence(timeout: 10))
+    app.buttons["hanlin-presentation-close"].tap()
     XCTAssertTrue(open.waitForExistence(timeout: 10))
 
     clearSearch(app, language: language)
@@ -355,7 +363,7 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
   private func verifyAssistantControlDoesNotCoverWorkspace(
     _ app: XCUIApplication, mode: String, language: TestLanguage
   ) {
-    let assistant = app.buttons["hanlin.open"]
+    let assistant = app.buttons["hanlin-launcher-floating"]
     XCTAssertTrue(assistant.waitForExistence(timeout: 10))
     let viewport = app.frame
     let assistantFrame = assistant.frame
@@ -433,7 +441,7 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
     let open = workspace.buttons[language.openTask]
     XCTAssertTrue(open.waitForExistence(timeout: 10))
     XCTAssertTrue(app.frame.contains(open.frame) && open.isHittable)
-    XCTAssertFalse(app.buttons["hanlin.open"].frame.intersects(open.frame))
+    XCTAssertFalse(app.buttons["hanlin-launcher-floating"].frame.intersects(open.frame))
     attachHierarchy(app, "Lorvex \(language.rawValue) - native Flow footer before opening selected task")
     open.tap()
     XCTAssertTrue(app.buttons["task.detail.complete"].waitForExistence(timeout: 10))

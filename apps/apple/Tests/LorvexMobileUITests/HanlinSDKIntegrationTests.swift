@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// One real-host acceptance path. The existing agent tests cover native tool
@@ -9,7 +10,7 @@ final class HanlinSDKIntegrationTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-setupCompleted", "YES", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
-        let open = app.buttons["hanlin.open"]
+        let open = app.buttons["hanlin-launcher-floating"]
         XCTAssertTrue(open.waitForExistence(timeout: 20))
         open.tap()
         let settings = app.navigationBars["Hanlin model settings"]
@@ -35,7 +36,7 @@ final class HanlinSDKIntegrationTests: XCTestCase {
         attach(app, "Lorvex - original Morph panel and real host tools")
         app.buttons["composer-toolbar-close"].tap()
         XCTAssertTrue((editor.value as? String)?.contains("Plan this week") == true)
-        app.buttons["hanlin.close"].tap()
+        app.buttons["hanlin-presentation-close"].tap()
         XCTAssertTrue(open.waitForExistence(timeout: 5))
         open.tap()
         if settings.waitForExistence(timeout: 2) { settings.buttons["Cancel"].tap() }
@@ -50,18 +51,24 @@ final class HanlinSDKIntegrationTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-setupCompleted", "YES", "-AppleLanguages", "(he)", "-AppleLocale", "he_IL"]
         app.launch()
-        let open = app.buttons["hanlin.open"]
+        let open = app.buttons["hanlin-launcher-floating"]
         XCTAssertTrue(open.waitForExistence(timeout: 20))
         open.tap()
         let cancel = app.buttons["hanlin.model.cancel"]
         if cancel.waitForExistence(timeout: 3) { cancel.tap() }
-        let close = app.buttons["hanlin.close"]
+        let close = app.buttons["hanlin-presentation-close"]
         XCTAssertTrue(close.waitForExistence(timeout: 10))
         XCTAssertEqual(close.label, "סגירה")
-        let nav = app.navigationBars["Hanlin AI"]
-        XCTAssertGreaterThan(close.frame.midX, nav.frame.midX, "Hebrew cancellation control must follow RTL navigation")
+        let panel = app.descendants(matching: .any).matching(identifier: "hanlin-native-sheet").firstMatch
+        XCTAssertTrue(panel.waitForExistence(timeout: 5))
+        XCTAssertGreaterThan(close.frame.midX, panel.frame.midX, "Hebrew cancellation control must follow RTL navigation")
         attach(app, "Lorvex - Hebrew RTL assistant")
-        app.buttons["hanlin.cloud.settings"].tap()
+        let menu = app.buttons["hanlin-composer-general-menu"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        menu.tap()
+        let mcp = app.buttons["hanlin.composer.mcp"]
+        XCTAssertTrue(mcp.waitForExistence(timeout: 5))
+        mcp.tap()
         XCTAssertTrue(app.navigationBars["ענן Lorvex"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["לא מחובר"].exists)
         XCTAssertTrue(app.buttons["lorvex.cloud.sign-in"].exists)
@@ -70,7 +77,7 @@ final class HanlinSDKIntegrationTests: XCTestCase {
         XCTAssertTrue(app.secureTextFields["lorvex.cloud.password"].exists)
         attach(app, "Lorvex - Hebrew RTL cloud account")
         app.buttons["סיום"].tap()
-        app.buttons["hanlin.model.settings"].tap()
+        app.buttons["hanlin.composer.model"].tap()
         XCTAssertTrue(app.navigationBars["הגדרות מודל Hanlin"].waitForExistence(timeout: 5))
         attach(app, "Lorvex - Hebrew provider settings")
         let provider = app.buttons["hanlin.model.provider"]
@@ -95,12 +102,17 @@ final class HanlinSDKIntegrationTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-setupCompleted", "YES", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
-        let open = app.buttons["hanlin.open"]
+        let open = app.buttons["hanlin-launcher-floating"]
         XCTAssertTrue(open.waitForExistence(timeout: 20))
         open.tap()
         let cancel = app.buttons["hanlin.model.cancel"]
         if cancel.waitForExistence(timeout: 3) { cancel.tap() }
-        app.buttons["hanlin.mcp.settings"].tap()
+        let menu = app.buttons["hanlin-composer-general-menu"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        menu.tap()
+        let mcp = app.buttons["hanlin.composer.mcp"]
+        XCTAssertTrue(mcp.waitForExistence(timeout: 5))
+        mcp.tap()
         XCTAssertTrue(app.navigationBars["Lorvex Cloud"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.textFields["lorvex.cloud.email"].exists)
         XCTAssertTrue(app.secureTextFields["lorvex.cloud.password"].exists)
@@ -116,11 +128,11 @@ final class HanlinSDKIntegrationTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-setupCompleted", "YES", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
-        let open = app.buttons["hanlin.open"]
+        let open = app.buttons["hanlin-launcher-floating"]
         XCTAssertTrue(open.waitForExistence(timeout: 20))
         open.tap()
         let settings = app.navigationBars["Hanlin model settings"]
-        if !settings.waitForExistence(timeout: 3) { app.buttons["hanlin.model.settings"].tap() }
+        if !settings.waitForExistence(timeout: 3) { app.buttons["hanlin.composer.model"].tap() }
         let provider = app.buttons["hanlin.model.provider"]
         XCTAssertTrue(provider.waitForExistence(timeout: 5))
         provider.tap()
@@ -159,10 +171,73 @@ final class HanlinSDKIntegrationTests: XCTestCase {
     }
 
     @MainActor
+    func testOriginalHanlinLauncherModesAndDraftHandoff() throws {
+        continueAfterFailure = false
+        for (style, identifier) in [
+            ("toolbarCapsule", "hanlin-launcher-toolbar"),
+            ("floatingCapsule", "hanlin-launcher-floating"),
+            ("quickComposer", "hanlin-launcher-quick")
+        ] {
+            let app = XCUIApplication()
+            app.launchArguments = ["-setupCompleted", "YES", "-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-lorvex.hanlin.launcherStyle", style]
+            app.launchEnvironment["LORVEX_CLOUD_SYNC"] = "off"
+            app.launch()
+            let launch = app.buttons[identifier].firstMatch
+            XCTAssertTrue(launch.waitForExistence(timeout: 20), style)
+            XCTAssertTrue(launch.isHittable)
+            XCTAssertEqual(app.buttons.matching(identifier: identifier).count, 1)
+            launch.tap()
+            if style == "quickComposer" {
+                let quick = app.textFields["hanlin-quick-field"]
+                XCTAssertTrue(quick.waitForExistence(timeout: 5))
+                XCTAssertTrue(app.buttons["hanlin-quick-send"].exists)
+                // Open the chat from the actual SDK quick field; never send to a paid provider.
+                let ask = app.buttons["Ask Hanlin"].firstMatch
+                XCTAssertTrue(ask.isHittable)
+                ask.tap()
+            }
+            let settings = app.navigationBars["Hanlin model settings"]
+            if settings.waitForExistence(timeout: 5) {
+                app.buttons["Cancel"].firstMatch.tap()
+            }
+            let close = app.buttons["hanlin-presentation-close"]
+            XCTAssertTrue(close.waitForExistence(timeout: 10))
+            XCTAssertFalse(app.buttons["hanlin.workspace.open"].exists)
+            XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "hanlin.dashboard").firstMatch.exists)
+            let draft = app.descendants(matching: .any).matching(identifier: "hanlin-chat-input").firstMatch
+            XCTAssertTrue(draft.waitForExistence(timeout: 10))
+            draft.tap()
+            draft.typeText("Draft preserved 123")
+            XCTAssertTrue((draft.value as? String)?.contains("Draft preserved 123") == true)
+            let switcher = app.buttons["hanlin-presentation-switch"]
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                XCTAssertTrue(switcher.waitForExistence(timeout: 5), "Regular iPad must offer the original inspector switch")
+                switcher.tap()
+                let inspector = app.descendants(matching: .any).matching(identifier: "hanlin-native-inspector").firstMatch
+                XCTAssertTrue(inspector.waitForExistence(timeout: 10))
+                XCTAssertTrue((draft.value as? String)?.contains("Draft preserved 123") == true)
+                XCTAssertTrue(switcher.waitForExistence(timeout: 5))
+                switcher.tap()
+                XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "hanlin-native-sheet").firstMatch.waitForExistence(timeout: 10))
+                XCTAssertTrue((draft.value as? String)?.contains("Draft preserved 123") == true)
+            } else {
+                XCTAssertFalse(switcher.exists, "Compact phone must remain in the native sheet")
+            }
+            let evidence = XCTAttachment(screenshot: app.screenshot())
+            evidence.name = "Original Hanlin " + style
+            evidence.lifetime = .keepAlways
+            add(evidence)
+            close.tap()
+            XCTAssertTrue(launch.waitForExistence(timeout: 10))
+            app.terminate()
+        }
+    }
+
+    @MainActor
     private func closeControlHierarchy(in app: XCUIApplication) throws -> String {
         // Retain only control ownership, never web labels, values, or OAuth URLs.
         let safeIdentifiers: Set<String> = [
-            "Close", "hanlin.close", "chatgpt.authorization.browser",
+            "Close", "hanlin-presentation-close", "chatgpt.authorization.browser",
             "com.itorah.lorvex", "com.apple.SafariViewService", "com.apple.mobilesafari"
         ]
         var paths: [String] = []
@@ -170,7 +245,7 @@ final class HanlinSDKIntegrationTests: XCTestCase {
             let identifier = safeIdentifiers.contains(node.identifier) ? node.identifier : "<redacted>"
             let next = path + ["\(node.elementType) id=\(identifier) frame=\(node.frame)"]
             if node.elementType == .button,
-               node.identifier == "Close" || node.identifier == "hanlin.close" {
+               node.identifier == "Close" || node.identifier == "hanlin-presentation-close" {
                 paths.append(next.joined(separator: " > "))
             }
             for child in node.children { visit(child, path: next) }

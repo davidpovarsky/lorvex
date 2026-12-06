@@ -143,7 +143,7 @@ struct LorvexMobileApp: App {
           provider: provider, expectedScope: scope)
         hanlinPanel.quickDraft = ""
       })
-    .accessibilityIdentifier("hanlin.open")
+
   }
   #endif
 

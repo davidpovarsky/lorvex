@@ -475,7 +475,7 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
     }
     let picker = try required("lorvex.visual.presentation")
     let workspace = try required("task-workspace")
-    let assistant = try required("hanlin.open")
+    let assistant = try required("hanlin-launcher-floating")
     var segmentFrames: [CGRect] = []
     pending = picker.children
     while let node = pending.popLast() {
