@@ -175,4 +175,41 @@ public final class CachedHydrationStatementTests: XCTestCase {
       }
     }
   }
+
+
+  public func testDeviceIdentityChecksUseCurrentTransactionAcrossRotationAndRollback() throws {
+    let source = try populatedStore()
+    let envelope = try source.writer.write { db in
+      _ = try Outbox.enqueueAllLiveForFullResync(db)
+      return try XCTUnwrap(try Outbox.getPending(db).map(\.envelope).first {
+        $0.entityType == .task && $0.entityId == first
+      })
+    }
+    let registry = EntityApplierRegistry(appliers: EntityApplierRegistry.defaultEntityAppliers())
+    let left = try Bootstrap.store(), right = try Bootstrap.store()
+    for store in [left, right, left] {
+      try store.writer.write { db in
+        // Same-id echo and a remote transport wrapper are not collisions.
+        try SyncCheckpoints.set(db, key: SyncCheckpoints.keyDeviceId, value: envelope.deviceId)
+        let original = try Apply.applyEnvelope(db, registry: registry, envelope: envelope)
+        if case .deferred = original { XCTFail("Canonical task deferred unexpectedly") }
+        var wrapped = envelope
+        wrapped.deviceId = "different-full-resync-transport"
+        _ = try Apply.applyEnvelope(db, registry: registry, envelope: wrapped)
+        // A rotated id must be read even within the same write transaction.
+        try SyncCheckpoints.set(db, key: SyncCheckpoints.keyDeviceId, value: "rotated-identity")
+        _ = try Apply.applyEnvelope(db, registry: registry, envelope: wrapped)
+        XCTAssertThrowsError(try StoreTransactions.withSavepoint(db, "identity_probe") { db in
+          try SyncCheckpoints.set(db, key: SyncCheckpoints.keyDeviceId, value: envelope.deviceId)
+          _ = try Apply.applyEnvelope(db, registry: registry, envelope: wrapped)
+          throw Probe.rollback
+        })
+        _ = try Apply.applyEnvelope(db, registry: registry, envelope: wrapped)
+        XCTAssertEqual(try String.fetchOne(db, sql: "SELECT value FROM sync_checkpoints WHERE key = 'device_id'"),
+          "rotated-identity")
+        XCTAssertEqual(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM error_logs WHERE source = 'sync.apply.device_collision'"), 0)
+        XCTAssertEqual(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM tasks WHERE id = ?", arguments: [first]), 1)
+      }
+    }
+  }
 }

@@ -23,6 +23,30 @@ enum ApplyCollision {
   /// produce one `error_logs` row per envelope during a sync batch.
   private static let loggedFlag = Mutex(false)
 
+  /// Cache only a pure derivation keyed by the exact current device id.
+  /// The identity itself is still read from this transaction on every apply.
+  /// A single entry bounds memory and cannot survive an identity rotation
+  /// as a stale match. Independent databases may replace the entry safely.
+  private struct DerivedIdentity: Sendable {
+    let deviceId: String
+    let suffixes: [String]
+  }
+  private static let derivedIdentity = Mutex<DerivedIdentity?>(nil)
+
+  private static func suffixes(for deviceId: String) -> [String] {
+    derivedIdentity.withLock { cached in
+      if let value = cached, value.deviceId.utf8.elementsEqual(deviceId.utf8) {
+        return value.suffixes
+      }
+      let suffixes = HlcSurface.allSurfaces.map {
+        DeviceIdentity.deviceIdToHlcSuffix(deviceId, surface: $0)
+      }
+      cached = DerivedIdentity(deviceId: deviceId, suffixes: suffixes)
+      return suffixes
+    }
+  }
+
+
   /// Compare the incoming envelope's `device_id` against the local
   /// `sync_checkpoints.device_id` when their HLC suffixes match. Since the
   /// open-time reconciliation rotates a restored/cloned DB before its writes ever
@@ -33,15 +57,13 @@ enum ApplyCollision {
     // Cheap short-circuit: if we already logged, skip the DB read.
     if loggedFlag.withLock({ $0 }) { return }
 
-    guard let (localDeviceId, localSuffixes) = readLocalDeviceIdentity(db) else {
-      return
-    }
+    guard let localDeviceId = readLocalDeviceId(db),
+      localDeviceId != envelope.deviceId
+    else { return }
     let envelopeSuffix = envelope.version.deviceSuffix
-    guard shouldReportCollision(
-      localDeviceId: localDeviceId, localSuffixes: localSuffixes,
-      envelopeDeviceId: envelope.deviceId, envelopeSuffix: envelopeSuffix,
-      envelopeDerivedSuffixes: HlcSurface.allSurfaces.map {
-        DeviceIdentity.deviceIdToHlcSuffix(envelope.deviceId, surface: $0)
+    guard suffixes(for: localDeviceId).contains(envelopeSuffix),
+      HlcSurface.allSurfaces.contains(where: {
+        DeviceIdentity.deviceIdToHlcSuffix(envelope.deviceId, surface: $0) == envelopeSuffix
       })
     else { return }
 
@@ -87,17 +109,17 @@ enum ApplyCollision {
   /// Read the local `sync_checkpoints.device_id` and the full set of HLC
   /// suffixes this device can emit — one per ``HlcSurface``.
   static func readLocalDeviceIdentity(_ db: Database) -> (String, [String])? {
+    guard let deviceId = readLocalDeviceId(db) else { return nil }
+    return (deviceId, suffixes(for: deviceId))
+  }
+
+  private static func readLocalDeviceId(_ db: Database) -> String? {
     guard
       let deviceId = try? String.fetchOne(
         try db.cachedStatement(sql: "SELECT value FROM sync_checkpoints WHERE key = 'device_id'")),
       !deviceId.isEmpty
-    else {
-      return nil
-    }
-    let suffixes = HlcSurface.allSurfaces.map {
-      DeviceIdentity.deviceIdToHlcSuffix(deviceId, surface: $0)
-    }
-    return (deviceId, suffixes)
+    else { return nil }
+    return deviceId
   }
 
   /// Reset the once-per-process guard. Test-only.
