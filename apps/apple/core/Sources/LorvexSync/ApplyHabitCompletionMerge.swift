@@ -36,7 +36,7 @@ enum ApplyHabitCompletionMerge {
   ///
   /// A date only the loser completed is a plain re-point (no content at stake).
   /// A date BOTH sides completed is a genuine content collision: the row whose
-  /// ORIGINAL `version` HLC dominates — ``compareVersionsWithFallback(_:_:)``, the
+  /// ORIGINAL `version` HLC dominates — ``compareSyncVersionBytes(_:_:)``, the
   /// same parse-then-byte-compare-fallback comparator
   /// ``ApplyLww/lwwGatedDelete(_:table:pkColumns:pkValues:incomingVersion:)`` uses
   /// for every other genuine LWW gate in this codebase — keeps its content; an
@@ -126,7 +126,7 @@ enum ApplyHabitCompletionMerge {
         // Genuine content collision: the ORIGINAL (pre-merge) HLC decides whose
         // value/note survives.
         let loserDominates =
-          compareVersionsWithFallback(loserRow.version, winnerSnapshot.version)
+          compareSyncVersionBytes(loserRow.version, winnerSnapshot.version)
           == .orderedDescending
         let survivingValue = loserDominates ? loserRow.value : winnerSnapshot.value
         let survivingNote = loserDominates ? loserRow.note : winnerSnapshot.note

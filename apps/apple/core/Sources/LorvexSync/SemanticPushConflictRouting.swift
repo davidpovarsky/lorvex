@@ -72,7 +72,7 @@ public enum SemanticPushConflictRouting {
 
   private static func isFullyKnownTaskUpsert(_ envelope: SyncEnvelope) throws -> Bool {
     guard try isFullyKnownUpsert(envelope, kind: .task),
-      case .object(let object)? = JSONValue.parse(envelope.payload),
+      case .object(let object)? = JSONParseSession.parse(envelope.payload),
       object["id"] == .string(envelope.entityId)
     else { return false }
 

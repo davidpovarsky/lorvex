@@ -106,7 +106,7 @@ public enum SyncMutationSemantics {
     case .delete:
       value = .object(["version": .string(version)])
     case .upsert:
-      guard let parsed = JSONValue.parse(raw), case .object(var object) = parsed else {
+      guard let parsed = JSONParseSession.parse(raw), case .object(var object) = parsed else {
         throw SemanticError.payloadIsNotJSONObject(
           entityType: entityType, entityId: entityId)
       }

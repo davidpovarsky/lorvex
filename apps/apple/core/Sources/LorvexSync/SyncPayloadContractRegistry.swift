@@ -103,7 +103,7 @@ enum SyncPayloadContractRegistry {
     guard let entity = contract.entities[envelope.entityType.asString] else {
       return ["manifest has no entity \(envelope.entityType.asString)"]
     }
-    guard case .object(let object)? = JSONValue.parse(envelope.payload) else {
+    guard case .object(let object)? = JSONParseSession.parse(envelope.payload) else {
       return ["final payload is not a JSON object"]
     }
     let actual = Set(object.keys)
@@ -311,12 +311,12 @@ enum SyncPayloadContractRegistry {
       }
       return false
     case "json-string":
-      return JSONValue.parse(value) != nil
+      return JSONParseSession.parse(value) != nil
     case "json-array-string":
-      if case .array? = JSONValue.parse(value) { return true }
+      if case .array? = JSONParseSession.parse(value) { return true }
       return false
     case "json-object-string":
-      if case .object? = JSONValue.parse(value) { return true }
+      if case .object? = JSONParseSession.parse(value) { return true }
       return false
     default:
       return false

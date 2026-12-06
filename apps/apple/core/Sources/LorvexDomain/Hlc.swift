@@ -88,7 +88,6 @@ public struct Hlc: Sendable, Equatable, Hashable {
   /// and the device suffix MUST be 16 hex chars. Mixed case is normalized to
   /// lowercase so peers with case drift compare equal.
   public static func parse(_ s: String) throws -> Hlc {
-    if let canonical = parseCanonicalASCII(s) { return canonical }
     let parts = s.split(separator: "_", maxSplits: 2, omittingEmptySubsequences: false)
     guard parts.count == 3 else {
       throw HlcParseError.invalidFormat(s)
@@ -120,38 +119,11 @@ public struct Hlc: Sendable, Equatable, Hashable {
   /// Versions stored in SQLite or accepted across a sync boundary must use this
   /// entry point because SQL compares them with `BINARY` collation.
   public static func parseCanonical(_ s: String) throws -> Hlc {
-    if let canonical = parseCanonicalASCII(s) { return canonical }
     let parsed = try parse(s)
     guard parsed.description == s else {
       throw HlcParseError.invalidFormat(s)
     }
     return parsed
-  }
-
-  /// Recognize only the exact fixed-width lowercase ASCII wire form. Every
-  /// other input still follows the original parser, including its typed errors
-  /// and normalization order. Fixed widths bound both integer accumulators.
-  private static func parseCanonicalASCII(_ s: String) -> Hlc? {
-    s.utf8.withContiguousStorageIfAvailable { bytes -> Hlc? in
-      guard bytes.count == 35, bytes[13] == 0x5f, bytes[18] == 0x5f else { return nil }
-      var physicalMs: UInt64 = 0
-      for index in 0..<13 {
-        let byte = bytes[index]
-        guard hlcIsAsciiDigit(byte) else { return nil }
-        physicalMs = physicalMs * 10 + UInt64(byte - 0x30)
-      }
-      var counter: UInt32 = 0
-      for index in 14..<18 {
-        let byte = bytes[index]
-        guard hlcIsAsciiDigit(byte) else { return nil }
-        counter = counter * 10 + UInt32(byte - 0x30)
-      }
-      for index in 19..<35 {
-        guard hlcIsLowercaseHex(bytes[index]) else { return nil }
-      }
-      guard let suffix = String(bytes: bytes[19..<35], encoding: .utf8) else { return nil }
-      return Hlc(uncheckedPhysicalMs: physicalMs, counter: counter, deviceSuffix: suffix)
-    } ?? nil
   }
 
   /// Backdoor constructor for code paths that have already validated the
@@ -196,13 +168,9 @@ extension Hlc: CustomStringConvertible {
   /// `_` separators must remain stable — sync cursors and SQL string ordering
   /// depend on them.
   public var description: String {
-    let phys = String(physicalMs)
-    let ctr = String(counter)
-    let physicalPadding = String(
-      repeating: "0", count: max(0, HlcConstants.physicalMsDigits - phys.utf8.count))
-    let counterPadding = String(
-      repeating: "0", count: max(0, HlcConstants.counterDigits - ctr.utf8.count))
-    return "\(physicalPadding)\(phys)_\(counterPadding)\(ctr)_\(deviceSuffix)"
+    let phys = String(format: "%0\(HlcConstants.physicalMsDigits)llu", physicalMs)
+    let ctr = String(format: "%0\(HlcConstants.counterDigits)u", counter)
+    return "\(phys)_\(ctr)_\(deviceSuffix)"
   }
 }
 
@@ -249,14 +217,15 @@ public enum HlcSurface: String, Sendable, CaseIterable {
   ]
 }
 
-/// Compare version strings by raw UTF-8 bytes. Fixed-width canonical HLCs
-/// have exactly the same byte and numeric order; all noncanonical values retain
-/// the original byte fallback. A malformed local value that sorts above a
-/// well-formed remote still wins, refusing a delete.
+/// Compare two HLC version strings, falling back to a byte compare when
+/// either side fails to parse — preserves LWW safety against tainted
+/// envelopes (a malformed local value that byte-sorts above a
+/// well-formed remote still wins, refusing a delete).
 public func compareVersionsWithFallback(_ left: String, _ right: String)
   -> ComparisonResult
 {
-  // The same ordering contract applies to canonical and tainted values.
+  if let ordering = compareCanonicalHlcStrs(left, right) { return ordering }
+  // Byte compare fallback.
   if left.utf8.lexicographicallyPrecedes(right.utf8) { return .orderedAscending }
   if right.utf8.lexicographicallyPrecedes(left.utf8) { return .orderedDescending }
   return .orderedSame
@@ -299,6 +268,46 @@ public func canonicalPreferringDominates(incoming: String, existing: String) -> 
 
 private func canonicalHlc(_ value: String) -> Hlc? {
   try? Hlc.parseCanonical(value)
+}
+
+private func compareCanonicalHlcStrs(_ left: String, _ right: String)
+  -> ComparisonResult?
+{
+  guard let l = splitCanonicalHlcSegments(left),
+        let r = splitCanonicalHlcSegments(right) else { return nil }
+  if l.phys != r.phys { return l.phys < r.phys ? .orderedAscending : .orderedDescending }
+  if l.ctr != r.ctr { return l.ctr < r.ctr ? .orderedAscending : .orderedDescending }
+  // The suffix is guaranteed 16 lowercase-hex bytes by the split, so a plain
+  // byte compare matches SQLite BINARY exactly — no case folding.
+  if l.suffix.utf8.lexicographicallyPrecedes(r.suffix.utf8) { return .orderedAscending }
+  if r.suffix.utf8.lexicographicallyPrecedes(l.suffix.utf8) { return .orderedDescending }
+  return .orderedSame
+}
+
+/// Split a string into canonical HLC segments, or `nil` if it is not exactly
+/// canonical. Returning `nil` routes the caller to the byte-compare fallback,
+/// which is the ground truth for ordering; the numeric fast path here must only
+/// fire for strings whose three fixed-width segments byte-sort identically to
+/// numeric order. Each segment is held to its exact width AND charset — the two
+/// numeric segments all ASCII digits, the suffix 16 lowercase-hex bytes — so a
+/// sign-prefixed digit, an over-range width, a non-hex suffix, or mixed case
+/// (any string that byte-sorts differently from its numeric interpretation) is
+/// rejected rather than parsed.
+private func splitCanonicalHlcSegments(_ s: String)
+  -> (phys: UInt64, ctr: UInt32, suffix: String)?
+{
+  let parts = s.split(separator: "_", omittingEmptySubsequences: false)
+  guard parts.count == 3,
+        parts[0].count == HlcConstants.physicalMsDigits,
+        parts[1].count == HlcConstants.counterDigits,
+        parts[2].count == HlcConstants.deviceSuffixHexLen,
+        parts[0].utf8.allSatisfy(hlcIsAsciiDigit),
+        parts[1].utf8.allSatisfy(hlcIsAsciiDigit),
+        parts[2].utf8.allSatisfy(hlcIsLowercaseHex),
+        let phys = UInt64(parts[0]),
+        let ctr = UInt32(parts[1])
+  else { return nil }
+  return (phys, ctr, String(parts[2]))
 }
 
 /// ASCII digit `0`…`9`. Canonical HLC numeric segments admit no sign or other

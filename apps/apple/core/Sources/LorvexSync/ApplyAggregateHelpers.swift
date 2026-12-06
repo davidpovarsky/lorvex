@@ -83,9 +83,9 @@ enum ApplyAggregate {
     // delete.
     guard let localVersion = local else { return .apply }
 
-    let incomingParses = (try? Hlc.parseCanonical(incomingVersion)) != nil
-    let localParses = (try? Hlc.parseCanonical(localVersion)) != nil
-    let cmp = compareVersionsWithFallback(incomingVersion, localVersion)
+    let incomingParses = (try? Hlc.parseSyncVersion(incomingVersion)) != nil
+    let localParses = (try? Hlc.parseSyncVersion(localVersion)) != nil
+    let cmp = compareSyncVersionBytes(incomingVersion, localVersion)
     if !incomingParses || !localParses {
       // A tainted local version (or a malformed envelope) lost typed-LWW
       // arbitration and fell back to a byte compare. Log the corruption so
@@ -237,8 +237,8 @@ enum ApplyAggregate {
   /// column is malformed is itself corrupt; we'd rather still emit the cascade
   /// tombstone than fail the apply batch.
   private static func maxCascadeVersion(_ parentVersion: String, _ rowVersion: String) -> String {
-    guard let parentHlc = try? Hlc.parseCanonical(parentVersion) else { return parentVersion }
-    guard let rowHlc = try? Hlc.parseCanonical(rowVersion) else { return parentVersion }
+    guard let parentHlc = try? Hlc.parseSyncVersion(parentVersion) else { return parentVersion }
+    guard let rowHlc = try? Hlc.parseSyncVersion(rowVersion) else { return parentVersion }
     return rowHlc > parentHlc ? rowVersion : parentVersion
   }
 

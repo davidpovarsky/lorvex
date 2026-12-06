@@ -75,8 +75,8 @@ public struct TaskRegisterIntent: OptionSet, Sendable, Equatable, Hashable {
     existingPayload: String, replacementPayload: String
   ) -> Self {
     guard !isEmpty,
-      case .object(let existing)? = JSONValue.parse(existingPayload),
-      case .object(let replacement)? = JSONValue.parse(replacementPayload)
+      case .object(let existing)? = JSONParseSession.parse(existingPayload),
+      case .object(let replacement)? = JSONParseSession.parse(replacementPayload)
     else { return [] }
 
     var retained: Self = []

@@ -39,7 +39,7 @@ public struct CalendarEventRegisterIntent: OptionSet, Sendable, Equatable, Hasha
   }
 
   static func isBasePayload(_ payload: String) -> Bool {
-    guard case .object(let object)? = JSONValue.parse(payload) else { return false }
+    guard case .object(let object)? = JSONParseSession.parse(payload) else { return false }
     return isBasePayloadObject(object)
   }
 
@@ -51,8 +51,8 @@ public struct CalendarEventRegisterIntent: OptionSet, Sendable, Equatable, Hasha
     existingPayload: String, replacementPayload: String
   ) -> Self {
     guard !isEmpty,
-      case .object(let existing)? = JSONValue.parse(existingPayload),
-      case .object(let replacement)? = JSONValue.parse(replacementPayload),
+      case .object(let existing)? = JSONParseSession.parse(existingPayload),
+      case .object(let replacement)? = JSONParseSession.parse(replacementPayload),
       Self.isBasePayloadObject(existing), Self.isBasePayloadObject(replacement)
     else { return [] }
 

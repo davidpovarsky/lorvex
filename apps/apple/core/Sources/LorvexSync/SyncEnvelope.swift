@@ -219,7 +219,7 @@ func validateEnvelopeWireFields(
     return .failure(error)
   }
   do {
-    _ = try Hlc.parseCanonical(version)
+    _ = try Hlc.parseSyncVersion(version)
   } catch {
     return .failure(.invalidVersion(value: version))
   }

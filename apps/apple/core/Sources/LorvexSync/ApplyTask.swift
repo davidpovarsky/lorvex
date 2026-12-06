@@ -441,8 +441,8 @@ enum ApplyTask {
     // sync contract still requires every field on every Upsert.
     func registerVersion(_ key: String) throws -> String {
       let raw = try ApplyJSON.optionalStr(val, key, entity: "task") ?? version
-      guard let clock = try? Hlc.parseCanonical(raw),
-        let envelopeClock = try? Hlc.parseCanonical(version), clock <= envelopeClock
+      guard let clock = try? Hlc.parseSyncVersion(raw),
+        let envelopeClock = try? Hlc.parseSyncVersion(version), clock <= envelopeClock
       else {
         throw ApplyError.invalidPayload(
           "task \(entityId) \(key) must be a canonical HLC no newer than version")
@@ -470,7 +470,7 @@ enum ApplyTask {
     // --- split each tri-state into its (value, present) pair, re-scrub text ---
     let (bodyBind, bodyPresent) = ApplyAggregate.splitPartialStrValue(bodyTri)
     let (richContentBind, richContentPresent) = ApplyAggregate.splitPartialStrValue(richContentTri)
-    if let richContentBind, case .object = JSONValue.parse(richContentBind) {
+    if let richContentBind, case .object = JSONParseSession.parse(richContentBind) {
       // Keep source, identity and state bytes intact, including future versions.
     } else if richContentBind != nil {
       throw ApplyError.invalidPayload("task rich_content must contain a JSON object")

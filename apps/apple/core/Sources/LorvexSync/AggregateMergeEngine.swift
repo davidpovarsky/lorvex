@@ -328,7 +328,7 @@ struct AggregateMergeEngine {
 
     let triggeringHlc: Hlc
     do {
-      triggeringHlc = try Hlc.parseCanonical(triggeringVersion)
+      triggeringHlc = try Hlc.parseSyncVersion(triggeringVersion)
     } catch { throw ApplyError.invalidVersion("\(error)") }
 
     let mergeVersion: String
@@ -339,7 +339,7 @@ struct AggregateMergeEngine {
       // so corrupt local state cannot wedge duplicate cleanup.
       var maxHlc = triggeringHlc
       for version in versions {
-        if let h = try? Hlc.parseCanonical(version), h > maxHlc { maxHlc = h }
+        if let h = try? Hlc.parseSyncVersion(version), h > maxHlc { maxHlc = h }
       }
       let mergeHlc = try Self.mintMergeHlcAfter(
         maxHlc, mergeSuffix: maxHlc.deviceSuffix, context: "\(mergeLabel) merge")
@@ -453,7 +453,7 @@ struct AggregateMergeEngine {
       // participant set falls back to the already-validated alias version so
       // local corruption cannot wedge inbound alias application — mirroring the
       // natural-key taint resilience above.
-      winnerVersion = (try? Hlc.parseCanonical(bestVersion)) != nil ? bestVersion : mergeVersion
+      winnerVersion = (try? Hlc.parseSyncVersion(bestVersion)) != nil ? bestVersion : mergeVersion
     }
     try ApplyLww.stampMergeWinnerVersion(
       db, table: table, pkColumn: "id", pkValue: winnerId, mergeVersion: winnerVersion)
@@ -527,7 +527,7 @@ struct AggregateMergeEngine {
   /// the raw version string when it does not parse (a tainted local version is
   /// still recorded verbatim rather than dropped to an empty attribution).
   static func loserDeviceSuffix(_ version: String) -> String {
-    if let h = try? Hlc.parseCanonical(version) { return h.deviceSuffix }
+    if let h = try? Hlc.parseSyncVersion(version) { return h.deviceSuffix }
     return version
   }
 

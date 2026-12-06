@@ -50,7 +50,7 @@ enum ApplyTombstoneGate {
   ) throws -> ApplyResult? {
     let tombstoneVersion: Hlc
     do {
-      tombstoneVersion = try Hlc.parseCanonical(ts.version)
+      tombstoneVersion = try Hlc.parseSyncVersion(ts.version)
     } catch { throw ApplyError.invalidVersion("\(error)") }
     let envelopeVersion = envelope.version
 
@@ -131,7 +131,7 @@ enum ApplyLwwGate {
     if let wireValue = object["value"] {
       let candidate: JSONValue
       if case .string(let rawStoredValue) = wireValue,
-        let decodedStoredValue = JSONValue.parse(rawStoredValue)
+        let decodedStoredValue = JSONParseSession.parse(rawStoredValue)
       {
         candidate = decodedStoredValue
       } else {
@@ -309,7 +309,7 @@ enum ApplyLwwGate {
     if let localStr = try ApplyLww.getLocalVersion(
       db, entityType: envelope.entityType.asString, entityId: envelope.entityId)
     {
-      parsedLocal = try? Hlc.parseCanonical(localStr)
+      parsedLocal = try? Hlc.parseSyncVersion(localStr)
     }
 
     if let localVersion = parsedLocal {
@@ -409,7 +409,7 @@ enum ApplyDeleteFlow {
         // Parse the local version once; fall back to the envelope's own version
         // if the local string is corrupt so the conflict log still attributes
         // the skip correctly.
-        let localVersion = (try? Hlc.parseCanonical(localVersionStr)) ?? envelope.version
+        let localVersion = (try? Hlc.parseSyncVersion(localVersionStr)) ?? envelope.version
         return try ApplyConflict.recordLwwConflictAndSkip(
           db, entityType: envelope.entityType.asString, entityId: envelope.entityId,
           localVersion: localVersion, envelope: envelope, skipReason: reason, applyTs: applyTs)
@@ -497,7 +497,7 @@ enum ApplyRedirectFlow {
     // Rewrite payload-FK identity fields + canonically re-serialize for the
     // upsert path.
     var remappedPayload: JSONValue
-    if let parsed = JSONValue.parse(envelope.payload) {
+    if let parsed = JSONParseSession.parse(envelope.payload) {
       remappedPayload = parsed
     } else {
       throw ApplyError.invalidPayload("malformed sync payload JSON")
@@ -575,7 +575,7 @@ enum ApplyRedirectFlow {
     // only degrades the skip's arbitration provenance to `nil`. Log the
     // corruption so diagnostics surface the drift.
     let winnerVersion: Hlc?
-    if let parsed = try? Hlc.parseCanonical(aliasVersion) {
+    if let parsed = try? Hlc.parseSyncVersion(aliasVersion) {
       winnerVersion = parsed
     } else {
       ErrorLog.appendBestEffort(
@@ -630,7 +630,7 @@ enum ApplyRedirectFlow {
     guard let targetTs else { return nil }
     let targetTsVersion: Hlc
     do {
-      targetTsVersion = try Hlc.parseCanonical(targetTs.version)
+      targetTsVersion = try Hlc.parseSyncVersion(targetTs.version)
     } catch { throw ApplyError.invalidVersion("\(error)") }
     let envelopeVersion = remapped.version
 
@@ -688,7 +688,7 @@ enum ApplyRedirectFlow {
     guard let localVersionStr else { return nil }
 
     let localVersion: Hlc
-    if let parsed = try? Hlc.parseCanonical(localVersionStr) {
+    if let parsed = try? Hlc.parseSyncVersion(localVersionStr) {
       localVersion = parsed
     } else {
       ErrorLog.appendBestEffort(

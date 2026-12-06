@@ -24,13 +24,6 @@ extension JSONValue {
   ///   (e.g. `1e999`), which has no valid JSON form and which serde_json also
   ///   rejects.
   public static func parse(_ s: String) -> JSONValue? {
-    if let session = JSONParseSession.current {
-      return session.value(for: s) { parseUncached(s) }
-    }
-    return parseUncached(s)
-  }
-
-  private static func parseUncached(_ s: String) -> JSONValue? {
     var parser = JSONParser(Array(s.utf8))
     parser.skipWhitespace()
     guard let value = parser.parseValue(depth: 0) else { return nil }
@@ -164,30 +157,7 @@ private struct JSONParser {
   /// standard escapes and `\uXXXX` (with surrogate-pair combination).
   mutating func parseString() -> String? {
     guard expect(UInt8(ascii: "\"")) else { return nil }
-    // Most wire strings contain no escapes. Decode their original UTF-8 run
-    // directly, avoiding a scalar buffer and a second Unicode traversal.
-    // The failable decoder retains the original strict UTF-8 requirement.
-    let start = pos
-    while pos < bytes.count {
-      let byte = bytes[pos]
-      if byte == UInt8(ascii: "\"") {
-        let value = String(bytes: bytes[start..<pos], encoding: .utf8)
-        pos += 1
-        return value
-      }
-      if byte == UInt8(ascii: "\\") { break }
-      if byte < 0x20 { return nil }
-      pos += 1
-    }
-    guard pos < bytes.count else { return nil }
-
-    // Escaped strings resume the original scalar/escape parser at the first
-    // backslash, preserving exact bytes in the already-scanned prefix.
     var scalars = String.UnicodeScalarView()
-    if pos > start {
-      guard let prefix = String(bytes: bytes[start..<pos], encoding: .utf8) else { return nil }
-      scalars.append(contentsOf: prefix.unicodeScalars)
-    }
     while pos < bytes.count {
       let b = bytes[pos]
       if b == UInt8(ascii: "\"") {

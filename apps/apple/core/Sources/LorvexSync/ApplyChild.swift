@@ -57,7 +57,7 @@ enum ApplyChild {
       richContent = try ApplyJSON.optionalStr(val, "rich_content", entity: "task_reminder")
     }
 
-    if let richContent, case .object = JSONValue.parse(richContent) {
+    if let richContent, case .object = JSONParseSession.parse(richContent) {
       // Do not sanitize executable component source or persisted form state.
     } else if richContent != nil {
       throw ApplyError.invalidPayload("task_reminder rich_content must contain a JSON object")

@@ -100,7 +100,7 @@ public enum ConflictLog {
   /// preserving the rest of the payload. Non-JSON payloads fall back to a
   /// generic suppression marker — the raw string is never stored.
   static func scrubLoserPayload(_ raw: String) -> String {
-    guard var value = JSONValue.parse(raw) else {
+    guard var value = JSONParseSession.parse(raw) else {
       return "<non-json payload suppressed>"
     }
     scrubInPlace(&value)

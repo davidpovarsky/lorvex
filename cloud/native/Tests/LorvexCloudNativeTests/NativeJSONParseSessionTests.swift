@@ -20,8 +20,8 @@ public final class NativeJSONParseSessionTests: XCTestCase {
     session.withScope {
       for _ in 0..<3 {
         for (raw, value) in zip(inputs, expected) {
-          XCTAssertEqual(JSONValue.parse(raw), value)
-          XCTAssertEqual(JSONValue.parse(raw), value)
+          XCTAssertEqual(JSONParseSession.parse(raw), value)
+          XCTAssertEqual(JSONParseSession.parse(raw), value)
         }
       }
     }
@@ -36,7 +36,7 @@ public final class NativeJSONParseSessionTests: XCTestCase {
     defer { session.finish() }
     session.withScope {
       for raw in [composed, composed, decomposed, decomposed, composed] {
-        guard case .string(let value)? = JSONValue.parse(raw) else {
+        guard case .string(let value)? = JSONParseSession.parse(raw) else {
           return XCTFail("Original string must parse")
         }
         XCTAssertEqual(Data(value.utf8), Data(raw.dropFirst().dropLast().utf8))
@@ -65,10 +65,10 @@ public final class NativeJSONParseSessionTests: XCTestCase {
     defer { session.finish() }
     session.withScope {
       for (raw, value) in zip(inputs, expected) {
-        XCTAssertEqual(JSONValue.parse(raw), value)
-        XCTAssertEqual(JSONValue.parse(raw), value)
+        XCTAssertEqual(JSONParseSession.parse(raw), value)
+        XCTAssertEqual(JSONParseSession.parse(raw), value)
       }
-      if case .double(let value)? = JSONValue.parse("-0.0") {
+      if case .double(let value)? = JSONParseSession.parse("-0.0") {
         XCTAssertEqual(value.bitPattern, (-0.0 as Double).bitPattern)
       } else {
         XCTFail("The original floating-point negative zero syntax must be preserved")
@@ -82,7 +82,7 @@ public final class NativeJSONParseSessionTests: XCTestCase {
       "\"\\ud800\\u0041\"", "\"line\nbreak\"", "true false", "[1,]", "{\"a\":}",
       "\"unterminated", "01", "1.", "1e", "-",
     ]
-    for raw in invalid { XCTAssertNil(JSONValue.parse(raw), raw) }
+    for raw in invalid { XCTAssertNil(JSONParseSession.parse(raw), raw) }
     let valid = "\"\\ud83d\\ude00\""
     let expected = JSONValue.parse(valid)
     XCTAssertEqual(expected, .string("😀"))
@@ -90,11 +90,11 @@ public final class NativeJSONParseSessionTests: XCTestCase {
     defer { session.finish() }
     session.withScope {
       for raw in invalid {
-        XCTAssertNil(JSONValue.parse(raw), raw)
-        XCTAssertNil(JSONValue.parse(raw), raw)
+        XCTAssertNil(JSONParseSession.parse(raw), raw)
+        XCTAssertNil(JSONParseSession.parse(raw), raw)
       }
-      XCTAssertEqual(JSONValue.parse(valid), expected)
-      XCTAssertEqual(JSONValue.parse(valid), expected)
+      XCTAssertEqual(JSONParseSession.parse(valid), expected)
+      XCTAssertEqual(JSONParseSession.parse(valid), expected)
     }
   }
 
@@ -110,8 +110,8 @@ public final class NativeJSONParseSessionTests: XCTestCase {
     defer { session.finish() }
     session.withScope {
       for (raw, value) in zip(inputs, expected) {
-        XCTAssertEqual(JSONValue.parse(raw), value)
-        XCTAssertEqual(JSONValue.parse(raw), value)
+        XCTAssertEqual(JSONParseSession.parse(raw), value)
+        XCTAssertEqual(JSONParseSession.parse(raw), value)
       }
     }
   }
@@ -122,7 +122,7 @@ public final class NativeJSONParseSessionTests: XCTestCase {
     let session = JSONParseSession()
     defer { session.finish() }
     session.withScope {
-      guard case .object(var root)? = JSONValue.parse(raw),
+      guard case .object(var root)? = JSONParseSession.parse(raw),
         case .array(var rows)? = root["rows"],
         case .object(var row) = rows[0],
         case .string(var text)? = root["text"] else {
@@ -135,8 +135,8 @@ public final class NativeJSONParseSessionTests: XCTestCase {
       text.append(" changed")
       root["text"] = .string(text)
       XCTAssertNotEqual(JSONValue.object(root), expected)
-      XCTAssertEqual(JSONValue.parse(raw), expected)
-      guard case .object(let unchanged)? = JSONValue.parse(raw),
+      XCTAssertEqual(JSONParseSession.parse(raw), expected)
+      guard case .object(let unchanged)? = JSONParseSession.parse(raw),
         case .string(let retained)? = unchanged["text"] else {
         return XCTFail("Memo must retain its own value")
       }
@@ -153,17 +153,17 @@ public final class NativeJSONParseSessionTests: XCTestCase {
       firstReference = first
       defer { first.finish() }
       try first.withScope {
-        XCTAssertEqual(JSONValue.parse("1"), .int(1))
+        XCTAssertEqual(JSONParseSession.parse("1"), .int(1))
         do {
           let second = JSONParseSession()
           secondReference = second
           defer { second.finish() }
           try second.withScope {
-            XCTAssertEqual(JSONValue.parse("2"), .int(2))
+            XCTAssertEqual(JSONParseSession.parse("2"), .int(2))
             throw Probe.stopped
           }
         } catch {
-            XCTAssertEqual(JSONValue.parse("1"), .int(1))
+            XCTAssertEqual(JSONParseSession.parse("1"), .int(1))
           throw error
         }
       }
@@ -171,7 +171,7 @@ public final class NativeJSONParseSessionTests: XCTestCase {
     XCTAssertThrowsError(try run())
     XCTAssertNil(firstReference)
     XCTAssertNil(secondReference)
-    XCTAssertEqual(JSONValue.parse("3"), .int(3))
+    XCTAssertEqual(JSONParseSession.parse("3"), .int(3))
   }
 
   public func testFinishedSessionKeepsOriginalValuesAndRejections() {
@@ -179,16 +179,16 @@ public final class NativeJSONParseSessionTests: XCTestCase {
     let inputs = ["{\"ok\":true}", "null", "{", "\"caf\u{00e9}\"", "\"cafe\u{0301}\""]
     let expected = inputs.map(JSONValue.parse)
     session.withScope {
-      XCTAssertEqual(JSONValue.parse(inputs[0]), expected[0])
+      XCTAssertEqual(JSONParseSession.parse(inputs[0]), expected[0])
       session.finish()
       for _ in 0..<2 {
         for (raw, value) in zip(inputs, expected) {
-          XCTAssertEqual(JSONValue.parse(raw), value)
+          XCTAssertEqual(JSONParseSession.parse(raw), value)
         }
       }
     }
     session.withScope {
-      XCTAssertEqual(JSONValue.parse("2"), .int(2))
+      XCTAssertEqual(JSONParseSession.parse("2"), .int(2))
     }
   }
 
@@ -201,7 +201,7 @@ public final class NativeJSONParseSessionTests: XCTestCase {
       let raw = "\"\(text)\""
       session.withScope {
         for _ in 0..<20 {
-          guard case .string(let value)? = JSONValue.parse(raw),
+          guard case .string(let value)? = JSONParseSession.parse(raw),
             Data(value.utf8) == Data(text.utf8) else {
             failures.withLock { $0.append(index) }
             return
@@ -218,15 +218,15 @@ public final class NativeJSONParseSessionTests: XCTestCase {
     let done = DispatchSemaphore(value: 0)
     let exact = Mutex(false)
     session.withScope {
-      XCTAssertEqual(JSONValue.parse("\"caf\u{00e9}\""), .string("caf\u{00e9}"))
+      XCTAssertEqual(JSONParseSession.parse("\"caf\u{00e9}\""), .string("caf\u{00e9}"))
       DispatchQueue.global().async {
-        if case .string(let value)? = JSONValue.parse("\"cafe\u{0301}\"") {
+        if case .string(let value)? = JSONParseSession.parse("\"cafe\u{0301}\"") {
           exact.withLock { $0 = Data(value.utf8) == Data("cafe\u{0301}".utf8) }
         }
         done.signal()
       }
       XCTAssertEqual(done.wait(timeout: .now() + 5), .success)
-      guard case .string(let value)? = JSONValue.parse("\"caf\u{00e9}\"") else {
+      guard case .string(let value)? = JSONParseSession.parse("\"caf\u{00e9}\"") else {
         return XCTFail("Original value must remain valid on the hydration queue")
       }
       XCTAssertEqual(Data(value.utf8), Data("caf\u{00e9}".utf8))
@@ -243,7 +243,7 @@ public final class NativeJSONParseSessionTests: XCTestCase {
       let raw = "\"\(text)\""
       session.withScope {
         for _ in 0..<20 {
-          guard case .string(let value)? = JSONValue.parse(raw),
+          guard case .string(let value)? = JSONParseSession.parse(raw),
             Data(value.utf8) == Data(text.utf8) else {
             failures.withLock { $0.append(index) }
             return

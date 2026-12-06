@@ -98,9 +98,9 @@ public enum EntityRedirect {
       throw ApplyError.invalidPayload(
         "entity redirect conflict could not resolve its opaque wire identity")
     }
-    let stored = try Hlc.parseCanonical(record.version)
+    let stored = try Hlc.parseSyncVersion(record.version)
     let floor = max(stored, additionalFloor)
-    let minted = try Hlc.parseCanonical(mintVersion(floor))
+    let minted = try Hlc.parseSyncVersion(mintVersion(floor))
     guard minted > floor else {
       throw ApplyError.invalidVersion(minted.description)
     }
@@ -138,7 +138,7 @@ public enum EntityRedirect {
   ) throws -> UpsertOutcome {
     try validateSourceAndTarget(
       sourceType: sourceType, sourceId: sourceId, targetId: rawTargetId)
-    guard let incomingHlc = try? Hlc.parseCanonical(incomingVersion) else {
+    guard let incomingHlc = try? Hlc.parseSyncVersion(incomingVersion) else {
       throw ApplyError.invalidVersion(incomingVersion)
     }
 
@@ -157,7 +157,7 @@ public enum EntityRedirect {
     let storedVersion: Hlc
     var displacedTerminalId: String?
     if let existing {
-      guard let existingHlc = try? Hlc.parseCanonical(existing.version) else {
+      guard let existingHlc = try? Hlc.parseSyncVersion(existing.version) else {
         throw ApplyError.invalidVersion(existing.version)
       }
       let existingChase = try ApplyRedirect.chaseRedirectChain(
@@ -449,7 +449,7 @@ public enum EntityRedirect {
     guard wireEntityId == self.wireEntityId(sourceType: sourceType, sourceId: sourceId) else {
       throw ApplyError.invalidPayload("entity redirect wire identity does not match its source")
     }
-    guard (try? Hlc.parseCanonical(version)) != nil else {
+    guard (try? Hlc.parseSyncVersion(version)) != nil else {
       throw ApplyError.invalidVersion(version)
     }
     return Payload(
@@ -465,15 +465,15 @@ public enum EntityRedirect {
     sourceId: String, sourceIsLive: Bool, targetId: String,
     targetTombstone: Tombstone.Record, aliasVersion: String, applyTs: String
   ) throws -> String {
-    guard let aliasHlc = try? Hlc.parseCanonical(aliasVersion),
-      let targetDeath = try? Hlc.parseCanonical(targetTombstone.version)
+    guard let aliasHlc = try? Hlc.parseSyncVersion(aliasVersion),
+      let targetDeath = try? Hlc.parseSyncVersion(targetTombstone.version)
     else { throw ApplyError.invalidVersion("entity redirect deletion barrier is noncanonical") }
     var floor = max(aliasHlc, targetDeath)
     var establishedDeath = targetDeath
     if let sourceTombstone = try Tombstone.getTombstone(
       db, entityType: sourceType.asString, entityId: sourceId)
     {
-      guard let sourceDeath = try? Hlc.parseCanonical(sourceTombstone.version)
+      guard let sourceDeath = try? Hlc.parseSyncVersion(sourceTombstone.version)
       else { throw ApplyError.invalidVersion(sourceTombstone.version) }
       floor = max(floor, sourceDeath)
       establishedDeath = max(establishedDeath, sourceDeath)
@@ -482,7 +482,7 @@ public enum EntityRedirect {
       let sourceVersionRaw = try ApplyLww.getLocalVersion(
         db, entityType: sourceType.asString, entityId: sourceId)
     {
-      guard let sourceVersion = try? Hlc.parseCanonical(sourceVersionRaw)
+      guard let sourceVersion = try? Hlc.parseSyncVersion(sourceVersionRaw)
       else { throw ApplyError.invalidVersion(sourceVersionRaw) }
       floor = max(floor, sourceVersion)
     }
@@ -540,7 +540,7 @@ public enum EntityRedirect {
     floorVersion: String, createdAt: String, deviceId suppliedDeviceId: String?
   ) throws {
     guard sourceId != terminalId else { return }
-    guard let initialFloor = try? Hlc.parseCanonical(floorVersion)
+    guard let initialFloor = try? Hlc.parseSyncVersion(floorVersion)
     else { throw ApplyError.invalidVersion(floorVersion) }
 
     let rowBudget =
@@ -581,7 +581,7 @@ public enum EntityRedirect {
         try validateSourceAndTarget(
           sourceType: sourceType, sourceId: predecessorId, targetId: terminalId)
         let oldVersionRaw: String = row["version"]
-        guard let oldVersion = try? Hlc.parseCanonical(oldVersionRaw)
+        guard let oldVersion = try? Hlc.parseSyncVersion(oldVersionRaw)
         else { throw ApplyError.invalidVersion(oldVersionRaw) }
         let floor = max(oldVersion, initialFloor)
         let correction = try AggregateMergeEngine.mintMergeHlcAfter(
@@ -630,7 +630,7 @@ public enum EntityRedirect {
   static func makeEnvelope(record: Record, deviceId: String) throws -> SyncEnvelope {
     try validateSourceAndTarget(
       sourceType: record.sourceType, sourceId: record.sourceId, targetId: record.targetId)
-    guard let version = try? Hlc.parseCanonical(record.version) else {
+    guard let version = try? Hlc.parseSyncVersion(record.version) else {
       throw ApplyError.invalidVersion(record.version)
     }
     let payload = try SyncCanonicalize.canonicalizeJSON(

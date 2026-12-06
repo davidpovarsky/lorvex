@@ -5,7 +5,7 @@ import Synchronization
 /// hydration. It retains at most one input of 64 KiB and its value; the parsed
 /// value's allocation overhead is additional to that input-byte bound.
 public final class JSONParseSession: Sendable {
-  @TaskLocal static var current: JSONParseSession?
+  @TaskLocal private static var current: JSONParseSession?
 
   private struct Entry: Sendable {
     let bytes: Data
@@ -37,7 +37,13 @@ public final class JSONParseSession: Sendable {
     }
   }
 
-  func value(for raw: String, compute: () -> JSONValue?) -> JSONValue? {
+  /// Parse through the original parser, reusing a value within this hydration scope.
+  public static func parse(_ raw: String) -> JSONValue? {
+    guard let current else { return JSONValue.parse(raw) }
+    return current.value(for: raw) { JSONValue.parse(raw) }
+  }
+
+  private func value(for raw: String, compute: () -> JSONValue?) -> JSONValue? {
     guard raw.utf8.count <= Self.maximumInputBytes else { return compute() }
     // String equality folds Unicode canonical equivalence; parser output must
     // retain the actual authored UTF-8 bytes instead.

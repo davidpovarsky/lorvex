@@ -155,7 +155,7 @@ public enum EntityRegisterIntent: Sendable, Equatable, Hashable {
         throw EntityRegisterIntentError.invalidRawValue(intent.rawValue)
       }
       guard entityType == .task, operation == .upsert,
-        case .object? = JSONValue.parse(payload)
+        case .object? = JSONParseSession.parse(payload)
       else {
         throw EntityRegisterIntentError.invalidEnvelope
       }

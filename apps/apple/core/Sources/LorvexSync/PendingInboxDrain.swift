@@ -510,7 +510,7 @@ public enum PendingInboxDrain {
 
     // Defense-in-depth: validate the payload respects the canonicalization
     // depth/size caps before storing. Reject malformed/over-deep payloads here.
-    guard let payloadValue = JSONValue.parse(envelope.payload) else {
+    guard let payloadValue = JSONParseSession.parse(envelope.payload) else {
       throw EnqueueError.malformedPayload("pending inbox envelope payload is not valid JSON")
     }
     do {
@@ -625,7 +625,7 @@ public enum PendingInboxDrain {
       remapped.entityId = entityID
     }
 
-    guard var payloadValue = JSONValue.parse(envelope.payload) else {
+    guard var payloadValue = JSONParseSession.parse(envelope.payload) else {
       throw EnqueueError.malformedPayload("pending inbox envelope payload is not valid JSON")
     }
     let payloadChanged = ApplyRedirect.remapPayloadIdentityFields(

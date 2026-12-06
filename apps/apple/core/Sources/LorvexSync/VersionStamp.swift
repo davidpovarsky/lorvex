@@ -210,7 +210,7 @@ public enum VersionStamp {
   }
 
   /// Whether the row's persisted `existingVersion` strictly dominates `stamp`.
-  /// Routes through ``compareVersionsWithFallback(_:_:)`` — the single LWW
+  /// Routes through ``compareSyncVersionBytes(_:_:)`` — the single LWW
   /// ordering primitive — so the parse strictness and the byte-compare fallback
   /// match the SQL gate's binary-collation `>` exactly (a Swift `String >` here
   /// would use Unicode order, diverging from the gate on non-ASCII versions).
@@ -218,7 +218,7 @@ public enum VersionStamp {
   /// visible rather than papering over the gate refusal with a stale outbox
   /// enqueue.
   private static func existingVersionDominates(_ existingVersion: String, _ stamp: String) -> Bool {
-    compareVersionsWithFallback(existingVersion, stamp) == .orderedDescending
+    compareSyncVersionBytes(existingVersion, stamp) == .orderedDescending
   }
 
   /// Map a runtime entity-type string back to its canonical static form for the

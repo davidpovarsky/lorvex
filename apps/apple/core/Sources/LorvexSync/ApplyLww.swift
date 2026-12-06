@@ -170,7 +170,7 @@ enum ApplyLww {
   ) throws {
     guard envelope.operation == .upsert,
       let table = createdAtFloorTable(for: envelope.entityType),
-      case .object(let map)? = JSONValue.parse(envelope.payload),
+      case .object(let map)? = JSONParseSession.parse(envelope.payload),
       case .string(let createdAt)? = map["created_at"]
     else { return }
     try foldCreatedAtFloor(
@@ -202,7 +202,7 @@ enum ApplyLww {
   }
 
   /// LWW-gated DELETE against an apply-time edge / child table. Routes the
-  /// version comparison through ``compareVersionsWithFallback(_:_:)`` so
+  /// version comparison through ``compareSyncVersionBytes(_:_:)`` so
   /// parse-failure semantics align with the upsert path. Returns the number of
   /// rows deleted (0 if absent or LWW-rejected).
   @discardableResult
@@ -222,7 +222,7 @@ enum ApplyLww {
     } catch { throw ApplyError.lift(error) }
     guard let local else { return 0 }
 
-    if compareVersionsWithFallback(incomingVersion, local) == .orderedAscending {
+    if compareSyncVersionBytes(incomingVersion, local) == .orderedAscending {
       // Local strictly newer (or canonical local vs tainted incoming): refuse.
       return 0
     }
@@ -282,7 +282,7 @@ enum ApplyLww {
     guard let local = try getLocalVersion(db, entityType: entityType, entityId: entityId) else {
       return false
     }
-    if (try? Hlc.parseCanonical(local)) != nil { return false }
+    if (try? Hlc.parseSyncVersion(local)) != nil { return false }
     guard let loc = versionRowLocation(entityType: entityType, entityId: entityId) else {
       return false
     }
