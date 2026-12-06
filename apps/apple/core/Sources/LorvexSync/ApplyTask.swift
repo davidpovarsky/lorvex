@@ -26,7 +26,7 @@ public struct TaskApplier: EntityApplier {
   ) throws -> EntityApplyOutcome {
     let repairTargets = try ApplyTask.applyTaskUpsert(
       db, entityId: envelope.entityId, payload: envelope.payload,
-      version: envelope.version.description,
+      version: envelope.version.syncVersionString,
       tieBreak: tieBreak, applyTs: applyTs, payloadSchemaVersion: envelope.payloadSchemaVersion)
     if !repairTargets.isEmpty {
       return .repairRequired(
@@ -41,7 +41,7 @@ public struct TaskApplier: EntityApplier {
     _ db: Database, envelope: SyncEnvelope, applyTs: String
   ) throws -> EntityApplyOutcome {
     let result = try ApplyTask.applyTaskDeleteWithRepairs(
-      db, entityId: envelope.entityId, version: envelope.version.description, applyTs: applyTs)
+      db, entityId: envelope.entityId, version: envelope.version.syncVersionString, applyTs: applyTs)
     switch result.decision {
     case .applied:
       guard !result.repairTargets.isEmpty else { return .applied }
@@ -51,7 +51,7 @@ public struct TaskApplier: EntityApplier {
       // before the host mints the neighboring convergence writes.
       try Tombstone.createTombstone(
         db, entityType: EntityName.task, entityId: envelope.entityId,
-        version: envelope.version.description, deletedAt: applyTs)
+        version: envelope.version.syncVersionString, deletedAt: applyTs)
       return .repairRequired(
         .propagateTaskRollover(
           targets: result.repairTargets, additionalFloor: envelope.version))
@@ -154,7 +154,7 @@ enum ApplyTask {
     else { return false }
     let parsed = try buildTaskRow(
       db, taskId: envelope.entityId, payload: envelope.payload,
-      version: envelope.version.description,
+      version: envelope.version.syncVersionString,
       payloadSchemaVersion: envelope.payloadSchemaVersion)
     _ = try TaskSyncRow.materialize(
       parsed, over: local, payloadSchemaVersion: envelope.payloadSchemaVersion)
@@ -171,7 +171,7 @@ enum ApplyTask {
     else { return false }
     let parsed = try buildTaskRow(
       db, taskId: envelope.entityId, payload: envelope.payload,
-      version: envelope.version.description,
+      version: envelope.version.syncVersionString,
       payloadSchemaVersion: envelope.payloadSchemaVersion)
     let incoming = try TaskSyncRow.materialize(
       parsed, over: local, payloadSchemaVersion: envelope.payloadSchemaVersion)

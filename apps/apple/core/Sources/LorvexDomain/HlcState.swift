@@ -190,9 +190,9 @@ public struct HlcSession {
 
   /// Convenience: mint the next stamp and stringify it to the wire
   /// format. Avoids a `.description` at every call site.
-  public func nextVersionString() -> String { nextVersion().description }
+  public func nextVersionString() -> String { nextVersion().syncVersionString }
 
   public func nextVersionString(dominating floor: Hlc?) -> String {
-    nextVersion(dominating: floor).description
+    nextVersion(dominating: floor).syncVersionString
   }
 }

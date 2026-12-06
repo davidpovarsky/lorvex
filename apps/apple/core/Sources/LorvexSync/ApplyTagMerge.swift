@@ -33,7 +33,7 @@ public struct TagApplier: EntityApplier {
   ) throws -> EntityApplyOutcome {
     try ApplyTagMerge.applyTagUpsert(
       db, entityId: envelope.entityId, payload: envelope.payload,
-      version: envelope.version.description, tieBreak: tieBreak, applyTs: applyTs)
+      version: envelope.version.syncVersionString, tieBreak: tieBreak, applyTs: applyTs)
     return .applied
   }
 
@@ -41,7 +41,7 @@ public struct TagApplier: EntityApplier {
     _ db: Database, envelope: SyncEnvelope, applyTs: String
   ) throws -> EntityApplyOutcome {
     try ApplyTagMerge.applyTagDelete(
-      db, entityId: envelope.entityId, version: envelope.version.description)
+      db, entityId: envelope.entityId, version: envelope.version.syncVersionString)
     return .applied
   }
 }

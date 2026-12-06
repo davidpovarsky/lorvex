@@ -335,7 +335,7 @@ public enum Outbox {
     guard Hlc.isOperationallyAcceptableWire(envelope.version) else {
       throw OutboxError.operationalHlcCeilingExceeded(
         entityType: envelope.entityType, entityId: envelope.entityId,
-        version: envelope.version.description)
+        version: envelope.version.syncVersionString)
     }
   }
 

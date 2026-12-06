@@ -482,14 +482,14 @@ public struct TaskTagApplier: EntityApplier {
   ) throws -> EntityApplyOutcome {
     try ApplyEdge.applyTaskTagUpsert(
       db, entityId: envelope.entityId, payload: envelope.payload,
-      version: envelope.version.description, tieBreak: tieBreak)
+      version: envelope.version.syncVersionString, tieBreak: tieBreak)
     return .applied
   }
   public func applyDelete(_ db: Database, envelope: SyncEnvelope, applyTs: String) throws
     -> EntityApplyOutcome
   {
     try ApplyEdge.applyTaskTagDelete(
-      db, entityId: envelope.entityId, version: envelope.version.description)
+      db, entityId: envelope.entityId, version: envelope.version.syncVersionString)
     return .applied
   }
 }
@@ -502,14 +502,14 @@ public struct TaskCalendarEventLinkApplier: EntityApplier {
   ) throws -> EntityApplyOutcome {
     try ApplyEdge.applyTaskCalendarEventLinkUpsert(
       db, entityId: envelope.entityId, payload: envelope.payload,
-      version: envelope.version.description, tieBreak: tieBreak)
+      version: envelope.version.syncVersionString, tieBreak: tieBreak)
     return .applied
   }
   public func applyDelete(_ db: Database, envelope: SyncEnvelope, applyTs: String) throws
     -> EntityApplyOutcome
   {
     try ApplyEdge.applyTaskCalendarEventLinkDelete(
-      db, entityId: envelope.entityId, version: envelope.version.description)
+      db, entityId: envelope.entityId, version: envelope.version.syncVersionString)
     return .applied
   }
 }
@@ -522,14 +522,14 @@ public struct HabitCompletionApplier: EntityApplier {
   ) throws -> EntityApplyOutcome {
     try ApplyEdge.applyHabitCompletionUpsert(
       db, entityId: envelope.entityId, payload: envelope.payload,
-      version: envelope.version.description, tieBreak: tieBreak)
+      version: envelope.version.syncVersionString, tieBreak: tieBreak)
     return .applied
   }
   public func applyDelete(_ db: Database, envelope: SyncEnvelope, applyTs: String) throws
     -> EntityApplyOutcome
   {
     try ApplyEdge.applyHabitCompletionDelete(
-      db, entityId: envelope.entityId, version: envelope.version.description)
+      db, entityId: envelope.entityId, version: envelope.version.syncVersionString)
     return .applied
   }
 }
@@ -542,14 +542,14 @@ public struct HabitSkipApplier: EntityApplier {
   ) throws -> EntityApplyOutcome {
     try ApplyEdge.applyHabitSkipUpsert(
       db, entityId: envelope.entityId, payload: envelope.payload,
-      version: envelope.version.description, tieBreak: tieBreak)
+      version: envelope.version.syncVersionString, tieBreak: tieBreak)
     return .applied
   }
   public func applyDelete(_ db: Database, envelope: SyncEnvelope, applyTs: String) throws
     -> EntityApplyOutcome
   {
     try ApplyEdge.applyHabitSkipDelete(
-      db, entityId: envelope.entityId, version: envelope.version.description)
+      db, entityId: envelope.entityId, version: envelope.version.syncVersionString)
     return .applied
   }
 }
@@ -571,7 +571,7 @@ public struct TaskDependencyApplier: EntityApplier {
   ) throws -> EntityApplyOutcome {
     let repair = try ApplyEdge.applyTaskDependencyUpsert(
       db, entityId: envelope.entityId, payload: envelope.payload,
-      version: envelope.version.description, tieBreak: tieBreak, applyTs: applyTs)
+      version: envelope.version.syncVersionString, tieBreak: tieBreak, applyTs: applyTs)
     if let repair {
       return .repairRequired(
         .propagateTaskRollover(
@@ -583,7 +583,7 @@ public struct TaskDependencyApplier: EntityApplier {
     -> EntityApplyOutcome
   {
     try ApplyEdge.applyTaskDependencyDelete(
-      db, entityId: envelope.entityId, version: envelope.version.description)
+      db, entityId: envelope.entityId, version: envelope.version.syncVersionString)
     return .applied
   }
 }
@@ -596,14 +596,14 @@ public struct TaskDelegationApplier: EntityApplier {
   ) throws -> EntityApplyOutcome {
     try ApplyEdge.applyTaskDelegationUpsert(
       db, entityId: envelope.entityId, payload: envelope.payload,
-      version: envelope.version.description, tieBreak: tieBreak)
+      version: envelope.version.syncVersionString, tieBreak: tieBreak)
     return .applied
   }
   public func applyDelete(_ db: Database, envelope: SyncEnvelope, applyTs: String) throws
     -> EntityApplyOutcome
   {
     try ApplyEdge.applyTaskDelegationDelete(
-      db, entityId: envelope.entityId, version: envelope.version.description)
+      db, entityId: envelope.entityId, version: envelope.version.syncVersionString)
     return .applied
   }
 }

@@ -163,7 +163,7 @@ enum ApplyConflict {
         db,
         ConflictLog.Entry(
           entityType: entityType, entityId: entityId, winnerVersion: localVersionStr,
-          loserVersion: envelope.version.description, loserDeviceId: envelope.deviceId,
+          loserVersion: envelope.version.syncVersionString, loserDeviceId: envelope.deviceId,
           loserPayload: envelope.payload, resolvedAt: applyTs,
           resolutionType: ResolutionName.lww))
     } catch { throw ApplyError.lift(error) }

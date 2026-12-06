@@ -1,6 +1,17 @@
 import Foundation
 
 extension Hlc {
+  /// Format the same clock bytes for live sync without Foundation format strings.
+  package var syncVersionString: String {
+    let physical = String(physicalMs)
+    let logical = String(counter)
+    let physicalPadding = String(
+      repeating: "0", count: max(0, HlcConstants.physicalMsDigits - physical.utf8.count))
+    let logicalPadding = String(
+      repeating: "0", count: max(0, HlcConstants.counterDigits - logical.utf8.count))
+    return "\(physicalPadding)\(physical)_\(logicalPadding)\(logical)_\(deviceSuffix)"
+  }
+
   /// Decode canonical sync stamps without changing the frozen backup v1 parser.
   package static func parseSyncVersion(_ raw: String) throws -> Hlc {
     if let stamp = parseSyncASCII(raw) { return stamp }

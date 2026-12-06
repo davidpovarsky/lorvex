@@ -266,14 +266,14 @@ public enum EntityRedirect {
     }
     let payload = try decodePayload(
       wireEntityId: envelope.entityId, payload: envelope.payload)
-    guard payload.version == envelope.version.description else {
+    guard payload.version == envelope.version.syncVersionString else {
       throw ApplyError.invalidPayload("entity redirect payload version must equal envelope version")
     }
 
     let outcome = try upsertJoined(
       db, sourceType: payload.sourceType, sourceId: payload.sourceId,
       targetId: payload.targetId,
-      version: envelope.version.description, createdAt: applyTs)
+      version: envelope.version.syncVersionString, createdAt: applyTs)
     let sourceType = outcome.record.sourceType
     let sourceId = outcome.record.sourceId
     let terminalTarget = outcome.record.targetId
@@ -342,7 +342,7 @@ public enum EntityRedirect {
 
     let differsFromIncoming =
       finalRecord.targetId != payload.targetId
-      || finalRecord.version != envelope.version.description
+      || finalRecord.version != envelope.version.syncVersionString
     if differsFromIncoming {
       let deviceId = try SyncCheckpoints.getOrCreateDeviceId(db)
       try enqueue(db, record: finalRecord, deviceId: deviceId)

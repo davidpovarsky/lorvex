@@ -174,14 +174,14 @@ public struct DailyBriefingApplier: EntityApplier {
   ) throws -> EntityApplyOutcome {
     try ApplyDayScoped.applyDailyBriefingUpsert(
       db, entityId: envelope.entityId, payload: envelope.payload,
-      version: envelope.version.description, tieBreak: tieBreak)
+      version: envelope.version.syncVersionString, tieBreak: tieBreak)
     return .applied
   }
   public func applyDelete(_ db: Database, envelope: SyncEnvelope, applyTs: String) throws
     -> EntityApplyOutcome
   {
     try ApplyDayScoped.applyDailyBriefingDelete(
-      db, entityId: envelope.entityId, version: envelope.version.description)
+      db, entityId: envelope.entityId, version: envelope.version.syncVersionString)
     return .applied
   }
 }
@@ -194,14 +194,14 @@ public struct DailyReviewApplier: EntityApplier {
   ) throws -> EntityApplyOutcome {
     try ApplyDayScoped.applyDailyReviewUpsert(
       db, entityId: envelope.entityId, payload: envelope.payload,
-      version: envelope.version.description, tieBreak: tieBreak)
+      version: envelope.version.syncVersionString, tieBreak: tieBreak)
     return .applied
   }
   public func applyDelete(_ db: Database, envelope: SyncEnvelope, applyTs: String) throws
     -> EntityApplyOutcome
   {
     try ApplyDayScoped.applyDailyReviewDelete(
-      db, entityId: envelope.entityId, version: envelope.version.description)
+      db, entityId: envelope.entityId, version: envelope.version.syncVersionString)
     return .applied
   }
 }

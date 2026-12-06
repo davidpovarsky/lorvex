@@ -22,7 +22,7 @@ public struct ListApplier: EntityApplier {
   ) throws -> EntityApplyOutcome {
     try ApplyList.applyListUpsert(
       db, entityId: envelope.entityId, payload: envelope.payload,
-      version: envelope.version.description, tieBreak: tieBreak)
+      version: envelope.version.syncVersionString, tieBreak: tieBreak)
     return .applied
   }
 
@@ -30,7 +30,7 @@ public struct ListApplier: EntityApplier {
     _ db: Database, envelope: SyncEnvelope, applyTs: String
   ) throws -> EntityApplyOutcome {
     switch try ApplyList.applyListDelete(
-      db, entityId: envelope.entityId, version: envelope.version.description, applyTs: applyTs)
+      db, entityId: envelope.entityId, version: envelope.version.syncVersionString, applyTs: applyTs)
     {
     case .applied:
       return .applied

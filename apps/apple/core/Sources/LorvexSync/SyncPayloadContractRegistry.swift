@@ -116,9 +116,9 @@ enum SyncPayloadContractRegistry {
         optional: entity.operations.upsert.optionalKeys, markerKey: nil,
         fields: entity.fields, context: envelope.entityType.asString,
         allowUnknownTopLevelFields: allowUnknownTopLevelFields)
-      if object["version"] != .string(envelope.version.description) {
+      if object["version"] != .string(envelope.version.syncVersionString) {
         violations.append(
-          "upsert payload.version must equal envelope version \(envelope.version.description)")
+          "upsert payload.version must equal envelope version \(envelope.version.syncVersionString)")
       }
     case .delete:
       guard !entity.operations.delete.shapes.isEmpty else {
@@ -423,7 +423,7 @@ public enum SyncPayloadTransportValidation {
         entityType = Data(envelope.entityType.asString.utf8)
         entityId = Data(envelope.entityId.utf8)
         operation = Data(envelope.operation.asString.utf8)
-        version = Data(envelope.version.description.utf8)
+        version = Data(envelope.version.syncVersionString.utf8)
         schemaVersion = envelope.payloadSchemaVersion
         payload = Data(envelope.payload.utf8)
         deviceId = Data(envelope.deviceId.utf8)

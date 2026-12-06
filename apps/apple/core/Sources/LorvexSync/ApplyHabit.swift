@@ -29,7 +29,7 @@ public struct HabitApplier: EntityApplier {
   ) throws -> EntityApplyOutcome {
     try ApplyHabit.applyHabitUpsert(
       db, entityId: envelope.entityId, payload: envelope.payload,
-      version: envelope.version.description, tieBreak: tieBreak, applyTs: applyTs,
+      version: envelope.version.syncVersionString, tieBreak: tieBreak, applyTs: applyTs,
       payloadSchemaVersion: envelope.payloadSchemaVersion)
     return .applied
   }
@@ -38,7 +38,7 @@ public struct HabitApplier: EntityApplier {
     _ db: Database, envelope: SyncEnvelope, applyTs: String
   ) throws -> EntityApplyOutcome {
     switch try ApplyHabit.applyHabitDelete(
-      db, entityId: envelope.entityId, version: envelope.version.description, applyTs: applyTs)
+      db, entityId: envelope.entityId, version: envelope.version.syncVersionString, applyTs: applyTs)
     {
     case .applied:
       return .applied

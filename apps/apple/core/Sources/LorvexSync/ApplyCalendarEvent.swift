@@ -20,7 +20,7 @@ public struct CalendarEventApplier: EntityApplier {
   ) throws -> EntityApplyOutcome {
     try ApplyCalendarEvent.applyCalendarEventUpsert(
       db, entityId: envelope.entityId, payload: envelope.payload,
-      version: envelope.version.description, tieBreak: tieBreak, applyTs: applyTs,
+      version: envelope.version.syncVersionString, tieBreak: tieBreak, applyTs: applyTs,
       payloadSchemaVersion: envelope.payloadSchemaVersion)
     return .applied
   }
@@ -29,7 +29,7 @@ public struct CalendarEventApplier: EntityApplier {
     -> EntityApplyOutcome
   {
     switch try ApplyCalendarEvent.applyCalendarEventDelete(
-      db, entityId: envelope.entityId, version: envelope.version.description, applyTs: applyTs)
+      db, entityId: envelope.entityId, version: envelope.version.syncVersionString, applyTs: applyTs)
     {
     case .applied:
       return .applied
@@ -77,17 +77,17 @@ enum ApplyCalendarEvent {
     }
     let incoming = try validatedRow(
       entityId: envelope.entityId, payload: envelope.payload,
-      version: envelope.version.description,
+      version: envelope.version.syncVersionString,
       payloadSchemaVersion: envelope.payloadSchemaVersion)
     if incoming.isBase {
       let cutover = try cutoverRow(db, id: incoming.seriesCutoverId ?? incoming.id)
       guard let cutover, cutover.state == .deleted else { return nil }
       var targets = try CalendarSeriesCutoverCleanup.removeSegmentData(
         db, cutoverId: cutover.id,
-        barrierVersion: envelope.version.description, deletedAt: applyTs)
+        barrierVersion: envelope.version.syncVersionString, deletedAt: applyTs)
       targets += try CalendarSeriesCutoverCleanup.removeDecision(
         db, decisionId: incoming.id,
-        barrierVersion: envelope.version.description, deletedAt: applyTs)
+        barrierVersion: envelope.version.syncVersionString, deletedAt: applyTs)
       targets = CalendarSeriesCutoverCleanup.normalized(targets)
       return .propagateCalendarCleanup(
         targets: targets, additionalFloor: envelope.version)
@@ -99,11 +99,11 @@ enum ApplyCalendarEvent {
 
     if try cutoverRow(db, id: ownerId)?.state == .deleted {
       var targets = try CalendarSeriesCutoverCleanup.removeSegmentData(
-        db, cutoverId: ownerId, barrierVersion: envelope.version.description,
+        db, cutoverId: ownerId, barrierVersion: envelope.version.syncVersionString,
         deletedAt: applyTs)
       targets += try CalendarSeriesCutoverCleanup.removeDecision(
         db, decisionId: incoming.id,
-        barrierVersion: envelope.version.description, deletedAt: applyTs)
+        barrierVersion: envelope.version.syncVersionString, deletedAt: applyTs)
       return .propagateCalendarCleanup(
         targets: CalendarSeriesCutoverCleanup.normalized(targets),
         additionalFloor: envelope.version)
@@ -117,7 +117,7 @@ enum ApplyCalendarEvent {
     else { return nil }
     let targets = try CalendarSeriesCutoverCleanup.removeDecision(
       db, decisionId: incoming.id,
-      barrierVersion: envelope.version.description, deletedAt: applyTs)
+      barrierVersion: envelope.version.syncVersionString, deletedAt: applyTs)
     return .propagateCalendarCleanup(
       targets: CalendarSeriesCutoverCleanup.normalized(targets),
       additionalFloor: envelope.version)
@@ -215,7 +215,7 @@ enum ApplyCalendarEvent {
     else { return false }
     let incoming = try validatedRow(
       entityId: envelope.entityId, payload: envelope.payload,
-      version: envelope.version.description, payloadSchemaVersion: envelope.payloadSchemaVersion)
+      version: envelope.version.syncVersionString, payloadSchemaVersion: envelope.payloadSchemaVersion)
     return incoming.isBase
   }
 
@@ -227,7 +227,7 @@ enum ApplyCalendarEvent {
     else { return false }
     let incoming = try validatedRow(
       entityId: envelope.entityId, payload: envelope.payload,
-      version: envelope.version.description, payloadSchemaVersion: envelope.payloadSchemaVersion)
+      version: envelope.version.syncVersionString, payloadSchemaVersion: envelope.payloadSchemaVersion)
     guard incoming.isBase else { return false }
     return try CalendarEventSyncRow.staleIncomingRegisterWins(local: local, incoming: incoming)
   }

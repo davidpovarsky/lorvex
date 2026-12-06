@@ -261,7 +261,7 @@ public struct TaskReminderApplier: EntityApplier {
   ) throws -> EntityApplyOutcome {
     let repair = try ApplyChild.applyTaskReminderUpsert(
       db, entityId: envelope.entityId, payload: envelope.payload,
-      version: envelope.version.description, tieBreak: tieBreak, applyTs: applyTs)
+      version: envelope.version.syncVersionString, tieBreak: tieBreak, applyTs: applyTs)
     if let repair {
       return .repairRequired(
         .propagateTaskRollover(
@@ -273,7 +273,7 @@ public struct TaskReminderApplier: EntityApplier {
     -> EntityApplyOutcome
   {
     try ApplyChild.applyTaskReminderDelete(
-      db, entityId: envelope.entityId, version: envelope.version.description)
+      db, entityId: envelope.entityId, version: envelope.version.syncVersionString)
     return .applied
   }
 }
@@ -286,14 +286,14 @@ public struct TaskChecklistItemApplier: EntityApplier {
   ) throws -> EntityApplyOutcome {
     try ApplyChild.applyTaskChecklistItemUpsert(
       db, entityId: envelope.entityId, payload: envelope.payload,
-      version: envelope.version.description, tieBreak: tieBreak)
+      version: envelope.version.syncVersionString, tieBreak: tieBreak)
     return .applied
   }
   public func applyDelete(_ db: Database, envelope: SyncEnvelope, applyTs: String) throws
     -> EntityApplyOutcome
   {
     try ApplyChild.applyTaskChecklistItemDelete(
-      db, entityId: envelope.entityId, version: envelope.version.description)
+      db, entityId: envelope.entityId, version: envelope.version.syncVersionString)
     return .applied
   }
 }
@@ -306,14 +306,14 @@ public struct HabitReminderPolicyApplier: EntityApplier {
   ) throws -> EntityApplyOutcome {
     try ApplyChild.applyHabitReminderPolicyUpsert(
       db, entityId: envelope.entityId, payload: envelope.payload,
-      version: envelope.version.description, tieBreak: tieBreak, applyTs: applyTs)
+      version: envelope.version.syncVersionString, tieBreak: tieBreak, applyTs: applyTs)
     return .applied
   }
   public func applyDelete(_ db: Database, envelope: SyncEnvelope, applyTs: String) throws
     -> EntityApplyOutcome
   {
     try ApplyChild.applyHabitReminderPolicyDelete(
-      db, entityId: envelope.entityId, version: envelope.version.description)
+      db, entityId: envelope.entityId, version: envelope.version.syncVersionString)
     return .applied
   }
 }

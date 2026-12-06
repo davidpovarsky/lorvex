@@ -80,7 +80,7 @@ public struct CalendarSeriesCutoverApplier: EntityApplier {
     }
     let row = CalendarSeriesCutoverRow(
       id: id, lineageRootId: lineageRootId, cutoverDate: cutoverDate,
-      state: state, version: envelope.version.description,
+      state: state, version: envelope.version.syncVersionString,
       createdAt: try ApplyJSON.requiredStr(
         object, "created_at", entity: EntityName.calendarSeriesCutover),
       updatedAt: try ApplyJSON.requiredStr(
@@ -136,7 +136,7 @@ enum CalendarSeriesCutoverCleanup {
       return nil
     }
 
-    var deathVersion = envelope.version.description
+    var deathVersion = envelope.version.syncVersionString
     if let local = try String.fetchOne(
       db,
       sql: """

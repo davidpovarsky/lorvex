@@ -237,7 +237,7 @@ public enum PendingInboxDrain {
       case .applied, .remapped:
         try clearQuarantineThroughResolvedEnvelope(
           db, entityType: envelope.entityType.asString,
-          entityID: envelope.entityId, version: envelope.version.description)
+          entityID: envelope.entityId, version: envelope.version.syncVersionString)
         try PendingInbox.removePending(db, id: entry.id)
         try FutureRecordHold.reconcileTerminalEnvelope(
           db, envelope: envelope, outcome: result)
@@ -275,7 +275,7 @@ public enum PendingInboxDrain {
       case .repairRequired(let obligation):
         try clearQuarantineThroughResolvedEnvelope(
           db, entityType: envelope.entityType.asString,
-          entityID: envelope.entityId, version: envelope.version.description)
+          entityID: envelope.entityId, version: envelope.version.syncVersionString)
         try PendingInbox.removePending(db, id: entry.id)
         try FutureRecordHold.reconcileTerminalEnvelope(
           db, envelope: envelope, outcome: result)
@@ -284,7 +284,7 @@ public enum PendingInboxDrain {
       case .skipped:
         try clearQuarantineThroughResolvedEnvelope(
           db, entityType: envelope.entityType.asString,
-          entityID: envelope.entityId, version: envelope.version.description)
+          entityID: envelope.entityId, version: envelope.version.syncVersionString)
         // Apply owns shadow cleanup for the terminal tombstone/LWW-loss paths,
         // using the actual winning version. Do not reap here: `.skipped` also
         // includes an exact semantic replay, and an equal-version shadow can be
@@ -316,7 +316,7 @@ public enum PendingInboxDrain {
           reason: preservesFutureRecord ? entry.reason : reason.message,
           missingEntityType: missingType, missingEntityID: missingID,
           envelopeEntityType: envelope.entityType.asString, envelopeEntityID: envelope.entityId,
-          envelopeVersion: envelope.version.description)
+          envelopeVersion: envelope.version.syncVersionString)
         if activePendingID != entry.id {
           coalescedTargetIDs.insert(activePendingID)
         }
@@ -339,7 +339,7 @@ public enum PendingInboxDrain {
           try logExhaustedConflict(db, envelope: envelope)
           try recordQuarantine(
             db, entityType: envelope.entityType.asString, entityID: envelope.entityId,
-            version: envelope.version.description)
+            version: envelope.version.syncVersionString)
           try PendingInbox.removePending(db, id: activePendingID)
           summary.discarded += 1
         } else if try shouldLogStalled(db, entry: entry, envelope: envelope) {
@@ -391,7 +391,7 @@ public enum PendingInboxDrain {
 
     let msg =
       "pending_inbox entry \(entry.id) (entity \(envelope.entityType.asString):\(envelope.entityId) "
-      + "version \(envelope.version.description)): \(syncErrorMessageForApplyFailure(entry.id, envelope, error))"
+      + "version \(envelope.version.syncVersionString)): \(syncErrorMessageForApplyFailure(entry.id, envelope, error))"
     let priorError: String?
     do {
       priorError = try PendingInbox.recordReattemptWithError(db, id: entry.id, newError: msg)
@@ -426,7 +426,7 @@ public enum PendingInboxDrain {
       do {
         try recordQuarantine(
           db, entityType: envelope.entityType.asString, entityID: envelope.entityId,
-          version: envelope.version.description)
+          version: envelope.version.syncVersionString)
       } catch {
         ErrorLog.appendBestEffort(
           db, source: "sync.pending_inbox",
@@ -503,7 +503,7 @@ public enum PendingInboxDrain {
   ) throws {
     if try isQuarantined(
       db, entityType: envelope.entityType.asString, entityID: envelope.entityId,
-      version: envelope.version.description)
+      version: envelope.version.syncVersionString)
     {
       return
     }
@@ -521,7 +521,7 @@ public enum PendingInboxDrain {
 
     let envelopeJSON = try serializeEnvelope(envelope)
     let entityType = envelope.entityType.asString
-    let version = envelope.version.description
+    let version = envelope.version.syncVersionString
     let duplicateAttemptIncrement: Int64 = countsTowardRetryBudget ? 1 : 0
 
     try db.execute(

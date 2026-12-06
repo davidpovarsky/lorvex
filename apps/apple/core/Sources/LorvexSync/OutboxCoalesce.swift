@@ -194,7 +194,7 @@ extension Outbox {
         envelope.entityType.asString,
         envelope.entityId,
         operationStr,
-        envelope.version.description,
+        envelope.version.syncVersionString,
         envelope.payloadSchemaVersion,
         envelope.payload,
         effectiveRegisterIntent.rawValue,
@@ -235,7 +235,7 @@ extension Outbox {
       "local outbox coalesce dropped a queued Delete before it was pushed: "
       + "entity_type=\(envelope.entityType.asString), entity_id=\(envelope.entityId), "
       + "dropped_delete_version=\"\(existing.version)\", "
-      + "superseding_upsert_version=\(envelope.version.description); this device-local audit "
+      + "superseding_upsert_version=\(envelope.version.syncVersionString); this device-local audit "
       + "records that the intermediate Delete never left the outbox — the superseding Upsert is "
       + "the state peers receive"
     guard let deviceId = try? SyncCheckpoints.getOrCreateDeviceId(db) else {

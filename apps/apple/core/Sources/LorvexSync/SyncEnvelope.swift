@@ -128,7 +128,7 @@ public struct SyncEnvelope: Sendable, Equatable {
       entityKind: entityType,
       entityId: entityId,
       operation: operation.asString,
-      version: version.description,
+      version: version.syncVersionString,
       payloadSchemaVersion: payloadSchemaVersion,
       payload: payload,
       deviceId: deviceId)

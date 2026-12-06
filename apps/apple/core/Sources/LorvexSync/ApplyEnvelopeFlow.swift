@@ -26,14 +26,14 @@ enum ApplyPayloadShadow {
       case .parseForwardCompat:
         try PayloadShadow.upsertShadow(
           db, entityType: envelope.entityType.asString, entityID: envelope.entityId,
-          baseVersion: envelope.version.description,
+          baseVersion: envelope.version.syncVersionString,
           payloadSchemaVersion: Int(envelope.payloadSchemaVersion),
           rawPayloadJSON: envelope.payload, sourceDeviceID: envelope.deviceId)
       case .parseFully:
         try PayloadShadow.prepareForKnownSchemaUpsert(
           db, entityType: envelope.entityType.asString, entityID: envelope.entityId,
           incomingPayloadSchemaVersion: Int(envelope.payloadSchemaVersion),
-          incomingVersion: envelope.version.description)
+          incomingVersion: envelope.version.syncVersionString)
       }
     } catch { throw ApplyError.lift(error) }
   }
@@ -63,7 +63,7 @@ enum ApplyTombstoneGate {
             db,
             ConflictLog.Entry(
               entityType: envelope.entityType.asString, entityId: envelope.entityId,
-              winnerVersion: envelope.version.description, loserVersion: ts.version,
+              winnerVersion: envelope.version.syncVersionString, loserVersion: ts.version,
               loserDeviceId: envelope.deviceId, loserPayload: nil, resolvedAt: applyTs,
               resolutionType: ResolutionName.upsertWinsOverDelete))
           _ = try Tombstone.removeTombstone(
@@ -77,7 +77,7 @@ enum ApplyTombstoneGate {
             db,
             ConflictLog.Entry(
               entityType: envelope.entityType.asString, entityId: envelope.entityId,
-              winnerVersion: ts.version, loserVersion: envelope.version.description,
+              winnerVersion: ts.version, loserVersion: envelope.version.syncVersionString,
               loserDeviceId: envelope.deviceId, loserPayload: envelope.payload,
               resolvedAt: applyTs, resolutionType: ResolutionName.tombstoneWins))
         } catch { throw ApplyError.lift(error) }
@@ -97,7 +97,7 @@ enum ApplyTombstoneGate {
       do {
         try Tombstone.createTombstone(
           db, entityType: envelope.entityType.asString, entityId: envelope.entityId,
-          version: envelope.version.description, deletedAt: applyTs)
+          version: envelope.version.syncVersionString, deletedAt: applyTs)
       } catch { throw ApplyError.lift(error) }
       return .applied
     }
@@ -238,7 +238,7 @@ enum ApplyLwwGate {
     let authoredVersion = LorvexVersion.compatiblePayloadVersion(for: envelope.entityType, id: envelope.entityId)
     if let tombstone = try Tombstone.getTombstone(
       db, entityType: envelope.entityType.asString, entityId: envelope.entityId),
-      tombstone.version == envelope.version.description
+      tombstone.version == envelope.version.syncVersionString
     {
       return SyncEnvelope(
         entityType: envelope.entityType, entityId: envelope.entityId,
@@ -250,7 +250,7 @@ enum ApplyLwwGate {
     guard
       let rawLocalVersion = try ApplyLww.getLocalVersion(
         db, entityType: envelope.entityType.asString, entityId: envelope.entityId),
-      rawLocalVersion == envelope.version.description
+      rawLocalVersion == envelope.version.syncVersionString
     else { return nil }
 
     let payload: JSONValue
@@ -313,7 +313,7 @@ enum ApplyLwwGate {
     }
 
     if let localVersion = parsedLocal {
-      let localVersionStr = localVersion.description
+      let localVersionStr = localVersion.syncVersionString
       if Merge.resolveLww(local: localVersion, remote: envelope.version) == .localWins {
         // Calendar base content and topology each have their own HLC. A stale
         // whole-row envelope may still carry either winning register and must
@@ -433,7 +433,7 @@ enum ApplyDeleteFlow {
         do {
           try Tombstone.createTombstone(
             db, entityType: envelope.entityType.asString, entityId: envelope.entityId,
-            version: envelope.version.description, deletedAt: applyTs)
+            version: envelope.version.syncVersionString, deletedAt: applyTs)
         } catch { throw ApplyError.lift(error) }
       case .repairRequired(let obligation):
         return .repairRequired(obligation)
@@ -566,7 +566,7 @@ enum ApplyRedirectFlow {
         db,
         ConflictLog.Entry(
           entityType: envelope.entityType.asString, entityId: envelope.entityId,
-          winnerVersion: aliasVersion, loserVersion: envelope.version.description,
+          winnerVersion: aliasVersion, loserVersion: envelope.version.syncVersionString,
           loserDeviceId: envelope.deviceId, loserPayload: nil, resolvedAt: applyTs,
           resolutionType: ResolutionName.redirectedDeleteDropped))
     } catch { throw ApplyError.lift(error) }
@@ -642,7 +642,7 @@ enum ApplyRedirectFlow {
           db,
           ConflictLog.Entry(
             entityType: remapped.entityType.asString, entityId: remapped.entityId,
-            winnerVersion: targetTs.version, loserVersion: remapped.version.description,
+            winnerVersion: targetTs.version, loserVersion: remapped.version.syncVersionString,
             loserDeviceId: remapped.deviceId, loserPayload: remapped.payload, resolvedAt: applyTs,
             resolutionType: ResolutionName.tombstoneWins))
       } catch { throw ApplyError.lift(error) }
@@ -664,7 +664,7 @@ enum ApplyRedirectFlow {
         db,
         ConflictLog.Entry(
           entityType: remapped.entityType.asString, entityId: remapped.entityId,
-          winnerVersion: remapped.version.description, loserVersion: targetTs.version,
+          winnerVersion: remapped.version.syncVersionString, loserVersion: targetTs.version,
           loserDeviceId: envelope.deviceId, loserPayload: nil, resolvedAt: applyTs,
           resolutionType: ResolutionName.upsertWinsOverDelete))
       _ = try Tombstone.removeTombstone(

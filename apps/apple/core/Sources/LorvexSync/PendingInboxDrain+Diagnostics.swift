@@ -58,7 +58,7 @@ extension PendingInboxDrain {
           """,
         arguments: [
           ResolutionName.fkStalled, envelope.entityType.asString, envelope.entityId,
-          envelope.version.description,
+          envelope.version.syncVersionString,
         ]) ?? false
     return !alreadyLogged
   }
@@ -68,7 +68,7 @@ extension PendingInboxDrain {
       db,
       ConflictLog.Entry(
         entityType: envelope.entityType.asString, entityId: envelope.entityId,
-        winnerVersion: "", loserVersion: envelope.version.description,
+        winnerVersion: "", loserVersion: envelope.version.syncVersionString,
         loserDeviceId: envelope.deviceId, loserPayload: envelope.payload,
         resolvedAt: SyncTimestampFormat.syncTimestampNow(),
         resolutionType: ResolutionName.fkStalled))
@@ -81,7 +81,7 @@ extension PendingInboxDrain {
       db,
       ConflictLog.Entry(
         entityType: envelope.entityType.asString, entityId: envelope.entityId,
-        winnerVersion: winnerVersion, loserVersion: envelope.version.description,
+        winnerVersion: winnerVersion, loserVersion: envelope.version.syncVersionString,
         loserDeviceId: envelope.deviceId, loserPayload: envelope.payload,
         resolvedAt: SyncTimestampFormat.syncTimestampNow(),
         resolutionType: ResolutionName.fkUnresolved))
@@ -92,7 +92,7 @@ extension PendingInboxDrain {
       db,
       ConflictLog.Entry(
         entityType: envelope.entityType.asString, entityId: envelope.entityId,
-        winnerVersion: "", loserVersion: envelope.version.description,
+        winnerVersion: "", loserVersion: envelope.version.syncVersionString,
         loserDeviceId: envelope.deviceId, loserPayload: envelope.payload,
         resolvedAt: SyncTimestampFormat.syncTimestampNow(),
         resolutionType: ResolutionName.pendingInboxExhausted))
