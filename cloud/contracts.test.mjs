@@ -1,19 +1,49 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {CloudStore} from './store.mjs';
+import {createCloudServer} from './server.mjs';
 import {invokeCloudTool} from './tools.mjs';
 import {payloadContract,taskGroups} from './payload.mjs';
 import {execFileSync} from 'node:child_process';
 
 const decode=r=>JSON.parse(r.content[0].text);
 function fixture(fn){const store=new CloudStore(':memory:');try{const account=store.createAccount('contract@example.com','Contract test password 2026');return fn(store,account.id);}finally{store.close();}}
+async function httpFixture(t) {
+  const app=createCloudServer({dbFile:':memory:',publicOrigin:'https://contracts.example.invalid/cloud'});
+  await new Promise(resolve=>app.server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>app.close());
+  const {store}=app;
+  const account=store.createAccount('contracts-http@example.invalid','Contract fixture password 2026');
+  const token=store.issueToken(account.id).access_token;
+  const endpoint='http://127.0.0.1:'+app.server.address().port+'/cloud/mcp';
+  let id=0;
+  const call=async(name,args={})=>{
+    const requestId=++id;
+    const response=await fetch(endpoint,{
+      method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},
+      body:JSON.stringify({jsonrpc:'2.0',id:requestId,method:'tools/call',params:{name,arguments:args}})
+    });
+    assert.equal(response.status,200);
+    const body=await response.json();
+    assert.equal(body.id,requestId);
+    assert.equal(body.error,undefined);
+    assert.equal(body.result.isError,false,JSON.stringify(body.result));
+    return decode(body.result);
+  };
+  return {call,store,accountId:account.id};
+}
+
 function contractCheck(envelope){
  const payload=JSON.parse(envelope.payload),spec=payloadContract.entities[envelope.entity_type];
  assert.ok(spec,envelope.entity_type);
  const shape=envelope.operation==='delete'?spec.operations.delete.shapes[0]:spec.operations.upsert;
  for(const key of shape.required_keys)assert.ok(key in payload,envelope.entity_type+'.'+key);
  for(const key of Object.keys(payload))assert.ok(key in spec.fields,envelope.entity_type+'.'+key);
- assert.equal(payload.version,envelope.version);
+ if(envelope.entity_type==='habit_completion'&&envelope.operation==='delete'){
+   assert.ok(payload.version<envelope.version,'The tombstone clock supersedes the preserved completion payload');
+ }else{
+   assert.equal(payload.version,envelope.version);
+ }
  if(envelope.operation==='upsert')for(const [k,v] of Object.entries(payload)){
    const f=spec.fields[k];
    if(v!==null&&f.format==='civil-date')assert.match(v,/^\d{4}-\d{2}-\d{2}$/);
@@ -22,38 +52,51 @@ function contractCheck(envelope){
  }
 }
 
-test('cloud-created task/list/event/completion use exact canonical native schema',()=>fixture((s,a)=>{
- const call=(name,args)=>decode(invokeCloudTool(s,a,name,args));
- const list=call('create_list',{name:'Cloud list'}).list;
- assert.equal(call('list_lists',{}).lists[0].id,list.id);
- const task=call('create_task',{title:'Hebrew \u05de\u05e9\u05d9\u05de\u05d4',list_id:list.id,due_date:'2026-12-01',tags:['work','urgent']}).task;
+test('cloud-created task/list/event/completion use exact canonical native schema',async t=>{
+ const {call,store,accountId}=await httpFixture(t);
+ const {list}=await call('create_list',{name:'Cloud list'});
+ const catalog=(await call('list_lists')).lists;
+ assert.equal(catalog[0].id,'inbox');
+ assert.equal(catalog.find(entry=>entry.id===list.id)?.name,list.name);
+ const {task}=await call('create_task',{title:'Hebrew משימה',list_id:list.id,due_date:'2026-12-01',tags:['work','urgent']});
+ assert.equal(task.list_id,list.id);
  assert.deepEqual(task.tags.sort(),['urgent','work']);
- call('create_event',{title:'Meeting',start_date:'2026-12-01',start_time:'09:00',end_time:'10:00'});
- const h='00000000-0000-4000-8000-000000000001';
- s.writeEntity(a,'habit',h,{id:h,name:'Read',archived:false,frequency_type:'daily',weekdays:[],position:0,target_count:1,per_period_target:1,created_at:new Date().toISOString()});
- call('complete_habit',{id:h,date:'2026-12-01'});
- assert.equal(call('list_habits',{date:'2026-12-01'}).habits[0].completed,true);
- call('uncomplete_habit',{id:h,date:'2026-12-01'});
- assert.equal(call('list_habits',{date:'2026-12-01'}).habits[0].completed,false);
- for(const e of s.changes(a,0,200).envelopes)contractCheck(e);
-}));
+ await call('create_event',{title:'Meeting',start_date:'2026-12-01',start_time:'09:00',end_time:'10:00'});
+ const habitId='00000000-0000-4000-8000-000000000001',date='2026-12-01';
+ store.writeEntity(accountId,'habit',habitId,{id:habitId,name:'Read',archived:false,
+  frequency_type:'daily',weekdays:[],position:0,target_count:1,per_period_target:1,created_at:new Date().toISOString()});
+ await call('complete_habit',{id:habitId,date});
+ assert.equal((await call('list_habits',{date})).habits.find(h=>h.id===habitId)?.completed,true);
+ await call('uncomplete_habit',{id:habitId,date});
+ const history=store.changes(accountId,0,200).envelopes;
+ const completion=history.filter(row=>row.entity_type==='habit_completion'&&row.entity_id===habitId+':'+date);
+ assert.deepEqual(completion.map(row=>row.operation),['upsert','delete']);
+ assert.equal(completion[1].payload,completion[0].payload);
+ assert.equal((await call('list_habits',{date})).habits.find(h=>h.id===habitId)?.completed,false);
+ for(const e of history)contractCheck(e);
+});
 
-test('server field clocks follow native TaskRegisterDescriptor and preserve unrelated groups',()=>fixture((s,a)=>{
+test('server field clocks follow native TaskRegisterDescriptor and preserve unrelated groups',async t=>{
+ const {call}=await httpFixture(t);
  const source=execFileSync('git',['show','HEAD:apps/apple/core/Sources/LorvexSync/TaskRegisterDescriptor.swift'],{cwd:new URL('..',import.meta.url),encoding:'utf8'});
  for(const [clock,keys] of Object.entries(taskGroups)){
    const name=clock.replace('_version','Fields');
-   const body=source.match(new RegExp('static let '+name+' = \\[([\\s\\S]*?)\\]'))[1];
+   const body=source.match(new RegExp('static let '+name+String.raw` = \[([\s\S]*?)\]`))[1];
    assert.deepEqual(keys,[...body.matchAll(/"([^"]+)"/g)].map(m=>m[1]));
  }
- const task=decode(invokeCloudTool(s,a,'create_task',{title:'Original'})).task;
- const planned=decode(invokeCloudTool(s,a,'plan_task',{id:task.id,date:'2026-12-01'})).task;
+ const {task}=await call('create_task',{title:'Original'});
+ const {task:planned}=await call('plan_task',{id:task.id,date:'2026-12-01'});
  assert.equal(planned.content_version,task.content_version);
  assert.equal(planned.lifecycle_version,task.lifecycle_version);
  assert.notEqual(planned.schedule_version,task.schedule_version);
- const done=decode(invokeCloudTool(s,a,'complete_task',{id:task.id})).task;
- assert.equal(done.schedule_version,planned.schedule_version);
+ const {task:done}=await call('complete_task',{id:task.id});
+ // The native completion command clears deferral metadata in the schedule group.
+ assert.equal(done.schedule_version,done.lifecycle_version);
+ assert.equal(done.planned_date,planned.planned_date);
+ assert.equal(done.content_version,planned.content_version);
+ assert.equal(done.archive_version,planned.archive_version);
  assert.notEqual(done.lifecycle_version,planned.lifecycle_version);
-}));
+});
 
 test('same-HLC conflicting snapshots are returned for canonical client reconciliation',()=>fixture((s,a)=>{
  const id='00000000-0000-4000-8000-000000000002',version='1795000000000_0001_abcdabcdabcdabcd';

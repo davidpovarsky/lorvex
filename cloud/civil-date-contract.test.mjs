@@ -66,7 +66,7 @@ async function rejected(f,name,args,code='invalid_date'){
   assert.equal(result.content[0].text,code);
   assert.deepEqual(after,before,'Rejected date must not change any row, receipt, audit or HLC');
 }
-async function correctedThenReplay(f,name,args){
+async function correctedThenReplay(f,name,args,{nativeClock=false}={}){
   const before=f.snapshot(),answer=await f.call(name,args),after=f.snapshot();
   for(const table of ['changes','receipts','audit']){
     assert.equal(after.rows[table].length,before.rows[table].length+1);
@@ -76,8 +76,18 @@ async function correctedThenReplay(f,name,args){
     before.rows.entities.filter(row=>row.account_id===f.foreign.id));
   for(const table of ['accounts','oauth_clients','oauth_requests','oauth_codes','tokens'])
     assert.deepEqual(after.rows[table],before.rows[table]);
-  assert.equal(after.previousPhysical,clock);
-  assert.equal(after.counter,before.previousPhysical===clock?before.counter+1:0);
+  if(nativeClock){
+    const change=after.rows.changes.at(-1);
+    assert.equal(change.entity_type,'habit_completion');
+    assert.equal(change.account_id,f.owner.id);
+    assert.match(change.version,/^[0-9]{13}_[0-9]{4}_[0-9a-f]{16}$/);
+    assert.ok(Number(change.version.slice(0,13))>=clock);
+    assert.equal(after.previousPhysical,before.previousPhysical);
+    assert.equal(after.counter,before.counter);
+  }else{
+    assert.equal(after.previousPhysical,clock);
+    assert.equal(after.counter,before.previousPhysical===clock?before.counter+1:0);
+  }
   assert.deepEqual(await f.call(name,args),answer);
   assert.deepEqual(f.snapshot(),after,'Exact replay must not create another write or HLC tick');
   return answer;
@@ -124,8 +134,14 @@ for(const field of ['start_date','end_date']){
 for(const name of ['complete_habit','uncomplete_habit']){
   test('HTTP '+name+' rejects a zero-year completion key before any mutation',async t=>{
     const f=await fixture(t);await f.seed();const id=f.habit(),request_id='invalid-'+name;
+    const date='0001-01-01';
+    if(name==='uncomplete_habit')await f.call('complete_habit',{id,date});
     await rejected(f,name,{id,date:'0000-01-01',request_id});
-    await correctedThenReplay(f,name,{id,date:'0001-01-01',request_id});
+    await correctedThenReplay(f,name,{id,date,request_id},{nativeClock:true});
+    const last=f.snapshot().rows.changes.at(-1);
+    const payload=JSON.parse(last.payload);
+    assert.equal(last.operation,name==='complete_habit'?'upsert':'delete');
+    assert.equal(payload.completed_date,date);
   });
 }
 for(const [label,name,args] of [
