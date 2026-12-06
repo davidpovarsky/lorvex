@@ -1758,7 +1758,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## TaskVisualizationKit e30a1bc6eb6f1b82009d6f6f87a86ab9038ee082
+## TaskVisualizationKit 086ab8a11a446b5db8f0515c0a54a4fc77119fa8
 
 - Repository: https://github.com/davidpovarsky/task-visualization-kit.git
 - License: MIT
@@ -1793,11 +1793,11 @@ SOFTWARE.
 
 The following components are included through the local Hanlin SDK checkout and are not external SwiftPM dependency pins.
 
-- SDK revision: d65bb9a3c69bd78b0ed4da7279029019ea66726a
+- SDK revision: f94d954488fc541da238592d45ffdee00c8bd3ef
 
 ### Hanlin SDK
 
-- Source: https://github.com/davidpovarsky/hanlin-ai/blob/d65bb9a3c69bd78b0ed4da7279029019ea66726a/LICENSE
+- Source: https://github.com/davidpovarsky/hanlin-ai/blob/f94d954488fc541da238592d45ffdee00c8bd3ef/LICENSE
 - License: MIT
 
 #### License
@@ -1828,7 +1828,7 @@ SOFTWARE.
 
 ### Swift-JSON (including RhoeJSON)
 
-- Source: https://github.com/davidpovarsky/hanlin-ai/tree/d65bb9a3c69bd78b0ed4da7279029019ea66726a/Packages/HanlinAgentSDK/Vendor/Swift-JSON
+- Source: https://github.com/davidpovarsky/hanlin-ai/tree/f94d954488fc541da238592d45ffdee00c8bd3ef/Packages/HanlinAgentSDK/Vendor/Swift-JSON
 - License: Apache-2.0
 
 #### License and RhoeJSON NOTICE
