@@ -203,3 +203,11 @@
 "hanlin.dashboard.status.completed" = "הושלמו";
 "hanlin.dashboard.status.cancelled" = "בוטלו";
 "hanlin.dashboard.status.someday" = "ביום מן הימים";
+
+"AI entry" = "כניסה ל-AI";
+"Toolbar" = "סרגל כלים";
+"Floating capsule" = "קפסולה צפה";
+"Quick composer" = "שאלה מהירה";
+"Ask Hanlin" = "שאל את Hanlin";
+"Open in sheet" = "פתח בחלון";
+"Open in inspector" = "פתח בחלונית צד";

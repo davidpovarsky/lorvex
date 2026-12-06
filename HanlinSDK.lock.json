@@ -8,6 +8,7 @@
     "HanlinChatCore",
     "HanlinPresentationKit",
     "HanlinRichUI",
-    "HanlinChatUI"
+    "HanlinChatUI",
+    "HanlinChatPresentation"
   ]
 }

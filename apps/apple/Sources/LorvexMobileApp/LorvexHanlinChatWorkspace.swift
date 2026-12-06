@@ -34,7 +34,6 @@ struct LorvexHanlinChatWorkspace: View {
                                     description: Text("Ask about your day or manage tasks, lists, calendar and habits."))
                                     .accessibilityIdentifier("hanlin.empty")
                             }
-                            LorvexHanlinDashboard(store: store)
                             ForEach(assistant.messages) { entry in
                                 LorvexHanlinMessageRow(message: entry, assistant: assistant, width: geometry.size.width - 32) {
                                     requestScroll(proxy)

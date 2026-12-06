@@ -1,12 +1,18 @@
 import LorvexCloudSync
 import LorvexCore
 import SwiftUI
+#if os(iOS)
+import HanlinChatPresentation
+#endif
 
 /// Root Settings screen for iPhone/iPad. Groups mobile-facing configuration,
 /// permission toggles, data tools, and diagnostics into a single navigable List.
 @MainActor
 public struct MobileStoreSettingsView: View {
   @Bindable var store: MobileStore
+  #if os(iOS)
+  @AppStorage("lorvex.hanlin.launcherStyle") private var launcherStyle = HanlinLauncherStyle.floatingCapsule.rawValue
+  #endif
 
   public init(store: MobileStore) {
     self.store = store
@@ -16,6 +22,17 @@ public struct MobileStoreSettingsView: View {
     ScrollViewReader { proxy in
       List {
         MobileSettingsAppearanceSection()
+        #if os(iOS)
+        Section {
+          Picker("AI entry", selection: $launcherStyle) {
+            Text("Toolbar").tag(HanlinLauncherStyle.toolbarCapsule.rawValue)
+            Text("Floating capsule").tag(HanlinLauncherStyle.floatingCapsule.rawValue)
+            Text("Quick composer").tag(HanlinLauncherStyle.quickComposer.rawValue)
+          }
+        } header: {
+          Text("Hanlin AI")
+        }
+        #endif
         MobileSettingsLanguageSection(store: store)
         MobileStoreSettingsWorkingHoursSection(store: store)
         MobileStoreSettingsNotificationsSection(store: store)
