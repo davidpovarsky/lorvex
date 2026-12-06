@@ -163,6 +163,8 @@ targets:
       # state layout; wrapper-framework links do not re-export that metadata.
       - package: HanlinSDK
         product: HanlinChatUI
+      - package: HanlinSDK
+        product: HanlinChatPresentation
       - target: LorvexCloudSync
       - target: LorvexMarkdownUI
       - target: LorvexWidgetKitSupport
@@ -220,6 +222,8 @@ targets:
       - target: LorvexHanlinAgent
       - package: HanlinSDK
         product: HanlinChatUI
+      - package: HanlinSDK
+        product: HanlinChatPresentation
       - package: HanlinStreamingMarkdown
         product: SwiftStreamingMarkdown
       - package: HanlinSDK

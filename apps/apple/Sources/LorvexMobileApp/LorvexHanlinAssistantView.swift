@@ -4,54 +4,122 @@ import SwiftUI
 import LorvexCore
 import LorvexHanlinAgent
 import HanlinChatUI
+import Observation
+#if os(iOS)
+import HanlinChatPresentation
+#endif
 
-@MainActor
-struct LorvexHanlinAssistantView: View {
-    @Environment(\.dismiss) private var dismiss
-    private let assistant: LorvexHanlinAssistantState
-    private let store: MobileStore
-    @State private var showTaskWorkspace = false
-    private let remoteBridge: LorvexRemoteBridgeState
-    private let cloudAccount: LorvexCloudAccountState?
-    private let chatGPTAccount: LorvexChatGPTAccountState
-    @State private var showChatGPTAccountSettings = false
-    @State private var showCloudAccountSettings = false
-    @State private var showRemoteBridgeSettings = false
-    @State private var showModelSettings = false
+/// Per-host panel state: sheet/inspector are presentations of this same conversation.
+@MainActor @Observable
+final class LorvexHanlinPanelState {
+    var prepared = false
+    var didRestore = false
+    var quickDraft = ""
+    struct QuickPrompt {
+        let text: String
+        let localAccountID: String?
+        let provider: String
+        let expectedScope: LorvexHanlinConversationScope?
+    }
+    var pendingQuickPrompt: QuickPrompt?
+    var showChatGPTAccountSettings = false
+    var showCloudAccountSettings = false
+    var showRemoteBridgeSettings = false
+    var showModelSettings = false
+    var apiToken = ""
+    var configuredToken = ""
+    var configuredProfileID: String?
+    var configurationError: String?
+    var draftProvider = "OpenRouter"
+    var draftModelID = ""
+    var draftEndpoint = ""
+    var isSavingSettings = false
+    var pendingSendID: UUID?
+    var pendingSend: _Concurrency.Task<Void, Never>?
     #if canImport(UIKit)
-    @State private var composerDraft = HanlinComposerDraft()
-    @State private var unconfiguredDraft = ""
-    @State private var pendingDraftTransfer: DraftTransfer?
-
-    private struct DraftTransfer {
+    let composerDraft = HanlinComposerDraft()
+    var unconfiguredDraft = ""
+    struct DraftTransfer {
         let scope: LorvexHanlinConversationScope
         let text: String
     }
+    var pendingDraftTransfer: DraftTransfer?
     #endif
-    @State private var apiToken = ""
-    @State private var configuredToken = ""
-    @State private var configuredProfileID: String?
-    @State private var configurationError: String?
-    @State private var draftProvider = "OpenRouter"
-    @State private var draftModelID = ""
-    @State private var draftEndpoint = ""
-    @State private var isSavingSettings = false
-    @State private var pendingSendID: UUID?
-    @State private var pendingSend: _Concurrency.Task<Void, Never>?
+
+    static func quickScope(localAccountID: String?, provider: String, endpoint: String,
+                           chatGPTAccountID: String?) -> LorvexHanlinConversationScope? {
+        let accountID: String?
+        if provider == "ChatGPT" { accountID = chatGPTAccountID }
+        else {
+            let credential = LorvexHanlinKeychain.read()
+            guard !credential.isEmpty else { return nil }
+            accountID = try? LorvexHanlinProviderProfileKeychain.profileID(
+                provider: provider, endpoint: endpoint, credential: credential)
+        }
+        guard let accountID else { return nil }
+        return .init(lorvexAccountID: localAccountID, provider: provider,
+                     endpoint: provider == "ChatGPT" ? "https://api.openai.com/v1" : endpoint,
+                     providerAccountID: accountID)
+    }
+
+    func cancelPendingSend() {
+        pendingSendID = nil
+        pendingSend?.cancel()
+        pendingSend = nil
+    }
+
+    func close() {
+        cancelPendingSend()
+        pendingQuickPrompt = nil
+        prepared = false
+        didRestore = false
+        showModelSettings = false
+        showRemoteBridgeSettings = false
+        showCloudAccountSettings = false
+        showChatGPTAccountSettings = false
+    }
+}
+
+@MainActor
+struct LorvexHanlinAssistantView: View {
+    private let assistant: LorvexHanlinAssistantState
+    @Bindable var panel: LorvexHanlinPanelState
+    private var showChatGPTAccountSettings: Bool { get { panel.showChatGPTAccountSettings } nonmutating set { panel.showChatGPTAccountSettings = newValue } }
+    private var showRemoteBridgeSettings: Bool { get { panel.showRemoteBridgeSettings } nonmutating set { panel.showRemoteBridgeSettings = newValue } }
+    private var showModelSettings: Bool { get { panel.showModelSettings } nonmutating set { panel.showModelSettings = newValue } }
+    private var apiToken: String { get { panel.apiToken } nonmutating set { panel.apiToken = newValue } }
+    private var configuredToken: String { get { panel.configuredToken } nonmutating set { panel.configuredToken = newValue } }
+    private var configuredProfileID: String? { get { panel.configuredProfileID } nonmutating set { panel.configuredProfileID = newValue } }
+    private var configurationError: String? { get { panel.configurationError } nonmutating set { panel.configurationError = newValue } }
+    private var draftProvider: String { get { panel.draftProvider } nonmutating set { panel.draftProvider = newValue } }
+    private var draftModelID: String { get { panel.draftModelID } nonmutating set { panel.draftModelID = newValue } }
+    private var draftEndpoint: String { get { panel.draftEndpoint } nonmutating set { panel.draftEndpoint = newValue } }
+    private var isSavingSettings: Bool { get { panel.isSavingSettings } nonmutating set { panel.isSavingSettings = newValue } }
+    private var pendingSendID: UUID? { get { panel.pendingSendID } nonmutating set { panel.pendingSendID = newValue } }
+    private var pendingSend: _Concurrency.Task<Void, Never>? { get { panel.pendingSend } nonmutating set { panel.pendingSend = newValue } }
+    #if canImport(UIKit)
+    private var unconfiguredDraft: String { get { panel.unconfiguredDraft } nonmutating set { panel.unconfiguredDraft = newValue } }
+    private var pendingDraftTransfer: LorvexHanlinPanelState.DraftTransfer? { get { panel.pendingDraftTransfer } nonmutating set { panel.pendingDraftTransfer = newValue } }
+    private var composerDraft: HanlinComposerDraft { panel.composerDraft }
+    #endif
+    private let store: MobileStore
+    private let remoteBridge: LorvexRemoteBridgeState
+    private let cloudAccount: LorvexCloudAccountState?
+    private let chatGPTAccount: LorvexChatGPTAccountState
+
     @AppStorage("lorvex.hanlin.provider") private var provider = "OpenRouter"
     @AppStorage("lorvex.hanlin.model") private var modelID = ""
     @AppStorage("lorvex.hanlin.endpoint") private var endpoint = "https://openrouter.ai/api/v1"
 
     init(assistant: LorvexHanlinAssistantState, store: MobileStore, remoteBridge: LorvexRemoteBridgeState,
          cloudAccount: LorvexCloudAccountState?,
-         chatGPTAccount: LorvexChatGPTAccountState) {
+         chatGPTAccount: LorvexChatGPTAccountState, panel: LorvexHanlinPanelState) {
         self.assistant = assistant; self.store = store; self.remoteBridge = remoteBridge
-        self.cloudAccount = cloudAccount; self.chatGPTAccount = chatGPTAccount
+        self.cloudAccount = cloudAccount; self.chatGPTAccount = chatGPTAccount; self.panel = panel
     }
 
     var body: some View {
-        NavigationStack {
-            Group {
+        Group {
                 #if canImport(UIKit)
                 if assistant.conversationScope == conversationScope {
                     LorvexHanlinChatWorkspace(assistant: assistant, store: store, draft: composerDraft,
@@ -67,34 +135,7 @@ struct LorvexHanlinAssistantView: View {
                     description: Text("Open the original Hanlin chat in the Lorvex iPad or iPhone app."))
                 #endif
             }
-            .navigationTitle("Hanlin AI")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }.accessibilityIdentifier("hanlin.close")
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(String(localized: "Task workspace"), systemImage: "point.3.connected.trianglepath.dotted") {
-                        showTaskWorkspace = true
-                    }
-                    .accessibilityIdentifier("hanlin.workspace.open")
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Cloud", systemImage: "icloud") {
-                        showCloudAccountSettings = true
-                    }
-                    .accessibilityIdentifier("hanlin.cloud.settings")
-                    .disabled(cloudAccount == nil)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("MCP", systemImage: "network", action: openMCPSettings)
-                        .accessibilityIdentifier("hanlin.mcp.settings")
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Model", systemImage: "gearshape") { openModelSettings() }
-                        .accessibilityIdentifier("hanlin.model.settings")
-                }
-            }
-            .onAppear(perform: loadCredential)
+            .onAppear { if !panel.prepared { loadCredential(); panel.prepared = true } }
             .task(id: conversationScope) { await restoreConversation() }
             #if canImport(UIKit)
             .onChange(of: composerDraft.text) { [scope = conversationScope] _, text in
@@ -109,42 +150,24 @@ struct LorvexHanlinAssistantView: View {
                 cancelPendingSend()
                 _Concurrency.Task { await assistant.cancel() }
             }
-            .onDisappear {
-                cancelPendingSend()
-                _Concurrency.Task { await assistant.cancel() }
-            }
-            .sheet(isPresented: $showTaskWorkspace) {
-                NavigationStack {
-                    MobileTaskWorkspaceView(store: store)
-                        .toolbar {
-                            ToolbarItem(placement: .cancellationAction) {
-                                Button(String(localized: "Close")) { showTaskWorkspace = false }
-                                    .accessibilityIdentifier("hanlin.workspace.close")
-                            }
-                        }
-                }
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("hanlin.workspace.sheet")
-            }
-            .sheet(isPresented: $showModelSettings) {
+            .sheet(isPresented: $panel.showModelSettings) {
                 settings
             }
-            .sheet(isPresented: $showRemoteBridgeSettings) {
+            .sheet(isPresented: $panel.showRemoteBridgeSettings) {
                 LorvexRemoteBridgeSettingsView(bridge: remoteBridge)
             }
-            .sheet(isPresented: $showCloudAccountSettings) {
+            .sheet(isPresented: $panel.showCloudAccountSettings) {
                 if let cloudAccount {
                     LorvexCloudAccountSettingsView(cloud: cloudAccount, legacyBridge: remoteBridge)
                 }
             }
             #if canImport(UIKit)
-            .sheet(isPresented: $showChatGPTAccountSettings) {
+            .sheet(isPresented: $panel.showChatGPTAccountSettings) {
                 NavigationStack {
                     LorvexChatGPTPlanSettingsView(account: chatGPTAccount)
                 }
             }
             #endif
-        }
         .chatMotionPreferences()
     }
 
@@ -165,6 +188,10 @@ struct LorvexHanlinAssistantView: View {
 
     private func restoreConversation() async {
         let scope = conversationScope
+        if panel.didRestore, assistant.conversationScope == scope, assistant.isConversationReady {
+            consumeQuickPrompt(scope: scope)
+            return
+        }
         cancelPendingSend()
         await assistant.selectConversation(scope)
         guard !_Concurrency.Task<Never, Never>.isCancelled, conversationScope == scope else { return }
@@ -177,6 +204,23 @@ struct LorvexHanlinAssistantView: View {
                 pendingDraftTransfer = nil
             }
             composerDraft.text = assistant.draft
+        }
+        #endif
+        panel.didRestore = true
+        consumeQuickPrompt(scope: scope)
+    }
+
+    private func consumeQuickPrompt(scope: LorvexHanlinConversationScope?) {
+        #if canImport(UIKit)
+        guard let pending = panel.pendingQuickPrompt else { return }
+        panel.pendingQuickPrompt = nil
+        guard pending.localAccountID == cloudAccount?.accountID,
+              pending.provider == provider,
+              pending.expectedScope == nil || pending.expectedScope == scope else { return }
+        composerDraft.text = pending.text
+        if let scope, pending.expectedScope == scope, assistant.conversationScope == scope, assistant.isConversationReady,
+           (provider == "ChatGPT" ? chatGPTAccount.canUsePlan : !configuredToken.isEmpty && !modelID.isEmpty) {
+            send()
         }
         #endif
     }
@@ -192,13 +236,11 @@ struct LorvexHanlinAssistantView: View {
 
     private func cancelPendingSend() {
         // Revoke ownership before cancellation can resume a suspended credential lookup.
-        pendingSendID = nil
-        pendingSend?.cancel()
-        pendingSend = nil
+        panel.cancelPendingSend()
     }
 
     private func openMCPSettings() {
-        if cloudAccount != nil { showCloudAccountSettings = true }
+        if cloudAccount != nil { panel.showCloudAccountSettings = true }
         else { showRemoteBridgeSettings = true }
     }
 
@@ -234,7 +276,7 @@ struct LorvexHanlinAssistantView: View {
         NavigationStack {
             Form {
                 Section("AI provider") {
-                    Picker("Provider", selection: $draftProvider) {
+                    Picker("Provider", selection: $panel.draftProvider) {
                         Text("OpenRouter").tag("OpenRouter")
                         Text("OpenAI").tag("OpenAI")
                         Text("ChatGPT account").tag("ChatGPT")
@@ -258,11 +300,11 @@ struct LorvexHanlinAssistantView: View {
                         Text("ChatGPT account login is available in Lorvex on iPad.")
                         #endif
                     } else {
-                        TextField("Model identifier", text: $draftModelID)
+                        TextField("Model identifier", text: $panel.draftModelID)
                             .autocorrectionDisabled()
-                        TextField("HTTPS API base URL", text: $draftEndpoint)
+                        TextField("HTTPS API base URL", text: $panel.draftEndpoint)
                             .autocorrectionDisabled()
-                        SecureField("API key", text: $apiToken)
+                        SecureField("API key", text: $panel.apiToken)
                             .autocorrectionDisabled()
                         Text("Your API key is stored only in the iPad Keychain.")
                             .font(.caption).foregroundStyle(.secondary)

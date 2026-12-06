@@ -1,6 +1,70 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "AI entry": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI entry"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כניסה ל-AI"
+          }
+        }
+      }
+    },
+    "Toolbar": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toolbar"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "סרגל כלים"
+          }
+        }
+      }
+    },
+    "Floating capsule": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Floating capsule"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "קפסולה צפה"
+          }
+        }
+      }
+    },
+    "Quick composer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quick composer"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שאלה מהירה"
+          }
+        }
+      }
+    },
     "hanlin.dashboard.title": {
       "comment": "Live task overview in Hanlin chat.",
       "extractionState": "manual",

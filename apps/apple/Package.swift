@@ -140,6 +140,7 @@ let package = Package(
                 // Keep the native framework graph explicit for the original
                 // controller metadata in RichContentSection's SwiftUI layout.
                 .product(name: "HanlinChatUI", package: "HanlinSDK"),
+                .product(name: "HanlinChatPresentation", package: "HanlinSDK"),
                 "LorvexCloudSync",
                 "LorvexMarkdownUI",
                 "LorvexWidgetKitSupport",
@@ -208,6 +209,7 @@ let package = Package(
                 "LorvexMobile",
                 "LorvexHanlinAgent",
                 .product(name: "HanlinChatUI", package: "HanlinSDK"),
+                .product(name: "HanlinChatPresentation", package: "HanlinSDK"),
                 .product(name: "SwiftStreamingMarkdown", package: "hanlin-streaming-markdown",
                          condition: .when(platforms: [.iOS])),
                 .product(name: "HanlinChatCore", package: "HanlinSDK"),

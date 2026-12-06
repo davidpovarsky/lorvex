@@ -8,8 +8,7 @@ public struct LorvexMobileStoreRootView: View {
   /// picker via `AppAppearance.preferenceKey`. Drives `preferredColorScheme`.
   @AppStorage(AppAppearance.preferenceKey) private var appearanceRaw = AppAppearance.system.rawValue
   private let setupPreferences: MobileSetupPreferences
-  private let openAssistant: (() -> Void)?
-  private let assistantAccessibilityLabel: String
+  private let assistantToolbar: (() -> AnyView)?
   @State private var showSetupWizard = false
   @State private var captureSheetVisible = false
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -17,13 +16,11 @@ public struct LorvexMobileStoreRootView: View {
   public init(
     store: MobileStore,
     setupPreferences: MobileSetupPreferences = MobileSetupPreferences(),
-    openAssistant: (() -> Void)? = nil,
-    assistantAccessibilityLabel: String = "AI"
+    assistantToolbar: (() -> AnyView)? = nil
   ) {
     self.store = store
     self.setupPreferences = setupPreferences
-    self.openAssistant = openAssistant
-    self.assistantAccessibilityLabel = assistantAccessibilityLabel
+    self.assistantToolbar = assistantToolbar
   }
 
   public var body: some View {
@@ -163,6 +160,7 @@ public struct LorvexMobileStoreRootView: View {
       tab(.today) {
         NavigationStack(path: $store.routePath) {
           MobileStoreTodayView(store: store)
+            .toolbar { assistantToolbarItem }
             // The page opens with its own date and sentence, so the bar keeps
             // "Today" only as the back-button name and draws no title.
             .navigationTitle(MobileTab.today.title)
@@ -194,6 +192,7 @@ public struct LorvexMobileStoreRootView: View {
         // week agenda caps itself.
         NavigationStack(path: $store.calendarRoutePath) {
           MobileStoreCalendarView(store: store)
+            .toolbar { assistantToolbarItem }
             .navigationDestination(for: MobileRoute.self) { route in
               MobileStoreRouteView(route: route, store: store)
             }
@@ -205,6 +204,7 @@ public struct LorvexMobileStoreRootView: View {
         // destinations; the scoped task list it pushes does not re-declare them.
         NavigationStack(path: $store.tasksRoutePath) {
           MobileStoreTasksHomeView(store: store)
+            .toolbar { assistantToolbarItem }
             .mobileReadableWidth(inlineTitleAtRegularWidth: true)
         }
       }
@@ -212,6 +212,7 @@ public struct LorvexMobileStoreRootView: View {
       tab(.review) {
         NavigationStack(path: $store.reviewRoutePath) {
           MobileStoreReviewView(store: store)
+            .toolbar { assistantToolbarItem }
             .mobileReadableWidth(inlineTitleAtRegularWidth: true)
             .navigationDestination(for: MobileRoute.self) { route in
               MobileStoreRouteView(route: route, store: store)
@@ -231,28 +232,19 @@ public struct LorvexMobileStoreRootView: View {
     }
   }
 
+  @ToolbarContentBuilder
+  private var assistantToolbarItem: some ToolbarContent {
+    if let assistantToolbar {
+      ToolbarItem(placement: .primaryAction) { assistantToolbar() }
+    }
+  }
+
   private func tab<Content: View>(
     _ tab: MobileTab,
     @ViewBuilder content: @escaping () -> Content
   ) -> some TabContent<MobileTabBarItem> {
     Tab(tab.title, systemImage: tab.systemImage, value: MobileTabBarItem.tab(tab)) {
-      VStack(spacing: 0) {
-        content()
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
-        if let openAssistant {
-          HStack {
-            Spacer(minLength: 0)
-            Button(action: openAssistant) {
-              Label("AI", systemImage: "sparkles").labelStyle(.titleAndIcon)
-            }
-            .buttonStyle(.borderedProminent)
-            .accessibilityLabel(assistantAccessibilityLabel)
-            .accessibilityIdentifier("hanlin.open")
-          }
-          .padding(.horizontal, 18)
-          .padding(.vertical, 8)
-        }
-      }
+      content()
     }
   }
 }

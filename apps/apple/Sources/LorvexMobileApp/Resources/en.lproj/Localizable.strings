@@ -203,3 +203,11 @@
 "hanlin.dashboard.status.completed" = "Completed";
 "hanlin.dashboard.status.cancelled" = "Cancelled";
 "hanlin.dashboard.status.someday" = "Someday";
+
+"AI entry" = "AI entry";
+"Toolbar" = "Toolbar";
+"Floating capsule" = "Floating capsule";
+"Quick composer" = "Quick composer";
+"Ask Hanlin" = "Ask Hanlin";
+"Open in sheet" = "Open in sheet";
+"Open in inspector" = "Open in inspector";

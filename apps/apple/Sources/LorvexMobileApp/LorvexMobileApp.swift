@@ -5,6 +5,9 @@ import LorvexSystemIntents
 import LorvexHanlinAgent
 import SwiftUI
 import UserNotifications
+#if os(iOS)
+import HanlinChatPresentation
+#endif
 
 @main
 struct LorvexMobileApp: App {
@@ -12,13 +15,18 @@ struct LorvexMobileApp: App {
     @UIApplicationDelegateAdaptor(LorvexMobileAppDelegate.self) private var appDelegate
   #endif
   @Environment(\.scenePhase) private var scenePhase
+  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
   @State private var store: MobileStore
   @State private var remoteBridge: LorvexRemoteBridgeState
   @State private var cloudAccount: LorvexCloudAccountState?
   @State private var chatGPTAccount: LorvexChatGPTAccountState
   @State private var hanlinAssistant: LorvexHanlinAssistantState
-  @State private var showHanlinAssistant = false
+  @State private var hanlinPanel = LorvexHanlinPanelState()
+  #if os(iOS)
+  @State private var hanlinPresentation = HanlinChatPresentationController()
+  @AppStorage("lorvex.hanlin.launcherStyle") private var hanlinLauncherStyle = HanlinLauncherStyle.floatingCapsule.rawValue
+  #endif
 
   // Retained for the process lifetime and activated during App initialization,
   // before any SwiftUI view task runs. A WatchConnectivity background launch
@@ -112,16 +120,70 @@ struct LorvexMobileApp: App {
     ).makeStore()
   }
 
+  #if os(iOS)
+  private var launcherStyle: HanlinLauncherStyle {
+    HanlinLauncherStyle(rawValue: hanlinLauncherStyle) ?? .floatingCapsule
+  }
+  private var hanlinLabels: HanlinLauncherLabels {
+    .init(title: "Hanlin", ask: String(localized: "Ask Hanlin"),
+          placeholder: String(localized: "Ask Hanlin…"), send: String(localized: "Send"),
+          close: String(localized: "Close"), sheet: String(localized: "Open in sheet"),
+          inspector: String(localized: "Open in inspector"))
+  }
+  private var hanlinLauncher: some View {
+    HanlinLauncher(style: launcherStyle, controller: hanlinPresentation,
+      draft: Binding(get: { hanlinPanel.quickDraft }, set: { hanlinPanel.quickDraft = $0 }),
+      labels: hanlinLabels, onQuickSubmit: { text in
+        let provider = UserDefaults.standard.string(forKey: "lorvex.hanlin.provider") ?? "OpenRouter"
+        let endpoint = UserDefaults.standard.string(forKey: "lorvex.hanlin.endpoint") ?? "https://openrouter.ai/api/v1"
+        let scope = LorvexHanlinPanelState.quickScope(localAccountID: cloudAccount?.accountID,
+          provider: provider, endpoint: endpoint,
+          chatGPTAccountID: chatGPTAccount.canUsePlan ? chatGPTAccount.activeAccountID : nil)
+        hanlinPanel.pendingQuickPrompt = .init(text: text, localAccountID: cloudAccount?.accountID,
+          provider: provider, expectedScope: scope)
+        hanlinPanel.quickDraft = ""
+      })
+    .accessibilityIdentifier("hanlin.open")
+  }
+  #endif
+
   @ViewBuilder
-  private var rootContent: some View {
-    LorvexMobileStoreRootView(
-      store: store, openAssistant: { showHanlinAssistant = true },
-      assistantAccessibilityLabel: String(localized: "Open Hanlin AI personal planner"))
-      .sheet(isPresented: $showHanlinAssistant) {
+  private var assistantRootContent: some View {
+    #if os(iOS)
+    LorvexMobileStoreRootView(store: store, assistantToolbar:
+      launcherStyle == .toolbarCapsule ? { AnyView(hanlinLauncher) } : nil)
+      .overlay(alignment: .bottomTrailing) {
+        if launcherStyle != .toolbarCapsule {
+          hanlinLauncher
+            .padding(.horizontal, 18)
+            .padding(.bottom, horizontalSizeClass == .compact ? 90 : 24)
+        }
+      }
+      .hanlinChatPresentation(controller: hanlinPresentation, labels: hanlinLabels) { _ in
         LorvexHanlinAssistantView(
           assistant: hanlinAssistant, store: store, remoteBridge: remoteBridge,
-          cloudAccount: cloudAccount, chatGPTAccount: chatGPTAccount)
+          cloudAccount: cloudAccount, chatGPTAccount: chatGPTAccount, panel: hanlinPanel)
       }
+      .onChange(of: hanlinPresentation.isPresented) { _, presented in
+        if !presented {
+          hanlinPanel.close()
+          Task { await hanlinAssistant.cancel() }
+        }
+      }
+      .onChange(of: cloudAccount?.accountID) { _, _ in
+        hanlinPanel.pendingQuickPrompt = nil
+        hanlinPanel.quickDraft = ""
+        hanlinPanel.cancelPendingSend()
+        hanlinPresentation.dismiss()
+      }
+    #else
+    LorvexMobileStoreRootView(store: store)
+    #endif
+  }
+
+  @ViewBuilder
+  private var rootContent: some View {
+    assistantRootContent
       .lorvexMobileSystemEntrypoints(store: store)
       .environment(\.lorvexTaskWorkspaceAccountID, cloudAccount?.accountID)
       .confirmationDialog(
