@@ -25,7 +25,7 @@ public struct MobileStoreTaskOverviewView: View {
     let projection = loadState.projection(for: scope)
     let failure = loadState.error(for: scope)
       ?? (actionFailure?.scope == scope ? actionFailure?.message : nil)
-    return VStack(alignment: .leading, spacing: 12) {
+    return VStack(alignment: .leading, spacing: LorvexDesign.Spacing.m) {
       HStack {
         Text(MobileTaskOverviewCopy.title).font(.headline)
         Spacer()
@@ -77,7 +77,7 @@ public struct MobileStoreTaskOverviewView: View {
           .accessibilityIdentifier("hanlin.dashboard.retry")
       }
     }
-    .padding(16)
+    .padding(LorvexDesign.Spacing.cardPadding)
     .background(.thinMaterial, in: RoundedRectangle(cornerRadius: LorvexDesign.Radius.m))
     .task(id: MobileTaskWorkspaceReadKey(scope: scope, revision: store.taskWorkspaceRevision)) {
       if !loadState.isActive(scope) {
@@ -128,7 +128,7 @@ public struct MobileStoreTaskOverviewView: View {
 
   private func bucketSelectors(_ projection: MobileTaskOverviewProjection) -> some View {
     ScrollView(.horizontal) {
-      HStack(spacing: 8) {
+      HStack(spacing: LorvexDesign.Spacing.s) {
         Button(MobileTaskOverviewCopy.all) { selection = nil }
           .buttonStyle(.bordered)
           .accessibilityAddTraits(selection == nil ? .isSelected : [])
@@ -137,7 +137,7 @@ public struct MobileStoreTaskOverviewView: View {
           Button {
             selection = bucket.filter
           } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: LorvexDesign.Spacing.sm) {
               Text(bucket.filter.title)
               Text(bucket.count, format: .number).monospacedDigit()
             }
@@ -163,7 +163,7 @@ public struct MobileStoreTaskOverviewView: View {
       ScrollView {
         LazyVStack(spacing: 0) {
           ForEach(tasks) { task in
-            HStack(spacing: 10) {
+            HStack(spacing: LorvexDesign.Spacing.m) {
               Button {
                 changeStatus(task, scope: scope)
               } label: {
@@ -180,7 +180,7 @@ public struct MobileStoreTaskOverviewView: View {
               Button {
                 present(.task(task.id), scope: scope)
               } label: {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xs) {
                   Text(userContent: task.title)
                     .font(.body).frame(maxWidth: .infinity, alignment: .leading)
                   Text(verbatim: task.status.localizedName + " · " + task.priority.localizedPhrase)

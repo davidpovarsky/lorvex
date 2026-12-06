@@ -1,6 +1,7 @@
 #if canImport(UIKit)
 import HanlinChatCore
 import SwiftUI
+import LorvexCore
 
 @MainActor
 struct LorvexChatGPTPlanSettingsView: View {
@@ -31,7 +32,7 @@ struct LorvexChatGPTPlanSettingsView: View {
             account.beginSignIn(accountID: profile.id)
           } label: {
             HStack {
-              VStack(alignment: .leading, spacing: 4) {
+              VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xs) {
                 Text(profile.label)
                 if let email = profile.registration.email {
                   Text(email).font(.caption).foregroundStyle(.secondary)

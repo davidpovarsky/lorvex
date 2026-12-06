@@ -2,6 +2,7 @@
 import LorvexHanlinAgent
 import LorvexMobile
 import SwiftUI
+import LorvexCore
 
 @MainActor
 struct LorvexHanlinTaskWorkspaceCard: View {
@@ -24,7 +25,7 @@ struct LorvexHanlinTaskWorkspaceCard: View {
         }
         .accessibilityIdentifier("hanlin.workspace.expand")
       }
-      .padding(12)
+      .padding(LorvexDesign.Spacing.m)
       MobileTaskWorkspaceView(
         store: store, presentationName: request.presentation, rootTaskID: request.rootTaskID,
         listID: request.listID, embedded: true)

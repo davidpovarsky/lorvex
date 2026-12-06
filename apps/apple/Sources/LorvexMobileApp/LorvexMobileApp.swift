@@ -155,8 +155,8 @@ struct LorvexMobileApp: App {
       .overlay(alignment: .bottomTrailing) {
         if launcherStyle != .toolbarCapsule {
           hanlinLauncher
-            .padding(.horizontal, 18)
-            .padding(.bottom, horizontalSizeClass == .compact ? 90 : 24)
+            .padding(.horizontal, LorvexDesign.Spacing.hanlinLauncherHorizontalInset)
+            .padding(.bottom, horizontalSizeClass == .compact ? LorvexDesign.Spacing.hanlinLauncherCompactBottomClearance : LorvexDesign.Spacing.hanlinLauncherRegularBottomClearance)
         }
       }
       .hanlinChatPresentation(controller: hanlinPresentation, labels: hanlinLabels) { _ in

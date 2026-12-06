@@ -153,13 +153,13 @@ public struct MobileStoreTasksHomeView: View {
         NavigationLink {
           MobileTaskWorkspaceView(store: store)
         } label: {
-          VStack(alignment: .leading, spacing: 4) {
+          VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xs) {
             Label(MobileTaskWorkspaceCopy.title, systemImage: "point.3.connected.trianglepath.dotted")
               .font(.headline)
             Text(MobileTaskWorkspaceCopy.subtitle)
               .font(.caption).foregroundStyle(.secondary)
           }
-          .padding(.vertical, 6)
+          .padding(.vertical, LorvexDesign.Spacing.sm)
         }
         .accessibilityIdentifier("lorvex.visual.open")
       }

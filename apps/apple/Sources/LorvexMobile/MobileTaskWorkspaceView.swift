@@ -79,7 +79,7 @@ public struct MobileTaskWorkspaceView: View {
             Button(MobileTaskWorkspaceCopy.retry) { Task { await reload(for: scope) } }
               .accessibilityIdentifier("lorvex.visual.retry")
           }
-          .padding(12)
+          .padding(LorvexDesign.Spacing.m)
           .background(LorvexDesign.Palette.warning.opacity(0.12))
         }
         if let snapshot {
@@ -93,15 +93,15 @@ public struct MobileTaskWorkspaceView: View {
               .frame(minHeight: 44)
               .accessibilityIdentifier("lorvex.visual.undo")
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, LorvexDesign.Spacing.m)
           }
           Picker(MobileTaskWorkspaceCopy.title, selection: $showsMatrix) {
             Text(MobileTaskWorkspaceCopy.title).tag(false)
             Text(MobileTaskMatrixCopy.title).tag(true)
           }
           .pickerStyle(.segmented)
-          .padding(.horizontal, 12)
-          .padding(.vertical, 8)
+          .padding(.horizontal, LorvexDesign.Spacing.m)
+          .padding(.vertical, LorvexDesign.Spacing.s)
           .accessibilityIdentifier("lorvex.visual.presentation")
           ZStack {
             // Keep the original view identity while Matrix is visible so the

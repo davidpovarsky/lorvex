@@ -164,7 +164,7 @@ private struct MobileSkeletonShimmer: ViewModifier {
       // change in the update the skeleton appears in, such as the surrounding
       // screen's first real layout, which then never settles.
       // Reuse the original motion token; reset without scheduling a second infinite animation.
-      .reduceMotionAnimation(isAnimating ? LorvexDesign.Motion.shimmer : .linear(duration: 0),
+      .reduceMotionAnimation(isAnimating ? LorvexDesign.Motion.shimmer : LorvexDesign.Motion.reset,
                              value: isAnimating)
     }
   }

@@ -27,12 +27,12 @@ struct MobileTaskMatrixView: View {
     GeometryReader { geometry in
       let wide = geometry.size.width >= 680 && !dynamicTypeSize.isAccessibilitySize
       ScrollView {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: LorvexDesign.Spacing.m) {
           Text(userContent: snapshot.title).font(.title2.weight(.semibold))
           Text(MobileTaskMatrixCopy.legend)
             .font(.footnote).foregroundStyle(.secondary)
             .accessibilityIdentifier("lorvex.matrix.legend")
-          HStack(spacing: 12) {
+          HStack(spacing: LorvexDesign.Spacing.m) {
             TextField(MobileTaskMatrixCopy.search, text: $search)
               .textFieldStyle(.roundedBorder)
               .focused($searchFocused)
@@ -55,15 +55,15 @@ struct MobileTaskMatrixView: View {
           }
           LazyVGrid(
             columns: Array(repeating: GridItem(.flexible(), alignment: .top), count: wide ? 2 : 1),
-            alignment: .leading, spacing: 12
+            alignment: .leading, spacing: LorvexDesign.Spacing.m
           ) {
             ForEach(MobileTaskMatrixQuadrant.allCases) { quadrant in
               section(quadrant)
             }
           }
         }
-        .padding(12)
-        .padding(.bottom, 64)
+        .padding(LorvexDesign.Spacing.m)
+        .padding(.bottom, LorvexDesign.Spacing.matrixBottomClearance)
       }
       .scrollDismissesKeyboard(.interactively)
       // GeometryReader is transparent to accessibility. Keep the identifier
@@ -75,9 +75,9 @@ struct MobileTaskMatrixView: View {
 
   private func section(_ quadrant: MobileTaskMatrixQuadrant) -> some View {
     let tasks = filtered.filter { $0.quadrant == quadrant }
-    return VStack(alignment: .leading, spacing: 10) {
+    return VStack(alignment: .leading, spacing: LorvexDesign.Spacing.m) {
       HStack(alignment: .top) {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xs) {
           Text(quadrant.isHighPriority
             ? LorvexTask.Priority.p1.localizedPhrase
             : [LorvexTask.Priority.p2.localizedPhrase, LorvexTask.Priority.p3.localizedPhrase]
@@ -92,7 +92,7 @@ struct MobileTaskMatrixView: View {
       .accessibilityElement(children: .combine)
       ForEach(tasks) { entry in card(entry) }
     }
-    .padding(12)
+    .padding(LorvexDesign.Spacing.m)
     .frame(maxWidth: .infinity, minHeight: 100, alignment: .topLeading)
     .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: LorvexDesign.Radius.card))
     .accessibilityElement(children: .contain)
@@ -102,8 +102,8 @@ struct MobileTaskMatrixView: View {
   private func card(_ entry: MobileTaskMatrixEntry) -> some View {
     let task = entry.task
     let busy = pending.contains(task.id)
-    return VStack(alignment: .leading, spacing: 10) {
-      HStack(alignment: .top, spacing: 8) {
+    return VStack(alignment: .leading, spacing: LorvexDesign.Spacing.m) {
+      HStack(alignment: .top, spacing: LorvexDesign.Spacing.s) {
         Button {
           perform(.setCompleted(taskID: task.id, completed: task.status != .completed), taskID: task.id)
         } label: {
@@ -146,7 +146,7 @@ struct MobileTaskMatrixView: View {
       dateButton(task, field: .due, date: entry.visual.dueDate, busy: busy || entry.visual.isReadOnly)
       dateButton(task, field: .doOn, date: entry.visual.plannedDate, busy: busy || entry.visual.isReadOnly)
     }
-    .padding(10)
+    .padding(LorvexDesign.Spacing.m)
     .background(.background, in: RoundedRectangle(cornerRadius: LorvexDesign.Radius.m))
     .overlay(RoundedRectangle(cornerRadius: LorvexDesign.Radius.m).stroke(.quaternary, lineWidth: 1))
     .accessibilityElement(children: .contain)
@@ -157,7 +157,7 @@ struct MobileTaskMatrixView: View {
     _ task: LorvexTask, field: MobileTaskField, date: Date?, busy: Bool
   ) -> some View {
     Button { edit(task, field) } label: {
-      VStack(alignment: .leading, spacing: 3) {
+      VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xs) {
         Text(MobileTaskFieldCopy.title(field)).font(.caption).foregroundStyle(.secondary)
         Text(date.map { $0.formatted(date: .abbreviated, time: .omitted) } ?? MobileTaskFieldCopy.noDate)
           .font(.subheadline)

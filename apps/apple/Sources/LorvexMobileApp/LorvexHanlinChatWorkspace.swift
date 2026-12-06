@@ -28,7 +28,7 @@ struct LorvexHanlinChatWorkspace: View {
             HanlinChatView(shell: .init(id: "lorvex.agent", title: "Hanlin AI")) {
                 ScrollViewReader { proxy in
                     ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 14) {
+                        LazyVStack(alignment: .leading, spacing: LorvexDesign.Spacing.m) {
                             if assistant.messages.isEmpty {
                                 MobileEmptyState(icon: "sparkles", title: String(localized: "Your tasks, with AI"),
                                     message: String(localized: "Ask about your day or manage tasks, lists, calendar and habits."))
@@ -71,7 +71,7 @@ struct LorvexHanlinChatWorkspace: View {
                             }
                             Color.clear.frame(height: 1).id("hanlin.transcript.bottom")
                         }
-                        .padding(.horizontal, 16).padding(.top, 12)
+                        .padding(.horizontal, LorvexDesign.Spacing.cardPadding).padding(.top, LorvexDesign.Spacing.m)
                     }
                     .scrollDismissesKeyboard(.interactively)
                     .onScrollGeometryChange(for: LorvexHanlinScrollMetrics.self) { value in
@@ -103,7 +103,7 @@ struct LorvexHanlinChatWorkspace: View {
                                 requestScroll(proxy, force: true)
                             }
                             .buttonStyle(.bordered).labelStyle(.iconOnly)
-                            .padding(.trailing, 20).padding(.bottom, 8)
+                            .padding(.trailing, LorvexDesign.Spacing.l).padding(.bottom, LorvexDesign.Spacing.s)
                             .accessibilityIdentifier("hanlin.transcript.latest")
                         }
                     }

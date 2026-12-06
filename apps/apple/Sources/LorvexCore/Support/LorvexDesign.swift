@@ -89,6 +89,11 @@ public enum LorvexDesign {
     public static let m: CGFloat = 14
     public static let l: CGFloat = 22
     public static let xl: CGFloat = 32
+    // Host safe-area clearances are geometry rather than inter-element gaps.
+    public static let matrixBottomClearance: CGFloat = 64
+    public static let hanlinLauncherHorizontalInset: CGFloat = 18
+    public static let hanlinLauncherCompactBottomClearance: CGFloat = 90
+    public static let hanlinLauncherRegularBottomClearance: CGFloat = 24
   }
 
   /// The timing every animation takes, so a change of the same kind moves at
@@ -119,6 +124,8 @@ public enum LorvexDesign {
     public static let celebrate = Animation.spring(response: 0.45, dampingFraction: 0.6)
     /// A loading placeholder's sweep, repeating until the content arrives.
     public static let shimmer = Animation.linear(duration: 1.4).repeatForever(autoreverses: false)
+    /// Reset a transient placeholder without starting a second animation.
+    public static let reset = Animation.linear(duration: 0)
   }
 
   /// Corner radius scale for grouped containers.

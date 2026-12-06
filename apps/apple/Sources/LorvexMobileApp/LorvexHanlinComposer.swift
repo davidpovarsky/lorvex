@@ -1,5 +1,6 @@
 #if canImport(UIKit)
 import SwiftUI
+import LorvexCore
 import UIKit
 import HanlinChatUI
 import HanlinPresentationKit
@@ -45,7 +46,7 @@ struct LorvexHanlinComposer: View {
             onOpen: { editorHandle.editor?.resignFirstResponder() },
             onBackgroundTap: { editorHandle.editor?.becomeFirstResponder() },
             onToolbarHeightChange: { toolbarHeight = $0 }) {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: LorvexDesign.Spacing.m) {
                     Button("Task tools", systemImage: "checklist") { activePage = .tools }
                         .accessibilityIdentifier("hanlin.composer.tools")
                     Button("Model settings", systemImage: "gearshape", action: showModelSettings)
@@ -55,10 +56,10 @@ struct LorvexHanlinComposer: View {
                 .buttonStyle(.plain).font(HanlinTypography.body)
                 .frame(maxWidth: .infinity, alignment: .leading)
             } detail: { _ in
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: LorvexDesign.Spacing.m) {
                     ForEach(LorvexHanlinToolCatalog.specs, id: \.alias) { tool in
                         Label {
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xxs) {
                                 Text(String(localized: String.LocalizationValue(tool.summary))).font(HanlinTypography.callout)
                                 if tool.writes && !LorvexHanlinWritePolicy.mayAutomaticallyAuthorize(tool.alias) {
                                     Text("Asks for your approval").font(HanlinTypography.caption).foregroundStyle(.secondary)
@@ -88,7 +89,7 @@ struct LorvexHanlinComposer: View {
                         readCurrentTextState: { [draft] in draft.snapshot })
                         .frame(height: layout.editorHeight)
                         .padding(.horizontal, HanlinMorphStyle.modelSourceHorizontalInset)
-                    HStack(spacing: 8) {
+                    HStack(spacing: LorvexDesign.Spacing.s) {
                         Button(action: showModelSettings) {
                             Text(modelName.isEmpty ? String(localized: "Choose model") : modelName)
                                 .font(HanlinTypography.caption).lineLimit(1).foregroundStyle(.secondary)

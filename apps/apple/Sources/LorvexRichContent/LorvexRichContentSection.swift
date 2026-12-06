@@ -58,7 +58,7 @@ public struct LorvexRichContentSection: View {
   }
 
   public var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
+    VStack(alignment: .leading, spacing: LorvexDesign.Spacing.m) {
       contentHeader
       if hasContent {
         liveFields
@@ -121,7 +121,7 @@ public struct LorvexRichContentSection: View {
   /// Explicit rows keep titles visible in a List at compact widths. Adaptive
   /// Label/ideal-size fitting can otherwise collapse these labels to glyphs.
   private var contentHeader: some View {
-    VStack(alignment: .leading, spacing: 4) {
+    VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xs) {
       headerSummary
       headerActions
     }
@@ -129,7 +129,7 @@ public struct LorvexRichContentSection: View {
   }
 
   private var headerSummary: some View {
-    HStack(alignment: .firstTextBaseline, spacing: 8) {
+    HStack(alignment: .firstTextBaseline, spacing: LorvexDesign.Spacing.s) {
       Image(systemName: "doc.richtext")
         .accessibilityHidden(true)
       Text(copy(reminder == nil ? "Task content" : "Reminder content"))
@@ -151,9 +151,9 @@ public struct LorvexRichContentSection: View {
 
   @ViewBuilder private var headerActions: some View {
     if editable {
-      HStack(spacing: 12) {
+      HStack(spacing: LorvexDesign.Spacing.m) {
         Button { beginEditing() } label: {
-          HStack(spacing: 8) {
+          HStack(spacing: LorvexDesign.Spacing.s) {
             Image(systemName: hasContent ? "pencil" : "plus.circle")
               .accessibilityHidden(true)
             Text(copy(hasContent ? "Edit content" : "Add rich content"))
@@ -183,7 +183,7 @@ public struct LorvexRichContentSection: View {
 
   /// Actual current task state, never a value copied into a form snapshot.
   private var liveFields: some View {
-    HStack(spacing: 12) {
+    HStack(spacing: LorvexDesign.Spacing.m) {
       Label(statusTitle, systemImage: task.status.statusSymbolName)
         .foregroundStyle(task.status.statusTint)
       Text(task.priority.rawValue)
@@ -243,7 +243,7 @@ public struct LorvexRichContentSection: View {
   @ViewBuilder private var editor: some View {
     NavigationStack {
       ScrollView {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: LorvexDesign.Spacing.cardPadding) {
           if let current = editorDocument {
             HanlinRichDocumentEditor(
               document: Binding(get: { editorDocument ?? current }, set: { editorDocument = $0 }),

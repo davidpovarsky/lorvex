@@ -110,13 +110,15 @@ an older binary could have classified as undecodable before advancing its
 cursor. The version adapter admits just these two extra `preference.key` values
 at the 3-to-4 transition.
 
-Version 5 adds the optional task upsert field `recurrence_release_versions`.
+Version 5 in this distribution adds the optional rich-content field to tasks and task reminders. This shipped contract is immutable.
+
+Version 6 adds the original upstream optional task upsert field `recurrence_release_versions`.
 An explicit detachment records its successor ID and the last authorization
 covered by the release on the predecessor. Merges keep the greatest released
 clock per successor, including through edits from older clients. The receiver
 uses that history to avoid projecting cancellation for a released generation
 and uses the successor's own snapshot for its lifecycle. A later authorization
-of the same ID has a new clock. Only tasks carrying this history need version 5.
+of the same ID has a new clock. Only tasks carrying this history need version 6. All previously released version 5 rich-content envelopes retain their meanings.
 
 Wire evolution is additive. An existing
 entity, field specification, required/optional classification, delete semantic,
