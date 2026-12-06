@@ -537,7 +537,8 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
       }
       let lower = viewport.minY - frame.minY
       let upper = viewport.maxY - frame.maxY
-      let reserve = min(CGFloat(8), max(0, upper - lower) / 2)
+      // Clear UIScrollView pan slop while staying bounded within the measured viewport.
+      let reserve = min(CGFloat(48), max(0, upper - lower) / 2)
       let requestedDy = frame.maxY > viewport.maxY ? upper - reserve : lower + reserve
       let start = CGPoint(x: overlap.midX, y: overlap.midY)
       let dy = max(viewport.minY - start.y, min(viewport.maxY - start.y, requestedDy))
