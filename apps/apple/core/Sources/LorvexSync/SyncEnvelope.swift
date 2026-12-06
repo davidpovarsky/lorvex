@@ -155,8 +155,14 @@ extension SyncEnvelope: Codable {
     // `operation` decodes via SyncOperation's String-backed Codable — an
     // unknown operation string fails closed at the boundary.
     self.operation = try c.decode(SyncOperation.self, forKey: .operation)
-    // `version` decodes via Hlc's Codable (canonical string form).
-    self.version = try c.decode(Hlc.self, forKey: .version)
+    let rawVersion = try c.decode(String.self, forKey: .version)
+    do {
+      self.version = try Hlc.parseSyncVersion(rawVersion)
+    } catch {
+      throw DecodingError.dataCorruptedError(
+        forKey: .version, in: c,
+        debugDescription: "HLC wire value is not in canonical fixed-width lowercase form")
+    }
     self.payloadSchemaVersion = try c.decode(UInt32.self, forKey: .payloadSchemaVersion)
     self.payload = try c.decode(String.self, forKey: .payload)
     self.deviceId = try c.decode(String.self, forKey: .deviceId)
@@ -169,7 +175,7 @@ extension SyncEnvelope: Codable {
     try c.encode(entityType, forKey: .entityType)
     try c.encode(entityId, forKey: .entityId)
     try c.encode(operation, forKey: .operation)
-    try c.encode(version, forKey: .version)
+    try c.encode(version.syncVersionString, forKey: .version)
     try c.encode(payloadSchemaVersion, forKey: .payloadSchemaVersion)
     try c.encode(payload, forKey: .payload)
     try c.encode(deviceId, forKey: .deviceId)

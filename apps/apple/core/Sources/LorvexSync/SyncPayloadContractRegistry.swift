@@ -298,7 +298,7 @@ enum SyncPayloadContractRegistry {
     case "rfc3339-utc":
       return value.utf8.count == 24 && SyncTimestamp.parse(value)?.asString == value
     case "hlc":
-      return (try? Hlc.parseCanonical(value))?.description == value
+      return (try? Hlc.parseSyncVersion(value)) != nil
     case "uuid":
       return SyncEntityId.isCanonicalUuid(value)
     case "uuid-or-inbox":
