@@ -31,6 +31,35 @@ struct ReviewBlocker: Identifiable, Hashable {
   }
 }
 
+/// The first two lines of ordinary task notes identify the journal excerpt,
+/// including for tasks created before the week could reopen them.
+public struct JournalFollowUpTask: Identifiable, Equatable, Sendable {
+  public let id: String
+  let title: String
+  let plannedDay: String?
+  let status: LorvexTask.Status
+  let sourceDay: String
+  let excerpt: String
+
+  private static let blockerLabels: Set<String> = {
+    let bundle = CoreL10n.bundle
+    let translated = bundle.localizations.compactMap { language -> String? in
+      guard let url = bundle.url(forResource: language, withExtension: "lproj"),
+        let localized = Bundle(url: url) else { return nil }
+      return localized.localizedString(forKey: "review.field.blockers", value: "Blockers", table: nil)
+    }
+    return Set(translated + ["Blockers", WeekJournalCopy.blockers])
+  }()
+
+  static func source(in notes: String) -> (day: String, excerpt: String)? {
+    let lines = notes.split(maxSplits: 2, omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+    guard lines.count >= 2, !lines[1].isEmpty else { return nil }
+    let header = lines[0].components(separatedBy: " · ")
+    guard header.count == 2, blockerLabels.contains(header[0]) else { return nil }
+    return (header[1], String(lines[1]))
+  }
+}
+
 enum WeekJournalScope: CaseIterable {
   case all, wins, blockers, learnings
 
@@ -137,6 +166,7 @@ struct ReviewFollowUpSheet: View {
         .lineLimit(1...3)
         .focused($editing)
         .accessibilityIdentifier("review.followup.title")
+      // native-picker-editor: Date entry inside the follow-up task editor, using its UTC planning day.
       DatePicker(WeekJournalCopy.plannedDate, selection: $plannedDate, displayedComponents: .date)
         .environment(\.timeZone, .gmt)
         .accessibilityIdentifier("review.followup.date")

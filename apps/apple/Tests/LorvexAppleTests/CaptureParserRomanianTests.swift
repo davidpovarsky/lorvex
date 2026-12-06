@@ -1229,7 +1229,7 @@ struct CaptureParserRomanianTests {
     }
   }
 
-  @Test("Letters typed as a base letter and a combining mark keep their form, and an accent inside a detail word is left unread")
+  @Test("Combining accents in titles and recognized details keep their original spelling")
   func decomposedLetters() {
     // An accent in a title word changes nothing: both forms read the same, and each keeps its own scalars.
     let lines: [(typed: String, title: String)] = [
@@ -1247,7 +1247,6 @@ struct CaptureParserRomanianTests {
       #expect(scalars(expected.title) == scalars(line.title.precomposedStringWithCanonicalMapping), "\(line.typed)")
       #expect(scalars(parsed.title) == scalars(line.title.decomposedStringWithCanonicalMapping), "\(line.typed)")
     }
-    // A detail word typed with a combining accent is not read, and the line stays whole as typed.
     for line in [
       "Ședință mâine", "Ședință marți", "Ședință la 3 după-amiază", "Ședință săptămâna viitoare", "Ședință diseară",
       "Ședință prioritate scăzută",
@@ -1256,8 +1255,9 @@ struct CaptureParserRomanianTests {
       let decomposed = line.decomposedStringWithCanonicalMapping
       #expect(parse(composed).phrases.count == 1, "\(line)")
       let parsed = parse(decomposed)
-      #expect(parsed.phrases.isEmpty, "\(line): phrases")
-      #expect(scalars(parsed.title) == scalars(decomposed), "\(line): title")
+      let expected = parse(composed)
+      #expect(parsed == expected)
+      #expect(parsed.phrases.map { scalars($0.text) } == expected.phrases.map { scalars($0.text.decomposedStringWithCanonicalMapping) })
     }
     // A mark on a letter that is part of no detail changes nothing either.
     let stray = "s\u{0326}ef a\u{0306}la"
@@ -1289,14 +1289,13 @@ struct CaptureParserRomanianTests {
     let clock = parse("Meet at 15h", languages: ["en", "ro"])
     #expect(clock.estimatedMinutes == 15 * 60)
     #expect(clock.startMinutes == nil)
-    // "În 15 min" is a moment in Romanian, so beside it English's "in 15 min" is no length.
-    let alone = parse("Call in 15 min", languages: ["en"])
-    #expect(alone.estimatedMinutes == 15)
-    #expect(alone.title == "Call in")
-    for languages in [["en", "ro"], ["ro", "en"]] {
-      let beside = parse("Call in 15 min", languages: languages)
-      #expect(beside.estimatedMinutes == nil, "\(languages)")
-      #expect(beside.title == "Call in 15 min", "\(languages): title")
+    for phrase in ["Call in 15 min", "Call in 1h30m", "Call 15 min from now"] {
+      let alone = parse(phrase, languages: ["en"])
+      #expect(alone.estimatedMinutes == nil)
+      #expect(alone.title == phrase)
+      for languages in [["en", "ro"], ["ro", "en"]] {
+        #expect(parse(phrase, languages: languages) == alone, "\(phrase) \(languages)")
+      }
     }
     // A line may mix both languages.
     let mixed = parse("Call mom mâine at 3pm", languages: ["en", "ro"])

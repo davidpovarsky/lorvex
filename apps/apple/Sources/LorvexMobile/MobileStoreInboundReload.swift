@@ -2,21 +2,13 @@ import Foundation
 import LorvexCore
 
 extension MobileStore {
-  /// Reload only the surfaces an inbound sync's applied entity kinds can affect,
-  /// after `loadLocalSurfaces` (phase 1) already loaded everything from the
-  /// PRE-apply on-disk state. `performRefresh` calls this instead of the full
-  /// phase-2 `loadLocalSurfaces` when the cycle's applied kinds attribute cleanly
-  /// to a bounded set of domains, so a habits-only push re-reads habits without
-  /// re-reading the calendar / list / planning surfaces.
-  ///
-  /// Best-effort per surface: a transient read failure keeps the phase-1 value
-  /// rather than blanking a working UI (the same intent as phase 2's
-  /// `clearOnFailure: false`). Runs on `@MainActor` at the tail of the in-flight
-  /// refresh; it does not run a sync cycle. Derived surfaces (widget, reminders,
-  /// badge) are recomputed from whichever primary domains reloaded.
+  /// Read the domains changed by a completed sync pass and update their
+  /// derived widget, reminder and badge state. A failed read leaves that
+  /// surface's previous value visible. The local read queue serializes this
+  /// work with full workspace reads.
   func reloadInboundDomains(_ domains: Set<InboundReloadDomain>) async {
     if domains.contains(.today), let loaded = try? await core.loadToday() {
-      snapshot.today = loaded
+      await adoptToday(loaded)
     }
     let date = logicalTodayString
 
@@ -60,27 +52,25 @@ extension MobileStore {
         if let loaded = try? await core.getWeeklyReviewSnapshot(weekOf: weeklyReviewAnchor) {
           snapshot.weeklyReview = loaded
         }
-        // Preserve an in-progress daily-review draft: adopt freshly-loaded values
-        // only when the editor has no unsaved edits, mirroring `loadLocalSurfaces`.
+        // Merge fresh values into the untouched fields of the daily-review draft.
         // do/catch, not `try?`: the read returns an optional whose nil is a
         // legitimate remote clear that must be reflected; only a thrown read
         // error keeps the old value.
         let reviewDate = selectedReviewDate
+        let reviewBeforeRead = dailyReview
         do {
-          adoptLoadedDailyReview(try await core.loadDailyReview(date: reviewDate), readFor: reviewDate)
+          let loaded = try await core.loadDailyReview(date: reviewDate)
+          if DailyReviewEntry.canAdoptRead(loaded, over: dailyReview, startedFrom: reviewBeforeRead) {
+            adoptLoadedDailyReview(loaded, readFor: reviewDate)
+          }
         } catch {}
         let evidenceDate = selectedReviewDate
         if let loaded = try? await core.loadDaySummary(date: evidenceDate) {
           adoptDayReviewEvidence(loaded, readFor: evidenceDate)
         }
-        let weekDigestToDay = weeklyReviewAnchor ?? date
-        let weekDigestFromDay =
-          LorvexDateFormatters.ymdUTCAddingDays(weekDigestToDay, days: -6) ?? weekDigestToDay
-        if let loaded = try? await core.getReviewHistory(
-          from: weekDigestFromDay, to: weekDigestToDay, limit: 7)
-        {
-          weekReviewDigest = loaded
-        }
+        let read = weekJournal.beginRead(endingOn: weeklyReviewAnchor ?? date)
+        let rows = try? await read.load(from: core)
+        weekJournal.finish(read, with: rows)
       case .habits:
         if let loaded = try? await core.loadHabits(date: date) { habits = loaded }
         await reloadArchivedHabitsIfLoaded()

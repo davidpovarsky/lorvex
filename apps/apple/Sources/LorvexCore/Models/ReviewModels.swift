@@ -94,6 +94,9 @@ public struct DailyReviewEntry: Equatable, Sendable {
   public var learnings: String?
   public var timezone: String?
   public var updatedAt: String?
+  /// The stored row's HLC version. Unlike `updatedAt`, this orders edits
+  /// even when an import preserves the original timestamp.
+  public var storageVersion: String?
   public var linkedTaskIDs: [String]
   public var linkedListIDs: [String]
 
@@ -108,7 +111,8 @@ public struct DailyReviewEntry: Equatable, Sendable {
     timezone: String?,
     updatedAt: String?,
     linkedTaskIDs: [String],
-    linkedListIDs: [String]
+    linkedListIDs: [String],
+    storageVersion: String? = nil
   ) {
     self.date = date
     self.summary = summary
@@ -121,6 +125,37 @@ public struct DailyReviewEntry: Equatable, Sendable {
     self.updatedAt = updatedAt
     self.linkedTaskIDs = linkedTaskIDs
     self.linkedListIDs = linkedListIDs
+    self.storageVersion = storageVersion
+  }
+
+  /// A completed read or write may carry a snapshot older than the entry
+  /// already on screen. Preserve that entry when its version proves it newer.
+  public func preferringNewerVersion(_ entry: Self?) -> Self {
+    guard let entry, entry.date == date, let current = storageVersion,
+      let other = entry.storageVersion, other > current
+    else { return self }
+    return entry
+  }
+
+  /// A missing row has no version to order. Apply it only while the editor
+  /// still holds the same stored entry it held when the read began.
+  public static func canAdoptRead(_ read: Self?, over current: Self?, startedFrom baseline: Self?) -> Bool {
+    current == baseline && (read != nil || current?.storageVersion == baseline?.storageVersion)
+  }
+
+  /// A storage version can advance independently of the entry's content.
+  public static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.date == rhs.date
+      && lhs.summary == rhs.summary
+      && lhs.mood == rhs.mood
+      && lhs.energyLevel == rhs.energyLevel
+      && lhs.wins == rhs.wins
+      && lhs.blockers == rhs.blockers
+      && lhs.learnings == rhs.learnings
+      && lhs.timezone == rhs.timezone
+      && lhs.updatedAt == rhs.updatedAt
+      && lhs.linkedTaskIDs == rhs.linkedTaskIDs
+      && lhs.linkedListIDs == rhs.linkedListIDs
   }
 
   /// A journal can consist of a single written field or a rating.

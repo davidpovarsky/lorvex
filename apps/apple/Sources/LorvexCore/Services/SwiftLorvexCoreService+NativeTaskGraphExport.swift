@@ -1,5 +1,6 @@
 import GRDB
 import LorvexDomain
+import LorvexStore
 
 extension SwiftLorvexCoreService {
   /// Captures both task representations under one SQLite read transaction. The
@@ -50,6 +51,17 @@ extension SwiftLorvexCoreService {
   static func nativeTaskGraphForDataExport(
     _ db: Database, includeTaskCalendarEventLinkControlState: Bool
   ) throws -> NativeTaskGraphSnapshot {
+    try validatedNativeTaskExport(
+      db, includeTaskCalendarEventLinkControlState: includeTaskCalendarEventLinkControlState,
+      allowPortableFallback: false).graph
+  }
+
+  /// A proven stale authorization can be omitted while checking the rest of
+  /// the graph. The adjusted graph is for validation only: restoring it as an
+  /// exact graph would publish an inferred lifecycle decision over sync.
+  static func validatedNativeTaskExport(
+    _ db: Database, includeTaskCalendarEventLinkControlState: Bool, allowPortableFallback: Bool
+  ) throws -> (graph: NativeTaskGraphSnapshot, needsPortableFallback: Bool) {
     let taskRows = try Row.fetchAll(
       db,
       sql: """
@@ -65,7 +77,8 @@ extension SwiftLorvexCoreService {
         FROM tasks
         ORDER BY id ASC
         """)
-    let tasks = try taskRows.map(Self.nativeTaskSnapshot)
+    let (tasks, needsPortableFallback) = Self.exportRecurrenceLinks(
+      try taskRows.map(Self.nativeTaskSnapshot), allowPortableFallback: allowPortableFallback)
 
     Self.afterNativeTaskRowsExportReadForTesting?()
 
@@ -214,7 +227,71 @@ extension SwiftLorvexCoreService {
         message:
           "Task sync is still reconciling related records. Retry the export after sync finishes.")
     }
-    return snapshot
+    return (snapshot, needsPortableFallback)
+  }
+
+  /// A newer schedule of the deterministic task can settle its independence
+  /// even when the prior occurrence retains an authorization. Missing children,
+  /// older schedules, and unrelated invalid links still fail full validation.
+  private static func hasSupersededAuthorization(
+    _ parent: NativeTaskSnapshot, tasksByID: [String: NativeTaskSnapshot]
+  ) -> Bool {
+    guard parent.recurrenceRolloverState == TaskRecurrenceRolloverState.authorized.rawValue,
+      parent.recurrence != nil,
+      let groupID = parent.recurrenceGroupID,
+      let successorID = parent.recurrenceSuccessorID,
+      let child = tasksByID[successorID],
+      child.spawnedFrom == nil, child.spawnedFromVersion == nil,
+      child.recurrenceGroupID != groupID,
+      child.scheduleVersion > parent.lifecycleVersion
+    else { return false }
+    return BackupV1NativeTaskGraphSemantics.recurrenceSuccessorID(
+      parentTaskID: parent.id, groupID: groupID) == successorID
+  }
+
+  /// A completed repeat can discard a revoked rollover without clearing the
+  /// cancelled child left by its previous completion. Older builds could also
+  /// leave that child behind after removing the repeat. Preserve each task and
+  /// its recurrence ID in the backup, omitting the superseded link. The live
+  /// rows stay untouched because sync may still be delivering related writes.
+  private static func exportRecurrenceLinks(
+    _ tasks: [NativeTaskSnapshot], allowPortableFallback: Bool
+  ) -> ([NativeTaskSnapshot], Bool) {
+    let tasksByID = Dictionary(uniqueKeysWithValues: tasks.map { ($0.id, $0) })
+    var needsPortableFallback = false
+    let projected = tasks.map { task in
+      if allowPortableFallback, hasSupersededAuthorization(task, tasksByID: tasksByID) {
+        var ended = task
+        ended.recurrenceRolloverState = TaskRecurrenceRolloverState.ended.rawValue
+        ended.recurrenceSuccessorID = nil
+        needsPortableFallback = true
+        return ended
+      }
+      guard task.status == TaskStatus.cancelled.asString,
+        task.recurrenceRolloverState == TaskRecurrenceRolloverState.ended.rawValue,
+        task.recurrenceSuccessorID == nil,
+        let parentID = task.spawnedFrom, let parent = tasksByID[parentID],
+        let generation = task.spawnedFromVersion,
+        generation <= task.lifecycleVersion, generation < parent.lifecycleVersion,
+        parent.recurrenceSuccessorID == nil,
+        let groupID = task.recurrenceGroupID,
+        parent.recurrenceGroupID == nil || parent.recurrenceGroupID == groupID,
+        BackupV1NativeTaskGraphSemantics.recurrenceSuccessorID(
+          parentTaskID: parentID, groupID: groupID) == task.id
+      else { return task }
+
+      let parentEnded = parent.recurrenceRolloverState == TaskRecurrenceRolloverState.ended.rawValue
+      let parentRemovedRepeat =
+        parent.recurrenceRolloverState == TaskRecurrenceRolloverState.none.rawValue
+        && parent.recurrence == nil
+      guard parentEnded || parentRemovedRepeat else { return task }
+
+      var detached = task
+      detached.spawnedFrom = nil
+      detached.spawnedFromVersion = nil
+      return detached
+    }
+    return (projected, needsPortableFallback)
   }
 
   private static func nativeTaskSnapshot(_ row: Row) throws -> NativeTaskSnapshot {

@@ -7,6 +7,54 @@ import LorvexSync
 /// Outbound: build record batches from the outbox and commit what CloudKit
 /// did with them.
 extension CloudSyncController {
+  /// CloudKit can throw a partial failure after its delegate has already
+  /// reconciled a conflict. Finish the user's send, including any later
+  /// batches that the failed send never reached, before reporting its outcome.
+  func sendExplicitChanges(on source: any CloudSyncEngineDriving) async throws {
+    do {
+      try await source.sendChanges(.init())
+    } catch let error as CKError {
+      try Task.checkCancellation()
+      guard engine === source, acceptsSyncTraffic,
+        let affected = conflictedRecordNames(in: error)
+      else { throw error }
+
+      let outstanding = try store.unsyncedOutboundRecordNames(.all)
+      let sendable = try store.unsyncedOutboundRecordNames(.active)
+      guard affected.intersection(outstanding).isSubset(of: sendable) else { throw error }
+      guard !sendable.isEmpty else { return }
+
+      // The engine can finish the failed send with an empty pending list
+      // even though the delegate committed a successor to the outbox.
+      source.add(pendingRecordZoneChanges: sendable.map { .saveRecord(recordID($0)) })
+      try await source.sendChanges(.init())
+      try Task.checkCancellation()
+      guard engine === source, acceptsSyncTraffic,
+        try affected.isDisjoint(with: store.unsyncedOutboundRecordNames(.all))
+      else { throw error }
+    }
+  }
+
+  private func conflictedRecordNames(in error: CKError) -> Set<String>? {
+    guard error.code == .partialFailure, error.retryAfterSeconds == nil,
+      let failures = error.partialErrorsByItemID
+    else { return nil }
+    var names = Set<String>()
+    var hasConflict = false
+    for (key, failure) in failures {
+      guard let id = key as? CKRecord.ID, id.zoneID == zoneID,
+        let item = failure as? CKError, item.retryAfterSeconds == nil
+      else { return nil }
+      switch item.code {
+      case .serverRecordChanged: hasConflict = true
+      case .batchRequestFailed: break
+      default: return nil
+      }
+      names.insert(id.recordName)
+    }
+    return hasConflict ? names : nil
+  }
+
   /// The next records to save: the newest envelope of each outbox entity whose
   /// record name the engine has pending, up to the batch limits.
   ///
@@ -35,6 +83,8 @@ extension CloudSyncController {
       return []
     }
 
+    // Reading a page can itself park a malformed row.
+    defer { refreshOutboundRetryWake(for: engine) }
     var groups: [String: CloudSyncOutboundGroup] = [:]
     var order: [String] = []
     var bytes = 0
@@ -42,10 +92,13 @@ extension CloudSyncController {
     var cursor: Int64?
     var scannedEverything = false
     let now = SyncTimestampFormat.syncTimestampNow()
+    // Avoid pulling several batches' payloads into one write transaction.
+    // Keep scans of sparse scopes efficient even after CloudKit shrinks a batch.
+    let pageLimit = Int64(max(batchRecordCap, 64))
     scan: while true {
       let page: PendingOutboundPage
       do {
-        page = try store.pendingOutboundPage(afterOutboxId: cursor, now: now)
+        page = try store.pendingOutboundPage(afterOutboxId: cursor, now: now, limit: pageLimit)
       } catch {
         Self.log.error("Reading the outbox failed: \(String(describing: error), privacy: .public)")
         break
@@ -62,10 +115,10 @@ extension CloudSyncController {
           groups[name]?.absorb(item)
           continue
         }
-        if order.count >= batchRecordCap || bytes >= Self.maxBatchBytes { break scan }
         groups[name] = CloudSyncOutboundGroup(item)
         order.append(name)
         bytes += item.envelope.payload.utf8.count + 512
+        if order.count >= batchRecordCap || bytes >= Self.maxBatchBytes { break scan }
       }
       guard let last = page.lastScannedOutboxId else {
         scannedEverything = true
@@ -78,7 +131,7 @@ extension CloudSyncController {
       _ = try? store.reconcileOutbound(OutboundReconciliationRequest(confirmedOutboxIds: localOnly))
     }
     if scannedEverything {
-      let unsynced = (try? store.unsyncedOutboundRecordNames()) ?? pendingNames
+      let unsynced = (try? store.unsyncedOutboundRecordNames(.active)) ?? pendingNames
       let stale = pendingNames.subtracting(groups.keys).subtracting(unsynced)
       if !stale.isEmpty {
         engine.remove(pendingRecordZoneChanges: stale.map { .saveRecord(recordID($0)) })
@@ -89,7 +142,11 @@ extension CloudSyncController {
     records.reserveCapacity(order.count)
     for name in order {
       guard let group = groups[name] else { continue }
-      records.append(await record(for: group.envelope, accountID: accountID))
+      let record = await record(for: group.envelope, accountID: accountID)
+      // The cache lookup can outlive this engine. Teardown already cleared
+      // its in-flight groups, and the next engine will read the outbox again.
+      guard self.engine === engine, acceptsSyncTraffic else { return [] }
+      records.append(record)
       inFlight[name] = group
     }
     return records
@@ -120,9 +177,7 @@ extension CloudSyncController {
   /// is not committed: its rows stay unsynced and go out on the next engine.
   func handleSentRecords(saved: [CKRecord], failed: [(CKRecord, CKError)]) async {
     guard acceptsSyncTraffic, let accountID, let sendingEngine = engine else { return }
-    func engineUnchanged() -> Bool {
-      engine.map { ObjectIdentifier($0) == ObjectIdentifier(sendingEngine) } ?? false
-    }
+    defer { refreshOutboundRetryWake(for: sendingEngine) }
     var request = OutboundReconciliationRequest()
     var cacheAfterCommit: [CKRecord] = []
     var collisionServerRecords: [Int64: CKRecord] = [:]
@@ -228,12 +283,15 @@ extension CloudSyncController {
       return
     }
 
-    if !cacheNow.isEmpty { await cacheSystemFields(of: cacheNow, accountID: accountID) }
+    if !cacheNow.isEmpty {
+      await cacheSystemFields(of: cacheNow, accountID: accountID)
+      guard engine === sendingEngine, acceptsSyncTraffic else { return }
+    }
     if !forget.isEmpty {
       await systemFieldsStore.remove(
         recordNames: forget, accountIdentifier: accountID, zoneName: zoneID.zoneName)
+      guard engine === sendingEngine, acceptsSyncTraffic else { return }
     }
-    guard engineUnchanged(), acceptsSyncTraffic else { return }
 
     if request != OutboundReconciliationRequest() {
       do {
@@ -266,10 +324,14 @@ extension CloudSyncController {
       }
     }
     let (cacheable, withheld) = recordsSafeToCache(cacheAfterCommit)
-    if !cacheable.isEmpty { await cacheSystemFields(of: cacheable, accountID: accountID) }
+    if !cacheable.isEmpty {
+      await cacheSystemFields(of: cacheable, accountID: accountID)
+      guard engine === sendingEngine, acceptsSyncTraffic else { return }
+    }
     if !withheld.isEmpty {
       await systemFieldsStore.remove(
         recordNames: withheld, accountIdentifier: accountID, zoneName: zoneID.zoneName)
+      guard engine === sendingEngine, acceptsSyncTraffic else { return }
     }
     if batchTooLarge {
       batchRecordCap = max(1, batchRecordCap / 2)
@@ -284,11 +346,11 @@ extension CloudSyncController {
       storageFullHoldEnd = nil
       storageFullRefusals = 0
     }
-    if !requeue.isEmpty, engineUnchanged(), let engine {
+    if !requeue.isEmpty {
       if !forget.isEmpty, (try? store.cloudSyncEngineCheckpoint(.zoneEstablished)) != "1" {
-        ensureZoneSaveQueued(on: engine)
+        ensureZoneSaveQueued(on: sendingEngine)
       }
-      engine.add(pendingRecordZoneChanges: requeue.map { .saveRecord(recordID($0)) })
+      sendingEngine.add(pendingRecordZoneChanges: requeue.map { .saveRecord(recordID($0)) })
     }
   }
 
@@ -326,7 +388,10 @@ extension CloudSyncController {
     let engineID = ObjectIdentifier(engine)
     Task { [weak self] in
       try? await Task.sleep(for: .seconds(hold + 1))
+      let access = DatabaseSuspension.backgroundAccess
+      await access?.begin()
       await self?.resumeSendsAfterStorageHold(engineID: engineID)
+      await access?.end()
     }
   }
 

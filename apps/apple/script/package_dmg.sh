@@ -4,7 +4,7 @@
 # This is intentionally not a local-development packager. With no arguments it
 # fails closed unless every production input is present: an armed schema freeze,
 # a Developer ID Application identity, the expected team, three Developer ID
-# provisioning profiles, a notarytool keychain profile, and explicit consent to
+# provisioning profiles, notary credentials, and explicit consent to
 # erase the real Lorvex App Group while exercising the sandboxed MCP helper.
 # --skip-runtime-verification produces the same signed, notarized, stapled, and
 # statically verified DMG on a Mac that holds real Lorvex data: it stops after
@@ -16,9 +16,9 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT_DIR/script/app_metadata.sh"
 source "$ROOT_DIR/script/require_schema_freeze_gate.sh"
+source "$ROOT_DIR/script/lib_notary_auth.sh"
 
 DIST="$ROOT_DIR/dist"
-STAGED_APP="$DIST/$APP_NAME.app"
 DMG_NAME="$APP_NAME"
 DMG_STAGE=""
 DMG_APP=""
@@ -40,11 +40,14 @@ usage: ./script/package_dmg.sh [--skip-runtime-verification]
 Required environment:
   APPLE_TEAM_ID
   CODE_SIGN_IDENTITY                         Developer ID Application identity or SHA-1
-  NOTARY_KEYCHAIN_PROFILE                    notarytool stored-credential profile
   DEVELOPER_ID_APP_PROVISIONING_PROFILE      com.lorvex.apple profile
   DEVELOPER_ID_MCP_HOST_PROVISIONING_PROFILE com.lorvex.apple.mcp-host profile
   DEVELOPER_ID_WIDGET_PROVISIONING_PROFILE   com.lorvex.apple.focuswidget profile
   LORVEX_ALLOW_DESTRUCTIVE_APP_GROUP_RESET=1
+
+Notary credentials:
+  NOTARY_KEYCHAIN_PROFILE                    optional stored-credential profile
+  ASC_KEY_PATH, ASC_KEY_ID, ASC_ISSUER_ID     team API credentials when no profile is set
 
 Optional environment:
   LORVEX_PRODUCTION_INSTALL_PATH             absolute path; defaults to /Applications/$APP_NAME.app
@@ -254,9 +257,10 @@ if [[ $# -ne 0 ]]; then
   fi
 fi
 
-for name in APPLE_TEAM_ID CODE_SIGN_IDENTITY NOTARY_KEYCHAIN_PROFILE; do
+for name in APPLE_TEAM_ID CODE_SIGN_IDENTITY; do
   require_env "$name"
 done
+configure_notary_auth
 for name in \
   DEVELOPER_ID_APP_PROVISIONING_PROFILE \
   DEVELOPER_ID_MCP_HOST_PROVISIONING_PROFILE \
@@ -297,6 +301,7 @@ done
 xcrun --find notarytool >/dev/null
 xcrun --find stapler >/dev/null
 verify_identity_available "$CODE_SIGN_IDENTITY"
+SOURCE_COMMIT="$(git -C "$ROOT_DIR" rev-parse HEAD)"
 require_clean_worktree
 if [[ "$SKIP_RUNTIME_VERIFICATION" != "1" ]]; then
   validate_install_path
@@ -310,6 +315,7 @@ mkdir "$EVIDENCE_DIR"
 require_schema_freeze_armed "$ROOT_DIR" 2>&1 | tee "$EVIDENCE_DIR/schema-freeze.txt"
 
 WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/lorvex-production-dmg.XXXXXX")"
+STAGED_APP="$WORK_DIR/$APP_NAME.app"
 ENTITLEMENTS_DIR="$WORK_DIR/entitlements"
 DMG_STAGE="$WORK_DIR/dmg-stage"
 DMG_APP="$DMG_STAGE/$DMG_NAME.app"
@@ -339,11 +345,15 @@ cd "$ROOT_DIR"
 # build_and_run.sh always gives its staged development bundle an initial local
 # signature.  Keep that bootstrap ad-hoc so the production identity is used
 # exactly once, below, with the final entitlements/profiles and secure timestamp.
-CODE_SIGN_IDENTITY=- ./script/build_and_run.sh --stage-only
+CODE_SIGN_IDENTITY=- ./script/build_and_run.sh --stage-only "$WORK_DIR"
 # SwiftPM/Xcode package resolution must not rewrite a committed lock while
 # producing the candidate; otherwise the evidence commit would not describe
 # the source tree that actually built it.
 require_clean_worktree
+if [[ "$(git rev-parse HEAD)" != "$SOURCE_COMMIT" ]]; then
+  echo "the source commit changed while building the release bundle" >&2
+  exit 1
+fi
 
 echo "==> Verifying every Mach-O is arm64-only"
 : >"$EVIDENCE_DIR/architectures.txt"
@@ -383,7 +393,7 @@ APP_NOTARY_ZIP="$WORK_DIR/$ARTIFACT_STEM-app.zip"
 COPYFILE_DISABLE=1 ditto -c -k --norsrc --keepParent "$STAGED_APP" "$APP_NOTARY_ZIP"
 python3 "$ROOT_DIR/script/notary_submit_with_evidence.py" \
   --artifact "$APP_NOTARY_ZIP" \
-  --keychain-profile "$NOTARY_KEYCHAIN_PROFILE" \
+  "${NOTARY_AUTH_ARGS[@]}" \
   --evidence-prefix "$EVIDENCE_DIR/app-notary"
 xcrun stapler staple "$STAGED_APP"
 xcrun stapler validate "$STAGED_APP"
@@ -411,7 +421,7 @@ codesign -dvvv "$DMG_OUT" >"$EVIDENCE_DIR/dmg-codesign.txt" 2>&1
 echo "==> Notarizing and stapling final DMG"
 python3 "$ROOT_DIR/script/notary_submit_with_evidence.py" \
   --artifact "$DMG_OUT" \
-  --keychain-profile "$NOTARY_KEYCHAIN_PROFILE" \
+  "${NOTARY_AUTH_ARGS[@]}" \
   --evidence-prefix "$EVIDENCE_DIR/dmg-notary"
 xcrun stapler staple "$DMG_OUT"
 xcrun stapler validate "$DMG_OUT"
@@ -444,6 +454,9 @@ if [[ "$SKIP_RUNTIME_VERIFICATION" == "1" ]]; then
   hdiutil detach "$MOUNT_POINT" >/dev/null
   MOUNT_POINT=""
   (cd "$DIST" && shasum -a 256 "$(basename "$DMG_OUT")") >"$DMG_OUT.sha256"
+  read -r dmg_sha _ <"$DMG_OUT.sha256"
+  printf '{"gitCommit":"%s","artifact":{"sha256":"%s"}}\n' "$SOURCE_COMMIT" "$dmg_sha" \
+    >"$EVIDENCE_DIR/build-source.json"
   cat >"$EVIDENCE_DIR/runtime-verification-skipped.txt" <<SKIPPED
 Packaged with --skip-runtime-verification. The final DMG was signed,
 notarized, stapled, and verified read-only (signatures, entitlements, embedded
@@ -526,6 +539,7 @@ python3 "$ROOT_DIR/script/verify_production_app_runtime.py" \
 python3 "$ROOT_DIR/script/generate_production_dmg_evidence.py" \
   --dmg "$DMG_OUT" \
   --app "$INSTALLED_APP" \
+  --source-commit "$SOURCE_COMMIT" \
   --evidence-dir "$EVIDENCE_DIR" \
   --team-id "$APPLE_TEAM_ID"
 PACKAGE_SUCCEEDED=1

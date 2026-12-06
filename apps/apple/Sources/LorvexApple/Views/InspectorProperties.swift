@@ -115,7 +115,7 @@ struct InspectorProperties<Editor: View, MenuItems: View>: View {
     }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("\(idPrefix).properties")
-    .reduceMotionAnimation(.snappy(duration: 0.25), value: rows.map(\.id))
+    .reduceMotionAnimation(LorvexDesign.Motion.standard, value: rows.map(\.id))
   }
 
   /// The control behind a row or an addition: a menu for the menu fields, a
@@ -324,7 +324,7 @@ private struct InspectorPropertyRowLabel: View {
         .fixedSize(horizontal: false, vertical: true)
     }
     .padding(.horizontal, LorvexDesign.Spacing.xs)
-    .padding(.vertical, 6)
+    .padding(.vertical, LorvexDesign.Spacing.sm)
     .background(
       RoundedRectangle(cornerRadius: LorvexDesign.Radius.s, style: .continuous)
         .fill(.quaternary.opacity(isActive ? 1 : isHovering ? 0.6 : 0)))

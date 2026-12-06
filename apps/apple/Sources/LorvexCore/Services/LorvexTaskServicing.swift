@@ -47,19 +47,23 @@ public protocol LorvexTaskServicing: LorvexTaskImporting {
   func getUpcomingTaskPage(daysAhead: Int, limit: Int, offset: Int) async throws -> TaskPageResult
 
   /// Uncapped canonical task data for the widget snapshot's numeric stats: the
-  /// full actionable (open + in_progress) set and the recently-completed set,
+  /// full actionable (open + in_progress) set and completion counts,
   /// read in one transaction. Decouples the widget's counts from the day pool
   /// (``TodaySnapshot/tasks``) so overdue / due-today / per-list /
   /// completed-today counts reflect the whole workload rather than the tasks
   /// that claim today. See ``WidgetStatsSource``.
   func loadWidgetStatsSource() async throws -> WidgetStatsSource
 
+  /// Complete tasks for Today's Done list, ordered by completion, in the
+  /// same product-day window as the widget count.
+  func loadCompletedTodayTasks() async throws -> [LorvexTask]
+
   /// Every task the system search index (Spotlight) carries: each task that is
   /// neither cancelled nor in the Trash, in the canonical task order. Uncapped,
   /// unlike the paged list reads, because the caller replaces the whole index
   /// from this set; a capped page would drop every task ranked past the cap
   /// from search.
-  func loadSearchIndexTasks() async throws -> [LorvexTask]
+  func loadSearchIndexTasks() async throws -> [TaskSearchIndexEntry]
 
   /// Returns the tasks of every status whose calendar day (the planned day,
   /// else the due day) falls inside the inclusive window, ordered by the
@@ -67,16 +71,15 @@ public protocol LorvexTaskServicing: LorvexTaskImporting {
   /// ``CalendarGridModel/windowTaskLimit``.
   func getScheduledTasks(from: String, to: String, limit: Int) async throws -> [LorvexTask]
 
-  /// The complete actionable workload on a single calendar day for planning.
-  func loadAgendaTasks(on day: String) async throws -> [LorvexTask]
+  /// All actionable tasks whose planned day (or due day when unplanned) is in this inclusive range.
+  func loadAgendaTasks(from first: String, to last: String) async throws -> [LorvexTask]
 
   /// Returns open tasks currently hidden by a future `available_from`
   /// (defer-until) and not yet overdue — the "Scheduled" section, ordered
   /// `available_from ASC` then the canonical task key. Distinct from
   /// ``getScheduledTasks(from:to:limit:)``, which is the calendar due-window
   /// read; a hidden task surfaces here at query time until its `available_from`
-  /// day arrives (or its deadline passes, at which point overdue-wins moves it
-  /// into the day surfaces instead).
+  /// day arrives, work starts, or the deadline passes.
   func getHiddenScheduledTasks(limit: Int, offset: Int) async throws -> TaskPageResult
 
   /// Lists tasks through the core query path. Supported statuses are `all`,
@@ -106,6 +109,12 @@ public protocol LorvexTaskServicing: LorvexTaskImporting {
   func searchTasks(
     query: String, status: String, listID: String?, priority: Int?, requiresScheduledDate: Bool,
     limit: Int, offset: Int
+  ) async throws -> TaskSearchResult
+
+  /// Searches open and started tasks within the current queue (available and
+  /// never deferred) or the previously deferred queue, including started tasks.
+  func searchActionableTasks(
+    query: String, listID: String?, priority: Int?, deferred: Bool, limit: Int, offset: Int
   ) async throws -> TaskSearchResult
 
   /// Returns tasks surfaced by the core as deferred, preserving core pagination
@@ -410,6 +419,10 @@ public protocol LorvexTaskServicing: LorvexTaskImporting {
 }
 
 extension LorvexTaskServicing {
+  public func loadAgendaTasks(on day: String) async throws -> [LorvexTask] {
+    try await loadAgendaTasks(from: day, to: day)
+  }
+
   public func deferHistory(taskID: LorvexTask.ID, limit: Int) async throws
     -> [TaskDeferHistoryEntry]
   { [] }

@@ -41,6 +41,8 @@ extension CoreBridgeClient {
       "pending_count": .int(sync.pendingCount),
       "retrying_count": .int(sync.retryingCount),
       "failed_count": .int(sync.failedCount),
+      "inbound_deferred_count": .int(sync.inboundDeferredCount),
+      "inbound_quarantined_count": .int(sync.inboundQuarantinedCount),
       "oldest_pending_at": oldestPendingAt,
       "newest_pending_at": newestPendingAt,
       "last_synced_at": lastSyncedAt,
@@ -69,7 +71,7 @@ extension CoreBridgeClient {
         "setup_completed": .bool(setup.setupCompleted),
       ]),
       "existing_preferences": .object([
-        "working_hours": setup.workingHours.map(Value.string) ?? .null,
+        "working_hours": setup.workingHours.map(Self.jsonStringValue(_:)) ?? .null,
         "default_list_id": setup.defaultListID.map(Value.string) ?? .null,
       ]),
       "list_count": .int(setup.listCount),

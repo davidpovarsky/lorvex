@@ -60,7 +60,7 @@ struct MobileTodayScheduleList: View {
       }
       .listStyle(.plain)
       .scrollContentBackground(.hidden)
-      .reduceMotionAnimation(.snappy(duration: 0.2), value: store.proposedDayTimes)
+      .reduceMotionAnimation(LorvexDesign.Motion.quick, value: store.proposedDayTimes)
     }
     .accessibilityIdentifier("today.schedule")
   }
@@ -160,7 +160,7 @@ struct MobileTodayScheduleMenu: View {
   }
 }
 
-/// ``MobileTodayScheduleList`` as a sheet, opened from Today's day strip on
+/// ``MobileTodayScheduleList`` as a sheet, opened from Today's Schedule button on
 /// iPhone. Opening a task or an event from a row dismisses the sheet first,
 /// then hands the item to the page underneath. Closing the sheet dismisses a
 /// suggestion still under review, since nothing else on iPhone shows it.
@@ -198,10 +198,6 @@ struct MobileTodayScheduleSheet: View {
       }
     }
     .mobileCompactEditorSheetPresentation()
-    // The list draws no background of its own (it is also the iPad's
-    // transparent schedule pane), so at the medium detent the default glass
-    // let Today's rows show through behind the schedule's text.
-    .presentationBackground(.thickMaterial)
     .onDisappear { store.dismissSuggestedDayTimes() }
   }
 }

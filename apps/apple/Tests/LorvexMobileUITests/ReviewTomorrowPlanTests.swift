@@ -13,7 +13,10 @@ final class ReviewTomorrowPlanTests: XCTestCase {
     let held = try XCTUnwrap(rows.allElementsBoundByIndex.first { $0.label.contains("Review the Q3") })
     let heldID = held.identifier
     let initial = forecast.label
+    XCTAssertTrue(held.label.localizedCaseInsensitiveContains("due today"), held.label)
+    XCTAssertFalse(held.isSelected)
     held.tap()
+    XCTAssertTrue(held.isSelected)
     XCTAssertNotEqual(forecast.label, initial)
     let shot = XCTAttachment(screenshot: app.screenshot())
     shot.name = "Choosing tomorrow"
@@ -25,7 +28,7 @@ final class ReviewTomorrowPlanTests: XCTestCase {
     app.buttons["review.plan.cancel"].tap()
     plan.tap()
     XCTAssertEqual(forecast.label, initial)
-    for row in rows.allElementsBoundByIndex { row.tap() }
+    for row in rows.allElementsBoundByIndex where row.isSelected { row.tap() }
     let move = app.buttons["review.plan.move"]
     XCTAssertFalse(move.isEnabled)
     app.buttons[heldID].tap()
@@ -50,14 +53,64 @@ final class ReviewTomorrowPlanTests: XCTestCase {
     let list = app.collectionViews.firstMatch
     for _ in 0..<6 where !row.isHittable { list.swipeUp() }
     XCTAssertTrue(row.isHittable)
-    row.tap()
     XCTAssertFalse(row.isSelected)
+    row.tap()
+    XCTAssertTrue(row.isSelected)
     XCTAssertTrue(move.isHittable)
     let shot = XCTAttachment(screenshot: app.screenshot())
     shot.name = "Selection at largest text size"
     shot.lifetime = .keepAlways
     add(shot)
     app.buttons["review.plan.cancel"].tap()
+  }
+
+  @MainActor func testTomorrowEventEditsReturnToDayAndWeek() throws {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-setupCompleted", "YES", "-lorvexSeedSampleData", "-lorvexScrollReviewToEnd",
+      "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+    app.launch()
+    let review = app.buttons["Review"].firstMatch
+    XCTAssertTrue(review.waitForExistence(timeout: 15))
+    review.tap()
+
+    let dayEvent = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "review.day.tomorrow.event.")).firstMatch
+    XCTAssertTrue(dayEvent.waitForExistence(timeout: 8))
+    for _ in 0..<8 where !dayEvent.isHittable { app.swipeUp() }
+    // Accessibility converts through window coordinates, introducing subpixel rounding.
+    let minimumRowHeight: CGFloat = 44 - 0.000001
+    XCTAssertGreaterThanOrEqual(dayEvent.frame.height, minimumRowHeight)
+    let dayLabel = dayEvent.label
+    let title = app.textFields["mobileEditCalendarEvent.title"]
+    dayEvent.tap()
+    XCTAssertTrue(title.waitForExistence(timeout: 6))
+    let original = try XCTUnwrap(title.value as? String)
+    XCTAssertTrue(dayLabel.contains(original) && !original.isEmpty)
+    title.tap(withNumberOfTaps: 3, numberOfTouches: 1)
+    let newTitle = "Customer planning call"
+    title.typeText(newTitle)
+    XCTAssertEqual(title.value as? String, newTitle)
+    app.buttons["mobileEditCalendarEvent.confirm"].tap()
+    let changed = NSPredicate(format: "exists == true AND label CONTAINS %@", newTitle)
+    XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: changed, object: dayEvent)], timeout: 8), .completed, dayEvent.debugDescription)
+    let dayShot = XCTAttachment(screenshot: app.screenshot())
+    dayShot.name = "Updated event in tomorrow’s agenda"
+    dayShot.lifetime = .keepAlways
+    add(dayShot)
+
+    app.buttons["Week"].firstMatch.tap()
+    let weekEvent = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@",
+      "review.week.ahead.", newTitle)).firstMatch
+    XCTAssertTrue(weekEvent.waitForExistence(timeout: 8))
+    for _ in 0..<12 where !weekEvent.isHittable {
+      if weekEvent.frame.midY < app.frame.midY { app.swipeDown() } else { app.swipeUp() }
+    }
+    XCTAssertGreaterThanOrEqual(weekEvent.frame.height, minimumRowHeight)
+    weekEvent.tap()
+    XCTAssertTrue(title.waitForExistence(timeout: 6))
+    XCTAssertEqual(title.value as? String, newTitle)
+    app.buttons["mobileEditCalendarEvent.cancel"].tap()
+    XCTAssertTrue(weekEvent.waitForExistence(timeout: 5))
   }
 
   @MainActor private func openPlanner(arguments: [String] = []) -> XCUIApplication {

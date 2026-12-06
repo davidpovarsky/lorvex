@@ -52,6 +52,8 @@ struct LorvexTimeZoneChoiceTests {
       let fixed = try #require(
         LorvexTimeZoneChoice(identifier: "Etc/GMT+5", now: winter, locale: Locale(identifier: "zh-Hans")))
       #expect(fixed.city == "GMT+5")
+      #expect(fixed.secondsFromGMT == -5 * 60 * 60)
+      #expect(fixed.summary == fixed.offsetLabel)
     }
   }
 
@@ -128,9 +130,11 @@ struct LorvexTimeZoneChoiceTests {
 
   @Test func aStoredNonGeographicZoneStillHasASelectedRow() {
     let all = LorvexTimeZoneChoice.all(
-      now: winter, locale: Locale(identifier: "en_US"), keeping: ["GMT", "Nowhere/Atlantis"])
+      now: winter, locale: Locale(identifier: "en_US"),
+      keeping: ["GMT", "Nowhere/Atlantis", "Etc/GMT+12"])
     #expect(all.contains { $0.identifier == "GMT" })
     #expect(!all.contains { $0.identifier == "Nowhere/Atlantis" })
+    #expect(!all.contains { $0.identifier == "Etc/GMT+12" })
     #expect(Set(all.map(\.identifier)).count == all.count)
   }
 
@@ -156,6 +160,36 @@ struct LorvexTimeZoneChoiceTests {
     #expect(store.logicalTimeZone.identifier == target)
     #expect(!(await store.setLogicalTimeZone("Nowhere/Atlantis")))
     #expect(store.logicalTimezoneName == target)
+  }
+
+  /// A device may report its zone under a name outside Apple's canonical
+  /// list. Choosing that name succeeds and stores the zone's canonical
+  /// identifier, which is also how the device's own zone is offered.
+  @MainActor
+  @Test func settingTheTimeZoneByAnotherNameStoresTheCanonicalIdentifier() async throws {
+    let suiteName = "settingTheTimeZoneByAlias.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suiteName)!
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+    let store = AppStore(core: try await makeSeededInMemoryCore(), defaults: defaults)
+    await store.refresh()
+
+    // Which canonical identifier a name becomes depends on this system's
+    // list, so the expectations go through `storedIdentifier(for:)`.
+    let canonical = Set(TimeZone.knownTimeZoneIdentifiers)
+    for name in ["Asia/Kolkata", "US/Pacific"] {
+      let stored = LorvexTimeZoneChoice.storedIdentifier(for: name)
+      #expect(canonical.contains(stored))
+      #expect(
+        TimeZone(identifier: stored)?.secondsFromGMT(for: winter)
+          == TimeZone(identifier: name)?.secondsFromGMT(for: winter))
+      #expect(await store.setLogicalTimeZone(name))
+      #expect(store.logicalTimezoneName == stored)
+    }
+
+    #expect(LorvexTimeZoneChoice.storedIdentifier(for: "GMT+5") == "GMT+5")
+    #expect(
+      LorvexTimeZoneChoice.storedIdentifier(for: LorvexTimeZoneChoice.deviceIdentifier)
+        == LorvexTimeZoneChoice.deviceIdentifier)
   }
 
   @Test func returnInTheSearchPicksOnlyAZoneTheQueryNamesAlone() {

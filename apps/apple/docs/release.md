@@ -52,7 +52,7 @@ is an advisory no-op only while `launched` is `false`. See
 ```
 
 This command has no ad-hoc or pre-freeze fallback. It requires a Developer ID
-Application identity, expected team, notarytool keychain profile, explicit
+Application identity, expected team, notarytool credentials, explicit
 Developer ID provisioning profiles for the app/helper/widget, and production
 CloudKit/App Group portal authorization. It also requires a clean Git worktree
 so the evidence names reproducible committed source. It builds Release arm64 binaries,
@@ -229,7 +229,8 @@ TeamIdentifier, and a secure timestamp on the top-level app and every nested
 executable. Set `APPLE_TEAM_ID` to require an expected team; without it,
 preflight derives the team from the app signature and checks the nested code
 against it. Preflight performs no notary authentication or network submission,
-so it cannot prove the keychain profile or Apple-service acceptance.
+so it cannot prove credential validity or Apple-service acceptance. To submit,
+set `APPLE_TEAM_ID` and use the same notary credentials as the DMG command.
 
 Release manifest verification also opens the zip archive and rejects AppleDouble
 sidecar files, `__MACOSX` metadata entries, symlink entries, and entries outside
@@ -264,10 +265,9 @@ One iOS upload carries the iPhone, iPad, and embedded watch apps; the Mac App
 Store package is the second channel. `script/release_testflight.sh` runs both
 in parallel and reads every credential and signing identity from
 `secrets/apple-developer.env` (see `docs/development/NEW_MACHINE.md` at the
-repository root). Release with Xcode 27.x: the Mac staging passes a Swift 6.4
-flag, and Xcode 26.3's App Intents metadata processor rejects the `bundle:`
-argument of an `AppShortcut`'s `shortTitle`. `script/doctor.sh --release`
-checks the toolchain and the credentials before anything builds.
+repository root). Release with Xcode 27.x, the toolchain that also builds and
+tests the source. `script/doctor.sh --release` checks the toolchain and the
+credentials before anything builds.
 
 API authentication uses `ASC_KEY_ID`, `ASC_ISSUER_ID`, and `ASC_KEY_PATH` from
 the ignored environment file for validation, upload, and processing status as
@@ -294,16 +294,23 @@ the password passed through an environment reference rather than command args.
    that disagrees. The marketing version stays unchanged between TestFlight
    builds. Run the AppMetadata tests, commit, and push the verified source to
    GitHub. Each authorized feature batch includes this delivery step; do not
-   finish with local-only changes.
+   finish with local-only changes. Then dispatch the hosted check on that
+   commit, `gh workflow run apple-ci.yml --ref <branch>`, and read its result
+   when it finishes, about 80 minutes later; the steps below do not wait for
+   it.
 4. `script/release_testflight.sh validate <log-dir>` archives and signs both
    channels and has App Store Connect validate each package, without
    uploading (about 15 minutes). The archives compile the working tree, so
    leave it untouched until validate finishes: an edit made while it runs can
    land in a package whose build commit does not contain it. Then
    `script/release_testflight.sh deliver
-   <log-dir>` uploads exactly those packages, refuses an iOS package of another
-   build number, and prints the two delivery ids. `upload` does both in one
-   run. Each channel stops at its first failing step, and a step that fails
+   <log-dir>` checks the host app's bundle ID, marketing version and build
+   inside each package and compares its SHA-256 with the recorded Apple
+   validation in `dist/testflight-validation/`. A changed package requires
+   an explicit validation. If the receipt is missing (including archives
+   from earlier releases), the script validates the staged copy with Apple
+   before uploading it. Both delivery IDs are printed. `upload` archives,
+   validates and uploads in one run. Each channel stops at its first failing step, and a step that fails
    with a transient network error (a lost connection, a 502, 503, or 504) runs
    once more first. Credentials are masked in every log. Keep the Mac on AC
    power: an upload cut off by a low-battery sleep fails when the Mac wakes,
@@ -354,9 +361,10 @@ Failures and what they mean:
   const-value extraction is module-scoped. Extract the linked intent-owning
   modules and merge their static metadata, keeping the App Shortcuts provider
   in the primary pass. `extract_app_intents_metadata.py` handles this and
-  rejects missing output, stale output, and missing Shortcut phrases before
-  signing a package. The current Mac payload carries 80 app intents and 10
-  App Shortcuts; the widget carries its configuration plus four actions.
+  rejects missing output, stale output, missing Shortcut phrases, and an
+  action without a declared authentication policy before signing a package.
+  The current Mac payload carries 84 app intents and 10 App Shortcuts; the
+  widget carries its configuration plus four actions.
 - `altool --build-status` can hang for several minutes on its first call or
   report that `Defaults.properties` could not be opened. Neither is a
   credential failure; stop that process and poll again.
@@ -368,17 +376,17 @@ Failures and what they mean:
 
 ## Produce the direct-distribution release
 
-The credentials live in a notarytool keychain profile created once, so no
-secret is passed on the command line. The App Store Connect API key that signs
-the TestFlight builds also notarizes, so the profile needs no password:
+From `apps/apple`, load the App Store Connect team API key used for TestFlight
+uploads. The script uses `ASC_KEY_PATH`, `ASC_KEY_ID`, and `ASC_ISSUER_ID` to
+submit both the app ZIP and DMG and read their notary logs. It passes the path
+to the key file to `notarytool`.
 
 ```bash
-xcrun notarytool store-credentials "lorvex-notary" \
-  --key "$ASC_KEY_PATH" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID"
+source ../../secrets/apple-developer.env
+unset NOTARY_KEYCHAIN_PROFILE
 
 export APPLE_TEAM_ID="TEAMID"
 export CODE_SIGN_IDENTITY="Developer ID Application: Example, Inc. (TEAMID)"
-export NOTARY_KEYCHAIN_PROFILE="lorvex-notary"
 export DEVELOPER_ID_APP_PROVISIONING_PROFILE="$PWD/secrets/profiles/LorvexApple.devid.provisionprofile"
 export DEVELOPER_ID_MCP_HOST_PROVISIONING_PROFILE="$PWD/secrets/profiles/LorvexMCPHost.devid.provisionprofile"
 export DEVELOPER_ID_WIDGET_PROVISIONING_PROFILE="$PWD/secrets/profiles/LorvexWidgets.devid.provisionprofile"
@@ -386,12 +394,25 @@ export LORVEX_ALLOW_DESTRUCTIVE_APP_GROUP_RESET=1
 ./script/package_dmg.sh
 ```
 
+To use an existing `notarytool` keychain profile, export
+`NOTARY_KEYCHAIN_PROFILE` with its name. An explicit profile takes precedence
+over the API key variables.
+
 If duplicate identities share a display name, `CODE_SIGN_IDENTITY` may be the
 SHA-1 value from `security find-identity -v -p codesigning`; the script still
 proves that it resolves to Developer ID Application and verifies the final team
 and authority. In headless automation, unlock the keychain and grant
 `/usr/bin/codesign` access to the private key before running. The release path
 always uses secure timestamping and never accepts `SIGN_TIMESTAMP=none`.
+
+A submission that fails before Apple answers, such as a connection timeout
+while the app is sent to the notary service, ends the script and leaves
+`dist/release-evidence/<artifact>` holding only the files written before
+notarization. The next run refuses to overwrite that folder. When the folder
+holds no `*-notary-submit.json` and no DMG was written, nothing was produced:
+move the folder aside and run the script again. A folder that holds an
+accepted submission is a produced build and is never replaced; advance the
+build number instead.
 
 Publish only the final DMG after its `.sha256` matches and the evidence manifest
 contains accepted app and DMG notary logs. Do not upload this DMG to App Store
@@ -411,11 +432,9 @@ for every build would bury the ones people choose between.
   never a pre-release, never left as a draft. The marketing version belongs to
   the App Store's version train and does not move for a DMG; the build number
   tells two DMGs of one version apart.
-- The page keeps the newest published build of each marketing version, so
-  nobody downloads an outdated build of the version they want. When a newer
-  build of the same version is published, delete the older build's release with
-  `gh release delete <tag>` and keep its tag, which still names the commit it
-  was built from. The owner removed the first release (build 59) the same way.
+- The website and README point to GitHub's latest release. Keep earlier
+  published DMGs and their release pages available for links in release records
+  and for comparisons when a tester reports a regression.
 - The tag marks the commit the DMG was built from and never moves, so the
   source archive GitHub attaches to a release is the source of its DMG. New
   code that DMG users should get is a new release. Only repackaging the same
@@ -430,29 +449,46 @@ for every build would bury the ones people choose between.
   release, the language count, and the SHA-256 the download must print.
 - `script/github_release.py` does the mechanical part. `notes <build>` prints a
   skeleton of the notes with the DMG's SHA-256 and the build source commit
-  filled in and a marked place for what changed. Source commit subjects may be
-  `Build <build>` or `Build <build>: <description>`; a reference in another
-  commit's body does not identify the source. `publish <build> notes.md`
+  filled in and a marked place for what changed. Keep the matching
+  `dist/release-evidence/<DMG stem>/` directory with the image. The packager
+  records its starting Git commit and the final image checksum in
+  `release-evidence.json` or, for read-only verification, `build-source.json`.
+  For older images without either receipt, supply the independently verified
+  full SHA with `--source-commit` to both commands. `publish <build> notes.md`
   checks the DMG (its checksum file, Gatekeeper's notarization verdict, its
   staple), refuses notes that still hold the marker or miss the checksum or the
-  commit, renames the two assets, creates the release at the build's commit with
-  `--latest`, and deletes the older builds' pages of that marketing version.
-  `--dry-run` runs every check and changes nothing. Notes paths are resolved
-  relative to the invoking shell before GitHub commands run from the repo root.
+  commit, renames the two assets, and creates the release at the build's commit
+  with `--latest`. It reads back the public release and checks the SHA-256 of
+  both uploaded assets. Rerunning with an existing tag and matching published
+  assets verifies the release and returns its URL. New releases must have a
+  higher build number than the current latest release. Git and GitHub CLI
+  operations target the repository configured as `origin` for both fetch and
+  push. Run one publisher per repository at a time because the latest pointer
+  is shared across checkouts. A draft or mismatched release requires
+  inspection. `--dry-run` runs the preflight and changes nothing. Notes paths
+  are resolved relative to the invoking shell before GitHub commands run from
+  the repo root.
 - Keep the page current: cut a release after each batch of changes DMG users
   would notice (a crash or data fix, a feature people asked for, a new set of
   languages), not per TestFlight build, and never leave the page more than a
   few builds behind the newest VALID one. Package a build that has processed
   VALID in App Store Connect and passed the full suites.
 
+- After publishing the GitHub release, refresh the website in its separate
+  `site` checkout with `python3 scripts/release-facts.py --write`. The script
+  reads the release tag and public US App Store listing independently. Add a
+  translated changelog summary for a new marketing version, then build, commit,
+  push the site branch and run `scripts/deploy.sh`. The site verifier checks the
+  rendered pages against the tagged app and listing before publication.
+
 ## Standing maintenance
 
 Check these at the start of a maintenance session. Dates are absolute.
 
-- **TestFlight builds expire 90 days after upload.** Build 168 went up on
-  2026-11-21. Apple lists the iOS and macOS expiration date as 2027-02-19.
-  Upload a fresh build by 2027-02-05 while testers use TestFlight.
-  See the [build 168 TestFlight record](../../../docs/releases/1.0.0-168.md).
+- **TestFlight builds expire 90 days after upload.** Build 182 went up on
+  2026-12-01. Apple lists the iOS and macOS expiration date as 2027-03-01.
+  Upload a fresh build by 2027-02-15 while testers use TestFlight.
+  See the [build 182 release record](../../../docs/releases/1.0.1-182.md).
 - **Signing material.** The Apple Distribution and Mac installer certificates,
   and every iOS and Mac App Store profile that embeds them, expire on
   2027-07-23. The current Developer ID Application certificate expires on
@@ -499,6 +535,14 @@ Check these at the start of a maintenance session. Dates are absolute.
   database lock as the process was suspended; builds 129 and later refuse
   database work while the process is suspended
   (`docs/development/ENGINEERING_TRAPS.md`).
-- **Validation of record.** Hosted CI is paused (macOS minutes are not
-  available), so `script/verify_swift.sh`, `script/verify_static_gates.sh`, and
-  the release scripts are the gate before every push and release.
+- **Validation of record.** `script/verify_swift.sh`,
+  `script/verify_static_gates.sh`, and the release scripts are the gate before
+  every push and release. The hosted `Apple CI` run is dispatched on the
+  release commit as a second check from a clean checkout on a UTC machine; it
+  takes about 80 minutes and does not hold up the upload
+  (`docs/execution/CI_RELEASE_TRIGGER_POLICY.md`).
+- After publishing the Mac DMG, run
+  `gh workflow run mac-release-runtime.yml -f tag='v1.0.2+199'` with the
+  published tag. A fresh Apple silicon runner on macOS 15 verifies the
+  download, checks Gatekeeper, launches the installed app and verifies its
+  widget extension registration.

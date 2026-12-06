@@ -1194,7 +1194,13 @@ final class SwiftLorvexCoreServiceEnvelopeSyncTests: XCTestCase {
         sql: "SELECT id, disposition, future_record_version FROM sync_outbox WHERE id = ?",
         arguments: [old.outboxId])
     }
+    let recordName = SyncRecordName.opaque(entityType: local.entityType.asString, entityId: local.entityId)
+    XCTAssertFalse(try service.unsyncedOutboundRecordNames().contains(recordName))
+    XCTAssertTrue(try service.unsyncedOutboundRecordNames(includingHeld: true).contains(recordName))
     let heldRow = try XCTUnwrap(held)
+    let queue = try service.read { try SwiftLorvexCoreService.readSyncStatus($0) }
+    XCTAssertEqual(queue.cloudOutstandingCount, 1)
+    XCTAssertEqual(queue.cloudWaitingCount, 1)
     XCTAssertEqual(heldRow["disposition"] as String?, "future_record_hold")
     XCTAssertEqual(
       heldRow["future_record_version"] as String?, serverDeleteVersion.description)

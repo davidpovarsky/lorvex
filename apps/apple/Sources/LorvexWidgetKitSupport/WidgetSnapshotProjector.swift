@@ -38,7 +38,8 @@ public struct WidgetSnapshotProjector: Sendable {
     habitCatalog: HabitCatalogSnapshot? = nil,
     listCatalog: ListCatalogSnapshot? = nil,
     statsSource: WidgetStatsSource? = nil,
-    events: [CalendarTimelineEvent] = []
+    events: [CalendarTimelineEvent] = [],
+    watchTerminalSequences: [String: Int64]? = nil
   ) -> WidgetSnapshot {
     // The day's list as every glance shows it: Today's order, narrowed to the
     // Focus filter's lists while one is active.
@@ -52,9 +53,6 @@ public struct WidgetSnapshotProjector: Sendable {
     let statsBase =
       statsSource?.actionableTasks.filter { $0.status.isActionable }
       ?? dayTasks.map(WidgetStatsTask.init)
-    // Completed-today is counted off the canonical recently-completed set (the
-    // day's list is actionable-only, so it never contains a completed task).
-    let completedBase = statsSource?.completedTodayTasks ?? today.tasks
     let productCalendar = Self.calendar(timezoneName: timezone, fallback: calendar)
 
     let nowDate = now()
@@ -108,14 +106,10 @@ public struct WidgetSnapshotProjector: Sendable {
     }
     let dueTodayCount = statsBase.filter(dueTodayPredicate).count
     let overdueCount = statsBase.filter(overduePredicate).count
-    // The production stats source already queried completed rows inside the
-    // product-timezone UTC bounds for `logicalDay`. Count that bounded set
-    // directly; re-projecting each completion through a device calendar can
-    // incorrectly discard valid rows after travel. The predicate remains only
-    // for preview/test fallbacks that do not supply the canonical source.
-    let completedTodayCount = statsSource == nil
-      ? completedBase.filter(completedTodayPredicate).count
-      : completedBase.count
+    // Production supplies counts bounded by the product timezone. Only the
+    // preview fallback needs to interpret timestamps from the day's tasks.
+    let fallbackCompletions = statsSource == nil ? today.tasks.filter(completedTodayPredicate) : []
+    let completedTodayCount = statsSource?.completedTodayCount ?? fallbackCompletions.count
 
     let habitSummaries: [WidgetSnapshot.HabitSummary] =
       habitCatalog?.habits
@@ -140,9 +134,8 @@ public struct WidgetSnapshotProjector: Sendable {
           todayCount: listedTasks.filter { $0.listID == list.id }.count,
           overdueCount: openInList.filter(overduePredicate).count,
           dueTodayCount: openInList.filter(dueTodayPredicate).count,
-          completedTodayCount: completedBase.filter {
-            $0.listID == list.id && (statsSource != nil || completedTodayPredicate($0))
-          }.count
+          completedTodayCount: statsSource.map { $0.completedTodayCountsByList[list.id, default: 0] }
+            ?? fallbackCompletions.filter { $0.listID == list.id }.count
         ))
     } ?? []
 
@@ -170,7 +163,8 @@ public struct WidgetSnapshotProjector: Sendable {
         WidgetSnapshot.ListSummary(id: $0.id, name: $0.name, icon: $0.icon)
       } ?? [],
       listStats: listStats,
-      events: Self.todayEvents(events, on: todayYmd, hideTitles: hideTitles)
+      events: Self.todayEvents(events, on: todayYmd, hideTitles: hideTitles),
+      watchTerminalSequences: watchTerminalSequences
     )
   }
 

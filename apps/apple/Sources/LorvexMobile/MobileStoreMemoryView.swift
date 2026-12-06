@@ -226,18 +226,15 @@ public struct MobileStoreMemoryView: View {
   }
 
   private var placeholder: some View {
-    ContentUnavailableView {
-      Label(
-        String(
-          localized: "memory.detail.empty.title", defaultValue: "Select a Memory",
-          table: "Localizable", bundle: MobileL10n.bundle), systemImage: "brain")
-    } description: {
-      Text(
-        String(
-          localized: "memory.detail.empty.description",
-          defaultValue: "Choose a memory to read it.", table: "Localizable",
-          bundle: MobileL10n.bundle))
-    }
+    MobileEmptyState(
+      icon: "brain", title: String(
+        localized: "memory.detail.empty.title", defaultValue: "Select a Memory",
+        table: "Localizable", bundle: MobileL10n.bundle),
+      message: String(
+        localized: "memory.detail.empty.description",
+        defaultValue: "Choose a memory to read it.", table: "Localizable",
+        bundle: MobileL10n.bundle))
+    .detailPlaceholder()
   }
 
   private var memorySelection: Binding<MemoryEntry.ID?> {
@@ -290,7 +287,7 @@ public struct MobileStoreMemoryView: View {
   }
 
   private func toggleBatchSelection() {
-    lorvexAnimated(.snappy) {
+    lorvexAnimated(LorvexDesign.Motion.standard) {
       isBatchSelecting.toggle()
       if !isBatchSelecting {
         batchSelectedMemoryKeys.removeAll()
@@ -310,7 +307,7 @@ public struct MobileStoreMemoryView: View {
     let validKeys = Set(allMemoryKeys)
     batchSelectedMemoryKeys.formIntersection(validKeys)
     if allMemoryEntries.isEmpty {
-      lorvexAnimated(.snappy) {
+      lorvexAnimated(LorvexDesign.Motion.standard) {
         isBatchSelecting = false
       }
     }
@@ -319,7 +316,7 @@ public struct MobileStoreMemoryView: View {
   private func deleteSelectedMemory() async {
     guard await store.deleteMemoryEntries(selectedMemoryEntries) else { return }
     batchSelectedMemoryKeys.removeAll()
-    lorvexAnimated(.snappy) {
+    lorvexAnimated(LorvexDesign.Motion.standard) {
       isBatchSelecting = false
     }
   }

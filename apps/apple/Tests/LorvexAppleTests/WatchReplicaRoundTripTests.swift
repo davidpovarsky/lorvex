@@ -40,6 +40,41 @@ struct WatchReplicaRoundTripTests {
     #expect(decoded.workspaceInstanceID == envelope.workspaceInstanceID)
   }
 
+  @Test @MainActor func localReplyMatchesTheMirroredBytesWithoutStartingCloudSync() async throws {
+    let core = try await makeSeededInMemoryCore()
+    let tracked = StubCoreService(preview: core)
+    let sync = TestCloudSync(store: core)
+    let recorder = RecordingReplicaPublisher()
+    let mirror = WatchSnapshotReplicaMirror(commandService: core, publisher: recorder)
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let publisher = MobileFileWidgetSnapshotPublisher(
+      snapshotURL: url.appendingPathComponent("widget_snapshot.json"),
+      reloadTrigger: .init(reload: {}),
+      mirror: { await mirror.publish(snapshot: $0) })
+    let store = MobileStore(
+      core: tracked, widgetSnapshotPublisher: publisher, cloudSyncMode: .live,
+      cloudSyncController: sync.controller)
+
+    let data = try await store.watchReplicaReply(commandService: core)
+    let pushed = try #require(recorder.envelopes.last)
+    #expect(data == (try pushed.wireData()))
+    let (_, decoded) = try LorvexWatchReplicaFile.decode(data)
+    let first = try #require(decoded.tasks.first)
+    _ = try await core.completeTask(id: first.id)
+    let refreshed = try await store.watchReplicaReply(commandService: core)
+    let (_, next) = try LorvexWatchReplicaFile.decode(refreshed)
+    #expect(!next.tasks.contains { $0.id == first.id })
+    #expect(next.localChangeSequence > decoded.localChangeSequence)
+    #expect(tracked.loadTodayCallCount == 0)
+    #expect(sync.engines.latest == nil)
+    // A workspace switch between capture and reply must never return the old bytes.
+    let replacement = try SwiftLorvexCoreService.inMemory()
+    await #expect(throws: WatchReplicaSnapshotProjectionError.invalidSemanticField("workspace_instance_id")) {
+      try await store.watchReplicaReply(commandService: replacement)
+    }
+  }
+
   @Test func theWatchAcceptsAnIDSpelledInEitherCase() throws {
     let lower = "ce454839-1a2b-4c3d-8e9f-0123456789ab"
     let snapshot = WidgetSnapshot(
@@ -49,6 +84,81 @@ struct WatchReplicaRoundTripTests {
     let envelope = try LorvexWatchReplicaEnvelope(
       workspaceInstanceID: lower, snapshotData: JSONEncoder().encode(snapshot))
     #expect(throws: Never.self) { try LorvexWatchReplicaFile.decode(try envelope.wireData()) }
+  }
+
+  @Test @MainActor func delayedReplicasAndAcknowledgementsKeepCheckInProgress() async throws {
+    let core = try makeInMemoryCore()
+    let habit = try await core.createHabit(name: "Drink water", cue: nil, targetCount: 3)
+    let workspace = try await core.currentWatchWorkspaceInstanceID()
+    let now = Date()
+    let created = LorvexDateFormatters.iso8601Fractional.string(from: now.addingTimeInterval(-30))
+    let otherWatch = try LorvexWatchCommand(
+      sourceInstallID: UUID().uuidString.lowercased(), workspaceInstanceID: workspace,
+      sequence: 42, commandID: UUID().uuidString.lowercased(), createdAt: created,
+      mutation: .captureTask(title: "Captured on another Watch"))
+    #expect(await core.applyWatchCommand(otherWatch).outcome == .applied)
+    let firstSource = try await core.loadWidgetSnapshotSource(date: nil)
+    #expect(firstSource.watchTerminalSequences == [otherWatch.sourceInstallID: 42])
+    let directory = FileManager.default.temporaryDirectory
+      .appendingPathComponent("watch-ack-boundary-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let journalURL = directory.appendingPathComponent("commands.json")
+    let journal = try LorvexWatchCommandJournal(fileURL: journalURL)
+    let mutation = LorvexWatchMutation.completeHabit(id: habit.id, date: firstSource.logicalDay)
+    let first = try await journal.enqueue(mutation: mutation, workspaceInstanceID: workspace, createdAt: created)
+    let second = try await journal.enqueue(mutation: mutation, workspaceInstanceID: workspace, createdAt: created)
+
+    let replicaURL = directory.appendingPathComponent("watch_replica_v1.json")
+    let watch = LorvexWatchStore(snapshotURL: replicaURL, now: { now }, mutationForwarder: SilentForwarder())
+    watch.updateDeliveryStatus(await journal.deliveryStatus())
+    let publisher = WidgetSnapshotPublisher(destination: .init(snapshotURL: nil, reload: {}))
+    func deliver(_ source: WidgetSnapshotSource) async throws {
+      let snapshot = try await publisher.publish(source: source)
+      let envelope = try await WatchSnapshotReplicaMirror.envelope(for: snapshot, commandService: core)
+      try envelope.wireData().write(to: replicaURL, options: .atomic)
+      // Even an old phone snapshot can arrive after the watch queued both taps.
+      try FileManager.default.setAttributes([.modificationDate: now], ofItemAtPath: replicaURL.path)
+      await watch.refresh()
+    }
+
+    try await deliver(firstSource)
+    #expect(watch.habits.first?.completedToday == 2)
+
+    let firstAck = await core.applyWatchCommand(try first.wireCommand())
+    #expect(firstAck.outcome == .applied)
+    #expect(try await journal.applyAcknowledgement(firstAck, retryAt: .distantFuture) == .applied)
+    let restartedJournal = try LorvexWatchCommandJournal(fileURL: journalURL)
+    let statusAfterAck = await restartedJournal.deliveryStatus()
+    #expect(statusAfterAck.pendingCommands.map(\.id) == [second.id])
+    let restartedWatch = LorvexWatchStore(snapshotURL: replicaURL, now: { now }, mutationForwarder: SilentForwarder())
+    await restartedWatch.refresh()
+    await restartedWatch.receiveDeliveryStatus(statusAfterAck)
+    #expect(restartedWatch.habits.first?.completedToday == 2)
+    await watch.receiveDeliveryStatus(statusAfterAck)
+    await watch.refresh()
+    #expect(watch.habits.first?.completedToday == 2)
+
+    let firstAppliedSource = try await core.loadWidgetSnapshotSource(date: nil)
+    try await deliver(firstAppliedSource)
+    #expect(watch.habits.first?.completedToday == 2)
+    #expect(try await restartedJournal.reconcileReplica(
+      workspace, terminalSequences: firstAppliedSource.watchTerminalSequences))
+    #expect(await restartedJournal.deliveryStatus().appliedCommands.isEmpty)
+    watch.updateDeliveryStatus(await restartedJournal.deliveryStatus())
+
+    let secondAck = await core.applyWatchCommand(try second.wireCommand())
+    #expect(secondAck.outcome == .applied)
+    let allAppliedSource = try await core.loadWidgetSnapshotSource(date: nil)
+    try await deliver(allAppliedSource)
+    #expect(watch.habits.first?.completedToday == 2)
+    #expect(try await restartedJournal.applyAcknowledgement(secondAck, retryAt: .distantFuture) == .applied)
+    watch.updateDeliveryStatus(await restartedJournal.deliveryStatus())
+    await watch.refresh()
+    #expect(watch.habits.first?.completedToday == 2)
+    #expect(try await restartedJournal.reconcileReplica(
+      workspace, terminalSequences: allAppliedSource.watchTerminalSequences))
+    #expect(await restartedJournal.deliveryStatus() == .empty)
   }
 
   /// A task completed on the wrist stays gone across the refresh every wrist

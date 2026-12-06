@@ -5,6 +5,8 @@ from pathlib import Path
 import re
 import sys
 
+from documentation_index import index_errors
+from documented_platform_floors import supported_system_errors
 from expected_mcp_tools import EXPECTED_MCP_TOOLS
 
 
@@ -95,7 +97,7 @@ CHECKS = {
             "local builds fall back to preview data when no App Group",
         ],
         "required": [
-            "A Swift-native MCP host built on the official",
+            "A Swift-native MCP host that speaks both the `initialize` handshake",
             "App Intents / Shortcuts / Siri",
             "widget, and MCP surfaces all consume it",
         ],
@@ -135,7 +137,7 @@ CHECKS = {
             "script/verify_core_service_coverage.py",
             "fall through to an `unsupportedServiceOperation` default",
             "Hotspot checks (`script/verify_hotspots.py`)",
-            "current 800-line cap",
+            "[file-size verifier](../script/verify_hotspots.py)",
             "Python verification script compilation and unit tests, including MCP client config validation",
             "build matrix validation, system entrypoint drift checks",
             "shared quality gate metadata",
@@ -357,7 +359,8 @@ def mcp_tool_count_doc_failures(document_texts: dict[Path, str]) -> list[str]:
 
 
 def main() -> int:
-    errors: list[str] = []
+    errors = supported_system_errors(REPO_ROOT)
+    errors.extend(index_errors(REPO_ROOT / "docs"))
 
     for path, checks in CHECKS.items():
         text = path.read_text(encoding="utf-8")

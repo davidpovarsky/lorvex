@@ -276,12 +276,23 @@ class NotaryEvidenceTests(unittest.TestCase):
             artifact.write_bytes(b"fixture")
             prefix = root / "evidence" / "dmg-notary"
 
-            run_notary_submission(
-                artifact, "LorvexNotary", prefix, runner=runner
-            )
+            auth = [
+                "--key", str(root / "Fixture key.p8"),
+                "--key-id", "fixture",
+                "--issuer", "fixture-issuer",
+            ]
+            run_notary_submission(artifact, auth, prefix, runner=runner)
 
-            self.assertEqual(calls[0][2], "submit")
-            self.assertEqual(calls[1][2], "log")
+            self.assertEqual(
+                calls,
+                [
+                    [
+                        "xcrun", "notarytool", "submit", str(artifact), *auth,
+                        "--wait", "--output-format", "json",
+                    ],
+                    ["xcrun", "notarytool", "log", "submission-1", *auth],
+                ],
+            )
             self.assertEqual(
                 json.loads((prefix.parent / "dmg-notary-submit.json").read_text())["status"],
                 "Accepted",
@@ -325,7 +336,7 @@ class NotaryEvidenceTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "not accepted"):
                 run_notary_submission(
                     artifact,
-                    "LorvexNotary",
+                    ["--keychain-profile", "LorvexNotary"],
                     prefix,
                     runner=runner,
                 )
@@ -375,7 +386,7 @@ class NotaryEvidenceTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "not accepted"):
                 run_notary_submission(
                     artifact,
-                    "LorvexNotary",
+                    ["--keychain-profile", "LorvexNotary"],
                     prefix,
                     runner=runner,
                 )
@@ -401,7 +412,8 @@ class ProductionDMGScriptContractTests(unittest.TestCase):
             "require_schema_freeze_armed",
             "status --porcelain --untracked-files=all",
             "LORVEX_BUILD_CONFIGURATION=release",
-            "CODE_SIGN_IDENTITY=- ./script/build_and_run.sh --stage-only",
+            'CODE_SIGN_IDENTITY=- ./script/build_and_run.sh --stage-only "$WORK_DIR"',
+            'STAGED_APP="$WORK_DIR/$APP_NAME.app"',
             "SIGN_TIMESTAMP=secure",
             "LorvexAppleCloudKitAppStore.entitlements",
             "verify_developer_id_provisioning.py",
@@ -714,6 +726,8 @@ class ProductionDMGScriptContractTests(unittest.TestCase):
                 [
                     sys.executable,
                     str(EVIDENCE_GENERATOR),
+                    "--source-commit",
+                    "a" * 40,
                     "--dmg",
                     str(dmg),
                     "--app",
@@ -732,6 +746,7 @@ class ProductionDMGScriptContractTests(unittest.TestCase):
             checksum = dmg.with_name(f"{dmg.name}.sha256").read_text()
             self.assertEqual(checksum, f"{sha256_file(dmg)}  {dmg.name}\n")
             manifest = json.loads((evidence / "release-evidence.json").read_text())
+            self.assertEqual(manifest["gitCommit"], "a" * 40)
             self.assertEqual(manifest["channel"], "developer-id-notarized-dmg")
             self.assertEqual(manifest["artifact"]["sha256"], sha256_file(dmg))
             self.assertEqual(manifest["build"], metadata["BUILD_VERSION"])
@@ -747,6 +762,8 @@ class ProductionDMGScriptContractTests(unittest.TestCase):
                 [
                     sys.executable,
                     str(EVIDENCE_GENERATOR),
+                    "--source-commit",
+                    "a" * 40,
                     "--dmg",
                     str(dmg),
                     "--app",

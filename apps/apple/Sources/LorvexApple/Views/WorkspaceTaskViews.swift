@@ -72,7 +72,7 @@ struct WorkspaceTaskDisclosureHeader: View {
   let accessibilityIdentifier: String
 
   private func toggle() {
-    lorvexAnimated(.snappy(duration: 0.16)) {
+    lorvexAnimated(LorvexDesign.Motion.quick) {
       isExpanded.toggle()
     }
   }
@@ -198,7 +198,7 @@ struct WorkspaceTaskContextMenu: View {
         systemImage: "eye.slash"
       )
     }
-    .disabled(task.status.isResolved)
+    .disabled(!task.status.canSnooze)
     .accessibilityIdentifier("task.snooze.\(task.id)")
 
     Button {

@@ -6,20 +6,20 @@ import LorvexStore
 import LorvexWorkflow
 
 extension SwiftLorvexCoreService: LorvexWidgetSnapshotSourceServicing {
-  /// Captures every database-backed widget input under one immediate
-  /// transaction and one managed-storage shared cutover lease. The transaction
-  /// seeds/reads workspace identity, so the returned generation, workspace,
+  /// Captures every database-backed widget input under one snapshot
+  /// transaction and one managed-storage shared cutover lease. The snapshot
+  /// includes workspace identity, so the returned generation, workspace,
   /// sequence, rows, counts, briefing, task times, and calendar events all
   /// describe the same physical store revision.
   public func loadWidgetSnapshotSource(date: String?) async throws -> WidgetSnapshotSource {
-    try withWatchCommandMaintenanceWrite { db in
+    try readWorkspaceSnapshot { db, workspaceID in
       // Capture the logical day only after entering the SQLite transaction.
       // Production passes nil so the persisted product timezone, not the host
       // device timezone, owns the boundary and no caller-to-await midnight race
       // can mix two days.
       let logicalDay = try date ?? WorkflowTimezone.todayYmdForConn(db)
       let timezone = try WorkflowTimezone.anchoredTimezoneName(db)
-      let today = try Self.loadTodaySnapshot(db, logicalDay: logicalDay)
+      let today = try Self.loadTodaySnapshot(db, logicalDay: logicalDay, workspaceInstanceID: workspaceID)
       Self.afterWidgetTodayReadForTesting?()
 
       let habits = try Self.loadHabitsSnapshot(db, date: logicalDay)
@@ -42,7 +42,10 @@ extension SwiftLorvexCoreService: LorvexWidgetSnapshotSourceServicing {
         habits: habits,
         lists: lists,
         stats: stats,
-        events: events)
+        events: events,
+        watchTerminalSequences: try WatchCommandLedger.terminalSequences(
+          db, workspaceInstanceID: workspaceID.lowercased(),
+          limit: LorvexWatchReplicaEnvelope.maximumCommandStreams))
     }
   }
 
@@ -61,13 +64,18 @@ extension SwiftLorvexCoreService: LorvexWidgetSnapshotSourceServicing {
             plannedDate: row.plannedDate.flatMap(Self.storedDay))
         }
       }
-    let completed = try Self.enrich(
-      db,
-      rows: TaskRepo.Read.getCompletedTasks(
-        db, startUtc: completionWindow.startUtc, endUtc: completionWindow.endUtc))
+    let completed = try TaskRepo.Read.getCompletedTaskListCounts(
+      db, startUtc: completionWindow.startUtc, endUtc: completionWindow.endUtc)
+    var completedTodayCount = 0
+    var completedTodayCountsByList: [LorvexList.ID: Int] = [:]
+    for row in completed {
+      completedTodayCount += row.count
+      completedTodayCountsByList[row.listId, default: 0] += row.count
+    }
     return WidgetStatsSource(
       actionableTasks: actionable,
-      completedTodayTasks: completed)
+      completedTodayCount: completedTodayCount,
+      completedTodayCountsByList: completedTodayCountsByList)
   }
 
   /// A stored `YYYY-MM-DD` day as the UTC midnight ``LorvexTask`` dates use,

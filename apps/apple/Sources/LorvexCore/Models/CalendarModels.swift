@@ -16,6 +16,17 @@ public struct CalendarTimelineWindow: Equatable, Sendable {
   }
 }
 
+/// The stable event identity and title carried by the system search index.
+public struct CalendarSearchIndexEntry: Equatable, Sendable {
+  public let eventID: String
+  public let title: String
+
+  public init(eventID: String, title: String) {
+    self.eventID = eventID
+    self.title = title
+  }
+}
+
 public struct CalendarTimelineSnapshot: Equatable, Sendable {
   public var from: String
   public var to: String
@@ -24,6 +35,7 @@ public struct CalendarTimelineSnapshot: Equatable, Sendable {
   public var nextOffset: Int?
   /// The display timezone used for both the inclusive day bounds and timed rows.
   public var timezone: String?
+  public var eventKitCache: EventKitCacheCoverage
 
   public init(
     from: String,
@@ -31,7 +43,8 @@ public struct CalendarTimelineSnapshot: Equatable, Sendable {
     events: [CalendarTimelineEvent],
     truncated: Bool,
     nextOffset: Int?,
-    timezone: String? = nil
+    timezone: String? = nil,
+    eventKitCache: EventKitCacheCoverage = .init(status: .unavailable)
   ) {
     self.from = from
     self.to = to
@@ -39,6 +52,7 @@ public struct CalendarTimelineSnapshot: Equatable, Sendable {
     self.truncated = truncated
     self.nextOffset = nextOffset
     self.timezone = timezone
+    self.eventKitCache = eventKitCache
   }
 }
 
@@ -323,6 +337,9 @@ public struct ScopedCalendarEventEditResult: Sendable {
   /// layers use these ids to remove their corresponding one-off artifacts only
   /// after any surviving/replacement series has been written successfully.
   public var invalidatedReplacementEventIDs: [String]
+  /// The pre-edit local start day by replacement ID, for locating each mirror.
+  public var invalidatedReplacementEventDays: [String: String]
+  public var previousSeriesStartDay: String?
   public var noop: Bool
 
   public init(
@@ -330,12 +347,17 @@ public struct ScopedCalendarEventEditResult: Sendable {
     originalEvent: CalendarTimelineEvent? = nil,
     replacementEvent: CalendarTimelineEvent? = nil,
     invalidatedReplacementEventIDs: [String] = [],
+    invalidatedReplacementEventDays: [String: String] = [:],
+    previousSeriesStartDay: String? = nil,
     noop: Bool = false
   ) {
     self.seriesID = seriesID
     self.originalEvent = originalEvent
     self.replacementEvent = replacementEvent
-    self.invalidatedReplacementEventIDs = invalidatedReplacementEventIDs
+    self.invalidatedReplacementEventIDs = invalidatedReplacementEventIDs.isEmpty
+      ? invalidatedReplacementEventDays.keys.sorted() : invalidatedReplacementEventIDs
+    self.invalidatedReplacementEventDays = invalidatedReplacementEventDays
+    self.previousSeriesStartDay = previousSeriesStartDay
     self.noop = noop
   }
 }
@@ -346,17 +368,25 @@ public struct ScopedCalendarEventDeleteResult: Sendable {
   public var event: CalendarTimelineEvent?
   /// Materialized replacement-decision rows made obsolete by the delete scope.
   public var invalidatedReplacementEventIDs: [String]
+  /// The pre-delete local start day by replacement ID, for locating each mirror.
+  public var invalidatedReplacementEventDays: [String: String]
+  public var previousSeriesStartDay: String?
   public var noop: Bool
 
   public init(
     seriesID: String? = nil,
     event: CalendarTimelineEvent? = nil,
     invalidatedReplacementEventIDs: [String] = [],
+    invalidatedReplacementEventDays: [String: String] = [:],
+    previousSeriesStartDay: String? = nil,
     noop: Bool = false
   ) {
     self.seriesID = seriesID
     self.event = event
-    self.invalidatedReplacementEventIDs = invalidatedReplacementEventIDs
+    self.invalidatedReplacementEventIDs = invalidatedReplacementEventIDs.isEmpty
+      ? invalidatedReplacementEventDays.keys.sorted() : invalidatedReplacementEventIDs
+    self.invalidatedReplacementEventDays = invalidatedReplacementEventDays
+    self.previousSeriesStartDay = previousSeriesStartDay
     self.noop = noop
   }
 }

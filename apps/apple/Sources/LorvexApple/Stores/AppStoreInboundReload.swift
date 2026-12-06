@@ -15,8 +15,8 @@ extension AppStore {
   ///   `performLocalRefresh`, whose full reload owns the clear-on-failure
   ///   semantics.
   /// - **No re-entrant cycle.** It runs INSIDE `runCloudSyncCycle`, so it must
-  ///   not itself run or await one (it republishes the widget via
-  ///   `publishWidgetSnapshot` only).
+  ///   not itself run or await one; it republishes the widget, and the badge
+  ///   with it, without starting a sync pass.
   /// - **Single-flight task reload.** Task reloads route through
   ///   `reloadTaskWorkspaceIfLoaded()`, preserving the workspace's coalescing
   ///   guard so a concurrent local mutation's awaited reload still wins.
@@ -53,8 +53,12 @@ extension AppStore {
       case .tasks:
         await reloadTaskWorkspaceIfLoaded()
       case .lists:
-        if let loaded = try? await core.loadLists() { lists = loaded }
-        if let loaded = try? await core.loadArchivedLists() { archivedLists = loaded }
+        let scopeAtRead = taskWorkspaceListScopeID
+        let active = try? await core.loadLists()
+        let archived = try? await core.loadArchivedLists()
+        if let active { lists = active }
+        if let archived { archivedLists = archived }
+        reconcileTaskWorkspaceListScope(scopeAtRead, active: active, archived: archived)
         // An archived list stays a valid selection; reconcile against active +
         // archived before falling back to the first active list.
         let knownListIDs = (lists?.lists ?? []).map(\.id) + orderedArchivedLists.map(\.id)
@@ -67,19 +71,20 @@ extension AppStore {
         // Reload whatever window is on screen at its own span (day/week/month).
         try? await refreshCurrentCalendarTimeline()
       case .reviews:
-        // Preserve an in-progress daily-review draft: only adopt freshly-loaded
-        // values when the editor has no unsaved edits, mirroring `performLocalRefresh`.
+        // Merge fresh values into the untouched fields of the daily-review draft.
         let reviewDate = dailyReviewEditorDate
+        let reviewBeforeRead = dailyReview
         // do/catch, not `try?`: the read returns an optional whose `nil` is a
         // legitimate remote CLEAR that must be reflected. `try?` would fold that
         // nil into the failure case and keep a stale review. Only a thrown read
         // error keeps the old value.
         do {
-          adoptLoadedDailyReview(try await core.loadDailyReview(date: reviewDate), readFor: reviewDate)
+          let loaded = try await core.loadDailyReview(date: reviewDate)
+          if DailyReviewEntry.canAdoptRead(loaded, over: dailyReview, startedFrom: reviewBeforeRead) {
+            adoptLoadedDailyReview(loaded, readFor: reviewDate)
+          }
         } catch {}
-        if let loaded = try? await core.getWeeklyReviewSnapshot(weekOf: weeklyReviewAnchor) {
-          weeklyReview = loaded
-        }
+        await reloadViewedWeekActivity()
         let evidenceDate = selectedReviewDate
         if let loaded = try? await core.loadDaySummary(date: evidenceDate) {
           adoptDayReviewEvidence(loaded, readFor: evidenceDate)
@@ -115,10 +120,11 @@ extension AppStore {
     if InboundReloadScope.recomputesReminders(domains) {
       await rescheduleReminders()
     }
+    // The badge's domains are a subset of the widget's, so a reload that
+    // recounts the badge also republishes the widget and shares its read.
     if InboundReloadScope.recomputesBadge(domains) {
-      await updateBadge()
-    }
-    if InboundReloadScope.republishesWidget(domains) {
+      await publishWidgetSnapshotAndUpdateBadge()
+    } else if InboundReloadScope.republishesWidget(domains) {
       try? await publishWidgetSnapshot()
     }
     // A clean inspector adopts changed peer fields. Re-evaluate dirtiness after

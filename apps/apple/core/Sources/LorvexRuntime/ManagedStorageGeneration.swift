@@ -128,6 +128,7 @@ public enum ManagedStorageGeneration {
   public static func resetDatabase(
     atPath databasePath: String,
     relatedSidecarPaths: [String] = [],
+    finalSidecarPaths: () throws -> [String] = { [] },
     lockConfiguration: ManagedStorageLock.LockConfiguration = .init()
   ) throws -> Int {
     let fm = FileManager.default
@@ -143,7 +144,7 @@ public enum ManagedStorageGeneration {
       throw ResetError.lockUnavailable("the lock file could not be created")
     }
     defer { lock.release() }
-    guard ManagedStorageLock.acquire(lock, mode: .exclusive, configuration: lockConfiguration)
+    guard try ManagedStorageLock.acquire(lock, mode: .exclusive, configuration: lockConfiguration)
     else {
       throw ResetError.lockUnavailable("held by another process")
     }
@@ -180,6 +181,16 @@ public enum ManagedStorageGeneration {
     }
     if fm.fileExists(atPath: databasePath) {
       try fm.removeItem(atPath: databasePath)
+    }
+    // Keep quarantine recovery state available until every active SQLite file
+    // is gone. An interrupted reset before then must still be able to tell
+    // which archive an outstanding WAL belongs to.
+    for sidecarPath in try finalSidecarPaths() {
+      do {
+        try fm.removeItem(atPath: sidecarPath)
+      } catch let error as CocoaError where error.code == .fileNoSuchFile {
+        continue
+      }
     }
     return next
   }
@@ -232,7 +243,7 @@ public enum ManagedStorageGeneration {
       throw ResetError.lockUnavailable("the lock file could not be created")
     }
     defer { lock.release() }
-    guard ManagedStorageLock.acquire(lock, mode: .shared, configuration: lockConfiguration) else {
+    guard try ManagedStorageLock.acquire(lock, mode: .shared, configuration: lockConfiguration) else {
       throw ResetError.lockUnavailable("held exclusively by a factory reset")
     }
     return try body()
@@ -295,7 +306,7 @@ public enum ManagedStorageGeneration {
       throw ResetError.lockUnavailable("the lock file could not be created")
     }
     defer { lock.release() }
-    guard ManagedStorageLock.acquire(lock, mode: .exclusive, configuration: lockConfiguration)
+    guard try ManagedStorageLock.acquire(lock, mode: .exclusive, configuration: lockConfiguration)
     else {
       throw ResetError.lockUnavailable("held by another storage-lifecycle operation")
     }

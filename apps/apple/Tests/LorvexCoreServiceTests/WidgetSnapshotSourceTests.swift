@@ -19,7 +19,9 @@ final class WidgetSnapshotSourceTests: XCTestCase {
     XCTAssertEqual(completion.changedIDs.count, 501)
     let completedStats = try await service.loadWidgetStatsSource()
     XCTAssertEqual(completedStats.actionableTasks.count, 0)
-    XCTAssertEqual(completedStats.completedTodayTasks.count, 501)
+    XCTAssertEqual(completedStats.completedTodayCount, 501)
+    let doneTasks = try await service.loadCompletedTodayTasks()
+    XCTAssertEqual(Set(doneTasks.map(\.id)), Set(ids))
   }
 
   /// The stats read only the columns the counts need; what they read must match the full task.
@@ -47,12 +49,16 @@ final class WidgetSnapshotSourceTests: XCTestCase {
   func testCompletedTodayUsesExactProductTimezoneSpringForwardWindow() async throws {
     let service = try SwiftLorvexCoreService.inMemory()
     _ = try await service.setPreference(key: "timezone", value: "America/Los_Angeles")
+    let list = try await service.createList(name: "Work", description: nil)
     let tasks = try await service.batchCreateTasks([
-      TaskCreateDraft(title: "Immediately before product day"),
-      TaskCreateDraft(title: "At inclusive product-day start"),
-      TaskCreateDraft(title: "At exclusive product-day end"),
+      TaskCreateDraft(title: "Immediately before product day", listID: list.id),
+      TaskCreateDraft(title: "At inclusive product-day start", listID: list.id),
+      TaskCreateDraft(title: "At exclusive product-day end", listID: list.id),
+      TaskCreateDraft(title: "Inbox completion"),
+      TaskCreateDraft(title: "Trashed completion", listID: list.id),
     ])
     _ = try await service.batchCompleteTasks(ids: tasks.map(\.id))
+    _ = try await service.archiveTask(id: tasks[4].id)
 
     // 2026-03-08 is the 23-hour spring-forward day in Los Angeles. Its exact
     // UTC interval is [08:00Z, 07:00Z next day); pin both boundaries so a
@@ -67,12 +73,16 @@ final class WidgetSnapshotSourceTests: XCTestCase {
       try db.execute(
         sql: "UPDATE tasks SET completed_at = ? WHERE id = ?",
         arguments: ["2026-03-09T07:00:00.000Z", tasks[2].id])
+      try db.execute(
+        sql: "UPDATE tasks SET completed_at = ? WHERE id IN (?, ?)",
+        arguments: ["2026-03-09T06:59:59.999Z", tasks[3].id, tasks[4].id])
     }
 
     let source = try await service.loadWidgetSnapshotSource(date: "2026-03-08")
     XCTAssertEqual(source.timezone, "America/Los_Angeles")
-    let completedIDs = Set(try XCTUnwrap(source.stats).completedTodayTasks.map(\.id))
-    XCTAssertEqual(completedIDs, Set([tasks[1].id]))
+    let stats = try XCTUnwrap(source.stats)
+    XCTAssertEqual(stats.completedTodayCount, 2)
+    XCTAssertEqual(stats.completedTodayCountsByList, [list.id: 1, LorvexListNaming.inboxID: 1])
   }
 
   func testRequestedLogicalDayAnchorsTodayAndEveryWidgetSubdomain() async throws {
@@ -119,6 +129,30 @@ final class WidgetSnapshotSourceTests: XCTestCase {
       "production source should use the persisted product timezone, not the caller's system day")
   }
 
+  func testTodayAndWidgetCanReadWhileAnotherConnectionOwnsTheWriter() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let path = directory.appendingPathComponent("lorvex.sqlite").path
+    let source = SwiftLorvexCoreService(databasePath: path, schemaSQL: try schemaSQL())
+    _ = try await source.createList(name: "Visible during sync", description: nil)
+    let before = try await source.loadToday()
+    var config = Configuration()
+    config.allowsUnsafeTransactions = true
+    let peer = try DatabaseQueue(path: path, configuration: config)
+
+    // Reserve SQLite's writer until both projections return. A reader that
+    // still requests a write transaction fails with SQLITE_BUSY.
+    try await peer.writeWithoutTransaction { try $0.execute(sql: "BEGIN IMMEDIATE") }
+    let today = try await source.loadToday()
+    let widget = try await source.loadWidgetSnapshotSource(date: nil)
+    try await peer.writeWithoutTransaction { try $0.execute(sql: "ROLLBACK") }
+
+    XCTAssertEqual(today.workspaceInstanceID, before.workspaceInstanceID)
+    XCTAssertEqual(widget.today, today)
+    XCTAssertTrue(widget.lists?.lists.contains { $0.name == "Visible during sync" } == true)
+  }
+
   func testAllWidgetProjectionInputsComeFromOneSQLiteSnapshot() async throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
       "lorvex-widget-source-\(UUID().uuidString)", isDirectory: true)
@@ -130,32 +164,25 @@ final class WidgetSnapshotSourceTests: XCTestCase {
     let peer = SwiftLorvexCoreService(databasePath: databasePath, schemaSQL: schema)
     _ = try await source.createList(name: "Before snapshot", description: nil)
 
+    _ = try await source.loadToday()
+    _ = try await peer.loadToday()
+
     let afterTodayRead = expectation(description: "widget source read Today")
     let continueProjection = DispatchSemaphore(value: 0)
-    let sourceTask = Task {
+    // Pause between the Today and list reads while another connection commits.
+    let sourceTask = Task(executorPreference: SerialQueueTaskExecutor()) {
       try await SwiftLorvexCoreService.$afterWidgetTodayReadForTesting.withValue({
         afterTodayRead.fulfill()
-        _ = continueProjection.wait(timeout: .now() + 5)
+        XCTAssertEqual(continueProjection.wait(timeout: .now() + 15), .success)
       }) {
         try await source.loadWidgetSnapshotSource(date: "2026-05-23")
       }
     }
 
     await fulfillment(of: [afterTodayRead], timeout: 5)
-    let peerState = WidgetSourceOperationState()
-    let peerTask = Task.detached {
-      peerState.markStarted()
-      defer { peerState.markCompleted() }
-      return try await peer.createList(name: "Committed during projection", description: nil)
-    }
-    XCTAssertTrue(peerState.waitUntilStarted())
-    XCTAssertFalse(
-      peerState.waitUntilCompleted(timeout: 0.2),
-      "a peer write committed while the widget projection transaction was paused")
-
+    let committed = try await peer.createList(name: "Committed during projection", description: nil)
     continueProjection.signal()
     let projected = try await sourceTask.value
-    let committed = try await peerTask.value
 
     XCTAssertEqual(projected.logicalDay, "2026-05-23")
     XCTAssertFalse(projected.lists?.lists.contains { $0.id == committed.id } == true)
@@ -173,43 +200,5 @@ final class WidgetSnapshotSourceTests: XCTestCase {
       .deletingLastPathComponent()
       .appendingPathComponent("schema/schema.sql")
     return try String(contentsOf: schemaURL, encoding: .utf8)
-  }
-}
-
-private final class WidgetSourceOperationState: @unchecked Sendable {
-  private let condition = NSCondition()
-  private var started = false
-  private var completed = false
-
-  func markStarted() {
-    condition.lock()
-    started = true
-    condition.broadcast()
-    condition.unlock()
-  }
-
-  func markCompleted() {
-    condition.lock()
-    completed = true
-    condition.broadcast()
-    condition.unlock()
-  }
-
-  func waitUntilStarted(timeout: TimeInterval = 5) -> Bool {
-    wait(timeout: timeout) { started }
-  }
-
-  func waitUntilCompleted(timeout: TimeInterval) -> Bool {
-    wait(timeout: timeout) { completed }
-  }
-
-  private func wait(timeout: TimeInterval, predicate: () -> Bool) -> Bool {
-    condition.lock()
-    defer { condition.unlock() }
-    let deadline = Date().addingTimeInterval(timeout)
-    while !predicate() {
-      guard condition.wait(until: deadline) else { break }
-    }
-    return predicate()
   }
 }

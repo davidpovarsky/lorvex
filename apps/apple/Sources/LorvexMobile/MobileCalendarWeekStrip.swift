@@ -17,7 +17,7 @@ struct MobileCalendarWeekStrip: View {
         Button {
           selectDay(day)
         } label: {
-          VStack(spacing: 3) {
+          VStack(spacing: LorvexDesign.Spacing.xxs) {
             Text(weekdaySymbol(day))
               .font(LorvexDesign.Typography.tertiaryText)
               .foregroundStyle(.secondary)
@@ -47,8 +47,8 @@ struct MobileCalendarWeekStrip: View {
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
       }
     }
-    .padding(.horizontal, 8)
-    .padding(.vertical, 6)
+    .padding(.horizontal, LorvexDesign.Spacing.s)
+    .padding(.vertical, LorvexDesign.Spacing.sm)
   }
 
   private func isToday(_ date: Date) -> Bool { calendar.isDate(date, inSameDayAs: today) }
@@ -99,11 +99,16 @@ struct MobileCalendarWeekStripPager: View {
     // A horizontal scroll view takes every point of height it is offered; the
     // strip keeps its own.
     .fixedSize(horizontal: false, vertical: true)
+    // A scroll view draws its content out to the screen edge on its scroll
+    // axis, past a leading or trailing safe area. A week fills the width
+    // inside the safe area, so without the clip the next week shows beside
+    // the vertical bars on iPhone Duo's outer display.
+    .clipped()
     .scrollPosition(id: $scrolledWeek)
     .onAppear { scrolledWeek = visibleWeek }
     .onChange(of: visibleWeek) { _, week in
       guard scrolledWeek != week else { return }
-      lorvexAnimated(.snappy) { scrolledWeek = week }
+      lorvexAnimated(LorvexDesign.Motion.page) { scrolledWeek = week }
     }
     .onChange(of: scrolledWeek) { previous, week in
       // The first position, which the strip takes as it appears, is no swipe:

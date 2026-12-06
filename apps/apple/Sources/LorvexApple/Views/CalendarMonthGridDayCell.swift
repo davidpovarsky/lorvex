@@ -57,10 +57,6 @@ struct CalendarMonthGridDayCell: View {
   @Binding var isOverflowPresented: Bool
   let onShowOverflow: () -> Void
 
-  private var chips: (visible: [CalendarMonthGridEntry], overflowCount: Int) {
-    CalendarMonthGridModel.chips(for: day, maxVisible: maxVisibleChips)
-  }
-
   /// How many chips (the "+N" chip included) a cell `rowHeight` tall can stack
   /// under its day number without running into the row below; at least one.
   static func chipsFitting(in rowHeight: CGFloat) -> Int {
@@ -70,13 +66,14 @@ struct CalendarMonthGridDayCell: View {
   }
 
   var body: some View {
+    let chips = CalendarMonthGridModel.chips(for: day, maxVisible: maxVisibleChips)
     VStack(alignment: .leading, spacing: CalendarMonthGridDayCellMetrics.chipSpacing) {
       dayNumber
       ForEach(chips.visible) { entry in
         chipRow(entry)
       }
       if chips.overflowCount > 0 {
-        overflowChip
+        overflowChip(count: chips.overflowCount)
       }
       Spacer(minLength: 0)
     }
@@ -184,7 +181,7 @@ struct CalendarMonthGridDayCell: View {
   /// clock, as the week's all-day strip does for a task past its due day; a
   /// timed task's chip, like its week block, leaves it off.
   private func taskChip(title: String, time: String?, isDone: Bool, isOverdue: Bool) -> some View {
-    HStack(spacing: 2) {
+    HStack(spacing: LorvexDesign.Spacing.xxs) {
       LorvexCalendarStripLabel(title: title, time: time)
         .font(LorvexDesign.Typography.tertiaryText)
         .strikethrough(isDone)
@@ -198,8 +195,8 @@ struct CalendarMonthGridDayCell: View {
             String(localized: "task_detail.pill.overdue", defaultValue: "Overdue", table: "Localizable", bundle: LorvexL10n.bundle))
       }
     }
-      .padding(.horizontal, 4)
-      .padding(.vertical, 1)
+      .padding(.horizontal, LorvexDesign.Spacing.xs)
+      .padding(.vertical, LorvexDesign.Spacing.hairline)
       .frame(maxWidth: .infinity, alignment: .leading)
       .lorvexCalendarTaskSurface(
         isDone: isDone, cornerRadius: CalendarMonthGridDayCellMetrics.chipCornerRadius)
@@ -210,8 +207,8 @@ struct CalendarMonthGridDayCell: View {
   private func chip(title: String, time: String?, color: Color) -> some View {
     LorvexCalendarStripLabel(title: title, time: time)
       .font(LorvexDesign.Typography.tertiaryText)
-      .padding(.horizontal, 4)
-      .padding(.vertical, 1)
+      .padding(.horizontal, LorvexDesign.Spacing.xs)
+      .padding(.vertical, LorvexDesign.Spacing.hairline)
       .frame(maxWidth: .infinity, alignment: .leading)
       .background(color.opacity(0.18), in: RoundedRectangle(cornerRadius: CalendarMonthGridDayCellMetrics.chipCornerRadius))
       .overlay(alignment: .leading) {
@@ -222,12 +219,12 @@ struct CalendarMonthGridDayCell: View {
       }
   }
 
-  private var overflowChip: some View {
+  private func overflowChip(count: Int) -> some View {
     Button(action: onShowOverflow) {
-      Text(verbatim: "+" + chips.overflowCount.formatted(.number.locale(LorvexClockFormat.displayLocale)))
+      Text(verbatim: "+" + count.formatted(.number.locale(LorvexClockFormat.displayLocale)))
         .font(LorvexDesign.Typography.tertiaryText.weight(.semibold))
         .foregroundStyle(.secondary)
-        .padding(.horizontal, 4)
+        .padding(.horizontal, LorvexDesign.Spacing.xs)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
     .buttonStyle(.plain)
@@ -235,7 +232,7 @@ struct CalendarMonthGridDayCell: View {
     .accessibilityLabel(
       String(
         localized: "calendar.overflow.more_events.a11y",
-        defaultValue: "\(chips.overflowCount) more events",
+        defaultValue: "\(count) more events",
         table: "Localizable", bundle: LorvexL10n.bundle))
     .accessibilityIdentifier("calendar.month.day.\(day.dayKey).overflow")
   }

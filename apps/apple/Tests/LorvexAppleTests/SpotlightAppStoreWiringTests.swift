@@ -25,7 +25,7 @@ actor RecordingContentSearchIndexer: ContentSearchIndexing {
     reviewIndexCallCount += 1
   }
 
-  func replaceIndexedCalendarEvents(_ events: [CalendarTimelineEvent]) async throws {
+  func replaceIndexedCalendarEvents(_ events: [CalendarSearchIndexEntry]) async throws {
     indexedCalendarEventIDs = events.map(\.eventID)
     indexedCalendarEventTitles = Dictionary(
       uniqueKeysWithValues: events.map { ($0.eventID, $0.title) })
@@ -44,7 +44,7 @@ actor FailingTaskSearchIndexer: TaskSearchIndexing {
     var errorDescription: String? { "task spotlight failed" }
   }
 
-  func replaceIndexedTasks(_ tasks: [LorvexTask]) async throws {
+  func replaceIndexedTasks(_ tasks: [TaskSearchIndexEntry]) async throws {
     throw Failure()
   }
 }
@@ -58,7 +58,7 @@ actor FailingCalendarContentSearchIndexer: ContentSearchIndexing {
   func replaceIndexedHabits(_ habits: [LorvexHabit]) async throws {}
   func replaceIndexedDailyReview(_ review: DailyReviewEntry?) async throws {}
 
-  func replaceIndexedCalendarEvents(_ events: [CalendarTimelineEvent]) async throws {
+  func replaceIndexedCalendarEvents(_ events: [CalendarSearchIndexEntry]) async throws {
     throw Failure()
   }
 }
@@ -116,10 +116,13 @@ func appStoreIndexesDailyReviewOnRefresh() async throws {
 @Test
 func appStoreIndexesCalendarEventsOnRefresh() async throws {
   let contentIndexer = RecordingContentSearchIndexer()
+  // Keep the fixed May 2026 event inside Spotlight's rolling calendar window.
+  let fixtureDay = try #require(LorvexDateFormatters.iso8601.date(from: "2026-05-22T16:00:00Z"))
   let store = AppStore(
-    core: try await makeSeededInMemoryCore(),
+    core: try await makeSeededInMemoryCore(wallClock: { fixtureDay }),
     contentSearchIndexer: contentIndexer,
-    widgetSnapshotPublisher: RecordingWidgetSnapshotPublisher()
+    widgetSnapshotPublisher: RecordingWidgetSnapshotPublisher(),
+    now: { fixtureDay }
   )
 
   await store.refresh()
@@ -219,8 +222,6 @@ func appStoreCalendarSpotlightIndexesOneStableDocumentPerRecurringSegment() asyn
 @Test
 func appStoreTaskSpotlightFailureDoesNotOverwriteSuccessfulCount() async throws {
   let core = try await makeSeededInMemoryCore()
-  let page = try await core.listTasks(
-    status: "all", listID: nil, priority: nil, text: nil, limit: 10, offset: 0)
   let store = AppStore(
     core: core,
     taskSearchIndexer: FailingTaskSearchIndexer(),
@@ -228,7 +229,7 @@ func appStoreTaskSpotlightFailureDoesNotOverwriteSuccessfulCount() async throws 
   )
   store.lastSpotlightIndexedTaskCount = 9
 
-  await store.reindexTasksForSpotlight(tasks: page.tasks)
+  await store.reindexTasksForSpotlight()
 
   #expect(store.lastSpotlightIndexedTaskCount == 9)
   #expect(store.appleSurfaceDiagnostics.spotlight.value == "Failed")

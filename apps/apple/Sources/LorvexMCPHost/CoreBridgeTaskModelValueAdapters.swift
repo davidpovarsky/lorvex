@@ -13,9 +13,18 @@ struct TaskValueOptions: Sendable, Equatable {
   var includeNulls: Bool
   var fields: Set<String>?
   var include: Set<String>
+  /// Leave out every field without a value: null, an empty string, or an
+  /// empty array. A row then carries what the task has and nothing else.
+  var omitsEmptyValues = false
 
   static let full = TaskValueOptions(shape: .full, includeNulls: true)
   static let compact = TaskValueOptions(shape: .compact, includeNulls: false)
+  /// Every field of the task that has a value.
+  static let filled: TaskValueOptions = {
+    var options = TaskValueOptions(shape: .full, includeNulls: false)
+    options.omitsEmptyValues = true
+    return options
+  }()
 
   init(
     shape: Shape = .compact,
@@ -72,6 +81,14 @@ struct TaskValueOptions: Sendable, Equatable {
   }
 
   private func shouldDrop(_ value: Value, key: String) -> Bool {
+    if omitsEmptyValues {
+      switch value {
+      case .null: return true
+      case .string(let text): return text.isEmpty
+      case .array(let values): return values.isEmpty
+      default: return false
+      }
+    }
     switch value {
     case .null:
       if fields?.contains(key) == true { return false }
@@ -292,14 +309,38 @@ extension CoreBridgeClient {
   }
 
   private static func reminderValue(from reminder: TaskReminder) -> Value {
-    .object([
+    var fields: [String: Value] = [
       "id": .string(reminder.id),
       "reminder_at": .string(reminder.reminderAt),
       "rich_content": reminder.richContent.map(Value.string) ?? .null,
       // Named to match the DB column and the standalone reminder-query tools;
       // `status` on a reminder would collide with a task's `status`.
       "delivery_state": reminder.status.map(Value.string) ?? .null,
-    ])
+    ]
+    fields.merge(
+      reminderClockFields(reminderAt: reminder.reminderAt, zoneName: reminder.originalTz)
+    ) { _, clock in clock }
+    return .object(fields)
+  }
+
+  /// A reminder's time on the user's clock, as the fields a reminder row adds
+  /// beside the UTC `reminder_at`: `local_time` (`YYYY-MM-DDTHH:MM`, with
+  /// `:SS` when the reminder is not on a whole minute; the form the reminder
+  /// tools accept) and `timezone`, the zone it is read in. Empty for a
+  /// reminder with no recorded zone.
+  static func reminderClockFields(reminderAt: String, zoneName: String?) -> [String: Value] {
+    guard let zoneName, let zone = Timezone.parseTimezoneName(zoneName),
+      let instant = SyncTimestamp.parse(reminderAt)?.date
+    else { return [:] }
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = zone
+    let parts = calendar.dateComponents(
+      [.year, .month, .day, .hour, .minute, .second], from: instant)
+    var local = String(
+      format: "%04d-%02d-%02dT%02d:%02d",
+      parts.year ?? 0, parts.month ?? 0, parts.day ?? 0, parts.hour ?? 0, parts.minute ?? 0)
+    if let second = parts.second, second != 0 { local += String(format: ":%02d", second) }
+    return ["local_time": .string(local), "timezone": .string(zoneName)]
   }
 
   private static func value(fromJSONCompatible raw: Any) -> Value? {

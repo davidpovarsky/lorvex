@@ -20,6 +20,23 @@ struct LorvexWatchCommandDeliveryTests {
 
     #expect(try await harness.channel.directCommandIDs() == [first.id, second.id])
     #expect(await harness.journal.allEntries().isEmpty)
+    #expect(await harness.journal.deliveryStatus().appliedCommands.map(\.id) == [first.id, second.id])
+  }
+
+  @Test("a completion undone during its grace period never reaches the phone")
+  func retractedCompletionDoesNotSend() async throws {
+    let harness = try await makeDeliveryHarness(state: .reachable, directReplies: [.acknowledgement(.applied)])
+    defer { harness.removeFiles() }
+
+    let pending = try await harness.delivery.enqueue(.completeTask(id: deliveryTask1), allowUndo: true)
+    await harness.delivery.drain()
+    #expect(try await harness.channel.directCommandIDs().isEmpty)
+    #expect(try await harness.delivery.undoCompletion(id: pending.id))
+
+    let next = try await harness.delivery.enqueue(.startTask(id: deliveryTask2))
+    #expect(next.sequence == pending.sequence)
+    await harness.delivery.drainAndWait()
+    #expect(try await harness.channel.directCommandIDs() == [next.id])
   }
 
   @Test("direct transport failure retains the head with deterministic backoff")
@@ -40,27 +57,69 @@ struct LorvexWatchCommandDeliveryTests {
     #expect(try await harness.channel.directCommandIDs() == [command.id])
   }
 
-  @Test("a command the phone keeps answering without an ACK stops blocking the queue")
-  func unreadableCommandIsRejectedLocally() async throws {
+  @Test("lost application ACKs keep the head and replay its exact receipt before advancing")
+  func lostApplicationAcknowledgementsKeepFIFO() async throws {
+    let phone = try SwiftLorvexCoreService.inMemory()
+    let workspace = try await phone.currentWatchWorkspaceInstanceID()
     let harness = try await makeDeliveryHarness(
       state: .reachable,
-      directReplies: [.empty, .empty, .empty, .acknowledgement(.applied)],
-      retryPolicy: .init(initialDelay: 0, maximumDelay: 0, acknowledgementTimeout: 30))
+      directReplies: [
+        .phone(phone, dropReply: true), .phone(phone, dropReply: true), .phone(phone, dropReply: true),
+        .phone(phone), .phone(phone),
+      ],
+      retryPolicy: .init(initialDelay: 0, maximumDelay: 0, acknowledgementTimeout: 30),
+      workspace: workspace)
     defer { harness.removeFiles() }
 
-    let first = try await harness.delivery.enqueue(.completeTask(id: deliveryTask1))
-    let second = try await harness.delivery.enqueue(.cancelTask(id: deliveryTask2))
-    for _ in 0..<LorvexWatchCommandDelivery.maximumUnreadableReplies {
+    let first = try await harness.delivery.enqueue(.captureTask(title: "First capture"))
+    let second = try await harness.delivery.enqueue(.captureTask(title: "Second capture"))
+    for _ in 0..<3 {
       await harness.delivery.drain()
     }
 
+    #expect(await harness.journal.deliveryStatus().pendingCommands.map(\.id) == [first.id, second.id])
+    #expect(try await phone.listTasks(query: .init()).tasks.map(\.title) == ["First capture"])
+    await harness.delivery.drain()
     #expect(
       try await harness.channel.directCommandIDs()
-        == [first.id, first.id, first.id, second.id])
-    let entries = await harness.journal.allEntries()
-    #expect(entries.map(\.command.id) == [first.id])
-    #expect(entries.first?.disposition == .rejected)
-    #expect(entries.first?.rejectionCode == LorvexWatchDeliveryRejectionText.unreadableCode)
+        == [first.id, first.id, first.id, first.id, second.id])
+    #expect(await harness.journal.allEntries().isEmpty)
+    #expect(
+      try await phone.listTasks(query: .init()).tasks.map(\.title).sorted()
+        == ["First capture", "Second capture"])
+  }
+
+  @Test("a real phone gap restores an original command rejected by an older Watch build")
+  func legacyRejectionRecoversOnSequenceGap() async throws {
+    let phone = try SwiftLorvexCoreService.inMemory()
+    let workspace = try await phone.currentWatchWorkspaceInstanceID()
+    let harness = try await makeDeliveryHarness(
+      state: .reachable,
+      directReplies: [.phone(phone), .phone(phone), .phone(phone), .phone(phone)],
+      retryPolicy: .init(initialDelay: 0, maximumDelay: 0, acknowledgementTimeout: 30),
+      workspace: workspace)
+    defer { harness.removeFiles() }
+
+    let first = try await harness.delivery.enqueue(.captureTask(title: "First capture"))
+    await harness.delivery.drain()
+    let missing = try await harness.delivery.enqueue(.captureTask(title: "Missing capture"))
+    let following = try await harness.delivery.enqueue(.captureTask(title: "Following capture"))
+    for _ in 0..<3 { try await harness.journal.markAttemptStarted(commandID: missing.id) }
+    // Persist the rejection code that older watches wrote without a phone ACK.
+    let legacyRejection = try LorvexWatchCommandAck(
+      command: missing.wireCommand(), outcome: .rejected,
+      code: LorvexWatchDeliveryRejectionText.unreadableCode)
+    _ = try await harness.journal.applyAcknowledgement(legacyRejection, retryAt: deliveryNow)
+
+    await harness.delivery.drain()
+    #expect(await harness.journal.deliveryStatus().pendingCommands.map(\.id) == [missing.id, following.id])
+    await harness.delivery.drain()
+
+    #expect(try await harness.channel.directCommandIDs() == [first.id, following.id, missing.id, following.id])
+    #expect(await harness.journal.allEntries().isEmpty)
+    #expect(
+      try await phone.listTasks(query: .init()).tasks.map(\.title).sorted()
+        == ["First capture", "Following capture", "Missing capture"])
   }
 
   @Test("background transfer keeps the row until a strict application ACK")
@@ -84,6 +143,7 @@ struct LorvexWatchCommandDeliveryTests {
       command: wireCommand, outcome: .applied)
     await harness.delivery.receiveAcknowledgementData(try acknowledgement.wireData())
     #expect(await harness.journal.allEntries().isEmpty)
+    #expect(await harness.journal.deliveryStatus().appliedCommands.map(\.id) == [command.id])
   }
 
   @Test("future and duplicate ACKs cannot consume the FIFO head")
@@ -156,7 +216,8 @@ private func makeDeliveryHarness(
   state: LorvexWatchDeliveryChannelState,
   directReplies: [FakeWatchDirectReply] = [],
   retryPolicy: LorvexWatchDeliveryRetryPolicy = .init(
-    initialDelay: 5, maximumDelay: 60, acknowledgementTimeout: 30)
+    initialDelay: 5, maximumDelay: 60, acknowledgementTimeout: 30),
+  workspace: String = deliveryWorkspace
 ) async throws -> DeliveryHarness {
   let rootURL = FileManager.default.temporaryDirectory
     .appendingPathComponent("watch-delivery-\(UUID().uuidString)", isDirectory: true)
@@ -166,13 +227,14 @@ private func makeDeliveryHarness(
     fileManagerBox: LorvexWatchFileManagerBox(fileManager))
   let snapshot = WidgetSnapshot(
     generatedAt: "2026-07-16T12:00:00Z",
-    workspaceInstanceID: deliveryWorkspace,
+    workspaceInstanceID: workspace,
     timezone: "UTC",
     stats: .init(todayCount: 0, overdueCount: 0, dueTodayCount: 0),
     briefing: nil,
-    tasks: [])
+    tasks: [],
+    watchTerminalSequences: [:])
   let replica = try LorvexWatchReplicaEnvelope(
-    workspaceInstanceID: deliveryWorkspace,
+    workspaceInstanceID: workspace,
     snapshotData: JSONEncoder().encode(snapshot))
   _ = try await replicaStore.accept(try replica.wireData())
 
@@ -200,8 +262,7 @@ private func makeDeliveryHarness(
 
 private enum FakeWatchDirectReply: Sendable {
   case acknowledgement(LorvexWatchCommandAck.Outcome)
-  /// The phone's answer to a command it cannot read: a reply with no ACK.
-  case empty
+  case phone(any LorvexWatchCommandServicing, dropReply: Bool = false)
   case failure
 }
 
@@ -238,8 +299,10 @@ private actor FakeWatchCommandChannel: LorvexWatchCommandChannel {
         outcome: outcome,
         code: code
       ).wireData()
-    case .empty:
-      return Data()
+    case .phone(let service, let dropReply):
+      let command = try LorvexWatchCommand.decodeWireData(commandData)
+      let acknowledgement = await service.applyWatchCommand(command)
+      return dropReply ? Data() : try acknowledgement.wireData()
     case .failure:
       throw FakeWatchDeliveryError.transportFailed
     }

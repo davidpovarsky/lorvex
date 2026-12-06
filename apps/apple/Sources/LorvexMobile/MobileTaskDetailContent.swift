@@ -372,11 +372,11 @@ struct MobileTaskDetailContent<Actions: View, PaneActions: View>: View {
   }
 
   private func setComposingChecklistItem(_ isComposing: Bool) {
-    lorvexAnimated(.snappy) { isComposingChecklistItem = isComposing }
+    lorvexAnimated(LorvexDesign.Motion.standard) { isComposingChecklistItem = isComposing }
   }
 
   private func setComposingReminder(_ isComposing: Bool) {
-    lorvexAnimated(.snappy) { isComposingReminder = isComposing }
+    lorvexAnimated(LorvexDesign.Motion.standard) { isComposingReminder = isComposing }
   }
 
   // MARK: Status chip
@@ -406,7 +406,7 @@ struct MobileTaskDetailContent<Actions: View, PaneActions: View>: View {
     // An explicit HStack, not a `Label`: a bare `Label` placed by the custom
     // `LorvexFlowLayout` renders icon-only (it still reports the title's width,
     // so the capsule looks padded but the text never draws).
-    HStack(spacing: 5) {
+    HStack(spacing: LorvexDesign.Spacing.xs) {
       Image(systemName: systemImage)
         .imageScale(.small)
         .accessibilityHidden(true)
@@ -416,7 +416,7 @@ struct MobileTaskDetailContent<Actions: View, PaneActions: View>: View {
     .font(LorvexDesign.Typography.tertiaryText.weight(.medium))
     .foregroundStyle(tint)
     .padding(.horizontal, LorvexDesign.Spacing.s)
-    .padding(.vertical, 5)
+    .padding(.vertical, LorvexDesign.Spacing.xs)
     .background(tint.opacity(0.14), in: Capsule())
   }
 

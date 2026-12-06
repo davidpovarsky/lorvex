@@ -35,9 +35,15 @@ extension AppStore {
 
   /// Opens the entry and its evidence for the chosen date. Older entries use
   /// the same navigation and stay outside the interactive write window.
-  func selectReviewDay(_ date: String) async {
-    guard await openReviewEntry(date: date) else { return }
+  @discardableResult
+  func selectReviewDay(_ date: String, onOpen: () -> Void = {}) async -> Bool {
+    guard date <= logicalTodayDateString, await openReviewEntry(date: date),
+      !Task.isCancelled, selectedReviewDate == date, dailyNavigationDate == date
+    else { return false }
+    // The entry and its draft now agree. Present them while the task history loads.
+    onOpen()
     await loadDayReviewEvidence(date: date)
+    return selectedReviewDate == date
   }
 
   /// True when the Day scope is showing today, gating the nav's "Today" button.
@@ -45,14 +51,20 @@ extension AppStore {
     selectedReviewDate == logicalTodayDateString
   }
 
-  /// Step the Day-scope selection by whole days from the currently selected day.
+  /// Commands accumulate from the requested date while the visible editor
+  /// stays on its original day until its draft is safe to leave.
+  var dailyNavigationDate: String {
+    dailyReviewStorage.pendingDay?.date ?? selectedReviewDate
+  }
+
+  /// Step the Day-scope selection by whole days from the latest request.
   /// A no-op when the adjacent day can't be derived. Routes through
   /// ``selectReviewDay`` so the editable/read-only gating and evidence reload
   /// match a direct pick.
   func stepReviewDay(by days: Int) async {
-    guard let shifted = LorvexDateFormatters.ymdUTCAddingDays(selectedReviewDate, days: days)
+    guard let shifted = LorvexDateFormatters.ymdUTCAddingDays(dailyNavigationDate, days: days)
     else { return }
-    await selectReviewDay(shifted)
+    await selectReviewDay(min(shifted, logicalTodayDateString))
   }
 
   /// Load the objective day evidence (completed / unfinished / habits / events /
@@ -62,7 +74,7 @@ extension AppStore {
     do {
       adoptDayReviewEvidence(try await core.loadDaySummary(date: date), readFor: date)
     } catch {
-      await presentUserFacingError(error)
+      if !Task.isCancelled, selectedReviewDate == date { await presentUserFacingError(error) }
     }
   }
 
@@ -75,38 +87,22 @@ extension AppStore {
     dayReviewEvidence = loaded
   }
 
-  /// Load the daily reviews written in the week the Week scope is viewing for
-  /// the read-only digest. The window is the same trailing seven days the weekly
-  /// snapshot covers: the six days before `weekOf` through `weekOf` (or today
-  /// for the live week). Best-effort: a failed read falls back to empty.
-  func loadWeekReviewDigest(weekOf anchor: String?) async {
-    let window = weekReviewDigestWindow(weekOf: anchor)
+  /// Load the journal entries for the requested week. Report a failure only if
+  /// this request still owns the list and the user opened it explicitly.
+  func loadWeekReviewDigest(weekOf anchor: String?, reportsFailure: Bool = true) async {
+    let read = dailyReviewStorage.weekJournal.beginRead(endingOn: anchor ?? logicalTodayDateString)
     do {
-      weekReviewDigest = try await core.getReviewHistory(
-        from: window.from, to: window.to, limit: 7)
+      let rows = try await read.load(from: core)
+      dailyReviewStorage.weekJournal.finish(read, with: rows)
     } catch {
-      weekReviewDigest = []
-      await presentUserFacingError(error)
+      if dailyReviewStorage.weekJournal.finish(read, with: nil), reportsFailure, !Task.isCancelled {
+        await presentUserFacingError(error)
+      }
     }
   }
 
-  /// Re-read the digest of the week being viewed after a change the Week scope
-  /// did not start itself: a review saved from the Day scope, or one written by
-  /// an assistant or another device that reaches a refresh. A failed read keeps
-  /// the entries on screen.
   func reloadWeekReviewDigestKeepingOnFailure() async {
-    let window = weekReviewDigestWindow(weekOf: weeklyReviewAnchor)
-    if let loaded = try? await core.getReviewHistory(from: window.from, to: window.to, limit: 7) {
-      weekReviewDigest = loaded
-    }
-  }
-
-  /// The seven days a week's digest covers: the six days before the week's last
-  /// day, through that day. The last day is `anchor`, or today for the live week.
-  private func weekReviewDigestWindow(weekOf anchor: String?) -> (from: String, to: String) {
-    let toDay = anchor ?? logicalTodayDateString
-    let fromDay = LorvexDateFormatters.ymdUTCAddingDays(toDay, days: -6) ?? toDay
-    return (fromDay, toDay)
+    await loadWeekReviewDigest(weekOf: weeklyReviewAnchor, reportsFailure: false)
   }
 
   /// Persist the daily-review draft when it differs from the loaded entry,
@@ -115,8 +111,10 @@ extension AppStore {
   /// mood / energy) must not be lost when the editor switches day, switches to
   /// the weekly view, or the workspace disappears.
   func flushDailyReviewDraftIfNeeded() async {
-    guard !dailyReviewDraftMatchesLoaded else { return }
-    await saveDailyReviewDraft()
+    let date = dailyReviewEditorDate
+    while dailyReviewEditorDate == date, !dailyReviewDraftMatchesLoaded {
+      guard await saveDailyReviewDraft() else { return }
+    }
   }
 
   /// Writes the editor's unsaved edits before it moves to another day. False when
@@ -143,20 +141,25 @@ extension AppStore {
   /// Switching the date and its draft together prevents text typed during a
   /// slow read from landing on the destination or disappearing on arrival.
   private func openReviewEntry(date: String) async -> Bool {
-    dailyReviewStorage.selectionRequest &+= 1
-    let request = dailyReviewStorage.selectionRequest
+    let request = UUID()
+    dailyReviewStorage.pendingDay = (request, date)
+    defer {
+      if dailyReviewStorage.pendingDay?.request == request { dailyReviewStorage.pendingDay = nil }
+    }
     let sourceDay = selectedReviewDate
     let entryBeforeRead = dailyReview
     do {
       let loaded = try await core.loadDailyReview(date: date)
-      guard dailyReviewStorage.selectionRequest == request, selectedReviewDate == sourceDay else { return false }
+      guard !Task.isCancelled, dailyReviewStorage.pendingDay?.request == request, selectedReviewDate == sourceDay else { return false }
       if date == sourceDay {
         // A peer update or an autosave may have advanced this entry during the read.
-        if dailyReview == entryBeforeRead { adoptLoadedDailyReview(loaded, readFor: date) }
+        if DailyReviewEntry.canAdoptRead(loaded, over: dailyReview, startedFrom: entryBeforeRead) {
+          adoptLoadedDailyReview(loaded, readFor: date)
+        }
         return await settleDailyReviewDraftBeforeMoving()
       }
-      guard await settleDailyReviewDraftBeforeMoving(),
-        dailyReviewStorage.selectionRequest == request, selectedReviewDate == sourceDay
+      guard await settleDailyReviewDraftBeforeMoving(), !Task.isCancelled,
+        dailyReviewStorage.pendingDay?.request == request, selectedReviewDate == sourceDay
       else { return false }
       dailyReviewEditingDate = dailyReviewIsEditable(date: date) && date != logicalTodayDateString ? date : nil
       selectedReviewDate = date
@@ -164,7 +167,7 @@ extension AppStore {
       syncDailyReviewDraft()
       return true
     } catch {
-      if dailyReviewStorage.selectionRequest == request { await presentUserFacingError(error) }
+      if !Task.isCancelled, dailyReviewStorage.pendingDay?.request == request { await presentUserFacingError(error) }
       return false
     }
   }
@@ -177,28 +180,47 @@ extension AppStore {
   /// text the user typed: it already says what the entry holds, and text typed
   /// while the write ran is not in the entry, so it stays an unsaved edit for
   /// the next save.
-  func saveDailyReviewDraft() async {
+  @discardableResult
+  func saveDailyReviewDraft() async -> Bool {
     let savingDate = dailyReviewEditorDate
-    let submitted = dailyReviewDraftValues
-    let base = DailyReviewDraftValues(review: dailyReview)
-    await perform {
-      let saved = try await core.saveDailyReviewEdits(date: savingDate, base: base, draft: submitted)
-      if dailyReviewEditorDate == savingDate {
-        dailyReview = saved
-        dailyReviewDraftValues = dailyReviewDraftValues.rebased(from: submitted, onto: .init(review: saved))
-      }
-      weeklyReview = try await core.getWeeklyReviewSnapshot(weekOf: weeklyReviewAnchor)
+    // A newer draft may undo the snapshot being written. Compare it to the
+    // committed result before deciding whether another write is necessary.
+    while let pending = dailyReviewStorage.pendingSave {
+      guard await pending.task.value else { return false }
     }
-    await reloadWeekReviewDigestKeepingOnFailure()
+    guard dailyReviewEditorDate == savingDate else { return false }
+    guard !dailyReviewDraftMatchesLoaded else { return true }
+    let edit = DailyReviewDraftWrite(
+      date: savingDate, base: .init(review: dailyReview), submitted: dailyReviewDraftValues)
+    let id = UUID()
+    let write = Task { [core] in
+      defer {
+        if dailyReviewStorage.pendingSave?.id == id { dailyReviewStorage.pendingSave = nil }
+      }
+      do {
+        let saved = try await core.saveDailyReviewEdits(date: savingDate, base: edit.base, draft: edit.submitted)
+        guard dailyReviewStorage.pendingSave?.id == id else { return false }
+        let latest = saved.preferringNewerVersion(dailyReview)
+        if dailyReviewEditorDate == savingDate {
+          dailyReviewDraftValues = dailyReviewDraftValues.rebased(
+            from: edit.expectedDraft(over: dailyReview), onto: .init(review: latest))
+          dailyReview = latest
+        }
+        dailyReviewStorage.weekJournal.record(latest, weekEnding: weeklyReviewAnchor ?? logicalTodayDateString)
+        return true
+      } catch {
+        if dailyReviewStorage.pendingSave?.id == id { await presentUserFacingError(error) }
+        return false
+      }
+    }
+    dailyReviewStorage.pendingSave = .init(id: id, edit: edit, task: write)
+    return await write.value
   }
 
-  /// True when the daily-review draft fields still match the loaded review —
-  /// i.e. there are no unsaved edits. A background `refresh()` (CloudKit push,
-  /// command-palette action) uses this to avoid wiping a
-  /// review the user is mid-way through typing. Whitespace around a body
-  /// section is not an edit: a save trims it away.
+  /// True once every write has finished and the loaded entry agrees with the
+  /// visible fields. Whitespace around a section is trimmed on save.
   var dailyReviewDraftMatchesLoaded: Bool {
-    dailyReviewDraftValues.isStored(as: dailyReview)
+    dailyReviewStorage.pendingSave == nil && dailyReviewDraftValues.isStored(as: dailyReview)
   }
 
   /// Makes the editor's fields say exactly what the loaded review holds
@@ -213,8 +235,9 @@ extension AppStore {
   /// incoming review and the Mac field being edited keeps the user's text.
   func adoptLoadedDailyReview(_ loaded: DailyReviewEntry?, readFor date: String) {
     guard dailyReviewEditorDate == date else { return }
-    let base = DailyReviewDraftValues(review: dailyReview)
-    dailyReview = loaded
-    dailyReviewDraftValues = dailyReviewDraftValues.rebased(from: base, onto: .init(review: loaded))
+    let latest = loaded?.preferringNewerVersion(dailyReview)
+    dailyReviewDraftValues = dailyReviewDraftValues.adopting(latest, replacing: dailyReview, on: date,
+      pending: dailyReviewStorage.pendingSave?.edit)
+    dailyReview = latest
   }
 }

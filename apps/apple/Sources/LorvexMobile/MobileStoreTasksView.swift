@@ -171,19 +171,15 @@ public struct MobileStoreTasksView: View {
     } detail: { id in
       MobileStoreRouteView(route: .task(id), store: store)
     } placeholder: {
-      ContentUnavailableView {
-        Label(
-          String(
-            localized: "tasks.detail.empty.title", defaultValue: "Select a Task",
-            table: "Localizable", bundle: MobileL10n.bundle),
-          systemImage: "sidebar.right")
-      } description: {
-        Text(
-          String(
-            localized: "tasks.detail.empty.message",
-            defaultValue: "Choose a task to see its details.",
-            table: "Localizable", bundle: MobileL10n.bundle))
-      }
+      MobileEmptyState(
+        icon: "sidebar.right", title: String(
+          localized: "tasks.detail.empty.title", defaultValue: "Select a Task",
+          table: "Localizable", bundle: MobileL10n.bundle),
+        message: String(
+          localized: "tasks.detail.empty.message",
+          defaultValue: "Choose a task to see its details.",
+          table: "Localizable", bundle: MobileL10n.bundle))
+      .detailPlaceholder()
     }
   }
 
@@ -238,7 +234,7 @@ public struct MobileStoreTasksView: View {
         keyboardScrollTarget = nil
         // The least scroll that shows the row, as the Mac list moves with the
         // keyboard.
-        lorvexAnimated(.snappy(duration: 0.16)) { proxy.scrollTo(taskID, anchor: nil) }
+        lorvexAnimated(LorvexDesign.Motion.quick) { proxy.scrollTo(taskID, anchor: nil) }
       }
       .onKeyPress(.upArrow) {
         moveTaskSelection(by: -1) ? .handled : .ignored

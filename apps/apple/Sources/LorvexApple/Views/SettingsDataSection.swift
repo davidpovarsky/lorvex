@@ -10,6 +10,16 @@ extension SettingsView {
     Group {
       dataExportSection
       dataImportSection
+      LorvexDailyBackupsSection(
+        core: store.core,
+        isDisabled: resetInProgress || store.isDataImportRunning
+          || store.isLocalFactoryResetRunning || store.isCloudDataDeletionRunning,
+        idPrefix: "settings.dailyBackups",
+        backUpNow: { await store.runDailyBackupIfDue() },
+        didRecover: { Task { await store.refresh() } },
+        describeError: {
+          await store.userFacingBannerMessage(for: $0, source: "macos.ui.daily_backups_failed")
+        })
       cloudDataDeleteSection
       dataResetSection
     }
@@ -256,20 +266,12 @@ extension SettingsView {
     let appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
     let generatedAt = LorvexDateFormatters.iso8601.string(from: Date())
     do {
-      let data: Data
-      switch format {
-      case .json, .csv:
-        let output = try await store.core.exportData(
-          entities: entities, format: format.rawValue, appVersion: appVersion,
-          generatedAt: generatedAt)
-        data = Data(output.utf8)
-      case .zip:
-        data = try await store.core.exportDataZip(
-          entities: entities, generatedAt: generatedAt, appVersion: appVersion)
-      }
+      let export = try await store.core.prepareDataExport(
+        entities: entities, format: format.rawValue, appVersion: appVersion,
+        generatedAt: generatedAt)
       exportContentType = format.contentType
-      exportFilename = "lorvex-export.\(format.rawValue)"
-      exportDocument = ExportDataDocument(data: data)
+      exportFilename = export.filename
+      exportDocument = ExportDataDocument(data: export.data)
       isExportingFile = true
     } catch {
       exportErrorMessage = await store.userFacingBannerMessage(

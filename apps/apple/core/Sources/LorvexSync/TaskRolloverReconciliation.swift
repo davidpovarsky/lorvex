@@ -5,6 +5,17 @@ import LorvexStore
 /// Cross-record convergence for a recurring task parent's durable rollover
 /// decision and its deterministic successor row.
 enum TaskRolloverReconciliation {
+  private struct ReconciledSuccessor {
+    let row: TaskSyncRow
+    var projectsCancellation = false
+
+    func repairIntent(comparedTo original: TaskSyncRow) throws -> TaskRegisterIntent {
+      var intent = try row.changedRegisters(comparedTo: original)
+      if projectsCancellation { intent.remove(.lifecycle) }
+      return intent
+    }
+  }
+
   /// Hold an early successor until the exact parent authorization clock has
   /// arrived. A parent tombstone is terminal authority and lets apply re-root
   /// the surviving successor instead of waiting forever.
@@ -48,8 +59,8 @@ enum TaskRolloverReconciliation {
   /// than `spawned_from_version` here.
   static func reconcileIncoming(
     _ db: Database, row: TaskSyncRow
-  ) throws -> (row: TaskSyncRow, repairIntent: TaskRegisterIntent) {
-    guard let parentId = row.spawnedFrom else { return (row, []) }
+  ) throws -> (row: TaskSyncRow, repairIntent: TaskRegisterIntent, projectsCancellation: Bool) {
+    guard let parentId = row.spawnedFrom else { return (row, [], false) }
     guard let parent = try TaskSyncRow.load(db, id: parentId) else {
       guard
         let tombstone = try Tombstone.getTombstone(
@@ -60,18 +71,46 @@ enum TaskRolloverReconciliation {
       }
       var survivor = row
       try survivor.reRootSuccessor(at: tombstone.version)
-      return (survivor, try survivor.changedRegisters(comparedTo: row))
+      return (survivor, try survivor.changedRegisters(comparedTo: row), false)
     }
-    let reconciled = try reconcile(child: row, parent: parent)
-    return (reconciled, try reconciled.changedRegisters(comparedTo: row))
+    let reconciled = try reconcile(child: row, parent: parent, releasedSuccessorId: nil)
+    return (reconciled.row, try reconciled.repairIntent(comparedTo: row), reconciled.projectsCancellation)
+  }
+
+  /// The successor a parent stopped recording in the write that turned
+  /// `before` into `after`, when that is all the write did to the parent: it
+  /// was finished and authorized the successor before, and is finished the
+  /// same way after, recording no successor, with its schedule register
+  /// untouched.
+  ///
+  /// Only a device that holds the successor writes this, in the transaction
+  /// that takes the successor out of the series (its repeat turned off, or
+  /// its series cancelled), so the successor's own record carries what became
+  /// of it. Any other end of an authorization returns `nil`: the parent
+  /// reopened, completed again, or taken out of the series itself, each of
+  /// which changes its status, its completion time or its schedule register.
+  static func releasedSuccessorId(before: TaskSyncRow?, after: TaskSyncRow) -> String? {
+    guard let before, before.recurrenceRolloverState == "authorized",
+      let successorId = before.recurrenceSuccessorId,
+      after.recurrenceRolloverState == "ended", after.recurrenceSuccessorId == nil,
+      after.status == before.status, after.completedAt == before.completedAt,
+      after.scheduleVersion == before.scheduleVersion
+    else { return nil }
+    return successorId
   }
 
   /// After a parent decision lands, normalize every already-materialized direct
   /// successor and its independently-synced dependent graph. The caller returns
   /// typed repair targets so the host re-emits every normalized record before
   /// acknowledging CloudKit.
+  ///
+  /// `releasedSuccessorId` names the successor this apply released
+  /// (``releasedSuccessorId(before:after:)``). It is not cancelled here: its
+  /// own record decides, and a cancel worked out from the parent's record
+  /// would outlast that record whenever the parent's is applied first,
+  /// cancelling on every device a task whose repeat was only turned off.
   static func reconcileDescendants(
-    _ db: Database, parentId: String, applyTs: String
+    _ db: Database, parentId: String, applyTs: String, releasedSuccessorId: String?
   ) throws -> [TaskGraphRepairTarget] {
     // Ordinary tasks have no successor to reconcile. Prove that from the
     // existing parent/lineage indexes before materializing every task column
@@ -130,13 +169,12 @@ enum TaskRolloverReconciliation {
     }
     for id in ids.sorted() {
       guard let child = try TaskSyncRow.load(db, id: id) else { continue }
-      let reconciled = try reconcile(child: child, parent: parent)
-      if reconciled != child {
-        try ApplyTask.writeReconciledTask(db, row: reconciled)
+      let reconciled = try reconcile(
+        child: child, parent: parent, releasedSuccessorId: releasedSuccessorId)
+      if reconciled.row != child {
+        try ApplyTask.writeReconciledTask(db, row: reconciled.row)
         changed.append(
-          .taskUpsert(
-            taskId: id,
-            registerIntent: try reconciled.changedRegisters(comparedTo: child)))
+          .taskUpsert(taskId: id, registerIntent: try reconciled.repairIntent(comparedTo: child)))
         changed += try TaskGraphReconciliation.repairTargetsAfterTaskWrite(
           db, taskId: id, applyTs: applyTs)
       }
@@ -145,8 +183,8 @@ enum TaskRolloverReconciliation {
   }
 
   private static func reconcile(
-    child: TaskSyncRow, parent: TaskSyncRow
-  ) throws -> TaskSyncRow {
+    child: TaskSyncRow, parent: TaskSyncRow, releasedSuccessorId: String?
+  ) throws -> ReconciledSuccessor {
     if child.spawnedFrom == parent.id {
       guard let groupId = child.recurrenceGroupId,
         TaskRecurrenceSuccessorID.make(
@@ -174,17 +212,34 @@ enum TaskRolloverReconciliation {
       !(parent.recurrenceRolloverState == "authorized"
         && parent.recurrenceSuccessorId == child.id)
     {
-      return child
+      return ReconciledSuccessor(row: child)
     }
     let authorized =
       parent.recurrenceRolloverState == "authorized"
       && parent.recurrenceSuccessorId == child.id
     var result = child
     if authorized {
+      // An independent row outside the parent's series does not take the
+      // link here: a link is valid only inside the parent's series, and a
+      // row linked outside it fails inbound validation. The row rejoins when
+      // a record carrying both the series and the link wins its schedule
+      // register; until then the parent names a successor that does not link
+      // back.
+      if child.spawnedFrom == nil, child.recurrenceGroupId != parent.recurrenceGroupId {
+        return ReconciledSuccessor(row: child)
+      }
       try result.acceptAuthorization(
         parentId: parent.id, parentVersion: parent.lifecycleVersion,
         reviveIfDominated: true)
-      return result
+      return ReconciledSuccessor(row: result)
+    }
+
+    // A parent can withdraw an unfinished occurrence. A completion is a
+    // separate fact authored on the child, even when it arrives at an older
+    // clock than the unrelated parent decision.
+    if child.status == StatusName.completed {
+      try result.reRootSuccessor(at: parent.lifecycleVersion)
+      return ReconciledSuccessor(row: result)
     }
 
     // A genuine edit that causally follows the contradicting parent decision is
@@ -204,9 +259,21 @@ enum TaskRolloverReconciliation {
     switch resolution {
     case .rerootAdvancedSuccessor:
       try result.reRootSuccessor(at: parent.lifecycleVersion)
+      return ReconciledSuccessor(row: result)
     case .cancelStableSuccessor:
-      try result.cancelRevokedSuccessor(at: parent.lifecycleVersion)
+      // The parent's author took this row out of the series in the same
+      // write, so the row's own record decides what became of it.
+      if child.id == releasedSuccessorId { return ReconciledSuccessor(row: child) }
+      // A later authorization of the same task ID is a different generation.
+      if child.spawnedFrom == parent.id,
+        let releasedThrough = parent.recurrenceReleases[child.id],
+        let authorization = child.spawnedFromVersion,
+        try Hlc.parseCanonical(authorization) <= releasedThrough
+      {
+        return ReconciledSuccessor(row: child)
+      }
+      try result.projectRevokedSuccessorCancellation(at: parent.lifecycleVersion)
+      return ReconciledSuccessor(row: result, projectsCancellation: true)
     }
-    return result
   }
 }

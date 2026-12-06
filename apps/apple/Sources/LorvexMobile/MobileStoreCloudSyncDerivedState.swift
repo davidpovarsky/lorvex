@@ -1,49 +1,24 @@
 import Foundation
 import LorvexCloudSync
 
-/// What Settings → Cloud Sync tells the user about their data, in place of the
-/// outbox row depth.
-///
-/// A row count is the wrong unit for that surface: one user edit stages two
-/// `sync_outbox` rows — the entity write plus its mandatory `ai_changelog`
-/// envelope — so "2" after creating a single task reads as a wrong number of
-/// changes. The depth stays in Settings → Diagnostics, where rows are the unit;
-/// here the user gets the state that depth implies.
-public enum MobileCloudSyncActivityState: Equatable, Sendable {
-  /// The user's chosen mode is Off, so no upload will happen and the mode
-  /// footer already says what that means. Surfaces show no activity line.
-  case disabled
-  /// No queue state has been read yet this session.
-  case checking
-  /// Nothing is queued: every local change has reached iCloud.
-  case upToDate
-  /// Local changes are queued and the next cycle will upload them.
-  case syncing
-  /// Local changes are queued but nothing can upload them right now — sync is
-  /// durably paused, or the iCloud account is unavailable.
-  case waiting
-}
+public typealias MobileCloudSyncActivityState = CloudSyncActivityState
 
 extension MobileStore {
   public var mobileCloudSyncStatusReport: CloudSyncStatusReport {
-    let cycleAt = lastCloudSyncCycleReport == nil ? nil : lastCloudSyncRemoteChangeSucceededAt
     return CloudSyncStatusReport(
       mode: cloudSyncMode,
       accountAvailability: cloudKitAccountAvailability,
       pauseReason: cloudSyncPauseReason,
-      lastPushAt: cycleAt,
+      lastPushAt: lastCloudUploadAt,
       lastPushError: nil,
       lastPullAt: lastCloudSyncRemoteChangeSucceededAt,
       lastPullError: lastCloudSyncRemoteChangeErrorMessage,
-      pendingCount: syncPendingRowCount
+      pendingCount: syncStatus?.cloudOutstandingCount ?? 0
     )
   }
 
-  /// Number of `sync_outbox` rows waiting to upload, as of the last
-  /// ``refreshSyncStatus()`` / ``loadRuntimeDiagnostics()``; `0` before the
-  /// first read lands. This is a queue depth, not a count of user edits — one
-  /// edit stages the entity row plus its `ai_changelog` envelope — so it is
-  /// presented only where rows are the unit (Settings → Diagnostics).
+  /// Raw ready-row depth for Diagnostics. It includes legacy device-only
+  /// rows and excludes parked uploads; Cloud Sync uses the cloud counts.
   public var syncPendingRowCount: Int { syncStatus?.pendingCount ?? 0 }
 
   /// The subset of ``syncPendingRowCount`` that has already failed at least one
@@ -59,13 +34,7 @@ extension MobileStore {
   /// Cloud Sync state for the Settings activity line, derived from the queued
   /// row depth and whether anything can currently drain it.
   public var cloudSyncActivityState: MobileCloudSyncActivityState {
-    guard cloudSyncMode == .live else { return .disabled }
-    guard let pendingCount = syncStatus?.pendingCount else { return .checking }
-    guard pendingCount > 0 else { return .upToDate }
-    guard cloudSyncPauseReason == nil, cloudKitAccountAvailability == .available else {
-      return .waiting
-    }
-    return .syncing
+    mobileCloudSyncStatusReport.activity(for: syncStatus)
   }
 
   /// User-facing Cloud Sync backend label derived from the effective

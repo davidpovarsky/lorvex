@@ -54,13 +54,20 @@ struct MobileTaskEditSheet: View {
             focusedField = .notes
           }
           .disabled(nativeInputLocked)
-          Picker(
-            String(
+          VStack(alignment: .leading, spacing: LorvexDesign.Spacing.s) {
+            Text(String(
               localized: "task_edit.priority", defaultValue: "Priority", table: "Localizable",
-              bundle: MobileL10n.bundle), selection: $draft.priority
-          ) {
-            ForEach(LorvexTask.Priority.allCases, id: \.self) { priority in
-              Text(priority.localizedName).tag(priority)
+              bundle: MobileL10n.bundle))
+              .font(.subheadline)
+              .foregroundStyle(.secondary)
+            LorvexFlowLayout(spacing: LorvexDesign.Spacing.s, lineSpacing: LorvexDesign.Spacing.s) {
+              ForEach(LorvexTask.Priority.allCases, id: \.self) { priority in
+                MobileFieldChip(title: priority.localizedName, isSelected: draft.priority == priority) {
+                  draft.priority = priority
+                }
+                .accessibilityLabel(priority.localizedPhrase)
+                .accessibilityIdentifier("task.edit.priority.\(priority.rawValue)")
+              }
             }
           }
           .disabled(nativeInputLocked)
@@ -275,12 +282,12 @@ struct MobileTaskEditSheet: View {
     date: Binding<Date>,
     idElement: String
   ) -> some View {
-    Toggle(isOn: isOn.reduceMotionAnimation(.snappy)) {
+    Toggle(isOn: isOn.reduceMotionAnimation(LorvexDesign.Motion.standard)) {
       Label(title, systemImage: systemImage)
     }
     .accessibilityIdentifier("task.edit.\(idElement).toggle")
     if isOn.wrappedValue {
-      DatePicker(
+      MobileDateTimeField(
         String(
           localized: "task_edit.date", defaultValue: "Date", table: "Localizable",
           bundle: MobileL10n.bundle),

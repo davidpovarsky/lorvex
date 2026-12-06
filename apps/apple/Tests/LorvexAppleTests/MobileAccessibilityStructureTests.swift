@@ -413,10 +413,11 @@ struct MobileAccessibilityStructureTests {
         ".padding(.vertical, LorvexReviewRowMetrics.rowPadding(LorvexDesign.Spacing.xxs))", open,
         in: taskList, within: 800))
 
+    // ReviewRecentDayTests measures the weekly journal button itself (at least 44 pt).
     let rowPaddings = [
+      "LorvexReviewMovedList.swift": "LorvexDesign.Spacing.xxs",
       "LorvexReviewAheadRow.swift": "LorvexDesign.Spacing.xxs",
       "LorvexReviewWeekAhead.swift": "LorvexDesign.Spacing.xxs",
-      "LorvexWeekReviewPage.swift": "LorvexDesign.Spacing.xs",
     ]
     for (file, spacing) in rowPaddings {
       let page = try Self.source(support + file)
@@ -424,9 +425,6 @@ struct MobileAccessibilityStructureTests {
         page.contains(".padding(.vertical, LorvexReviewRowMetrics.rowPadding(\(spacing)))"),
         "\(file) pads its rows by the review row metric")
     }
-    // The moved-forward list only reads, so it keeps the compact spacing.
-    let moved = try Self.source(support + "LorvexReviewMovedList.swift")
-    #expect(!moved.contains("LorvexReviewRowMetrics"))
   }
 
   @Test("a review list is a container, so its rows and its section action keep their own identifiers")
@@ -446,15 +444,9 @@ struct MobileAccessibilityStructureTests {
     }
   }
 
-  @Test("the day review's more-fields line and the Today briefing toggle pad their tap targets")
-  func reviewMoreLineAndBriefingTogglePadTheirTapTargets() throws {
-    let day = try Self.source("Sources/LorvexMobile/MobileStoreReviewDayPage.swift")
-    #expect(day.contains("moreTapPadding: CGFloat = 13"))
-    #expect(
-      Self.follows(
-        ".padding(.vertical, -Self.moreTapPadding)", ".padding(.vertical, Self.moreTapPadding)",
-        in: day, within: 300))
-
+  @Test("the Today briefing toggle pads its tap target and keeps its identifier")
+  func briefingTogglePadsItsTapTarget() throws {
+    // ReviewRatingTests measures the journal's add-section buttons on iOS.
     let today = try Self.source("Sources/LorvexMobile/MobileTodayPage.swift")
     #expect(today.contains("briefingToggleTapPadding: CGFloat = 13"))
     #expect(

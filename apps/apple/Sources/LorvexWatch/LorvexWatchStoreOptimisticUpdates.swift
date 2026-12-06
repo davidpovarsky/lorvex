@@ -12,14 +12,17 @@ extension LorvexWatchStore {
     case .completeTask(let id):
       if tasks.contains(where: { $0.id == id }) { completedTodayCount += 1 }
       tasks.removeAll { $0.id == id }
-    case .cancelTask(let id), .deferTaskToTomorrow(let id, _):
+    case .cancelTask(let id):
+      tasks.removeAll { $0.id == id }
+    case .deferTaskToTomorrow(let id, let plannedDate):
+      guard let logicalDay, plannedDate > logicalDay else { return }
       tasks.removeAll { $0.id == id }
     case .startTask(let id):
       setStatus(.inProgress, ofTask: id)
     case .pauseTask(let id):
       setStatus(.open, ofTask: id)
-    case .completeHabit(let id, _):
-      guard let index = habits.firstIndex(where: { $0.id == id }),
+    case .completeHabit(let id, let day):
+      guard day == logicalDay, let index = habits.firstIndex(where: { $0.id == id }),
         !habits[index].isDoneToday
       else { break }
       let current = habits[index]
@@ -32,23 +35,27 @@ extension LorvexWatchStore {
     }
   }
 
-  /// Re-applies the actions still waiting for the phone's ACK over a freshly
-  /// read replica, so a task completed or a habit checked on the wrist does not
-  /// come back on the next refresh while the phone has yet to apply it.
+  /// Re-applies actions over a replica produced before the phone processed them.
+  /// An ACK can travel ahead of the replica, so confirmed commands also bridge
+  /// the gap while the watch can identify which operations the replica contains.
   ///
-  /// Every task action is idempotent over a replica that already includes it.
-  /// A habit check-in is not: adding one to a replica that already holds it
-  /// would count it twice. It is re-applied only when the watch journaled it
-  /// after it received the replica on screen, which therefore cannot include
-  /// it, and only for the day on screen. Both times are read from the watch's
-  /// own clock. A check-in older than the replica is left to the phone's next
-  /// replica.
-  func reapplyPendingCommands() {
-    for command in deliveryStatus.pendingCommands {
-      if case .completeHabit(_, let date) = command.mutation {
-        guard date == logicalDay, let replicaReceivedAt,
-          command.createdAt > replicaReceivedAt
-        else { continue }
+  /// A replica's terminal sequence belongs to one installation and workspace.
+  /// Anything at or below it already has an outcome on the phone. Old replicas
+  /// without sequence bounds use the watch's receipt time for habit check-ins.
+  func reapplyPendingCommands(over snapshot: WidgetSnapshot) {
+    let pending = deliveryStatus.pendingCommands
+    let commands = snapshot.watchTerminalSequences == nil
+      ? pending : deliveryStatus.appliedCommands + pending
+    for command in commands {
+      if let workspace = command.workspaceInstanceID,
+        workspace != snapshot.workspaceInstanceID.lowercased()
+      {
+        continue
+      }
+      if let sequences = snapshot.watchTerminalSequences, let installation = command.sourceInstallID {
+        guard command.sequence > (sequences[installation] ?? 0) else { continue }
+      } else if case .completeHabit = command.mutation {
+        guard let replicaReceivedAt, command.createdAt > replicaReceivedAt else { continue }
       }
       applyOptimisticUpdate(for: command.mutation)
     }

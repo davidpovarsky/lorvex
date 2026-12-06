@@ -26,12 +26,12 @@ struct MobileSkeletonRow: View {
   var showsTrailingDetail = false
 
   var body: some View {
-    HStack(spacing: 12) {
+    HStack(spacing: LorvexDesign.Spacing.m) {
       Circle()
         .fill(.secondary.opacity(0.24))
         .frame(width: 22, height: 22)
 
-      VStack(alignment: .leading, spacing: 6) {
+      VStack(alignment: .leading, spacing: LorvexDesign.Spacing.sm) {
         Capsule()
           .fill(.secondary.opacity(0.24))
           .frame(maxWidth: .infinity)
@@ -163,14 +163,9 @@ private struct MobileSkeletonShimmer: ViewModifier {
       // change would carry the forever-repeating animation to every other
       // change in the update the skeleton appears in, such as the surrounding
       // screen's first real layout, which then never settles.
-      // A reset must not start another forever-repeating transition while
-      // the band is being removed from the overlay.
-      .reduceMotionAnimation(
-        isAnimating
-          ? .linear(duration: 1.4).repeatForever(autoreverses: false)
-          : .linear(duration: 0),
-        value: isAnimating
-      )
+      // Reuse the original motion token; reset without scheduling a second infinite animation.
+      .reduceMotionAnimation(isAnimating ? LorvexDesign.Motion.shimmer : .linear(duration: 0),
+                             value: isAnimating)
     }
   }
 }

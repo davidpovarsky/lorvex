@@ -2,19 +2,23 @@ import SwiftUI
 
 /// A week review's look at the seven days after today, shown while the review
 /// is of the current week: each day that has something on it, with its
-/// events (a bar in the calendar's color, the title, the time) and then its
-/// scheduled tasks (a small dot, the title, its time), each task opening when
+/// all-day events first, timed events and tasks in time order, and untimed
+/// tasks last. Events have a calendar-colored bar and tasks a dot, each task opening when
 /// tapped. Each item shows only its start time, which is what a look across a
 /// week needs, so the titles keep the row's width; an event that began on an
 /// earlier day shows when it ends ("Until 1:30 AM"). A day shows its first
-/// ``itemsPerDay`` items and counts the rest, each item as a
+/// ``itemsPerDay`` items and can expand in place, each item as a
 /// ``LorvexReviewAheadRow``. An empty week reads one quiet line saying so.
 ///
-/// The day sits in a column beside its items, or above them from `.xxLarge`
-/// up (``SwiftUI/DynamicTypeSize/stacksTimeColumn``). The section's
+/// In compact layouts the date sits above its items, leaving the row width
+/// for the title and time. Larger layouts stack the date from `.xxLarge` up
+/// (``SwiftUI/DynamicTypeSize/stacksTimeColumn``). The section's
 /// identifier names it; a day appends its key, a task row the task id, and
 /// the empty line "empty".
 public struct LorvexReviewWeekAhead: View {
+  /// Builds the platform's inspector inside the clicked event row's popover.
+  public typealias EventPreview = @MainActor (CalendarTimelineEvent, String) -> AnyView
+
   public struct Words {
     public var label: String
     public var emptyLine: String
@@ -47,19 +51,19 @@ public struct LorvexReviewWeekAhead: View {
   private let days: [LorvexAgendaDay]
   private let words: Words
   private let identifier: String
+  private let eventPreview: EventPreview?
+  private let openEvent: ((CalendarTimelineEvent) -> Void)?
   private let openTask: (String) -> Void
 
-  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-  /// ``LorvexDesign/TextColumn/reviewDay`` scaled with the text.
-  @ScaledMetric(relativeTo: .subheadline) private var dayColumnWidth = LorvexDesign.TextColumn.reviewDay
-  @State private var hoveredTaskID: String?
-
   public init(
-    days: [LorvexAgendaDay], words: Words, identifier: String, openTask: @escaping (String) -> Void
+    days: [LorvexAgendaDay], words: Words, identifier: String, eventPreview: EventPreview? = nil,
+    openEvent: ((CalendarTimelineEvent) -> Void)? = nil, openTask: @escaping (String) -> Void
   ) {
     self.days = days
     self.words = words
     self.identifier = identifier
+    self.eventPreview = eventPreview
+    self.openEvent = openEvent
     self.openTask = openTask
   }
 
@@ -73,57 +77,75 @@ public struct LorvexReviewWeekAhead: View {
           .accessibilityIdentifier("\(identifier).empty")
       } else {
         ForEach(days) { day in
-          dayRow(day)
+          WeekAheadDay(
+            key: day.key, items: day.reviewItems, words: words, identifier: identifier,
+            openTask: openTask, openEvent: openEvent, eventPreview: eventPreview)
         }
       }
     }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier(identifier)
   }
+}
 
-  private enum Item: Identifiable {
-    case event(CalendarTimelineEvent)
-    case task(LorvexTask)
+private struct WeekAheadDay: View {
+  let key: String
+  let items: [LorvexTodayTimelineItem]
+  let words: LorvexReviewWeekAhead.Words
+  let identifier: String
+  let openTask: (String) -> Void
+  let openEvent: ((CalendarTimelineEvent) -> Void)?
 
-    var id: String {
-      switch self {
-      case .event(let event): "event.\(event.id)"
-      case .task(let task): "task.\(task.id)"
-      }
-    }
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+  #endif
+  /// ``LorvexDesign/TextColumn/reviewDay`` scaled with the text.
+  @ScaledMetric(relativeTo: .subheadline) private var dayColumnWidth = LorvexDesign.TextColumn.reviewDay
+  let eventPreview: LorvexReviewWeekAhead.EventPreview?
+  @State private var inspectedEventID: String?
+  @State private var expanded = false
+
+  private var stacksDate: Bool {
+    #if os(iOS)
+      if horizontalSizeClass == .compact { return true }
+    #endif
+    return dynamicTypeSize.stacksTimeColumn
   }
 
-  private func items(_ day: LorvexAgendaDay) -> [Item] {
-    day.events.map(Item.event) + day.tasks.map(Item.task)
-  }
-
-  @ViewBuilder
-  private func dayRow(_ day: LorvexAgendaDay) -> some View {
-    let all = items(day)
-    let shown = all.prefix(Self.itemsPerDay)
+  var body: some View {
+    let previewCount = LorvexReviewWeekAhead.itemsPerDay
     let content = VStack(alignment: .leading, spacing: 0) {
-      ForEach(Array(shown)) { item in
-        switch item {
-        case .event(let event): eventRow(event, dayKey: day.key)
-        case .task(let task): taskRow(task, dayKey: day.key)
+      ForEach(items.prefix(expanded ? items.count : previewCount)) { item in
+        switch item.kind {
+        case .event(let event): eventRow(event, dayKey: key)
+        case .task(let task): taskRow(task, dayKey: key)
+        case .now: EmptyView()
         }
       }
-      if all.count > shown.count {
-        Text(words.moreLine(all.count - shown.count))
-          .font(LorvexDesign.Typography.secondaryText)
-          .foregroundStyle(.secondary)
-          .padding(.vertical, LorvexDesign.Spacing.xxs)
+      if items.count > previewCount {
+        Button {
+          lorvexAnimated(LorvexDesign.Motion.quick) { expanded.toggle() }
+        } label: {
+          Label(expanded ? ReviewPlanCopy.less : words.moreLine(items.count - previewCount),
+            systemImage: expanded ? "chevron.up" : "chevron.down")
+            .padding(.vertical, LorvexReviewRowMetrics.rowPadding(LorvexDesign.Spacing.xxs))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityValue(words.dayLabel(key))
+        .accessibilityIdentifier("\(identifier).\(key).more")
       }
     }
     Group {
-      if dynamicTypeSize.stacksTimeColumn {
+      if stacksDate {
         VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xxs) {
-          dayLabel(day.key)
+          dayLabel(key)
           content
         }
       } else {
         HStack(alignment: .firstTextBaseline, spacing: LorvexDesign.Spacing.s) {
-          dayLabel(day.key)
+          dayLabel(key)
             .frame(minWidth: dayColumnWidth, alignment: .leading)
           content
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -132,7 +154,7 @@ public struct LorvexReviewWeekAhead: View {
     }
     .padding(.vertical, LorvexDesign.Spacing.xxs)
     .accessibilityElement(children: .contain)
-    .accessibilityIdentifier("\(identifier).\(day.key)")
+    .accessibilityIdentifier("\(identifier).\(key)")
   }
 
   private func dayLabel(_ key: String) -> some View {
@@ -143,43 +165,35 @@ public struct LorvexReviewWeekAhead: View {
       .padding(.vertical, LorvexReviewRowMetrics.rowPadding(LorvexDesign.Spacing.xxs))
   }
 
+  @ViewBuilder
   private func eventRow(_ event: CalendarTimelineEvent, dayKey: String) -> some View {
-    LorvexReviewAheadRow(
-      mark: .event(LorvexDesign.Palette.eventTint(event.color)),
-      title: event.title, time: eventTime(event, dayKey: dayKey)
-    )
-    .accessibilityElement(children: .combine)
+    let id = "\(identifier).\(dayKey).event.\(event.id)"
+    let row = LorvexReviewAheadRow(mark: .event(LorvexDesign.Palette.eventTint(event.color)),
+      title: event.title, time: eventTime(event, dayKey: dayKey))
+    if let openEvent {
+      ReviewAheadButton(id: id, action: { openEvent(event) }) { row }
+    } else if let eventPreview {
+      let presented = Binding(
+        get: { inspectedEventID == event.id },
+        set: { if !$0 && inspectedEventID == event.id { inspectedEventID = nil } }
+      )
+      ReviewAheadButton(id: id, action: { inspectedEventID = event.id }) { row }
+        #if os(watchOS)
+          .sheet(isPresented: presented) { eventPreview(event, dayKey) }
+        #else
+          .popover(isPresented: presented) { eventPreview(event, dayKey) }
+        #endif
+        .onDisappear { if inspectedEventID == event.id { inspectedEventID = nil } }
+    } else {
+      row.accessibilityElement(children: .combine).accessibilityIdentifier(id)
+    }
   }
 
   private func taskRow(_ task: LorvexTask, dayKey: String) -> some View {
-    Button { openTask(task.id) } label: {
-      LorvexReviewAheadRow(
-        mark: .task, title: task.title,
-        time: task.time(on: dayKey).map { words.timeRange($0.lowerBound, nil) }
-      )
-      // The fill reaches past the row on both sides, and the negative padding
-      // gives that reach back, so the row stays aligned with the day's column.
-      .padding(.horizontal, LorvexDesign.Spacing.s)
-      .background {
-        if hoveredTaskID == task.id {
-          RoundedRectangle(cornerRadius: LorvexDesign.Radius.s, style: .continuous)
-            .fill(LorvexDesign.Palette.hoverFill)
-        }
-      }
-      .contentShape(Rectangle())
-      .padding(.horizontal, -LorvexDesign.Spacing.s)
+    ReviewAheadButton(id: "\(identifier).\(task.id)", action: { openTask(task.id) }) {
+      LorvexReviewAheadRow(mark: .task, title: task.title,
+        time: task.time(on: dayKey).map { words.timeRange($0.lowerBound, nil) })
     }
-    .buttonStyle(.plain)
-    #if os(macOS) || os(iOS)
-      .onHover { inside in
-        if inside {
-          hoveredTaskID = task.id
-        } else if hoveredTaskID == task.id {
-          hoveredTaskID = nil
-        }
-      }
-    #endif
-    .accessibilityIdentifier("\(identifier).\(task.id)")
   }
 
   private func eventTime(_ event: CalendarTimelineEvent, dayKey: String) -> String {

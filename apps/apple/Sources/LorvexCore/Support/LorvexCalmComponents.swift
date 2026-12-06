@@ -74,8 +74,8 @@ public struct LorvexTaskRing: View {
       }
     }
     .frame(width: diameter, height: diameter)
-    .reduceMotionAnimation(.spring(response: 0.35, dampingFraction: 0.8), value: isDone)
-    .reduceMotionAnimation(.easeInOut(duration: 0.4), value: progress)
+    .reduceMotionAnimation(LorvexDesign.Motion.quick, value: isDone)
+    .reduceMotionAnimation(LorvexDesign.Motion.progress, value: progress)
   }
 }
 
@@ -164,9 +164,9 @@ public struct LorvexDecisionWell: View {
           .frame(maxWidth: .infinity, alignment: .leading)
       }
     }
-    .padding(.vertical, LorvexDesign.Spacing.m - 2)
+    .padding(.vertical, LorvexDesign.Spacing.m)
     .padding(.leading, LorvexDesign.Spacing.cardPadding)
-    .padding(.trailing, LorvexDesign.Spacing.m - 2)
+    .padding(.trailing, LorvexDesign.Spacing.m)
     .background(
       LorvexDesign.Palette.insetFill,
       in: RoundedRectangle(cornerRadius: LorvexDesign.Radius.card, style: .continuous))

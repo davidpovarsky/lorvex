@@ -65,6 +65,7 @@ final class StubCoreService: @unchecked Sendable, LorvexCoreServicing, EnvelopeS
 
   var todayOverride: TodaySnapshot?
   var loadTodayError: LorvexCoreError?
+  var dayTimesProposalResultGate: (@Sendable () async -> Void)?
   var loadTodayCallCount = 0
   /// Optional async barrier invoked inside `loadToday` AFTER the return value
   /// has been captured, so a test can model an older read that completes after
@@ -76,6 +77,8 @@ final class StubCoreService: @unchecked Sendable, LorvexCoreServicing, EnvelopeS
   var loadTaskOverride: LorvexTask?
   var loadTaskError: (any Error)?
   var loadTaskGate: (@Sendable () async -> Void)?
+  var weeklySnapshotReadGate: (@Sendable (String?) async throws -> Void)?
+  var journalHistoryReadGate: (@Sendable () async -> Void)?
   var loadWeeklyReviewError: LorvexCoreError?
   var loadOverviewTaskListError: LorvexCoreError?
   var loadListsError: LorvexCoreError?
@@ -120,6 +123,8 @@ final class StubCoreService: @unchecked Sendable, LorvexCoreServicing, EnvelopeS
   /// before the delegated write, so a test can hold a daily-review save
   /// mid-write.
   var upsertDailyReviewGate: (@Sendable () async -> Void)?
+  /// Holds the save acknowledgement after the row has committed.
+  var dailyReviewSaveResultGate: (@Sendable () async -> Void)?
   /// When set, `upsertDailyReviewPreservingLinks` throws this after the gate, modelling
   /// a daily-review write the store refuses.
   var upsertDailyReviewError: LorvexCoreError?
@@ -127,6 +132,7 @@ final class StubCoreService: @unchecked Sendable, LorvexCoreServicing, EnvelopeS
   /// been read, so a test can model a read that completes after the editor moved
   /// on or the user typed (the caller observes the data as of entry, then
   /// suspends).
+  var daySummaryReadGate: (@Sendable (String) async -> Void)?
   var loadDailyReviewGate: (@Sendable () async -> Void)?
   /// Optional async barrier invoked inside `getHabitCompletions` AFTER the rows have been
   /// read, so a test can model a habit-detail read that returns what the store held before a
@@ -143,8 +149,9 @@ final class StubCoreService: @unchecked Sendable, LorvexCoreServicing, EnvelopeS
   var loadMemoryCallCount = 0
   /// When set, `loadMemory` runs it first, so a test can change store state while a
   /// memory save is still in flight.
-  var loadMemoryGate: (@Sendable () async -> Void)?
+  var loadMemoryGate: (@Sendable () async throws -> Void)?
   var loadCalendarTimelineCallCount = 0
+  var loadCalendarSearchIndexCallCount = 0
   var loadCalendarTimelineError: LorvexCoreError?
   var loadCalendarTimelineGate: (@Sendable (String, String) async -> Void)?
   var forwardsCalendarCreates = false
@@ -177,7 +184,10 @@ final class StubCoreService: @unchecked Sendable, LorvexCoreServicing, EnvelopeS
     await widgetStatsGate?()
     return try await preview.loadWidgetStatsSource()
   }
-  func loadSearchIndexTasks() async throws -> [LorvexTask] {
+  func loadCompletedTodayTasks() async throws -> [LorvexTask] {
+    try await preview.loadCompletedTodayTasks()
+  }
+  func loadSearchIndexTasks() async throws -> [TaskSearchIndexEntry] {
     try await preview.loadSearchIndexTasks()
   }
   func loadWidgetSnapshotSource(date: String?) async throws -> WidgetSnapshotSource {

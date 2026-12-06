@@ -20,10 +20,10 @@ directory outside the repository.
 - `script/verify_swift.sh` is the one command for the whole Swift tree: it runs
   `swift build -j 4 --build-tests`, `script/compile_xcstrings.sh`, and
   `swift test --skip-build -j 4`, passes its arguments to `swift test`, and
-  `--core` adds the core package's suite. The native SwiftPM build system,
-  Xcode 26.x's default, copies the string catalogs without compiling them, so a
-  plain `swift build && swift test` there fails about thirty localization tests
-  ("1 tasks", a missing `zh-Hans.lproj`). Swift Build, the default from
+  `--core` adds the core package's suite. The native SwiftPM build system
+  (`--build-system native`) copies the string catalogs without compiling them,
+  so a plain `swift build && swift test` there fails about thirty localization
+  tests ("1 tasks", a missing `zh-Hans.lproj`). Swift Build, the default in
   Xcode 27, compiles them itself. A failing run of that shape means the compile
   step was skipped, not that the code is wrong.
 - `swift build` does not compile test targets, so `swift test --skip-build`
@@ -55,6 +55,15 @@ directory outside the repository.
   `AppStoreToastTests`, and `StorageGenerationCutoverTests` are the usual ones.
   Judge a failing run by its total duration and `uptime` before reading the
   failures, and do not start another build while it runs.
+- A run whose output stops for minutes is not slow: something has blocked
+  every thread of the cooperative pool, and the tests resume only when a
+  blocking wait times out. Raising time limits only lengthens the stall. Run
+  `sample <pid> 3` on the test process (`swiftpm-testing-helper` for Swift
+  Testing, `xctest` for XCTest) while it is quiet; the pool threads'
+  stacks name the wait. A hosted runner has three cores, so the pool has
+  three threads; `LIBDISPATCH_COOPERATIVE_POOL_STRICT=1` gives it one and
+  surfaces such a wait on this Mac. The rule is in `ENGINEERING_TRAPS.md`
+  under "Async work and state".
 - In-memory cores use a wall clock fixed at 08:00 today. A test that computes
   its expectation from the real `Date()` fails only between midnight and about
   04:00; pass the clock the core uses.
@@ -89,7 +98,6 @@ throwaway probe `ZZ<Topic>Tests.swift` and delete it afterward; never overwrite
 | `ZZImportMutationFuzzProbeTests` | the backup importer, from the golden v1 fixture with fields deleted, retyped, hostile, or truncated; an import may refuse or restore in part but must not trap or take over 5 s, and nothing it restores may hold text the write boundary would strip | `IMPORTFUZZ_RUN=1` (required), `IMPORTFUZZ_SEED`, `IMPORTFUZZ_ROUNDS` |
 | `ZZUndoRoundTripProbeTests` | `undo_ai_change` after random assistant updates to tasks and one-off events, with a person's edit in between half the time: what the update moved comes back, what the person changed stays, a second undo writes nothing, and an undo only succeeds or refuses in plain words | `UNDOFUZZ_RUN=1` (required), `UNDOFUZZ_SEED`, `UNDOFUZZ_ROUNDS` |
 | `ZZTwoWritersContentionProbeTests` | two services on one on-disk database, as the app and the MCP host are two processes on one file, writing and reading at the same time (updates, long batch creates, preferences, exports): no write may fail with a busy error, none may be lost, and `integrity_check` must stay `ok` | `CONTENTION_RUN=1` (required), `CONTENTION_ROUNDS`, `CONTENTION_SHARED=1` (one service, as a baseline) |
-| `ZZMutationLatencyProbeTests` | the awaited time of a Mac task completion with N tasks in the store | `PERF_N=<task count>` (required) |
 | `ZZMCPToolFuzzProbeTests` | every MCP tool with schema-generated hostile arguments | `MCPFUZZ_RUN=1` (required), `MCPFUZZ_SEED`, `MCPFUZZ_ROUNDS`, `MCPFUZZ_ONLY=a,b`, `MCPFUZZ_SHOW` with `MCPFUZZ_SHOW_FILE`; modes `MCPFUZZ_HOSTS=1`, `MCPFUZZ_RECUR=1`, `MCPFUZZ_PARITY=1`, `MCPFUZZ_HABITS=1` |
 | `ZZMarkdownDepthProbeTests` | deeply nested markdown | `PROBE_KIND=quote\|dash\|ordered\|emph\|quotedash\|spawn`, `PROBE_N` |
 | `ZZReviewDraftProbeTests`, `ZZStaleSelectedProbeTests` | review drafts; stale selected task | `REVIEW_PROBE`; `STALE_PROBE`, `REOPEN_PROBE` |
@@ -109,6 +117,60 @@ Notes:
 - The drop probes need a Launch Services record for the app's drag types; a
   built `dist/Lorvex.app` provides one. A synthetic drop drives SwiftUI's drop
   view with a fake `NSDraggingInfo` and a private `NSPasteboard`.
+
+## Benchmarks
+
+The wall-clock benchmarks are skipped unless `LORVEX_BENCH=1` is set, so an
+ordinary run, which runs suites in parallel, never fails on a slow median. Run
+them on an otherwise idle Mac; the numbers are from a debug build.
+
+| Suite | Measures | Command |
+|---|---|---|
+| `StoreLatencyBenchmarks` | the Mac `AppStore` and iOS `MobileStore` over an on-disk store of two sizes (about 130 tasks, and 4,400 tasks with a year of habit history and 1,000 events): first and warm refresh, a task completion, the longest main-actor stall during each, and the phone’s local work to prepare a Watch reply; `macRefreshSteps` times each step of the Mac refresh alone. Prints `[BENCH]` lines and asserts nothing | `LORVEX_BENCH=1 script/verify_swift.sh --filter StoreLatencyBenchmarks` |
+| `PerformanceBenchmarks.swift` | guardrails with a threshold each: `AppStore.refresh` over a seeded in-memory store, the widget projector, export, MCP dispatch, Spotlight documents | `LORVEX_BENCH=1 script/verify_swift.sh --filter benchmark` |
+| core `LorvexBenchmarks` | the core's reads, writes, search, and sync apply at 1,000 and 10,000 tasks | `cd core && LORVEX_BENCH=1 swift test -j 4 --filter LorvexBenchmarks` |
+| `ResponsivenessTests` (iOS UI tests) | in the simulator, over the sample day with the stress content: launch time to a responsive first frame (XCTest's launch metric), and the late frames and long stretches of main-thread work while flinging each main screen, switching tabs, opening a task, and opening capture | `script/ios_sim_responsiveness.sh --optimized <outdir> [test …]` |
+
+The app drives each interaction itself and measures it: with the DEBUG
+launch argument `-lorvexFrameProbe <scenario>:<label>`,
+`DebugInteractionDriver` waits three seconds after the launch route has drawn,
+then scrolls the tallest list, switches tabs, pushes a task, or presents
+capture, while `DebugFrameProbe` measures; the script collects each run's line
+into `frames.txt`. The UI tests only launch and wait, because an XCUITest
+element lookup snapshots the app's accessibility tree on its main thread,
+which the probe would count as the app's own stutter; XCTest's own scroll
+metric reports no hitch numbers in the simulator.
+
+The probe reports two measures. Late frames (`hitches`, `hitch_ms`,
+`worst_ms`) are the gaps between display-link callbacks beyond one refresh
+interval; a frame is late when the main thread or the render server was busy,
+and the simulator's render server draws on the Mac, so its share does not
+predict a phone's. Busy main thread (`busy_ms`, `long_busy`,
+`long_busy_over_ms`, `worst_busy_ms`) times each stretch of main-thread work
+between two waits for events; a stretch longer than one refresh interval held
+a frame back whatever the render server did, so it is the measure of the
+app's own code. `--optimized` builds with the Swift optimizer on, into its own
+derived data folder; without it the app is a debug build, whose views run
+several times slower than a tester's. The simulator runs at 60 Hz on the
+Mac's processor, so its numbers rank screens against each other rather than
+predict a phone's.
+
+To see what that main-thread work is, launch the installed app with a test's
+arguments through `xcrun simctl launch`, then record it with
+`xcrun xctrace record --device <udid> --attach Lorvex --instrument "Time Profiler"
+--time-limit 20s --output <file>.trace`. Attach by the display name `Lorvex`;
+the process id and the executable name are not found. Attached this way the
+stacks are symbolicated, and `xctrace export --xpath` with the `time-profile`
+schema gives each main-thread sample with its time, so a window can be cut to
+one interaction. To count view bodies, record a separate launch with
+`--instrument "View Body (Legacy)"` and export `swiftui-body-interval`; keep
+it out of a recording that measures cost, because it makes SwiftUI describe
+every dynamic property it updates (`String(describing:)` under
+`instrumentsLinkValueDescription`), which took 71 of the 412 ms of row
+measurement in a scroll trace. The SwiftUI template records nothing in the
+simulator, because its Hitches instrument is not supported there.
+`sample <pid>` is not a substitute: in two of four runs it reported an idle
+process while the probe in the same launch measured the interaction.
 
 ## Oracles and committed checks
 
@@ -140,6 +202,22 @@ Notes:
   after a lookup, for both "take back" requests added to the 52. Re-run it after
   adding or rewording a tool; a doubt the assistant names is two descriptions to
   tell apart.
+- **MCP assistant sessions.** `script/mcp_assistant_session.py` has an
+  assistant carry out whole requests with the real server, which the tool
+  choice check cannot show: how many calls a request takes, how large each
+  result is, and where the assistant was unsure. `seed <dir>` writes one
+  fictional person's week into a new store through the MCP tools (the
+  SwiftPM-built host on a disposable database); `copy` gives each request its
+  own copy; `brief <dir> <request>` prints the instructions for a fresh
+  sub-agent that may use only the script's `instructions`, `tools`, `schema`
+  and `call` commands on that store, and must return its reply to the person
+  and a frank list of what got in its way; `summary <dir>` reads the store's
+  call log. The seven requests are in
+  `script/mcp_assistant_session_requests.json`, each with what a good result
+  includes. Read the reply against the store's final state, not only the
+  notes: the first run's largest finding was a reply that claimed four tasks
+  had left Today when they had not. Run it after changing the server
+  instructions, a tool's result, or a rule an assistant has to know.
 - **Committed sweeps.** `MCPResponseFencingSweepTests`,
   `MCPExtremeIntegerArgumentTests`, `BackupWholeStoreRoundTripTests` (every
   table is declared backed up or local, and a restore is lossless apart from
@@ -182,7 +260,12 @@ compare pixels only between tours from the same machine. Launch arguments go in
 - accessibility: `-lorvexDifferentiateWithoutColor`, `-uiPreviewDumpAX`
   (then `script/mac_ax_report.py` over the tour log; the shell must be trusted
   for Accessibility);
-- window: `-uiPreviewWindowSize 1000x600`.
+- window: `-uiPreviewWindowSize 1000x600`, the smallest the main window goes;
+  Today puts its schedule beside the column from about 1120 wide.
+
+`LORVEX_TOUR_LAST_STOP=<stop>` ends the tour once that stop is captured, for a
+quick look at the first few stops (`today`, `today-suggestion`, `today-event`
+open the tour).
 
 Popovers cannot be toured, and `ImageRenderer` draws a placeholder glyph for
 AppKit-backed views. `script/widget_gallery_macos.sh <outdir>` renders the Mac
@@ -219,9 +302,45 @@ to ensure its end picker and clear button both fit. These are visual-only.
 Environment: `LORVEX_SIM_UDID` and `LORVEX_SIM_DEVICE` pick the device (pass
 the UDID when two simulators share a name), `LORVEX_SIM_EXTRA_ARGS` carries
 launch arguments, `LORVEX_SIM_SETTLE` sets the wait before a capture (raise it
-for the stress seed or scrolling), `LORVEX_SIM_FRESH=1` erases first, and
-`LORVEX_SIM_INCREASE_CONTRAST=enabled` turns on Increase Contrast, which is
-device state that survives shutdown.
+for the stress seed or scrolling), `LORVEX_SIM_FRESH=1` erases first,
+`LORVEX_SIM_DISPLAY` names the display to capture on a device with more than
+one, and `LORVEX_SIM_INCREASE_CONTRAST=enabled` turns on Increase Contrast,
+which is device state that survives shutdown.
+
+#### iPhone Duo
+
+The Duo simulator (`LORVEX_SIM_DEVICE="iPhone Duo"`, iOS 27.1 or later) has
+two built-in displays. `simctl io` names the outer one `primary` (466 × 678
+points) and the inner one `primary-1` (669 × 951 points). The device boots
+folded, with the outer display live and the inner one black. A plain
+`simctl io screenshot` fails on it, so the capture script names `primary`
+there unless `LORVEX_SIM_DISPLAY` says otherwise.
+
+What can be driven headlessly, and what cannot (Xcode 27.2):
+
+- Folding and unfolding cannot. Nothing in `simctl`, `devicectl` or XCTest
+  sets the hinge; the only control is the hinge slider in Xcode's Device Hub.
+  Turning a display off with `simctl io … screenConfig` does not move the
+  app to the other one. The inner display, the half-open posture and its
+  reserved regions are therefore checked by hand.
+- Rotation can: `xcrun devicectl device orientation set --device <udid>
+  landscapeLeft`, or the app's own `-lorvexPreviewOrientation landscape`.
+- Window size can: `xcrun devicectl device appResize start --device <udid>
+  --preferred-size <width>x<height>` moves the frontmost app to a resizable
+  display until interrupted, `appResize set` changes the size without a
+  relaunch, and `simctl io <udid> screenshot --display=resizable` captures
+  it.
+
+On the outer display the system draws the status items, the toolbar items
+and the tab bar in one column on the trailing edge (the leading edge in
+landscape), and the safe area excludes that column. A horizontal scroll view
+still draws its content beneath the column, so a paged strip needs a clip.
+
+After each boot the simulator's wallpaper processes and the host's Spotlight
+indexing load the machine for a minute or two. A capture taken then can show
+the screen before the sample data or the deep link applied (an empty Today,
+or Today where another tab was asked for). Use `LORVEX_SIM_SETTLE=9` or more
+on this device and look at each capture before trusting it.
 
 DEBUG launch arguments: `-lorvexSeedSampleData` (seeds only an empty store),
 `-lorvexSeedStressData`, `-lorvexPreviewNow 11:20`, `-lorvexOpenURL <url>`,
@@ -266,6 +385,49 @@ booted device. Launch with `simctl launch --console` redirected to a file, wait
 for `AXDUMP done`, then remove both keys with `plutil -remove` on the shut-down
 device. The dump matches what VoiceOver reads; XCUITest trees list children of
 ignored elements that VoiceOver never reaches.
+
+### Accessibility audit
+
+`script/ios_sim_accessibility_audit.sh <outdir> [light|dark] [screen …]` runs
+XCTest's `performAccessibilityAudit` on the iPhone app's screens over the
+sample day, through the `AccessibilityAuditTests` UI test. It writes
+`findings-<appearance>.txt`, one line per finding, and a screenshot of each
+screen; the test's header lists the fields and the screen names. Seventeen
+screens take about five minutes. `LORVEX_AUDIT_TEXT_SIZE` launches the app at
+a text size, for example `UICTContentSizeCategoryAccessibilityXL`.
+
+The audit reports and never fails: each finding is judged beside the
+screenshot of its screen.
+`uv run script/ax_audit_contrast.py <findings file> <screenshot directory>`
+measures every contrast finding on its capture and prints the ratios, lowest
+first. Normal text needs 4.5:1; large text (18 pt, or 14 pt bold) needs 3:1.
+
+How the findings read on this app:
+
+- **Contrast.** Most findings are the platform's own styles: secondary text
+  (3.3–4.0:1 measured), accent-colored text on white (3.5:1) and inside a
+  tinted bordered button (2.6–3.0:1), placeholders, and disabled controls.
+  The app adopts those as the system draws them, and the system darkens them
+  when a person turns on Increase Contrast. A finding counts where the app
+  chose both colors, such as a label on a fill of its own
+  (`docs/design/DESIGN_SYSTEM.md` §1). The audit checks an element only
+  when it stands alone: a colored word inside a combined row is not measured.
+- **Dynamic Type.** At the default text size the audit reports "partially
+  unsupported" for nearly every text (128 findings on seventeen screens).
+  These are false: the text uses text styles and grows. The run that counts
+  is one at an accessibility size, read from its captures. What it still
+  reports there is navigation bar titles and bar buttons, which the system
+  caps and shows enlarged through the Large Content Viewer.
+- **Text clipped.** "May be clipped at larger Dynamic Type sizes" is a
+  prediction, not an observation. The large-size captures decide it.
+- **Hit region.** A control under 44 pt in either dimension. Controls whose
+  size is their meaning, such as a short event on a time grid, are exempt.
+- **Hidden controls.** XCUITest's tree includes children of elements hidden
+  from VoiceOver, so a control hidden with `.accessibilityHidden(true)` is
+  audited as if it showed. The calendar's Today button, while the day shown
+  is today, is one.
+- **Under the tab bar.** Text scrolled beneath the glass tab bar is measured
+  through the glass.
 
 ### Watch and widgets
 

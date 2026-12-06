@@ -18,7 +18,11 @@ final class AppStore {
   var listsStorage = AppStoreListsStorage()
   var calendarStorage = AppStoreCalendarStorage()
   var calendarDuplicateGrouping: CalendarDuplicateGrouping {
-    didSet { defaults.set(calendarDuplicateGrouping.rawValue, forKey: CalendarDuplicateGrouping.preferenceKey) }
+    didSet {
+      defaults.set(calendarDuplicateGrouping.rawValue, forKey: CalendarDuplicateGrouping.preferenceKey)
+      guard oldValue != calendarDuplicateGrouping else { return }
+      calendarStorage.timelinePresentation?.regroup(calendarDuplicateGrouping)
+    }
   }
   var calendarDraftStorage = AppStoreCalendarDraftStorage()
   var taskDetailStorage = AppStoreTaskDetailStorage()
@@ -28,6 +32,9 @@ final class AppStore {
   var syncReportsStorage = AppStoreSyncReportsStorage()
 
   // MARK: - Navigation (persisted; kept flat — tied to UserDefaults)
+
+  /// The main window's Review picker is also a destination for dated links and Spotlight.
+  var mainReviewMode: ReviewMode = .daily
 
   var selection: SidebarSelection = .today {
     didSet {
@@ -51,6 +58,7 @@ final class AppStore {
       if selection != oldValue {
         // A query narrows only the workspace it was typed in.
         searchText = ""
+        if oldValue == .reviews { mainReviewMode = .daily }
         // An event's detail belongs to the workspace it was opened in.
         clearSelectedCalendarEvent()
       }
@@ -203,6 +211,14 @@ final class AppStore {
   /// row; the next commit awaits this one first, so lines typed back to back
   /// all land, in order, without their reads interleaving.
   @ObservationIgnored var inlineCaptureCommitTail: Task<Void, Never>?
+  @ObservationIgnored private var inlineDrafts: [InlineCaptureDestination: InlineCaptureDraft] = [:]
+
+  func inlineDraft(for destination: InlineCaptureDestination) -> InlineCaptureDraft {
+    if let draft = inlineDrafts[destination] { return draft }
+    let draft = InlineCaptureDraft()
+    inlineDrafts[destination] = draft
+    return draft
+  }
 
   /// Coalescing single-flight for the fan-out a task create owes the rest of
   /// the system (`publishAfterTaskCreate()`): Spotlight, reminders, badge,
@@ -220,12 +236,20 @@ final class AppStore {
   /// of mid-flight triggers collapse into a single rerun.
   @ObservationIgnored let refreshFlight = RefreshSingleFlight<Void>()
 
+  /// Serializes reminder reads, notification replacement, and delivery receipts.
+  @ObservationIgnored let reminderReplanFlight = RefreshSingleFlight<Void>()
+
   /// Coalescing single-flight for CloudKit cycles. A local mutation, remote
   /// push, or lifecycle trigger that arrives after an in-flight cycle's final
   /// outbound scan must arm one trailing pass instead of being dropped; that
   /// pass is what guarantees newly committed outbox work is not stranded until
   /// an unrelated future activation.
   @ObservationIgnored let cloudSyncCycleFlight = RefreshSingleFlight<Void>()
+
+  /// Counts the starts of ``publishWidgetSnapshotAndUpdateBadge()``, so a
+  /// publish that a newer one overtook leaves the badge to it rather than
+  /// setting it from the older read.
+  @ObservationIgnored var widgetBadgePublishCount = 0
 
   var isCloudSyncCycleRunning: Bool { cloudSyncCycleFlight.isRunning }
 
@@ -267,6 +291,9 @@ final class AppStore {
   /// (``saveTaskDraftLeftBehind(for:)``), until each finishes. Quit waits for
   /// them, since their edits are no longer in the draft.
   @ObservationIgnored var leftBehindDraftWrites: [UUID: Task<Void, Never>] = [:]
+
+  /// A task editor opened above Review shares its reversible task actions with the journal window.
+  @ObservationIgnored var reviewUndoDestination: (owner: AppStore, history: ReviewTaskUndo)?
 
   /// The habit inspector's name or encouragement while it is being typed
   /// (``noteHabitFieldDraft(_:)``), so Quit can save what the field holds.
@@ -369,17 +396,11 @@ final class AppStore {
 
   /// Drives a one-time, dismissible alert in `ContentView` when the on-disk
   /// database had to be quarantined on open (schema mismatch / corruption) and a
-  /// fresh one was created. Composed once from the core's `databaseRecoveryNotice`
-  /// on the first refresh so the quarantine is never silent; `nil` otherwise.
+  /// fresh one was created. Composed from the pending notice after a refresh.
   var databaseRecoveryMessage: String?
 
-  /// Latches `databaseRecoveryMessage` so the quarantine notice surfaces exactly
-  /// once — across repeated refreshes and after the user dismisses it.
-  @ObservationIgnored var hasSurfacedDatabaseRecoveryNotice = false
-
-  /// Whether this run has asked the database for a quarantine notice left by
-  /// another process; it is asked once.
-  @ObservationIgnored var hasReadStoredDatabaseRecoveryNotice = false
+  /// The exact recovery notice last presented, used for dismissal and deduplication.
+  @ObservationIgnored var presentedDatabaseRecoveryNotice: DatabaseRecoveryNotice?
 
   // MARK: - Services
 

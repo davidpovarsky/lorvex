@@ -3,11 +3,16 @@ import GRDB
 import LorvexDomain
 import LorvexStore
 
-/// Cross-row effects produced when recurrence is disabled. All listed rows are
-/// mutated inside the same transaction as the task's recurrence skeleton.
+/// Cross-row effects of taking a task out of its series: turning its repeat
+/// off, cancelling its series, or repairing a link it kept without a series.
+/// All listed rows are mutated in the same transaction as that task.
 public struct RecurrenceDisableEffects: Sendable, Equatable {
   public var taskUpsertIds: [String] = []
+  /// Predecessors whose record of their next occurrence was ended.
+  public var severedPredecessorIds: [String] = []
+  /// Successors cancelled and released from their parent.
   public var cancelledSuccessorIds: [String] = []
+  /// Tasks released from their parent and otherwise kept as they were.
   public var rerootedSuccessorIds: [String] = []
   public var reminderUpsertIds: [String] = []
   public var affectedDependentIds: [String] = []
@@ -17,6 +22,7 @@ public struct RecurrenceDisableEffects: Sendable, Equatable {
 
   mutating func normalize() {
     taskUpsertIds = Array(Set(taskUpsertIds)).sorted()
+    severedPredecessorIds = Array(Set(severedPredecessorIds)).sorted()
     cancelledSuccessorIds = Array(Set(cancelledSuccessorIds)).sorted()
     rerootedSuccessorIds = Array(Set(rerootedSuccessorIds)).sorted()
     reminderUpsertIds = Array(Set(reminderUpsertIds)).sorted()
@@ -56,6 +62,7 @@ enum RecurrenceDisableReconciliation {
         version: decisionVersion, now: now)
       {
         effects.taskUpsertIds.append(predecessorId)
+        effects.severedPredecessorIds.append(predecessorId)
       }
     }
 
@@ -67,7 +74,7 @@ enum RecurrenceDisableReconciliation {
     }
     for successorId in candidates.sorted() {
       try reconcileSuccessor(
-        db, parentId: taskId, successorId: successorId,
+        db, rootTaskId: taskId, parentId: taskId, successorId: successorId,
         decisionVersion: decisionVersion, now: now,
         visited: &visited, effects: &effects)
     }
@@ -75,7 +82,12 @@ enum RecurrenceDisableReconciliation {
     return effects
   }
 
-  private static func severPredecessor(
+  /// End `predecessorId`'s record of `successorId` as its next occurrence:
+  /// an authorized record becomes `ended`, a revoked one `none`. Returns
+  /// `false`, writing nothing, when the predecessor is missing or records
+  /// another task or none. Throws `StoreError.staleVersion` when `version`
+  /// does not follow the predecessor's lifecycle stamp.
+  static func severPredecessor(
     _ db: Database,
     predecessorId: String,
     successorId: String,
@@ -86,7 +98,8 @@ enum RecurrenceDisableReconciliation {
       let row = try Row.fetchOne(
         db,
         sql:
-          "SELECT recurrence_rollover_state, recurrence_successor_id, lifecycle_version "
+          "SELECT recurrence_rollover_state, recurrence_successor_id, lifecycle_version, "
+          + "recurrence_release_versions, version "
           + "FROM tasks WHERE id = ?1",
         arguments: [predecessorId])
     else { return false }
@@ -99,18 +112,34 @@ enum RecurrenceDisableReconciliation {
     guard version > lifecycleVersion else {
       throw StoreError.staleVersion(entity: EntityName.task, id: predecessorId)
     }
+    let authorization = try Hlc.parseCanonical(lifecycleVersion)
+    let rowVersion = try Hlc.parseCanonical(row[4])
+    var releases = try TaskRecurrenceReleases.decode(row[3], through: rowVersion)
+    releases[successorId] = max(releases[successorId] ?? authorization, authorization)
+    let serializedReleases = try TaskRecurrenceReleases.encode(releases)
     let nextState = state == "authorized" ? "ended" : "none"
     try db.execute(
       sql:
         "UPDATE tasks SET recurrence_rollover_state = ?1, "
         + "recurrence_successor_id = NULL, lifecycle_version = ?2, "
-        + "version = MAX(version, ?2), updated_at = ?3 WHERE id = ?4",
-      arguments: [nextState, version, now, predecessorId])
+        + "version = MAX(version, ?2), updated_at = ?3, recurrence_release_versions = ?4 "
+        + "WHERE id = ?5",
+      arguments: [nextState, version, now, serializedReleases, predecessorId])
     return db.changesCount == 1
   }
 
+  /// Settle `successorId`, generated from `parentId`, now that `rootTaskId`
+  /// is leaving the series. A successor changed after the decision is released
+  /// from its parent and kept; any other is withdrawn: cancelled, released,
+  /// and its own successors settled the same way.
+  ///
+  /// Throws ``TaskLifecycleError/seriesEndBlockedByCompletedOccurrence(taskId:successorId:)``
+  /// when the successor to withdraw is completed. Withdrawing is for an
+  /// occurrence nobody finished; a completed one is a record of work done, and
+  /// the caller's transaction must not commit a write that erases it.
   private static func reconcileSuccessor(
     _ db: Database,
+    rootTaskId: String,
     parentId: String,
     successorId: String,
     decisionVersion: String,
@@ -127,7 +156,7 @@ enum RecurrenceDisableReconciliation {
         sql:
           "SELECT spawned_from, recurrence_group_id, content_version, schedule_version, "
           + "lifecycle_version, archive_version, version, "
-          + "recurrence_successor_id FROM tasks WHERE id = ?1",
+          + "recurrence_successor_id, status FROM tasks WHERE id = ?1",
         arguments: [successorId])
     else { return }
     let spawnedFrom: String? = row[0]
@@ -164,11 +193,22 @@ enum RecurrenceDisableReconciliation {
 
     case .cancelStableSuccessor:
       let descendantId: String? = row[7]
+      let status: String = row[8]
+      guard status != StatusName.completed else {
+        throw TaskLifecycleError.seriesEndBlockedByCompletedOccurrence(
+          taskId: rootTaskId, successorId: successorId)
+      }
+      // The parent stops recording this row in this transaction, so the row
+      // drops its link with the cancel: a link is valid only while the parent
+      // records it. The cancellation is derived from the parent's decision:
+      // keep the child's authored lifecycle clock so a completion from
+      // another device can still win.
       try db.execute(
         sql:
           "UPDATE tasks SET status = 'cancelled', completed_at = NULL, "
           + "recurrence_rollover_state = 'ended', recurrence_successor_id = NULL, "
-          + "lifecycle_version = ?1, version = MAX(version, ?1), updated_at = ?2 "
+          + "spawned_from = NULL, spawned_from_version = NULL, "
+          + "schedule_version = ?1, version = MAX(version, ?1), updated_at = ?2 "
           + "WHERE id = ?3",
         arguments: [decisionVersion, now, successorId])
       effects.taskUpsertIds.append(successorId)
@@ -191,7 +231,7 @@ enum RecurrenceDisableReconciliation {
       }
       for childId in descendants.sorted() {
         try reconcileSuccessor(
-          db, parentId: successorId, successorId: childId,
+          db, rootTaskId: rootTaskId, parentId: successorId, successorId: childId,
           decisionVersion: decisionVersion, now: now,
           visited: &visited, effects: &effects)
       }

@@ -104,12 +104,14 @@ extension AppStore {
       // need that signal, but refreshing the origin again would perform a second
       // sync cycle for the same commit.
       if let origin = notification.object as? AppStore, origin === self { continue }
-      // Do not suspend this observer loop on the refresh itself: draining the
-      // notification sequence lets a burst enter `refresh()` concurrently,
-      // where RefreshSingleFlight collapses it to one trailing rerun. Awaiting
-      // inline would serialize the buffered notifications and run one full
-      // refresh for every signal after the previous refresh completed.
-      Task { @MainActor [weak self] in await self?.refresh() }
+      Task { @MainActor [weak self] in
+        guard let self, !self.isLocalFactoryResetRunning else { return }
+        await self.refreshLocalSurfaces()
+        await self.runLocalRetentionMaintenance()
+        if self.cloudSyncMode == .live, !self.isDataImportRunning {
+          await self.cloudSyncController?.scheduleLocalChanges()
+        }
+      }
     }
   }
 
@@ -184,9 +186,10 @@ extension AppStore {
   func observeRemoteChanges() async {
     let stream = NotificationCenter.default.notifications(named: .lorvexCloudKitRemoteChange)
     for await _ in stream {
-      // `refresh()` ends with a sync cycle, so a push notification just
-      // triggers a refresh — no separate cycle call.
-      await refresh()
+      guard cloudSyncMode == .live, let cloudSyncController else { continue }
+      // A running engine owns this notification and publishes the applied
+      // changes to all surfaces. Only a cold transport needs bootstrapping.
+      if await !cloudSyncController.handlesPushesAutomatically { await refresh() }
     }
   }
 
@@ -234,6 +237,10 @@ extension AppStore {
   func handleCompletedCloudSyncReport(_ report: CloudSyncCycleReport) async {
     lastCloudSyncCycleReport = report
     lastCloudSyncRemoteChangeSucceededAt = now()
+    if report.pushedRecordCount > 0 {
+      syncReportsStorage.lastCloudUploadAt = lastCloudSyncRemoteChangeSucceededAt
+    }
+    if report != .empty { await refreshLoadedSyncQueue() }
     lastCloudSyncRemoteChangeErrorMessage =
       report.iCloudStorageFull
       ? String(
@@ -381,6 +388,7 @@ extension AppStore {
   /// changes and sends the outbox. Errors land in the cycle's status fields;
   /// sync is invisible and best-effort.
   private func runRefreshSyncTail() async {
+    startDailyBackupIfDue()
     await runLocalRetentionMaintenance()
     await runCloudSyncCycle()
     await reportCloudSyncToAssistant()
@@ -408,19 +416,22 @@ extension AppStore {
       // with Jul-20 habits when the configured zone crosses midnight first.
       let loadedToday = try await core.loadToday()
       await flushDailyReviewDraftBeforeLogicalDayChange(to: loadedToday.logicalDay)
-      today = loadedToday
+      adoptToday(loadedToday, reloadingJournal: true)
       rescheduleLogicalDayBoundaryWake()
       let date = logicalTodayDateString
       await surfaceDatabaseRecoveryNoticeIfNeeded()
       // The Reviews surface's Day scope may be showing a past day (editable or
       // read-only); refresh reloads the selected day, not today's.
       let reviewDate = dailyReviewEditorDate
+      let reviewBeforeRead = dailyReview
       async let loadedDailyReview = core.loadDailyReview(date: reviewDate)
       // Objective evidence for the selected day, backing the right-hand panel.
       async let loadedDayEvidence = try? core.loadDaySummary(date: reviewDate)
       // Preserve the viewed week across a full refresh; `nil` anchor is the
       // live trailing week.
-      async let loadedWeeklyReview = core.getWeeklyReviewSnapshot(weekOf: weeklyReviewAnchor)
+      let weekAnchor = weeklyReviewAnchor
+      async let loadedWeeklyReview = core.getWeeklyReviewSnapshot(weekOf: weekAnchor)
+      let scopeAtRead = taskWorkspaceListScopeID
       async let loadedLists = core.loadLists()
       // Archived lists back the sidebar's Archived section; a failed read falls
       // back to the current value rather than aborting the whole refresh.
@@ -428,14 +439,20 @@ extension AppStore {
       async let loadedHabits = core.loadHabits(date: date)
       async let loadedRuntimeDiagnostics = try? core.loadRuntimeDiagnostics()
 
-      // Keep an in-progress daily review the user is typing — only adopt the
-      // freshly-loaded values when the draft has no unsaved edits.
-      adoptLoadedDailyReview(try await loadedDailyReview, readFor: reviewDate)
-      weeklyReview = try await loadedWeeklyReview
+      // Merge fresh values into the untouched fields of the daily-review draft.
+      let loadedEntry = try await loadedDailyReview
+      if DailyReviewEntry.canAdoptRead(loadedEntry, over: dailyReview, startedFrom: reviewBeforeRead) {
+        adoptLoadedDailyReview(loadedEntry, readFor: reviewDate)
+      }
+      let activity = try await loadedWeeklyReview
+      if weeklyReviewAnchor == weekAnchor { weeklyReview = activity }
       adoptDayReviewEvidence(await loadedDayEvidence, readFor: reviewDate)
       await reloadWeekReviewDigestKeepingOnFailure()
-      lists = try await loadedLists
-      archivedLists = await loadedArchivedLists
+      let active = try await loadedLists
+      let archived = await loadedArchivedLists
+      lists = active
+      if let archived { archivedLists = archived }
+      reconcileTaskWorkspaceListScope(scopeAtRead, active: active, archived: archived)
       // Preserve the viewed week across a full refresh (⌘R, window open, CloudKit
       // push); the no-arg overload would reset it to today.
       try await refreshCurrentCalendarTimeline()
@@ -482,19 +499,17 @@ extension AppStore {
       // The Apple system surfaces run in parallel, each from its own read, so a
       // failed read leaves only that surface as it was: the content index
       // (lists, habits, review, calendar), the task index (every searchable
-      // task), the badge (every actionable task the day surfaces show), and the
-      // reminder re-plan (the delivery-aware reminder query). Task and habit
-      // reminders share that one budgeted re-plan so they compete for the OS
-      // notification cap by earliest-due instead of racing two passes.
+      // task), the reminder re-plan (the delivery-aware reminder query), and
+      // the widget snapshot, whose uncapped source also gives the badge its
+      // actionable tasks. Task and habit reminders share that one budgeted
+      // re-plan so they compete for the OS notification cap by earliest-due
+      // instead of racing two passes. The widget is best-effort: a failed
+      // publish never wipes the freshly loaded primary UI or raises a modal.
       async let contentIndex: Void = reindexContentForSpotlight()
       async let taskIndex: Void = reindexTasksForSpotlight()
       async let reminderSchedule: Void = rescheduleReminders()
-      async let badge: Void = updateBadge()
-      _ = await (contentIndex, taskIndex, reminderSchedule, badge)
-      // The widget snapshot is a derived, best-effort surface: a missing or
-      // corrupt App-Group sidecar or a transient file-lock failure must never
-      // wipe the freshly loaded primary UI or raise a modal on launch.
-      try? await publishWidgetSnapshot()
+      async let widgetAndBadge: Void = publishWidgetSnapshotAndUpdateBadge()
+      _ = await (contentIndex, taskIndex, reminderSchedule, widgetAndBadge)
       // Re-evaluate after the indexing/scheduling awaits: the user may have
       // started typing after the earlier reconciliation. A clean inspector must
       // force-adopt peer changes even when its draft is already bound to the same
@@ -509,7 +524,9 @@ extension AppStore {
       // recovery notice so it isn't lost, then present the failure — which, for a
       // fatal open, is the `unrecoverable` fatal copy rather than "try again".
       await surfaceDatabaseRecoveryNoticeIfNeeded(readingStoredNotice: false)
-      clearLoadedStateAfterRefreshFailure()
+      if !UserFacingError.isTemporaryDatabaseReadFailure(error) {
+        clearLoadedStateAfterRefreshFailure()
+      }
       await presentRefreshFailure(error)
     }
   }

@@ -110,7 +110,9 @@ extension StubCoreService {
     try await preview.markTaskSomeday(id: id)
   }
   func proposeDayTimes(date: String) async throws -> DayTimesProposal {
-    try await preview.proposeDayTimes(date: date)
+    let proposal = try await preview.proposeDayTimes(date: date)
+    await dayTimesProposalResultGate?()
+    return proposal
   }
   func proposeDayTimes(
     date: String, workingHoursStart: String?, workingHoursEnd: String?,
@@ -482,13 +484,17 @@ extension StubCoreService {
   func getReviewHistory(from: String?, to: String?, limit: Int?) async throws
     -> [DailyReviewEntry]
   {
-    try await preview.getReviewHistory(from: from, to: to, limit: limit)
+    let rows = try await preview.getReviewHistory(from: from, to: to, limit: limit)
+    await journalHistoryReadGate?()
+    return rows
   }
   func getWeeklyReviewSnapshot(weekOf: String?) async throws -> WeeklyReviewSnapshot {
     if let loadWeeklyReviewError {
       throw loadWeeklyReviewError
     }
-    return try await preview.getWeeklyReviewSnapshot(weekOf: weekOf)
+    let snapshot = try await preview.getWeeklyReviewSnapshot(weekOf: weekOf)
+    try await weeklySnapshotReadGate?(weekOf)
+    return snapshot
   }
   func getWeeklyReviewBrief(
     completedLimit: Int?, stalledListsLimit: Int?, deferredLimit: Int?, somedayLimit: Int?

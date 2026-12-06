@@ -49,6 +49,18 @@ struct LorvexWatchJournalCommand: Codable, Equatable, Sendable, Identifiable {
       createdAt: createdAt,
       mutation: mutation)
   }
+
+  var affectsReplica: Bool {
+    if case .captureTask = mutation { return false }
+    return true
+  }
+
+  func projection(undoUntil: Date? = nil) -> LorvexWatchPendingCommand {
+    LorvexWatchPendingCommand(
+      id: id, sequence: sequence, mutation: mutation,
+      createdAt: LorvexDateFormatters.iso8601Fractional.date(from: createdAt) ?? .distantPast,
+      undoUntil: undoUntil, sourceInstallID: installID, workspaceInstanceID: workspaceInstanceID)
+  }
 }
 
 struct LorvexWatchJournalEntry: Codable, Equatable, Sendable {
@@ -62,6 +74,14 @@ struct LorvexWatchJournalEntry: Codable, Equatable, Sendable {
   var attemptCount: Int
   var nextAttemptAt: Date?
   var rejectionCode: String?
+
+  var undoDeadline: Date? {
+    guard disposition == .pending, attemptCount == 0 else { return nil }
+    switch command.mutation {
+    case .completeTask, .completeHabit: return nextAttemptAt
+    default: return nil
+    }
+  }
 }
 
 enum LorvexWatchAcknowledgementResolution: Equatable, Sendable {
@@ -71,9 +91,10 @@ enum LorvexWatchAcknowledgementResolution: Equatable, Sendable {
   case duplicate
 }
 
-/// An atomic, append-only-until-acknowledged command journal.
+/// An atomic command journal that retains attempted commands until acknowledged.
+/// Confirmed edits are kept separately until a replica can replace their UI projection.
 ///
-/// The actor never evicts an unacknowledged command. Every mutation works on a
+/// Only the user can retract an unattempted completion. Every mutation works on a
 /// copy and replaces in-memory state only after the JSON file has been atomically
 /// replaced, so an I/O failure cannot create a false durable success in this
 /// process. Existing but undecodable state is never overwritten.
@@ -85,9 +106,12 @@ actor LorvexWatchCommandJournal {
     var installID: String
     var nextSequence: Int64
     var entries: [LorvexWatchJournalEntry]
+    var appliedCommands: [LorvexWatchJournalCommand]?
   }
 
   private static let maximumJournalBytes = 4 * 1024 * 1024
+  // A disconnected snapshot stream must not grow the journal indefinitely while ACKs still flow.
+  private static let maximumAppliedCommands = 128
 
   private let fileURL: URL
   private var document: Document
@@ -131,7 +155,8 @@ actor LorvexWatchCommandJournal {
     mutation: LorvexWatchMutation,
     workspaceInstanceID: String,
     commandID: String = UUID().uuidString.lowercased(),
-    createdAt: String
+    createdAt: String,
+    deliverAfter: Date? = nil
   ) throws -> LorvexWatchJournalCommand {
     guard Self.isCanonicalUUID(workspaceInstanceID),
       Self.isCanonicalUUID(commandID),
@@ -156,22 +181,33 @@ actor LorvexWatchCommandJournal {
           command: command,
           disposition: .pending,
           attemptCount: 0,
-          nextAttemptAt: nil,
+          nextAttemptAt: deliverAfter,
           rejectionCode: nil))
       document.nextSequence += 1
       return command
     }
   }
 
+  /// Only the unattempted tail can be removed. Reuse its sequence so the
+  /// phone's contiguous stream never receives a gap.
+  func undoCompletion(commandID: String, now: Date) throws -> Bool {
+    guard let tail = document.entries.last, tail.command.id == commandID,
+      tail.command.sequence == document.nextSequence - 1,
+      let deadline = tail.undoDeadline, now < deadline
+    else { return false }
+
+    return try persistMutation { document in
+      document.entries.removeLast()
+      document.nextSequence -= 1
+      return true
+    }
+  }
+
   func deliveryStatus() -> LorvexWatchDeliveryStatus {
     let pending = document.entries.compactMap { entry -> LorvexWatchPendingCommand? in
       guard entry.disposition == .pending else { return nil }
-      return LorvexWatchPendingCommand(
-        id: entry.command.id,
-        sequence: entry.command.sequence,
-        mutation: entry.command.mutation,
-        createdAt: LorvexDateFormatters.iso8601Fractional.date(from: entry.command.createdAt)
-          ?? .distantPast)
+      return entry.command.projection(
+        undoUntil: entry.command.sequence == document.nextSequence - 1 ? entry.undoDeadline : nil)
     }
     let rejected = document.entries.compactMap { entry -> LorvexWatchRejectedCommand? in
       guard entry.disposition == .rejected, let code = entry.rejectionCode else { return nil }
@@ -184,6 +220,7 @@ actor LorvexWatchCommandJournal {
     }
     return LorvexWatchDeliveryStatus(
       pendingCommands: pending,
+      appliedCommands: (document.appliedCommands ?? []).map { $0.projection() },
       rejectedCommands: rejected)
   }
 
@@ -257,10 +294,18 @@ actor LorvexWatchCommandJournal {
 
       switch acknowledgement.outcome {
       case .applied:
-        document.entries.remove(at: matchingIndex)
+        let applied = document.entries.remove(at: matchingIndex).command
+        if applied.affectsReplica {
+          let outstanding = (document.appliedCommands ?? []) + [applied]
+          document.appliedCommands = Array(outstanding.suffix(Self.maximumAppliedCommands))
+        }
         return .applied
       case .retryable:
         document.entries[matchingIndex].nextAttemptAt = retryAt
+        if acknowledgement.code == LorvexWatchCommandAck.sequenceGapCode {
+          Self.restoreUnacknowledgedLegacyEntry(
+            before: matchingIndex, in: &document, retryAt: retryAt)
+        }
         return .retryable
       case .rejected:
         document.entries[matchingIndex].disposition = .rejected
@@ -271,38 +316,31 @@ actor LorvexWatchCommandJournal {
     }
   }
 
-  /// Marks old-workspace pending commands terminal before any transport is
-  /// attempted against a replacement/reset database. The retained entries make
-  /// the non-application visible and explicitly dismissible.
+  /// Removes applied commands the replica has caught up with, and makes pending
+  /// commands against a replaced workspace visible as rejections.
   @discardableResult
-  func rejectCommandsOutsideWorkspace(
+  func reconcileReplica(
     _ workspaceInstanceID: String,
-    code: String
+    terminalSequences: [String: Int64]?
   ) throws -> Bool {
-    try persistMutation { document in
-      var changed = false
-      for index in document.entries.indices
-      where document.entries[index].disposition == .pending
-        && document.entries[index].command.workspaceInstanceID != workspaceInstanceID
-      {
+    let outdated = document.entries.indices.filter {
+      let entry = document.entries[$0]
+      return entry.disposition == .pending && entry.command.workspaceInstanceID != workspaceInstanceID
+    }
+    let outstanding = (document.appliedCommands ?? []).filter { command in
+      guard let terminalSequences, command.workspaceInstanceID == workspaceInstanceID else { return false }
+      return command.sequence > (terminalSequences[command.installID] ?? 0)
+    }
+    let appliedCommands = outstanding.isEmpty ? nil : outstanding
+    guard !outdated.isEmpty || appliedCommands != document.appliedCommands else { return false }
+    return try persistMutation { document in
+      document.appliedCommands = appliedCommands
+      for index in outdated {
         document.entries[index].disposition = .rejected
         document.entries[index].nextAttemptAt = nil
-        document.entries[index].rejectionCode = code
-        changed = true
+        document.entries[index].rejectionCode = LorvexWatchDeliveryRejectionText.workspaceReplacedCode
       }
-      return changed
-    }
-  }
-
-  /// Marks the FIFO head terminal without a phone ACK: the phone keeps
-  /// answering it without one. It stays visible and dismissible like any
-  /// rejection.
-  func rejectPendingHead(commandID: String, code: String) throws {
-    try persistMutation { document in
-      let index = try Self.requirePendingHead(commandID: commandID, in: document)
-      document.entries[index].disposition = .rejected
-      document.entries[index].nextAttemptAt = nil
-      document.entries[index].rejectionCode = code
+      return true
     }
   }
 
@@ -324,6 +362,25 @@ actor LorvexWatchCommandJournal {
 
   private func firstPendingEntry() -> LorvexWatchJournalEntry? {
     document.entries.first { $0.disposition == .pending }
+  }
+
+  /// Older Watch builds could reject a command after invalid replies, without
+  /// a terminal phone receipt. When the phone confirms a gap, replay the
+  /// original command so an existing receipt can still deduplicate it.
+  private static func restoreUnacknowledgedLegacyEntry(
+    before headIndex: Int, in document: inout Document, retryAt: Date
+  ) {
+    let workspace = document.entries[headIndex].command.workspaceInstanceID
+    let latestApplied = document.appliedCommands?.last?.sequence ?? 0
+    guard let index = document.entries[..<headIndex].firstIndex(where: { entry in
+      entry.disposition == .rejected
+        && entry.rejectionCode == LorvexWatchDeliveryRejectionText.unreadableCode
+        && entry.command.workspaceInstanceID == workspace
+        && entry.command.sequence > latestApplied
+    }) else { return }
+    document.entries[index].disposition = .pending
+    document.entries[index].nextAttemptAt = retryAt
+    document.entries[index].rejectionCode = nil
   }
 
   private func persistMutation<T>(
@@ -389,6 +446,19 @@ actor LorvexWatchCommandJournal {
         }
       }
       priorSequence = entry.command.sequence
+    }
+    let applied = document.appliedCommands ?? []
+    guard applied.count <= maximumAppliedCommands else { throw LorvexWatchCommandJournalError.invalidInvariant }
+    let firstPendingSequence = document.entries.first { $0.disposition == .pending }?.command.sequence
+      ?? document.nextSequence
+    priorSequence = 0
+    for command in applied {
+      guard command.affectsReplica, command.installID == document.installID,
+        commandIDs.insert(command.id).inserted, command.sequence > priorSequence,
+        command.sequence < firstPendingSequence
+      else { throw LorvexWatchCommandJournalError.invalidInvariant }
+      _ = try command.wireCommand()
+      priorSequence = command.sequence
     }
   }
 

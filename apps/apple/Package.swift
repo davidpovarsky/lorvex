@@ -35,7 +35,11 @@ let package = Package(
         .executable(name: "LorvexWatchComplication", targets: ["LorvexWatchComplication"])
     ],
     dependencies: [
-        .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", from: "0.12.1"),
+        // The MCP host serves the protocol itself (`MCPServer`) and uses the
+        // SDK for its data types, whose encoding is what clients receive. Pinned
+        // to one release so an upgrade that changes that encoding lands only
+        // after `script/mcp_stdio_smoke.py` and the host's protocol tests pass.
+        .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", exact: "0.12.1"),
         .package(url: "https://github.com/swiftlang/swift-markdown.git", from: "0.7.3"),
         // The pure-Swift core (LorvexDomain/Store/Workflow/Sync/Runtime). The app
         // talks to it through LorvexCoreServicing, implemented by
@@ -171,6 +175,7 @@ let package = Package(
                 "LorvexCloudSync",
                 "LorvexMarkdownUI",
                 "LorvexSystemIntents",
+                "LorvexWidgetExtension",
                 "LorvexWidgetKitSupport",
             ],
             resources: [.process("Resources")],
@@ -216,6 +221,7 @@ let package = Package(
                 .product(name: "HanlinPresentationKit", package: "HanlinSDK"),
                 "LorvexCloudSync",
                 "LorvexSystemIntents",
+                .target(name: "LorvexWidgetExtension", condition: .when(platforms: [.iOS])),
                 // Lets a DEBUG launch flag host the real WidgetKit views in-app for
                 // visual QA (simctl can't screenshot live widgets; ImageRenderer
                 // can't materialize their Link/Button(intent:) rows).

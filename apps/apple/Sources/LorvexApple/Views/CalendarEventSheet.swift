@@ -44,15 +44,15 @@ struct CalendarEventSheet: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       header
-        .padding(20)
+        .padding(LorvexDesign.Spacing.l)
       Divider()
       ScrollView {
         CalendarEventFormFields(store: store, idPrefix: idPrefix)
-          .padding(20)
+          .padding(LorvexDesign.Spacing.l)
       }
       Divider()
       actionBar
-        .padding(20)
+        .padding(LorvexDesign.Spacing.l)
     }
     .frame(minWidth: 500, idealWidth: 540, minHeight: 440, idealHeight: 580, maxHeight: 760)
     .accessibilityIdentifier("calendar.event.sheet")
@@ -304,7 +304,7 @@ struct CalendarEventSheet: View {
     if !store.draftCalendarTiming.isValid {
       return String(
         localized: "calendar.event.end_after_start.help",
-        defaultValue: "The end time must be after the start time",
+        defaultValue: "The end time can’t be before the start time",
         table: "Localizable",
         bundle: LorvexL10n.bundle)
     }

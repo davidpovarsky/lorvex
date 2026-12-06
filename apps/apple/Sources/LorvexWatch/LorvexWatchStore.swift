@@ -52,6 +52,9 @@ public final class LorvexWatchStore {
   /// day in the watch process's timezone.
   public internal(set) var logicalDay: String?
 
+  /// The exact product day represented by the visible phone snapshot.
+  var snapshotDayInterval: DateInterval?
+
   /// Non-nil when an async operation is in flight.
   public internal(set) var isLoading: Bool = false
 
@@ -74,8 +77,8 @@ public final class LorvexWatchStore {
     table: "Localizable", bundle: WatchL10n.bundle)
 
   /// How long ago the phone built the replica on screen ("3h ago"), once it is
-  /// old enough that the list may have changed since (the widgets' warning
-  /// threshold); nil while it is recent or on the core backend.
+  /// old enough to request a fresh copy; nil while it is recent or on the
+  /// core backend.
   public internal(set) var staleAgeLabel: String?
 
   /// Short task title entered from the watch quick-capture surface.
@@ -95,6 +98,13 @@ public final class LorvexWatchStore {
   /// When the replica on screen was received, by the watch's clock; nil on the
   /// core backend and when no replica could be read.
   @ObservationIgnored var replicaReceivedAt: Date?
+
+  /// When iPhone built the replica. A delayed delivery can contain old data
+  /// even when the watch wrote its local copy just now.
+  @ObservationIgnored var replicaGeneratedAt: Date?
+  static let replicaRefreshAgeSeconds = 5 * 60
+  private static let automaticReplicaRequestInterval: TimeInterval = 60
+  @ObservationIgnored private var lastReplicaRequestAt: Date?
 
   /// True while a `refresh()` fan-out is in flight. A second caller that arrives
   /// mid-refresh does not start a parallel run; it records `refreshPending` so
@@ -205,7 +215,7 @@ public final class LorvexWatchStore {
         blockedTaskIDs = today.blockedTaskIDs
         tasks = listed
         moreCount = 0
-        completedTodayCount = (try? await core.loadWidgetStatsSource().completedTodayTasks.count) ?? 0
+        completedTodayCount = (try? await core.loadWidgetStatsSource().completedTodayCount) ?? 0
         let habitCatalog = try await core.loadHabits(date: dateString)
         habits = habitCatalog.habits
           .filter { !$0.archived && $0.isListed(on: dateString) }
@@ -220,13 +230,14 @@ public final class LorvexWatchStore {
           table: "Localizable", bundle: WatchL10n.bundle)
       case .snapshot(let url):
         try refreshFromSnapshot(url: url)
-        reapplyPendingCommands()
       case .snapshotUnavailable(let fallback):
         throw LorvexWatchSnapshotError.unavailable(fallback)
       }
     } catch {
       logicalDay = nil
+      snapshotDayInterval = nil
       replicaReceivedAt = nil
+      replicaGeneratedAt = nil
       staleAgeLabel = nil
       tasks = []
       moreCount = 0
@@ -252,6 +263,17 @@ public final class LorvexWatchStore {
     deliveryStatus = status
   }
 
+  /// Rebuilds the projection when the journal changes what it can display.
+  /// The initial journal status can arrive after the first replica read.
+  public func receiveDeliveryStatus(_ status: LorvexWatchDeliveryStatus) async {
+    let priorCommands = (deliveryStatus.appliedCommands + deliveryStatus.pendingCommands).map(\.id)
+    updateDeliveryStatus(status)
+    guard case .snapshot = backend,
+      priorCommands != (status.appliedCommands + status.pendingCommands).map(\.id)
+    else { return }
+    await refresh()
+  }
+
   /// The newest durably journaled capture still awaiting a phone application
   /// ACK. This is derived from the journal status rather than callback timing or
   /// title equality, so an immediate ACK cannot leave a stale pending banner.
@@ -271,20 +293,79 @@ public final class LorvexWatchStore {
     await deliveryManager.dismissRejectedCommand(id: id)
   }
 
+  /// Called on activation, at the product-day boundary and on reconnection.
+  /// Expire old-day rows before waiting for a possibly unreachable phone.
+  func refreshTodayIfNeeded(onReconnect: Bool = false) async {
+    await refresh()
+    if needsReplica {
+      await requestReplicaAndRefresh()
+    } else if shouldRefreshAgedReplica {
+      // The last activation may have tried while iPhone was unreachable.
+      if !onReconnect, let lastReplicaRequestAt,
+        (0..<Self.automaticReplicaRequestInterval).contains(now().timeIntervalSince(lastReplicaRequestAt))
+      {
+        return
+      }
+      await requestReplicaAndRefresh()
+    }
+  }
+
+  private var shouldRefreshAgedReplica: Bool {
+    guard snapshotDayInterval != nil, canRequestReplica else { return false }
+    // Pending actions bring their own updated replica when applied. A separate
+    // read racing those commands could briefly hide an optimistic check-in.
+    guard deliveryStatus.pendingCommands.isEmpty else { return false }
+    guard let replicaGeneratedAt else { return true }
+    return now().timeIntervalSince(replicaGeneratedAt) >= TimeInterval(Self.replicaRefreshAgeSeconds)
+  }
+
+  var canRequestReplica: Bool {
+    guard case .snapshot = backend else { return false }
+    return mutationForwarder is any LorvexWatchDeliveryManaging
+  }
+
+  /// Sleep only while the visible snapshot represents the current day. The
+  /// scene cancels and reschedules this when its clock, timezone or copy changes.
+  func refreshAtDayEnd(
+    _ end: Date, sleep: (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+  ) async {
+    while !Task.isCancelled, let interval = snapshotDayInterval, interval.end == end {
+      let instant = now()
+      if instant < interval.start || instant >= end {
+        await refreshTodayIfNeeded()
+        return
+      }
+      do { try await sleep(.seconds(end.timeIntervalSince(instant))) } catch { return }
+    }
+  }
+
+  private(set) var isRequestingReplica = false
+  @ObservationIgnored private var requestPending = false
+
   /// Asks the paired iPhone for a fresh replica, then reloads Today. The phone
   /// rebuilds it on request even from the background, which is what recovers a
   /// missing replica or one left over from an earlier day.
   public func requestReplicaAndRefresh() async {
-    if let deliveryManager = mutationForwarder as? any LorvexWatchDeliveryManaging {
-      await deliveryManager.requestReplica()
+    if isRequestingReplica {
+      requestPending = true
+      return
     }
-    await refresh()
+    isRequestingReplica = true
+    defer { isRequestingReplica = false }
+    repeat {
+      requestPending = false
+      if let deliveryManager = mutationForwarder as? any LorvexWatchDeliveryManaging {
+        lastReplicaRequestAt = now()
+        await deliveryManager.requestReplica()
+      }
+      await refresh()
+    } while requestPending && (needsReplica || shouldRefreshAgedReplica)
   }
 
   /// True when Today failed to load because the watch holds no current replica
   /// (none yet, or one from an earlier day), which a replica request can fix.
   public var needsReplica: Bool {
-    guard case LorvexWatchSnapshotError.unavailable(let fallback)? = error else { return false }
+    guard case .snapshot = backend, case LorvexWatchSnapshotError.unavailable(let fallback)? = error else { return false }
     return fallback.reason == .missingFile || fallback.reason == .expiredDay
   }
 

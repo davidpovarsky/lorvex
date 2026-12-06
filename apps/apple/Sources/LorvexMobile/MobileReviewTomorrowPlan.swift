@@ -8,30 +8,38 @@ struct MobileReviewTomorrowPlan: View {
   let dayKey: String
   let tasks: [ReviewTaskSummary]
   let todayRemaining: Int?
-  let move: ([ReviewTaskSummary]) -> Void
+  let move: ReviewTomorrowSubmission.Move
 
   @Environment(\.dismiss) private var dismiss
   @Environment(\.verticalSizeClass) private var verticalSizeClass
   @Environment(\.dynamicTypeSize) private var typeSize
-  @State private var selectedIDs: Set<String>
+  @State private var selection: ReviewTomorrowSelection
+  @State private var submission = ReviewTomorrowSubmission()
   @State private var showAgenda = false
-  @State private var agenda: LorvexAgendaDay?
+  @State private var loadedAgenda: LorvexAgendaDay?
   @State private var loading = true
 
-  init(store: MobileStore, dayKey: String, tasks: [ReviewTaskSummary], todayRemaining: Int? = nil, suggestedIDs: Set<String>? = nil, move: @escaping ([ReviewTaskSummary]) -> Void) {
+  init(store: MobileStore, dayKey: String, tasks: [ReviewTaskSummary], todayRemaining: Int? = nil, suggestedIDs: Set<String>? = nil, move: @escaping ReviewTomorrowSubmission.Move) {
     self.store = store
     self.dayKey = dayKey
     self.tasks = tasks
     self.todayRemaining = todayRemaining
     self.move = move
-    _selectedIDs = State(initialValue: suggestedIDs ?? Set(tasks.map(\.id)))
+    _selection = State(initialValue: ReviewTomorrowSelection(movingTo: dayKey, tasks: tasks, suggestedIDs: suggestedIDs))
   }
 
   static var title: String {
     String(localized: "review.plan.tomorrow", defaultValue: "Plan Tomorrow", table: "Localizable", bundle: MobileL10n.bundle)
   }
 
-  private var selected: [ReviewTaskSummary] { tasks.filter { selectedIDs.contains($0.id) } }
+  private var agenda: LorvexAgendaDay? { loadedAgenda?.groupingDuplicates(store.calendarDuplicateGrouping) }
+
+  private var selected: [ReviewTaskSummary] { tasks.filter { selection[$0] } }
+
+  private var moveTitle: String {
+    guard submission.needsRetry else { return MobileReviewCalmCopy.moveRow }
+    return String(localized: "common.try_again", defaultValue: "Try Again", table: "Localizable", bundle: MobileL10n.bundle)
+  }
 
   private var noEstimate: String {
     String(localized: "task_detail.picker.no_length", defaultValue: "No Estimate", table: "Localizable", bundle: MobileL10n.bundle)
@@ -70,14 +78,16 @@ struct MobileReviewTomorrowPlan: View {
           }
           Section(MobileReviewCalmCopy.stillOpenLabel) {
             ForEach(tasks) { task in
-              let isSelected = selectedIDs.contains(task.id)
+              let isSelected = selection[task]
               Button {
-                if isSelected { selectedIDs.remove(task.id) } else { selectedIDs.insert(task.id) }
+                selection[task] = !isSelected
               } label: {
                 HStack(spacing: LorvexDesign.Spacing.m) {
                   Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(isSelected ? LorvexDesign.Palette.Destination.review : Color.secondary)
-                  fact(task.title, task.estimatedMinutes.map { LorvexDurationFormat.hoursAndMinutes($0) } ?? noEstimate)
+                  let estimate = task.estimatedMinutes.map { LorvexDurationFormat.hoursAndMinutes($0) } ?? noEstimate
+                  let deadline = task.reviewDeadline(relativeTo: store.logicalTodayString)
+                  fact(task.title, [deadline, estimate].compactMap { $0 }.joined(separator: " · "))
                 }
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
@@ -88,9 +98,10 @@ struct MobileReviewTomorrowPlan: View {
             }
           }
         }
-        Button { move(selected) } label: {
+        Button { submission.submit(selected, move: move) { dismiss() } } label: {
           HStack {
-            Text(MobileReviewCalmCopy.moveRow)
+            if submission.isSaving { ProgressView().controlSize(.small) }
+            Text(moveTitle)
             Text(selected.count, format: .number).monospacedDigit()
               .padding(.horizontal, LorvexDesign.Spacing.s).background(.black.opacity(0.18), in: Capsule())
           }
@@ -110,6 +121,8 @@ struct MobileReviewTomorrowPlan: View {
       }
       .task(id: store.dayReviewReadKey) { await load() }
     }
+    .disabled(submission.isSaving)
+    .interactiveDismissDisabled(submission.isSaving)
   }
 
   private func load() async {
@@ -117,7 +130,7 @@ struct MobileReviewTomorrowPlan: View {
     await store.loadWorkdayWindow()
     let fresh = await store.loadTomorrowAgenda()
     guard !Task.isCancelled else { return }
-    agenda = fresh?.key == dayKey ? fresh : nil
+    loadedAgenda = fresh?.key == dayKey ? fresh : nil
     loading = false
   }
 

@@ -106,6 +106,12 @@ public enum UserFacingError {
   /// ``standard``, so a failure reads the same wherever it surfaces; a test can
   /// build its own copy to tell the categories apart.
   public struct Copy: Sendable {
+    public static var cloudConnection: String {
+      String(localized: "error.cloud_sync.connection",
+        defaultValue: "Couldn’t reach iCloud. Check your internet connection and try again.",
+        table: "Localizable", bundle: CoreL10n.bundle)
+    }
+
     /// Shown for ``Category/notFound`` (e.g. "That item no longer exists.").
     public let itemNoLongerExists: String
     /// Shown for ``Category/generic`` (e.g. "Something went wrong. Please try again.").
@@ -320,6 +326,14 @@ public enum UserFacingError {
         technicalDetail: String(describing: dbError))
     }
     return nil
+  }
+
+  /// A competing writer or an interrupted read says nothing about whether the
+  /// displayed records still exist. Keep them until the next successful read.
+  public static func isTemporaryDatabaseReadFailure(_ error: Error) -> Bool {
+    guard let databaseError = error as? DatabaseError else { return false }
+    return databaseError.isInterruptionError || databaseError.resultCode == .SQLITE_BUSY
+      || databaseError.resultCode == .SQLITE_LOCKED
   }
 
   /// Whether a `DatabaseError`'s result code is one of the enumerated FATAL,

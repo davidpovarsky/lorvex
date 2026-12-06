@@ -253,7 +253,7 @@ struct MCPSecurityFencingTests {
     let taskID = try #require(created.structuredContent?.objectValue?["id"]?.stringValue)
     _ = try await mcpRegistryCall(
       registry, tool: "defer_task",
-      arguments: ["id": .string(taskID), "until_date": .string("2026-06-03")])
+      arguments: ["id": .string(taskID), "until_date": .string("2099-06-03")])
     let result = try await mcpRegistryCall(registry, tool: "get_deferred_tasks")
     #expect(result.isError != true)
     let tasks = result.structuredContent?.objectValue?["tasks"]?.arrayValue ?? []
@@ -351,6 +351,7 @@ struct MCPSecurityFencingTests {
   func dayPlanningAndHabitReadsFenceUserContent() async throws {
     let (registry, _, cleanup) = mcpOnDiskRegistry()
     defer { cleanup() }
+    let date = seedToday(addingDays: 7)
     let created = try await mcpRegistryCall(
       registry,
       tool: "create_task",
@@ -364,7 +365,7 @@ struct MCPSecurityFencingTests {
       registry,
       tool: "save_daily_schedule",
       arguments: [
-        "date": .string("2026-06-03"),
+        "date": .string(date),
         "times": .array([
           .object([
             "task_id": .string(taskID),
@@ -386,7 +387,7 @@ struct MCPSecurityFencingTests {
     try expectFencedUserString(overview.structuredContent?.objectValue?["briefing"]?.stringValue)
 
     let schedule = try await mcpRegistryCall(
-      registry, tool: "get_daily_schedule", arguments: ["date": .string("2026-06-03")])
+      registry, tool: "get_daily_schedule", arguments: ["date": .string(date)])
     let timed = try #require(
       schedule.structuredContent?.objectValue?["timed_tasks"]?.arrayValue?.first?.objectValue)
     try expectFencedUserString(timed["title"]?.stringValue)
@@ -617,14 +618,18 @@ struct MCPSecurityFencingTests {
       tool: "defer_task",
       arguments: [
         "id": .string(taskID),
-        "until_date": .string("2026-07-01"),
+        "until_date": .string("2099-07-01"),
         "structured_reason": .string(attack),
       ])
 
     #expect(result.isError == true)
-    try expectFencedUserString(mcpTextContent(result))
+    // The summary block is fenced as a whole; the JSON block after it carries
+    // the structured payload, whose message is fenced as its own value.
+    let blocks = mcpTextBlocks(result)
+    try expectFencedUserString(blocks.first)
     let message = result.structuredContent?.objectValue?["message"]?.stringValue
     try expectFencedUserString(message)
+    #expect(try mcpPayloadInText(result) == result.structuredContent)
   }
 
   @Test("IdempotencyCache rejects checksum mismatch")

@@ -1,18 +1,24 @@
+import Foundation
 import GRDB
 import LorvexDomain
 import LorvexStore
 import LorvexSync
 
 extension SwiftLorvexCoreService: CloudSyncEngineStore {
-  public func unsyncedOutboundRecordNames() throws -> Set<String> {
-    try read { db in
+  public func unsyncedOutboundRecordNames(_ rows: CloudSyncOutboundRows) throws -> Set<String> {
+    let dispositionFilter = switch rows {
+    case .active: "AND disposition IS NULL"
+    case .activeAndRetrying: "AND (disposition IS NULL OR disposition = 'retry_wait')"
+    case .all: ""
+    }
+    return try read { db in
       let rows = try Row.fetchAll(
         db,
         sql: """
           SELECT DISTINCT entity_type, entity_id
           FROM sync_outbox
           WHERE synced_at IS NULL
-            AND (disposition IS NULL OR disposition = 'retry_wait')
+            \(dispositionFilter)
             AND entity_type <> ?
           """,
         arguments: [EntityName.aiChangelog])
@@ -21,6 +27,14 @@ extension SwiftLorvexCoreService: CloudSyncEngineStore {
           SyncRecordName.opaque(entityType: row["entity_type"], entityId: row["entity_id"])
         })
     }
+  }
+
+  public func earliestOutboundRetry() throws -> Date? {
+    try read { try Outbox.earliestRetryAt($0) }
+  }
+
+  public func rearmDueOutboundRetries(at date: Date) throws {
+    _ = try write { try Outbox.rearmRetryableFailuresDue($0, now: SyncTimestamp(date: date).asString) }
   }
 
   public func newestUnsyncedOutboundVersions() throws -> [String: Hlc] {
@@ -53,18 +67,22 @@ extension SwiftLorvexCoreService: CloudSyncEngineStore {
     return try read { db in
       var held: [Int64] = []
       for envelope in envelopes {
-        let rows = try Row.fetchAll(
+        // The unique partial index on (entity_type, entity_id) permits one
+        // outstanding row. Match its exact ID so an intervening edit survives.
+        guard let id = try Int64.fetchOne(
           db,
           sql: """
-            SELECT id, version FROM sync_outbox
-            WHERE entity_type = ? AND entity_id = ?
+            SELECT id FROM sync_outbox
+            WHERE entity_type = ? AND entity_id = ? AND version = ?
               AND synced_at IS NULL
               AND (disposition IS NULL OR disposition = 'retry_wait')
             """,
-          arguments: [envelope.entityType.asString, envelope.entityId])
-        let versions = rows.map { $0["version"] as String }
-        guard let newest = versions.max(), newest == envelope.version.description else { continue }
-        held += rows.map { $0["id"] as Int64 }
+          arguments: [envelope.entityType.asString, envelope.entityId, envelope.version.description]),
+          try SyncPayloadTransportValidation.violations(for: envelope).isEmpty,
+          let entry = try Outbox.entry(db, id: id),
+          try SyncMutationSemantics.isExactSemanticReplay(entry.envelope, envelope)
+        else { continue }
+        held.append(id)
       }
       return held
     }

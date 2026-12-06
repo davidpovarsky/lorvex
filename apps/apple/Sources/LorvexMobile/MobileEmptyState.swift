@@ -9,7 +9,7 @@ import SwiftUI
 /// proposal, inflates the row, and stretches any prominent action button into a
 /// tall bar (the Today "No Open Tasks" blue-bar bug). This component is bounded:
 /// a normal-height row safe inside a section.
-struct MobileEmptyState: View {
+public struct MobileEmptyState: View {
   let icon: String
   var tint: Color = LorvexDesign.Palette.accent
   let title: String
@@ -22,14 +22,26 @@ struct MobileEmptyState: View {
   var actionTitle: String? = nil
   var action: (() -> Void)? = nil
 
-  var body: some View {
+  public init(icon: String, tint: Color = LorvexDesign.Palette.accent,
+              title: String, message: String? = nil, pointsAtToolbarAdd: Bool = false,
+              actionTitle: String? = nil, action: (() -> Void)? = nil) {
+    self.icon = icon
+    self.tint = tint
+    self.title = title
+    self.message = message
+    self.pointsAtToolbarAdd = pointsAtToolbarAdd
+    self.actionTitle = actionTitle
+    self.action = action
+  }
+
+  public var body: some View {
     inlineBody
   }
 
   private var inlineBody: some View {
     HStack(spacing: LorvexDesign.Spacing.m) {
       MobileIconTile(symbol: icon, tint: tint, size: 40)
-      VStack(alignment: .leading, spacing: 2) {
+      VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xxs) {
         Text(title)
           .font(LorvexDesign.Typography.primaryEmphasis)
           .fixedSize(horizontal: false, vertical: true)
@@ -49,6 +61,14 @@ struct MobileEmptyState: View {
       }
     }
     .padding(.vertical, LorvexDesign.Spacing.xs)
+  }
+
+  /// A missing or unselected detail has a whole pane available, unlike a list row.
+  public func detailPlaceholder() -> some View {
+    self
+      .frame(maxWidth: 360)
+      .padding(LorvexDesign.Spacing.l)
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
   }
 
   private func messageText(_ message: String) -> Text {

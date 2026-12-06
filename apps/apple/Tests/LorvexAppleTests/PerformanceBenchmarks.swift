@@ -92,27 +92,6 @@ private func makeTodaySnapshotWith1000Tasks() -> TodaySnapshot {
 
 // MARK: - Benchmarks
 
-@Test("AppStore.refresh runs the Apple system surfaces in parallel, each from its own read")
-func appStoreRefreshRunsAppleSystemSurfacesInParallel() throws {
-  let root = URL(fileURLWithPath: #filePath)
-    .deletingLastPathComponent()
-    .deletingLastPathComponent()
-    .deletingLastPathComponent()
-  let source = try String(
-    contentsOf: root.appending(path: "Sources/LorvexApple/Stores/AppStoreRuntimeLifecycle.swift"),
-    encoding: .utf8
-  )
-
-  // Each surface reads its own source (a capped shared page would hide every
-  // task ranked past the cap), so they run concurrently and a failed read
-  // leaves only its own surface as it was.
-  #expect(source.contains("async let contentIndex: Void = reindexContentForSpotlight()"))
-  #expect(source.contains("async let taskIndex: Void = reindexTasksForSpotlight()"))
-  #expect(source.contains("async let reminderSchedule: Void = rescheduleReminders()"))
-  #expect(source.contains("async let badge: Void = updateBadge()"))
-  #expect(source.contains("_ = await (contentIndex, taskIndex, reminderSchedule, badge)"))
-}
-
 @Test("AppStore.refresh parallelizes independent core loads")
 func appStoreRefreshParallelizesIndependentCoreLoads() throws {
   let root = URL(fileURLWithPath: #filePath)
@@ -127,8 +106,8 @@ func appStoreRefreshParallelizesIndependentCoreLoads() throws {
   // Today must load first because it owns the product logical day/timezone used
   // to key every independent day-scoped read in the parallel fan-out below.
   #expect(source.contains("let loadedToday = try await core.loadToday()"))
-  #expect(source.contains("today = loadedToday"))
-  #expect(source.contains("let date = logicalTodayDateString"))
+  let published = try #require(source.range(of: "adoptToday(loadedToday, reloadingJournal: true)"))
+  let day = try #require(source.range(of: "let date = logicalTodayDateString", range: published.upperBound..<source.endIndex))
   for load in [
     "async let loadedDailyReview",
     "async let loadedDayEvidence",
@@ -136,7 +115,7 @@ func appStoreRefreshParallelizesIndependentCoreLoads() throws {
     "async let loadedLists",
     "async let loadedHabits",
   ] {
-    #expect(source.contains(load), "Missing parallel refresh load: \(load)")
+    #expect(source[day.upperBound...].contains(load), "Missing parallel refresh load: \(load)")
   }
 }
 
@@ -242,10 +221,7 @@ func benchmarkMCPToolRegistryListTasks() async throws {
 @Test("Benchmark: Spotlight document creation for 100 tasks/lists/habits under 50ms median", .enabled(if: benchmarksEnabled, "set LORVEX_BENCH=1 to run wall-clock benchmarks"))
 func benchmarkSpotlightDocumentCreation() async throws {
   let tasks = (0 ..< 100).map { i in
-    LorvexTask(
-      id: "spot-task-\(i)", title: "Spotlight Task \(i)", notes: "Spotlight notes",
-      priority: .p2, status: .open, dueDate: nil, estimatedMinutes: nil, tags: ["spotlight"]
-    )
+    TaskSearchIndexEntry(id: "spot-task-\(i)", title: "Spotlight Task \(i)", dueDate: nil)
   }
   let lists = (0 ..< 100).map { i in
     LorvexList(

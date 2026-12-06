@@ -23,6 +23,137 @@ func captureParserReadsDayLengthAndList() {
   #expect(result.phrases.map(\.text) == ["tomorrow", "20 min", "#offsite2026"])
 }
 
+@Test("Relative clock phrases stay in the title without setting an estimate")
+func captureParserKeepsRelativeClockPhrases() {
+  for text in [
+    "Call in 15 min", "Check in 1h30m", "Call within 2 hours", "Call after half an hour",
+    "Call 15 min from now", "Call 2 hours later", "Called 15 min ago",
+    "Call in 1 hour and 20 minutes", "Call in 10–15 min", "Call in 10 to 15 min",
+  ] {
+    let result = parse(text)
+    #expect(result.title == text)
+    #expect(result.estimatedMinutes == nil)
+    #expect(result.startMinutes == nil)
+  }
+  let mixed = parse("Call tomorrow at noon for 15 min after 2 hours")
+  #expect(mixed.title == "Call after 2 hours")
+  #expect(mixed.plannedDayOffset == 1)
+  #expect(mixed.startMinutes == 12 * 60)
+  #expect(mixed.estimatedMinutes == 15)
+  #expect(parse("Call in 2 days").plannedDayOffset == 2)
+}
+
+@Test
+func captureParserPreservesTypedTextWhileMatchingComposedLetters() throws {
+  let title = "🧑🏽‍💻 Cafe\u{301}"
+  let tomorrow = "man\u{303}ana"
+  let tag = "revisio\u{301}n"
+  let result = LorvexCaptureParser.parse(
+    "\(title) 20 min May 5-3 \(tomorrow) #\(tag)", lists: [], today: "2026-04-01", languages: ["es", "en"])
+  #expect(result.plannedDayOffset == 1)
+  #expect(result.dueDayOffset == nil)
+  #expect(result.estimatedMinutes == 20)
+  #expect(result.title.utf8.elementsEqual("\(title) May 5-3".utf8))
+  #expect(try #require(result.tags.first).utf8.elementsEqual(tag.utf8))
+  #expect(try #require(result.phrases.first { $0.kind == .when }).text.utf8.elementsEqual(tomorrow.utf8))
+}
+
+@Test
+func captureParserKeepsDetailsInInputOrderAcrossRemovals() {
+  let result = parse("Call #first #second tomorrow")
+  #expect(result.phrases.map(\.text) == ["#first", "#second", "tomorrow"])
+}
+
+@Test
+func captureParserLeavesMarksAttachedWhenTrimmingPunctuation() {
+  let result = parse("Call tomorrow ,\u{094D}")
+  #expect(result.title.utf8.elementsEqual("Call,\u{094D}".utf8))
+  #expect(parse("\u{200B}Call tomorrow\u{200B}").title == "Call")
+  #expect(parse("tomorrow  \u{09C1}Call").title == "Call")
+  let leading = parse("tomorrow ,\u{094D} Call")
+  #expect(leading.title.utf8.elementsEqual(",\u{094D} Call".utf8))
+}
+
+@Test
+func captureParserNeverBuildsDetailsAcrossAnotherDetail() {
+  func dated(_ text: String) -> LorvexCaptureParse {
+    LorvexCaptureParser.parse(text, lists: lists, today: "2026-05-04", languages: ["en"])
+  }
+  #expect(dated("Call May 5 #home").plannedDayOffset == 1)
+  let date = dated("Call May #home 5")
+  #expect(date.title == "Call May 5")
+  #expect(date.listID == "list-home")
+  #expect(date.plannedDayOffset == nil)
+  let repeatLine = parse("Call every #work Monday")
+  #expect(repeatLine.recurrence == nil)
+  #expect(repeatLine.phrases.map(\.text) == ["#work", "Monday"])
+  let deadline = parse("Call by #work tomorrow")
+  #expect(deadline.dueDayOffset == nil)
+  #expect(deadline.plannedDayOffset == 1)
+}
+
+@Test
+func captureParserKeepsIndependentPartsOfAWeeklySchedule() {
+  for (language, line, pieces) in [
+    ("en", "Call Monday at 9am every week", ["Monday", "at 9am", "every week"]),
+    ("vi", "Họp thứ Hai lúc 9 giờ sáng hằng tuần", ["thứ Hai", "lúc 9 giờ sáng", "hằng tuần"]),
+  ] {
+    let result = LorvexCaptureParser.parse(line, lists: [], today: "2026-10-05", languages: [language])
+    #expect(result.recurrence == TaskRecurrenceRule(freq: .weekly, byDay: ["MO"]))
+    #expect(result.resolvedDueDayOffset == 0)
+    #expect(result.resolvedPlannedDayOffset == 0)
+    #expect(result.startMinutes == 540)
+    #expect(result.phrases.map(\.text) == pieces)
+  }
+}
+
+@Test
+func captureParserKeepsPunctuationAndWordsOutsideTheirTypedPhrases() {
+  let dutch = LorvexCaptureParser.parse(
+    "Sporten elke di en do om 19:00.", lists: [], today: "2026-10-08", languages: ["nl"])
+  #expect(dutch.title == "Sporten.")
+  #expect(dutch.recurrence == TaskRecurrenceRule(freq: .weekly, byDay: ["TU", "TH"]))
+  #expect(dutch.startMinutes == 19 * 60)
+  #expect(dutch.phrases.map(\.text) == ["elke di en do", "om 19:00"])
+  let vietnamese = LorvexCaptureParser.parse(
+    "Họp 3 giờ 30 ٣phút chiều", lists: [], today: "2026-10-08", languages: ["vi"])
+  #expect(vietnamese.title == "Họp chiều")
+  #expect(vietnamese.phrases.map(\.text) == ["3 giờ 30", "٣phút"])
+  #expect(vietnamese.estimatedMinutes == 3)
+}
+
+@Test
+func captureParserRequiresTheWholeLastLetterOfAKeyword() {
+  for title in ["Call", "Cafe\u{301}"] {
+    let word = "tomorrow\u{0338}"
+    let result = parse("\(title) \(word) Friday")
+    #expect(result.plannedDayOffset == 3)
+    #expect(result.title.utf8.elementsEqual("\(title) \(word)".utf8))
+    #expect(result.phrases.map(\.text) == ["Friday"])
+  }
+}
+
+@Test
+func captureParserReadsWeekdaysFromTheProvidedLogicalDay() {
+  func offset(on day: String) -> Int? {
+    LorvexCaptureParser.parse("Prepare slides on Friday", lists: [], today: day, languages: ["en"]).plannedDayOffset
+  }
+  #expect(offset(on: "2024-02-29") == 1)
+  #expect(offset(on: "2024-03-01") == 7)
+}
+
+@Test
+func captureParserKeepsOriginalTextAcrossLanguageRules() {
+  let result = LorvexCaptureParser.parse("整理會議筆記 明天下午三點 20 min #HOME", lists: lists,
+    today: "2026-11-30", languages: ["en", "zh-Hant"])
+  #expect(result.title == "整理會議筆記")
+  #expect(result.plannedDayOffset == 1)
+  #expect(result.startMinutes == 900)
+  #expect(result.estimatedMinutes == 20)
+  #expect(result.listID == "list-home")
+  #expect(result.phrases.contains { $0.text == "下午三點" })
+}
+
 @Test
 func captureParserKeepsTheFirstPhraseOfAKind() {
   let result = parse("Tomorrow prep for friday review")

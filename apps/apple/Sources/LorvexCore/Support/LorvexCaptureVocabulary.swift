@@ -64,9 +64,9 @@ struct LorvexCaptureVocabulary: Sendable {
   /// Indonesian and Malay, which are written without diacritics, for
   /// Vietnamese, whose patterns spell each word with its tone and vowel marks,
   /// without any, or with only the stroke of "đ" written as "d", and for Thai,
-  /// whose patterns spell each word with its vowel and tone marks, the line as
-  /// typed. It must keep every character at its UTF-16 offset, so a match range
-  /// in it is the same range in the typed line.
+  /// whose patterns spell each word with its vowel and tone marks, the composed input
+  /// unchanged. Each vocabulary preserves UTF-16 offsets within that input.
+  /// The parser maps its matches back to the original line.
   var readingForm: @Sendable (String) -> String = { $0 }
   /// High (p1), medium (p2), or low (p3) priority.
   var priority: [Rule<LorvexTask.Priority>] = []
@@ -221,10 +221,18 @@ struct LorvexCaptureVocabulary: Sendable {
 extension LorvexCaptureVocabulary {
   /// One pattern and what its matches mean.
   struct Rule<Value>: Sendable {
-    var pattern: String
+    let pattern: String
+    let expression: NSRegularExpression?
     /// The value one match names, or nil when the match is not that detail
     /// after all ("Monday Morning Memo" names no day).
-    var read: @Sendable (Match) -> Value?
+    let read: @Sendable (Match) -> Value?
+
+    init(pattern: String, read: @escaping @Sendable (Match) -> Value?) {
+      self.pattern = pattern
+      self.expression = LorvexCapturePatterns.regex(pattern)
+      self.read = read
+      assert(expression != nil, "Invalid capture pattern: \(pattern)")
+    }
   }
 
   /// One match of a rule's pattern, with what a reader needs to judge it.
@@ -256,6 +264,9 @@ extension LorvexCaptureVocabulary {
     /// True for the evening of a day ("tonight", 今晚), which puts a clock
     /// time written without AM, PM, or a part of the day in that evening.
     var isEvening = false
+    /// An unqualified weekday can fix a weekly cadence even when a clock time
+    /// separates the two details, as in "Monday at 9, every week".
+    var weekday: Int?
   }
 
   /// The first and the last day of a range a phrase names ("May 3-5").

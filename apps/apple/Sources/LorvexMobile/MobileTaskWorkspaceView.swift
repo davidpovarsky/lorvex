@@ -129,8 +129,9 @@ public struct MobileTaskWorkspaceView: View {
         } else if loadError == nil {
           ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-          ContentUnavailableView(
-            MobileTaskWorkspaceCopy.unavailable, systemImage: "point.3.connected.trianglepath.dotted")
+          MobileEmptyState(icon: "point.3.connected.trianglepath.dotted",
+                           title: MobileTaskWorkspaceCopy.unavailable)
+            .detailPlaceholder()
         }
       }
       .frame(width: viewport.size.width, height: viewport.size.height, alignment: .top)

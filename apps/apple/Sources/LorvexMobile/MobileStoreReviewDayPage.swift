@@ -4,26 +4,33 @@ import SwiftUI
 /// A dated entry followed by the day's work, habits and tomorrow's plans.
 struct MobileStoreReviewDayPage: View {
   @Bindable var store: MobileStore
+  let openEvent: (CalendarTimelineEvent) -> Void
   @FocusState private var focusedField: Field?
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-  @State private var expandedFields: Bool?
-  private var showsMoreFields: Bool {
-    expandedFields ?? (!isReviewingToday && [store.dailyReviewDraft.wins, store.dailyReviewDraft.blockers,
-      store.dailyReviewDraft.learnings].contains { !$0.isEmpty })
-  }
+  @State private var requestedField: Field?
   /// The active habits as they stood on the reviewed day.
   @State private var dayHabits: (date: String, habits: [LorvexHabit])?
   /// Tomorrow's agenda, loaded only while the review is of today.
   @State private var tomorrow: LorvexAgendaDay?
   @State private var planningDay: String?
 
-  private enum Field { case summary, wins, blockers, learnings }
+  @State private var calendar: CalendarTimelinePresentation?
+
+  private struct CalendarRead: Equatable {
+    let date: String
+    let revision: UInt64
+  }
+
+  private enum Field: String { case summary, wins, blockers, learnings }
 
   private typealias Copy = MobileReviewCalmCopy
 
-  /// The vertical padding that takes the "more fields" line of text to a tap
-  /// target of about 44pt.
-  private static let moreTapPadding: CGFloat = 13
+  private struct SectionEditor {
+    let field: Field
+    let label: String
+    let prompt: String
+    @Binding var text: String
+  }
 
   var body: some View {
     ScrollView {
@@ -47,6 +54,17 @@ struct MobileStoreReviewDayPage: View {
     }
     .scrollDismissesKeyboard(.interactively)
     .mobileReviewScrollAnchor()
+    .toolbar {
+      if focusedField != nil {
+        ToolbarItemGroup(placement: .keyboard) {
+          Spacer()
+          Button(String(localized: "common.done", defaultValue: "Done", table: "Localizable", bundle: MobileL10n.bundle)) {
+            focusedField = nil
+          }
+          .accessibilityIdentifier("review.daily.keyboardDone")
+        }
+      }
+    }
     .task(id: store.dailyReviewDraft) {
       let date = store.selectedReviewDate
       guard store.reviewDraftDate == date, store.selectedReviewDayIsEditable,
@@ -57,20 +75,35 @@ struct MobileStoreReviewDayPage: View {
     }
     .onChange(of: store.dailyReviewDraft.mood) { flush() }
     .onChange(of: store.dailyReviewDraft.energy) { flush() }
-    .onChange(of: focusedField) { old, _ in if old != nil { flush() } }
+    .onChange(of: focusedField) { old, _ in
+      if let old {
+        if requestedField == old { requestedField = nil }
+        flush()
+      }
+    }
     .onDisappear { flush() }
     .onChange(of: store.selectedReviewDate) {
       planningDay = nil
-      expandedFields = nil
+      requestedField = nil
       focusedField = nil
     }
+    .onChange(of: store.reviewLinkPresentationID) {
+      planningDay = nil
+      focusedField = nil
+    }
+    .task(id: CalendarRead(date: store.selectedReviewDate, revision: store.reviewReadRevision)) {
+      let date = store.selectedReviewDate
+      let loaded = await store.loadReviewDayCalendar(date: date)
+      guard !Task.isCancelled, store.selectedReviewDate == date else { return }
+      calendar = loaded
+    }
+    .onChange(of: store.calendarDuplicateGrouping) { _, mode in calendar?.regroup(mode) }
     .task(id: store.dayReviewReadKey) { await loadPageReads() }
     .sheet(isPresented: Binding(get: { planningDay != nil }, set: { if !$0 { planningDay = nil } })) {
       if let day = planningDay, let key = tomorrowKey, let evidence = store.dayReviewEvidence, evidence.date == day {
         MobileReviewTomorrowPlan(store: store, dayKey: key,
-          tasks: evidence.unfinishedTasks.filter { $0.canMoveToTomorrow(key) }) { chosen in
-          planningDay = nil
-          Task { await store.arrangeReviewTasks(chosen, reviewedOn: day, destination: .day(key), tomorrow: key) }
+          tasks: evidence.unfinishedTasks.filter { $0.canMoveToTomorrow(key) }) { chosen, committed in
+          await store.arrangeReviewTasks(chosen, reviewedOn: day, destination: .day(key), tomorrow: key, onCommitted: committed)
         }
       }
     }
@@ -87,11 +120,11 @@ struct MobileStoreReviewDayPage: View {
 
   private func loadPageReads() async {
     let date = store.selectedReviewDate
-    if let loaded = await store.loadReviewHabits(date: date), date == store.selectedReviewDate {
+    if let loaded = await store.loadReviewHabits(date: date), !Task.isCancelled, date == store.selectedReviewDate {
       dayHabits = (date, loaded)
     }
     if date == store.logicalTodayString {
-      if let loaded = await store.loadTomorrowAgenda() { tomorrow = loaded }
+      if let loaded = await store.loadTomorrowAgenda(), !Task.isCancelled { tomorrow = loaded }
     } else {
       tomorrow = nil
     }
@@ -167,11 +200,19 @@ struct MobileStoreReviewDayPage: View {
         .accessibilityIdentifier("review.day.empty")
     }
 
+    if let day = calendar?.displayed, day.from == store.selectedReviewDate, !day.events.isEmpty {
+      MobileReviewDayCalendar(events: day.events, date: day.from, openEvent: openEvent)
+        .id(day.from)
+    }
+
     if let summary = store.dayReviewEvidence, summary.date == store.selectedReviewDate, !summary.topCompleted.isEmpty {
       LorvexReviewMovedList(
         label: Copy.movedLabel, tasks: summary.topCompleted,
         hiddenCount: summary.hiddenCompletedCount, moreLine: Copy.moreCount,
-        identifier: "review.day.moved")
+        identifier: "review.day.moved",
+        expansion: .init(period: .day(summary.date), revision: store.taskWorkspaceRevision,
+          core: store.core, onError: store.presentUserFacingError), openTask: { store.openTaskRouteOnCurrentStack($0) })
+        .id(summary.date)
     }
 
     if let summary = store.dayReviewEvidence, summary.date == store.selectedReviewDate, !summary.unfinishedTasks.isEmpty {
@@ -210,16 +251,18 @@ struct MobileStoreReviewDayPage: View {
         let date = store.selectedReviewDate
         await store.checkInHabit(habit, on: date)
         if let loaded = await store.loadReviewHabits(date: date), date == store.selectedReviewDate {
-          lorvexAnimated(.snappy(duration: 0.18)) { self.dayHabits = (date, loaded) }
+          lorvexAnimated(LorvexDesign.Motion.quick) { self.dayHabits = (date, loaded) }
         }
       }
     }
 
-    if isReviewingToday, let tomorrow, tomorrow.key == tomorrowKey {
+    if isReviewingToday, let tomorrow, tomorrow.key == tomorrowKey,
+      !tomorrow.events.isEmpty || !tomorrow.tasks.isEmpty
+    {
       LorvexReviewTomorrow(
-        label: Copy.tomorrowLabel, day: tomorrow, emptyLine: Copy.tomorrowEmpty,
+        label: Copy.tomorrowLabel, day: tomorrow.groupingDuplicates(store.calendarDuplicateGrouping), emptyLine: Copy.tomorrowEmpty,
         allDay: Copy.allDay, timeRange: MobileTodayCalmCopy.timeRange(start:end:),
-        identifier: "review.day.tomorrow"
+        identifier: "review.day.tomorrow", openEvent: openEvent
       ) { id in
         store.openTaskRouteOnCurrentStack(id)
       }
@@ -231,7 +274,9 @@ struct MobileStoreReviewDayPage: View {
       HStack {
         LorvexPageLabel(Copy.noteLabel)
         Spacer()
-        if store.dailyReview?.date == store.selectedReviewDate, store.dailyReviewDraftMatchesLoaded {
+        if let entry = store.dailyReview, entry.date == store.selectedReviewDate,
+          entry.hasJournalContent, store.dailyReviewDraftMatchesLoaded
+        {
           Label(String(localized: "reviews.daily.saved", defaultValue: "Saved", table: "Localizable",
             bundle: MobileL10n.bundle), systemImage: "checkmark")
             .font(LorvexDesign.Typography.tertiaryText)
@@ -243,41 +288,46 @@ struct MobileStoreReviewDayPage: View {
       note(
         Copy.notePrompt, label: Copy.noteLabel, text: $store.dailyReviewDraft.summary, field: .summary,
         id: "review.daily.summary")
-      if showsMoreFields {
-        labeled(Copy.winsLabel) {
-          note(
-            Copy.winsPrompt, label: Copy.winsLabel, text: $store.dailyReviewDraft.wins, field: .wins,
-            id: "review.daily.wins")
-        }
-        labeled(Copy.blockersLabel) {
-          note(
-            Copy.blockersPrompt, label: Copy.blockersLabel, text: $store.dailyReviewDraft.blockers,
-            field: .blockers, id: "review.daily.blockers")
-        }
-        labeled(Copy.learningsLabel) {
-          note(
-            Copy.learningsPrompt, label: Copy.learningsLabel, text: $store.dailyReviewDraft.learnings,
-            field: .learnings, id: "review.daily.learnings")
+      optionalSections
+    }
+  }
+
+  private var optionalSections: some View {
+    let sections = [
+      SectionEditor(field: .wins, label: Copy.winsLabel, prompt: Copy.winsPrompt, text: $store.dailyReviewDraft.wins),
+      SectionEditor(field: .blockers, label: Copy.blockersLabel, prompt: Copy.blockersPrompt, text: $store.dailyReviewDraft.blockers),
+      SectionEditor(field: .learnings, label: Copy.learningsLabel, prompt: Copy.learningsPrompt, text: $store.dailyReviewDraft.learnings)
+    ]
+    let visible = sections.filter { $0.field == focusedField || $0.field == requestedField || $0.text.trimmedNilIfEmpty != nil }
+    let available = sections.filter { section in !visible.contains { $0.field == section.field } }
+
+    return VStack(alignment: .leading, spacing: LorvexDesign.Spacing.s) {
+      ForEach(visible, id: \.field) { section in
+        labeled(section.label) {
+          note(section.prompt, label: section.label, text: section.$text, field: section.field,
+            id: "review.daily.\(section.field.rawValue)")
+            .onAppear {
+              if requestedField == section.field { focusedField = section.field }
+            }
         }
       }
-      Button {
-        lorvexAnimated(.snappy) { expandedFields = !showsMoreFields }
-      } label: {
-        // The words are one line tall. The label's padding lifts the tap
-        // target to about 44pt, and the negative padding outside the button
-        // gives the page that height back.
-        HStack(spacing: LorvexDesign.Spacing.xxs) {
-          Text(Copy.moreFields)
-          Image(systemName: showsMoreFields ? "chevron.up" : "chevron.down").imageScale(.small)
+      if !available.isEmpty {
+        LorvexFlowLayout(spacing: LorvexDesign.Spacing.m, lineSpacing: 0, fillsWidth: true) {
+          ForEach(available, id: \.field) { section in
+            Button { requestedField = section.field } label: {
+              HStack(spacing: LorvexDesign.Spacing.xs) {
+                Image(systemName: "plus").accessibilityHidden(true)
+                Text(section.label).fixedSize(horizontal: false, vertical: true)
+              }
+              .font(LorvexDesign.Typography.secondaryText)
+              .frame(minHeight: 44)
+              .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityIdentifier("review.daily.add.\(section.field.rawValue)")
+          }
         }
-        .font(LorvexDesign.Typography.secondaryText)
-        .foregroundStyle(.secondary)
-        .padding(.vertical, Self.moreTapPadding)
-        .contentShape(Rectangle())
       }
-      .buttonStyle(.plain)
-      .padding(.vertical, -Self.moreTapPadding)
-      .accessibilityIdentifier("review.daily.more")
     }
   }
 

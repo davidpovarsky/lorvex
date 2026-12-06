@@ -15,16 +15,11 @@ extension AppStore {
   /// than shrinking it.
   func reindexTasksForSpotlight() async {
     guard let tasks = try? await core.loadSearchIndexTasks() else { return }
-    await reindexTasksForSpotlight(tasks: tasks)
-  }
-
-  func reindexTasksForSpotlight(tasks: [LorvexTask]) async {
     let signpost = LorvexSignpost.begin(.spotlightReplace)
     defer { LorvexSignpost.end(signpost) }
-    let searchableTasks = tasks.filter { $0.status != .cancelled }
     do {
-      try await taskSearchIndexer.replaceIndexedTasks(searchableTasks)
-      lastSpotlightIndexedTaskCount = searchableTasks.count
+      try await taskSearchIndexer.replaceIndexedTasks(tasks)
+      lastSpotlightIndexedTaskCount = tasks.count
       lastSpotlightTaskIndexErrorMessage = nil
     } catch {
       lastSpotlightTaskIndexErrorMessage = error.localizedDescription
@@ -49,25 +44,11 @@ extension AppStore {
     }
   }
 
-  func calendarEventsForSpotlight() async throws -> [CalendarTimelineEvent] {
+  func calendarEventsForSpotlight() async throws -> [CalendarSearchIndexEntry] {
     let anchor = now()
     let from = Self.dateString(days: -Self.calendarSpotlightPastHorizonDays, from: anchor)
     let to = Self.dateString(days: Self.calendarSpotlightFutureHorizonDays, from: anchor)
-    let events = try await core.loadCalendarTimeline(from: from, to: to).events
-    let representatives = CalendarTimelineEvent.stableSourceRepresentatives(in: events)
-    var hydrated: [CalendarTimelineEvent] = []
-    hydrated.reserveCapacity(representatives.count)
-    for representative in representatives {
-      if representative.editable,
-        let event = try await core.getCalendarEvent(id: representative.eventID)
-      {
-        hydrated.append(event)
-      } else {
-        // Provider rows are device-local and have no canonical row lookup.
-        hydrated.append(representative)
-      }
-    }
-    return hydrated
+    return try await core.loadCalendarSearchIndex(from: from, to: to)
   }
 
   // The task and habit reminder schedulers share the OS 64-pending-notification
@@ -89,18 +70,19 @@ extension AppStore {
   /// a pass that stopped before habits keeps the previous habit report, which
   /// still describes them.
   func rescheduleReminders() async {
-    let signpost = LorvexSignpost.begin(.notificationsReplace)
-    defer { LorvexSignpost.end(signpost) }
-    let outcome = await ReminderReplan.run(
-      core: core, taskScheduler: taskReminderScheduler, habitScheduler: habitReminderScheduler,
-      includeTaskNotes: await loadShowTaskNotesInNotificationsPreference(),
-      setupCompleted: isSetupCompleted,
-      authorizationStatus: notificationAuthorizationStatusProvider, now: now,
-      diagnosticSource: "macos.reminders.schedule")
-    lastTaskReminderScheduleReport = outcome.taskReport
-    lastScheduledReminderCount = outcome.taskReport.scheduledCount
-    if let habitReport = outcome.habitReport {
-      lastHabitReminderScheduleReport = habitReport
+    await reminderReplanFlight.run {
+      let signpost = LorvexSignpost.begin(.notificationsReplace)
+      defer { LorvexSignpost.end(signpost) }
+      let outcome = await ReminderReplan.run(
+        core: core, taskScheduler: taskReminderScheduler, habitScheduler: habitReminderScheduler,
+        setupCompleted: isSetupCompleted,
+        authorizationStatus: notificationAuthorizationStatusProvider, now: now,
+        diagnosticSource: "macos.reminders.schedule")
+      lastTaskReminderScheduleReport = outcome.taskReport
+      lastScheduledReminderCount = outcome.taskReport.scheduledCount
+      if let habitReport = outcome.habitReport {
+        lastHabitReminderScheduleReport = habitReport
+      }
     }
   }
 
@@ -131,6 +113,29 @@ extension AppStore {
     _ = try await publishWidgetSnapshotReturningSource()
   }
 
+  /// Publishes the widget snapshot, then recounts the badge from the
+  /// snapshot's own source, which holds every actionable task uncapped, so one
+  /// read serves both. When the publish fails the badge reads for itself, so a
+  /// failed App-Group write never leaves the badge stale. The publish is
+  /// best-effort: a missing or corrupt sidecar or a transient file-lock
+  /// failure raises nothing.
+  ///
+  /// A call that another call started after it sets nothing: the later call
+  /// read newer data and sets the badge itself. Without this, a refresh that
+  /// read before a completion and finished publishing after it would put the
+  /// older count back.
+  func publishWidgetSnapshotAndUpdateBadge() async {
+    widgetBadgePublishCount &+= 1
+    let publish = widgetBadgePublishCount
+    let tasks = try? await publishWidgetSnapshotReturningSource().stats?.actionableTasks
+    guard publish == widgetBadgePublishCount else { return }
+    if let tasks {
+      await updateBadge(tasks: tasks)
+    } else {
+      await updateBadge()
+    }
+  }
+
   /// Publishes the widget snapshot and returns the source it was built from,
   /// so a caller that needs the same rows (the badge counts the source's
   /// uncapped actionable tasks) reuses the read instead of repeating it.
@@ -146,6 +151,29 @@ extension AppStore {
     return source
   }
 
+  /// Start today's daily backup off the main actor when one is due
+  /// (``LorvexDailyBackupScheduler``). Not awaited: a backup must not hold up
+  /// the refresh or the sync pass behind it. A no-op while the store is being
+  /// erased and for a core without an on-disk store (previews).
+  func startDailyBackupIfDue() {
+    guard !isLocalFactoryResetRunning else { return }
+    let core = self.core
+    let day = logicalTodayDateString
+    Task.detached(priority: .utility) {
+      await LorvexDailyBackupScheduler.shared.runIfDue(
+        core: core, day: day, appVersion: LorvexProductMetadata.marketingVersion)
+    }
+  }
+
+  /// Run today's daily backup pass and wait for it: Settings calls this right
+  /// after backups are turned on, so the latest backup row fills at once.
+  func runDailyBackupIfDue() async {
+    guard !isLocalFactoryResetRunning else { return }
+    await LorvexDailyBackupScheduler.shared.runIfDue(
+      core: core, day: logicalTodayDateString,
+      appVersion: LorvexProductMetadata.marketingVersion, ignoringBackoff: true)
+  }
+
   /// Run local retention off the main actor, best-effort. A no-op for a
   /// non-envelope backend (previews) and swallowed on failure — retention GC
   /// must never surface an error or block the refresh. Retention commits in
@@ -159,40 +187,16 @@ extension AppStore {
     }.value
   }
 
-  /// Re-plan reminders, the badge, and the widget snapshot from the current DB
-  /// after any local in-app task or habit mutation, then start a sync pass that
-  /// sends the outbox. Advances ``taskDataGeneration`` first, so a view that
-  /// reads tasks outside the published collections re-reads them.
-  ///
-  /// Local mutations write to the DB but don't automatically update the reminder
-  /// schedule or the dock badge, so a completed/cancelled/deferred task's
-  /// notification stays armed (and can fire on this Mac while the app is still
-  /// open) and the badge stays wrong until the next refresh. An inbound sync
-  /// re-plans the same surfaces in its selective reload
-  /// (``performSelectiveInboundReload(_:)``). Each surface reads its own
-  /// source, so a failed read leaves only that surface as it was, and the sync
-  /// outbox drains regardless. The snapshot write is
-  /// best-effort so a transient App-Group write failure doesn't surface a modal
-  /// on an otherwise-successful mutation.
-  ///
-  /// The local work is awaited and the pass is not: a pass lasts a CloudKit
-  /// round trip with no deadline, and a caller that plays feedback, registers
-  /// an undo step, or holds a busy flag after this returns would otherwise
-  /// wait that long. Passes started while one runs coalesce into one trailing
-  /// pass (``runCloudSyncCycle()``).
+  /// Update local surfaces immediately and register pending records with the
+  /// automatic CloudKit scheduler after the local transaction commits.
   func republishSurfacesAfterLocalMutation() async {
     taskDataGeneration &+= 1
     await runLocalRetentionMaintenance()
     async let reminders: Void = rescheduleReminders()
-    // The snapshot's source already holds every actionable task the badge
-    // counts, so one read serves both; a failed publish leaves the badge to
-    // read for itself.
-    if let tasks = try? await publishWidgetSnapshotReturningSource().stats?.actionableTasks {
-      await updateBadge(tasks: tasks)
-    } else {
-      await updateBadge()
-    }
+    await publishWidgetSnapshotAndUpdateBadge()
     _ = await reminders
-    Task { await self.runCloudSyncCycle() }
+    if cloudSyncMode == .live {
+      await cloudSyncController?.scheduleLocalChanges()
+    }
   }
 }

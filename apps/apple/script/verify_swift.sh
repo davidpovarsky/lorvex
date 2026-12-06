@@ -8,11 +8,11 @@
 #   script/verify_swift.sh --filter MobileHabit  extra arguments go to `swift test`
 #   script/verify_swift.sh --core                also run the core package's own suite
 #
-# Why not `swift build && swift test`: the native SwiftPM build system, the default of
-# Xcode 26.x, copies the string catalogs without compiling them, so about thirty
-# localization tests fail on a plain run. Swift Build, the default from Xcode 27,
-# compiles them itself. The compile step is idempotent, so this script is correct
-# under either system. A `--filter` run skips the source-pin tests; run the whole
+# Why not `swift build && swift test`: the native SwiftPM build system
+# (`--build-system native`) copies the string catalogs without compiling them, so
+# about thirty localization tests fail on a plain run. Swift Build, the default in
+# Xcode 27, compiles them itself. The compile step is idempotent, so this script is
+# correct under either system. A `--filter` run skips the source-pin tests; run the whole
 # suite before committing.
 #
 # It starts no app and reads or writes no Lorvex data. The exit status is the first
@@ -31,7 +31,9 @@ JOBS="${LORVEX_JOBS:-4}"
 
 swift build -j "$JOBS" --build-tests
 ./script/compile_xcstrings.sh
-swift test --skip-build -j "$JOBS" "$@"
+# Bound concurrently running test cases as well as compiler jobs. Thousands
+# of cases competing for the main actor can exhaust a silent push's real deadline.
+swift test --skip-build -j "$JOBS" --experimental-maximum-parallelization-width "$JOBS" "$@"
 if (( RUN_CORE )); then
   (cd core && swift test -j "$JOBS")
 fi

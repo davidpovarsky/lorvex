@@ -5,9 +5,9 @@ import LorvexDomain
 extension TaskRepo {
   /// Read-side queries against the `tasks` table.
   ///
-  /// Every query returns rows projected through ``TaskRepo/taskColumns``
-  /// and mapped through ``TaskRepo/rowToTaskRow(_:)``. Active-row callers
-  /// must layer `archived_at IS NULL` explicitly — single-row lookups
+  /// Full-task queries use ``TaskRepo/taskColumns`` and ``TaskRepo/rowToTaskRow(_:)``.
+  /// Count and index queries have their own smaller projections. Active-row
+  /// callers must layer `archived_at IS NULL` explicitly — single-row lookups
   /// (``getTask(_:taskId:)``) intentionally include Trash rows for the
   /// restore / permanent-delete flows.
   public enum Read {
@@ -115,13 +115,17 @@ extension TaskRepo {
     /// The day surface's actionable pool: every task today holds, uncapped and
     /// in Today's order — started tasks first, then the rest, each group in
     /// canonical ``TaskRepo/taskOrderBy`` order. Membership is
-    /// `overdue ∪ (today_pool ∧ visible) ∪ in_progress`.
+    /// `overdue ∪ (today_pool ∧ visible) ∪ in_progress`: every task whose day
+    /// (`planned_date`, else `due_date`) is `today` or earlier, and every
+    /// started task.
     ///
     /// The first two arms reuse the canonical bucket predicates, so the list can
     /// never disagree with ``Overview/Stats/attentionCount``, which is derived
     /// from the same buckets. Overdue is folded in rather than split out — a
     /// missed day still belongs to today — and, like the OVERDUE bucket, skips the
-    /// visibility conjunct so a defer-until cannot suppress a blown deadline.
+    /// visibility conjunct so a defer-until cannot suppress a blown deadline. A
+    /// task planned for a later day is in neither arm, whatever its deadline:
+    /// it is on the day it was planned for.
     ///
     /// The `in_progress` arm is date-independent on purpose: a task stays started
     /// across days, so started work never falls off the day just because no date
@@ -153,6 +157,31 @@ extension TaskRepo {
           ORDER BY tasks.status = '\(StatusName.inProgress)' DESC, \(TaskRepo.taskOrderBy)
           """,
         arguments: ["today": today])
+      return try rows.map(TaskRepo.rowToTaskRow)
+    }
+
+    /// The open tasks whose day (`planned_date`, else `due_date`) is exactly
+    /// `day`, in canonical ``TaskRepo/taskOrderBy`` order: the work that
+    /// belongs to a day other than today. Unlike
+    /// ``getTodayPoolTasks(_:today:)`` it carries nothing over from earlier
+    /// days and holds no started task, whatever day that task is planned for,
+    /// because unfinished and started work is on today's list until the user
+    /// moves it. A task hidden until after `day` is left out, as on the day
+    /// surface.
+    public static func getTasksOnDay(_ db: Database, day: String) throws -> [TaskRow] {
+      let visible = TaskReadBuckets.availableVisibilityPredicate(
+        taskAlias: "tasks", datePlaceholder: ":day")
+      let rows = try Row.fetchAll(
+        db,
+        sql: """
+          SELECT \(TaskRepo.taskColumns) FROM tasks \
+          WHERE status IN (\(StatusName.actionableStatusSqlList)) AND tasks.archived_at IS NULL \
+          AND tasks.status <> '\(StatusName.inProgress)' \
+          AND COALESCE(tasks.planned_date, tasks.due_date) = :day \
+          AND \(visible) \
+          ORDER BY \(TaskRepo.taskOrderBy)
+          """,
+        arguments: ["day": day])
       return try rows.map(TaskRepo.rowToTaskRow)
     }
 
@@ -254,14 +283,21 @@ extension TaskRepo {
           SELECT id, status, list_id, due_date, planned_date FROM tasks \
           WHERE status IN (\(StatusName.actionableStatusSqlList)) \
           AND tasks.archived_at IS NULL \
-          AND (status = :started OR \(visible))
+          AND \(visible)
           """,
-        arguments: ["today": today, "started": StatusName.inProgress]
+        arguments: ["today": today]
       ).map { row in
         WidgetCountRow(
           id: row["id"], status: row["status"], listId: row["list_id"],
           dueDate: row["due_date"], plannedDate: row["planned_date"])
       }
+    }
+
+    /// Only the columns the system search index reads from a task.
+    public struct SearchIndexRow: Sendable, Equatable {
+      public let id: String
+      public let title: String
+      public let dueDate: LorvexDate?
     }
 
     /// Every task the system search index carries: each task that is neither
@@ -270,17 +306,21 @@ extension TaskRepo {
     /// Deliberately uncapped, like ``getWidgetActionableCountRows(_:today:)``: the
     /// caller replaces the whole index from this set, so a top-N page would
     /// drop every task ranked past its cap from search.
-    public static func getSearchIndexTasks(_ db: Database) throws -> [TaskRow] {
-      let rows = try Row.fetchAll(
+    public static func getSearchIndexTasks(_ db: Database) throws -> [SearchIndexRow] {
+      try Row.fetchAll(
         db,
         sql: """
-          SELECT \(TaskRepo.taskColumns) FROM tasks \
+          SELECT id, title, due_date FROM tasks \
           WHERE status != :cancelled \
           AND tasks.archived_at IS NULL \
           ORDER BY \(TaskRepo.taskOrderBy)
           """,
-        arguments: ["cancelled": StatusName.cancelled])
-      return try rows.map(TaskRepo.rowToTaskRow)
+        arguments: ["cancelled": StatusName.cancelled]
+      ).map { row in
+        SearchIndexRow(
+          id: row["id"], title: row["title"],
+          dueDate: try TaskRepo.parseOptionalDate(row["due_date"], column: "due_date"))
+      }
     }
 
     /// Recently completed tasks in deterministic overview order.
@@ -301,6 +341,26 @@ extension TaskRepo {
       return try rows.map(TaskRepo.rowToTaskRow)
     }
 
+    private static let completedInWindow = """
+      status = ? AND tasks.archived_at IS NULL
+      AND completed_at >= ? AND completed_at < ?
+      """
+
+    /// Uncapped completion counts by list.
+    public static func getCompletedTaskListCounts(
+      _ db: Database, startUtc: String, endUtc: String
+    ) throws -> [(listId: String, count: Int)] {
+      try Row.fetchAll(
+        db,
+        sql: """
+          SELECT list_id, COUNT(*) AS task_count FROM tasks
+          WHERE \(completedInWindow)
+          GROUP BY list_id
+          """,
+        arguments: [StatusName.completed, startUtc, endUtc]
+      ).map { (listId: $0["list_id"], count: $0["task_count"]) }
+    }
+
     /// Completed tasks whose completion instant falls in the half-open UTC
     /// window `[startUtc, endUtc)`, uncapped and deterministically ordered.
     ///
@@ -314,8 +374,7 @@ extension TaskRepo {
         db,
         sql: """
           SELECT \(TaskRepo.taskColumns) FROM tasks \
-          WHERE status = ? AND tasks.archived_at IS NULL \
-          AND completed_at >= ? AND completed_at < ? \
+          WHERE \(completedInWindow)
           ORDER BY completed_at DESC, id ASC
           """,
         arguments: [StatusName.completed, startUtc, endUtc])

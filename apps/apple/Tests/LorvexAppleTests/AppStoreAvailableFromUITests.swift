@@ -108,20 +108,52 @@ func getHiddenScheduledTasksExcludesOverdueTasksOverdueWins() async throws {
   let core = try await makeSeededInMemoryCore()
   // available_from is in the future, but the deadline has already passed —
   // overdue-wins keeps the task in the day surfaces, never in the hidden lane.
-  let overdueYesterday = Calendar.current.date(byAdding: .day, value: -1, to: Date()) ?? Date()
-  let futureAvailable = Calendar.current.date(byAdding: .day, value: 10, to: Date()) ?? Date()
   let task = try await core.createTask(title: "Overdue but hidden", notes: "")
   _ = try await core.updateTask(
     id: task.id, title: task.title, notes: task.notes, priority: task.priority,
     estimatedMinutes: nil,
-    dueDate: PlannedDayBridge.storageDate(forLocalInstant: overdueYesterday),
+    dueDate: PlannedDayBridge.storageDate(forLogicalDay: seedToday(addingDays: -1)),
     plannedDate: nil,
-    availableFrom: PlannedDayBridge.storageDate(forLocalInstant: futureAvailable),
+    availableFrom: PlannedDayBridge.storageDate(forLogicalDay: seedToday(addingDays: 10)),
     tags: [], dependsOn: [])
 
   let page = try await core.getHiddenScheduledTasks(limit: 100, offset: 0)
 
   #expect(!page.tasks.map(\.id).contains(task.id))
+}
+
+@Test
+func startingAndPausingAHiddenTaskMovesItBetweenTodayAndScheduled() async throws {
+  let core = try makeInMemoryCore()
+  let snapshot = try await core.loadToday()
+  let day = try #require(snapshot.logicalDay)
+  let now = try #require(PlannedDayBridge.storageDate(forLogicalDay: day))
+  let until = try #require(PlannedDayBridge.storageDate(forLogicalDay: day, addingDays: 30))
+  let task = try await core.createTask(title: "Reserve the meeting room", notes: "")
+  _ = try await core.updateTask(TaskUpdateDraft(id: task.id, availableFrom: .set(until)))
+
+  func checkVisibility(started: Bool) async throws {
+    let row = try await core.loadTask(id: task.id)
+    #expect(row.availableFrom == until)
+    #expect(row.status.canSnooze == !started)
+    #expect((row.hiddenUntilShortLabel(now: now, timeZone: .gmt) == nil) == started)
+    let scheduled = try await core.getHiddenScheduledTasks(limit: 10, offset: 0)
+    #expect(scheduled.totalMatching == (started ? 0 : 1))
+    #expect(scheduled.tasks.contains { $0.id == task.id } == !started)
+    let today = try await core.loadToday()
+    #expect(today.tasks.contains { $0.id == task.id } == started)
+    #expect(today.inProgressTasks.contains { $0.id == task.id } == started)
+    for (filter, expected) in [("visible", started), ("hidden", !started), ("all", true)] {
+      let page = try await core.listTasks(query: TaskListQueryRequest(status: "actionable", availability: filter))
+      #expect(page.tasks.contains { $0.id == task.id } == expected)
+    }
+  }
+
+  try await checkVisibility(started: false)
+  _ = try await core.startTask(id: task.id)
+  try await checkVisibility(started: true)
+  _ = try await core.pauseTask(id: task.id)
+  try await checkVisibility(started: false)
 }
 
 // MARK: - Inspector "Available from" row → save path

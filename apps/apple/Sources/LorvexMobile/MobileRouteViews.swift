@@ -1,6 +1,9 @@
 import LorvexCore
 import LorvexRichContent
 import SwiftUI
+#if os(iOS)
+  import UIKit
+#endif
 
 struct MobileStoreRouteView: View {
   let route: MobileRoute
@@ -53,6 +56,7 @@ struct MobileStoreRouteView: View {
       switch route {
       case .capturedTasks(let receipt):
         MobileCapturedTasksView(receipt: receipt, open: store.openTaskRouteOnCurrentStack)
+          .belowTaskNavigationBar()
       case .task(let id):
         Group {
           if let task = store.resolveTask(id) {
@@ -87,17 +91,18 @@ struct MobileStoreRouteView: View {
               store.selectTask(task.id)
             }
           } else if failedRouteTaskIDs.contains(id) {
-            ContentUnavailableView(
-              String(
+            MobileEmptyState(
+              icon: "questionmark.circle", title: String(
                 localized: "route.task_not_found", defaultValue: "Task Not Found",
-                table: "Localizable", bundle: MobileL10n.bundle),
-              systemImage: "questionmark.circle")
+                table: "Localizable", bundle: MobileL10n.bundle))
+            .detailPlaceholder()
           } else {
             List {
               MobileDetailSkeleton()
             }
           }
         }
+        .belowTaskNavigationBar()
         // The task belongs to the whole route state machine, including the
         // not-found branch. A transient read failure or later peer recreation
         // therefore retries when the canonical task revision advances instead
@@ -156,11 +161,11 @@ struct MobileStoreRouteView: View {
           } else if failedRouteHabitIDs.contains(id) {
             // Shown only after an authoritative reload confirmed the habit is
             // absent — never as a first guess against a not-yet-loaded list.
-            ContentUnavailableView(
-              String(
+            MobileEmptyState(
+              icon: "questionmark.circle", title: String(
                 localized: "route.habit_not_found", defaultValue: "Habit Not Found",
-                table: "Localizable", bundle: MobileL10n.bundle),
-              systemImage: "questionmark.circle")
+                table: "Localizable", bundle: MobileL10n.bundle))
+            .detailPlaceholder()
           } else {
             // The list hasn't loaded yet, or a reload is confirming the target:
             // show a skeleton rather than a false "Habit Not Found". A peer/MCP
@@ -193,11 +198,11 @@ struct MobileStoreRouteView: View {
         {
           // The loaded catalog has no such list: it was deleted elsewhere, or a
           // stale link named it. Say so rather than show an empty task list.
-          ContentUnavailableView(
-            String(
+          MobileEmptyState(
+            icon: "questionmark.circle", title: String(
               localized: "route.list_not_found", defaultValue: "List Not Found",
-              table: "Localizable", bundle: MobileL10n.bundle),
-            systemImage: "questionmark.circle")
+              table: "Localizable", bundle: MobileL10n.bundle))
+          .detailPlaceholder()
         } else {
           MobileStoreTasksView(
             store: store, scope: scope, scopeTitle: scope.displayTitle(store: store))
@@ -246,3 +251,43 @@ struct MobileStoreRouteView: View {
     }
   }
 }
+
+private extension View {
+  @ViewBuilder func belowTaskNavigationBar() -> some View {
+    #if os(iOS)
+      background {
+        if #unavailable(iOS 27) { TaskNavigationBounds() }
+      }
+    #else
+      self
+    #endif
+  }
+}
+
+#if os(iOS)
+  /// On iOS 26 a pushed task screen can extend behind the visible bar
+  /// with a zero top safe area. Let UIKit size that screen below the bar
+  /// so the first saved task and the task detail title can be reached.
+  private struct TaskNavigationBounds: UIViewRepresentable {
+    final class LayoutView: UIView {
+      override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard window != nil else { return }
+        var ancestor = next
+        while let current = ancestor {
+          if let controller = current as? UIViewController, let navigation = controller.navigationController {
+            if controller.view.safeAreaInsets.top == 0, controller.edgesForExtendedLayout.contains(.top) {
+              controller.edgesForExtendedLayout.remove(.top)
+              navigation.view.setNeedsLayout()
+            }
+            return
+          }
+          ancestor = current.next
+        }
+      }
+    }
+
+    func makeUIView(context: Context) -> LayoutView { LayoutView() }
+    func updateUIView(_ view: LayoutView, context: Context) {}
+  }
+#endif

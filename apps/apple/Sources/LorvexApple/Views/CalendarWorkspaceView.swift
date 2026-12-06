@@ -17,8 +17,7 @@ struct CalendarWorkspaceView: View {
   /// Persisted like the Tasks workspace's `isTableMode`, so the chosen view
   /// (Day/Week/Month) survives navigation and relaunch.
   @AppStorage("calendar.workspace.mode") private var mode: CalendarPresentationMode = .week
-  /// Whether the unplanned-tasks rail stands beside the grid. Persisted like the
-  /// mode, so it stays as the person left it.
+  /// Whether to show unplanned tasks beside the grid when no event is open.
   @AppStorage("calendar.workspace.planRail") private var showsPlanRail = false
   /// The day a search result moved the grid to. A step, a mode switch, or the
   /// Today button changes the period without it, which ends the search; moving
@@ -43,45 +42,57 @@ struct CalendarWorkspaceView: View {
   }
 
   var body: some View {
+    let event = store.selectedCalendarEvent
+    let showsTrailingPanel = showsPlanRail || event != nil
     HStack(spacing: 0) {
       calendarColumn
         .frame(maxWidth: .infinity)
-      if showsPlanRail {
+      if showsTrailingPanel {
         Divider()
-        CalendarPlanRail(store: store, openTask: { store.selectTaskFromList($0.id) })
-          .transition(.move(edge: .trailing).combined(with: .opacity))
-      }
-      if let event = store.selectedCalendarEvent {
-        Divider()
-        CalendarEventInspector(
-          event: event,
-          edit: { eventActions.beginEditing(event, store: store) },
-          requestDelete: { eventActions.requestDelete(event) },
-          close: { store.clearSelectedCalendarEvent() },
-          resolveSource: { await store.calendarEventSource(for: $0) },
-          selectCopy: { store.selectCalendarEvent($0) }
-        )
-        .transition(.move(edge: .trailing).combined(with: .opacity))
+        trailingPanel(event: event)
       }
     }
-    .reduceMotionAnimation(.snappy(duration: 0.18), value: store.selectedCalendarEventID)
-    .reduceMotionAnimation(.snappy(duration: 0.18), value: showsPlanRail)
-    // The rail's tasks load when it is shown and stop reloading with every task
-    // change once it is hidden or the calendar leaves the screen.
-    .task(id: showsPlanRail) {
-      if showsPlanRail {
-        await store.showCalendarUnplannedTasks()
-      } else {
-        store.hideCalendarUnplannedTasks()
-      }
-    }
-    .onDisappear { store.hideCalendarUnplannedTasks() }
+    // Snap to the final width instead of reflowing the event chips on every frame.
+    .transaction(value: showsTrailingPanel) { $0.animation = nil }
     .calendarEventActions(eventActions, store: store)
     .focusedSceneValue(
       \.lorvexCalendarCommandContext,
       LorvexCalendarCommandContext(
-        mode: $mode, showsPlanRail: $showsPlanRail, isViewingCurrent: isViewingCurrent,
+        mode: $mode, showsPlanRail: planRailVisibility, isViewingCurrent: isViewingCurrent,
         jumpToCurrent: jumpToCurrent))
+  }
+
+  private var planRailVisibility: Binding<Bool> {
+    Binding(
+      get: { showsPlanRail && store.selectedCalendarEvent == nil },
+      set: { visible in
+        showsPlanRail = visible
+        if visible { store.clearSelectedCalendarEvent() }
+      })
+  }
+
+  private func trailingPanel(event: CalendarTimelineEvent?) -> some View {
+    ZStack(alignment: .topLeading) {
+      if showsPlanRail {
+        // Keep the rail mounted behind the event to preserve search and scroll.
+        CalendarPlanRail(store: store, openTask: { store.selectTaskFromList($0.id) }, isVisible: event == nil)
+      }
+      if let event {
+        CalendarEventInspector(
+          event: event,
+          actions: .manage(
+            edit: { eventActions.beginEditing(event, store: store) },
+            requestDelete: { eventActions.requestDelete(event) }),
+          close: { store.clearSelectedCalendarEvent() },
+          resolveSource: { await store.calendarEventSource(for: $0) },
+          fixedWidth: nil,
+          selectCopy: { store.selectCalendarEvent($0) }
+        )
+        .transition(.identity)
+      }
+    }
+    .frame(width: MainWindowLayoutMetrics.inspectorIdealWidth)
+    .transition(.identity)
   }
 
   private var calendarColumn: some View {
@@ -162,7 +173,7 @@ struct CalendarWorkspaceView: View {
       CalendarWorkspaceToolbar(
         anchorDate: $anchorDate,
         mode: $mode,
-        showsPlanRail: $showsPlanRail,
+        showsPlanRail: planRailVisibility,
         weekRangeTitle: weekRangeTitle,
         monthRangeTitle: monthRangeTitle,
         isViewingCurrent: isViewingCurrent,

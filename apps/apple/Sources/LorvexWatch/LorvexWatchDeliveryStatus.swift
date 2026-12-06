@@ -32,7 +32,7 @@ public struct LorvexWatchRejectedCommand: Identifiable, Equatable, Sendable {
 /// diagnostics, not user-facing localized content.
 enum LorvexWatchDeliveryRejectionText {
   static let workspaceReplacedCode = "workspace_replaced"
-  /// Watch-side code for a command the phone kept answering without an ACK.
+  /// Legacy Watch-side rejection written without a matching phone ACK.
   static let unreadableCode = "unreadable_on_phone"
 
   static func localizedMessage(for code: String) -> String {
@@ -81,29 +81,38 @@ enum LorvexWatchDeliveryRejectionText {
   }
 }
 
-/// A durably queued command awaiting an application acknowledgement.
+/// A journaled command that can still affect the displayed replica.
 public struct LorvexWatchPendingCommand: Identifiable, Equatable, Sendable {
   public let id: String
   public let sequence: Int64
   public let mutation: LorvexWatchMutation
+  public let sourceInstallID: String?
+  public let workspaceInstanceID: String?
   /// When the watch journaled the command, by the watch's clock. A command
   /// whose time is unknown reads as the distant past, which is older than any
   /// replica.
   public let createdAt: Date
+  public let undoUntil: Date?
 
   public init(
-    id: String, sequence: Int64, mutation: LorvexWatchMutation, createdAt: Date = .distantPast
+    id: String, sequence: Int64, mutation: LorvexWatchMutation, createdAt: Date = .distantPast,
+    undoUntil: Date? = nil, sourceInstallID: String? = nil, workspaceInstanceID: String? = nil
   ) {
     self.id = id
     self.sequence = sequence
     self.mutation = mutation
+    self.sourceInstallID = sourceInstallID
+    self.workspaceInstanceID = workspaceInstanceID
     self.createdAt = createdAt
+    self.undoUntil = undoUntil
   }
 }
 
 /// User-visible summary of the watch command journal.
 public struct LorvexWatchDeliveryStatus: Equatable, Sendable {
   public let pendingCommands: [LorvexWatchPendingCommand]
+  /// The phone confirmed these actions and its next replica may still be in transit.
+  let appliedCommands: [LorvexWatchPendingCommand]
   public let rejectedCommands: [LorvexWatchRejectedCommand]
   public let journalUnavailable: Bool
 
@@ -112,7 +121,19 @@ public struct LorvexWatchDeliveryStatus: Equatable, Sendable {
     rejectedCommands: [LorvexWatchRejectedCommand] = [],
     journalUnavailable: Bool = false
   ) {
+    self.init(
+      pendingCommands: pendingCommands, appliedCommands: [],
+      rejectedCommands: rejectedCommands, journalUnavailable: journalUnavailable)
+  }
+
+  init(
+    pendingCommands: [LorvexWatchPendingCommand],
+    appliedCommands: [LorvexWatchPendingCommand],
+    rejectedCommands: [LorvexWatchRejectedCommand],
+    journalUnavailable: Bool = false
+  ) {
     self.pendingCommands = pendingCommands
+    self.appliedCommands = appliedCommands
     self.rejectedCommands = rejectedCommands
     self.journalUnavailable = journalUnavailable
   }
@@ -130,6 +151,7 @@ public protocol LorvexWatchDeliveryManaging: LorvexWatchMutationForwarding {
   func setDeliveryStatusHandler(
     _ handler: @escaping @Sendable (LorvexWatchDeliveryStatus) -> Void
   )
+  func undoCompletion(id: String) async throws -> Bool
   func dismissRejectedCommand(id: String) async
   func drain() async
   func handleBackgroundWake() async
@@ -137,6 +159,10 @@ public protocol LorvexWatchDeliveryManaging: LorvexWatchMutationForwarding {
   /// reply. Returns once the phone answered or the request failed; does nothing
   /// while the phone is unreachable.
   func requestReplica() async
+}
+
+extension LorvexWatchDeliveryManaging {
+  public func undoCompletion(id: String) async throws -> Bool { false }
 }
 
 /// Connectivity state consumed by the pure delivery coordinator. An inactive

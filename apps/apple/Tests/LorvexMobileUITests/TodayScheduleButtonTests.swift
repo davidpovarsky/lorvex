@@ -1,0 +1,65 @@
+import XCTest
+
+final class TodayScheduleButtonTests: XCTestCase {
+  @MainActor func testCompletedTimedTaskRemainsReachableFromToday() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-setupCompleted", "YES", "-lorvexPreviewNow", "11:20",
+      "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+    app.launch()
+    let title = "Proofread the outline " + UUID().uuidString.prefix(5)
+    app.buttons["Capture"].firstMatch.tap()
+    let field = app.descendants(matching: .any).matching(identifier: "mobileCapture.title").firstMatch
+    field.tap()
+    field.typeText("\(title) today at 9am for 30 min")
+    app.buttons["mobileCapture.confirm"].tap()
+    let complete = app.buttons["Complete \(title)"]
+    XCTAssertTrue(complete.waitForExistence(timeout: 10), app.debugDescription)
+    complete.tap()
+    XCTAssertTrue(complete.waitForNonExistence(timeout: 10))
+    let schedule = app.buttons["today.schedule.open"]
+    XCTAssertTrue(schedule.waitForExistence(timeout: 10), app.debugDescription)
+    schedule.tap()
+    XCTAssertTrue(app.navigationBars["Schedule"].waitForExistence(timeout: 6))
+    let row = app.buttons.matching(NSPredicate(
+      format: "identifier BEGINSWITH 'today.schedule.task.' AND label CONTAINS %@", title)).firstMatch
+    let earlier = app.buttons["today.schedule.earlier.toggle"]
+    if earlier.exists && !row.exists { earlier.tap() }
+    XCTAssertTrue(row.waitForExistence(timeout: 8), app.debugDescription)
+    XCTAssertEqual(row.value as? String, "Completed", app.debugDescription)
+  }
+
+  @MainActor func testOpenScheduleFromSummary() {
+    checkSchedule()
+  }
+
+  @MainActor func testOpenScheduleAtAccessibilitySize() {
+    checkSchedule(arguments: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+  }
+
+  @MainActor private func checkSchedule(arguments: [String] = []) {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-setupCompleted", "YES", "-lorvexSeedSampleData",
+      "-lorvexOpenURL", "lorvex://tab/today", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"] + arguments
+    app.launch()
+    let schedule = app.buttons["today.schedule.open"]
+    XCTAssertTrue(schedule.waitForExistence(timeout: 12))
+    XCTAssertEqual(schedule.label, "Schedule")
+    XCTAssertTrue(schedule.isHittable)
+    // An icon-only control can still announce “Schedule” to VoiceOver.
+    // The English icon and visible title together occupy more than 60 points.
+    XCTAssertGreaterThan(schedule.frame.width, 60)
+    let date = app.staticTexts["today.date"]
+    if arguments.isEmpty {
+      XCTAssertLessThan(schedule.frame.minY - date.frame.maxY, 32)
+    }
+    XCTAssertFalse(app.descendants(matching: .any)["today.strip"].exists)
+    let shot = XCTAttachment(screenshot: app.screenshot())
+    shot.name = arguments.isEmpty ? "Today" : "Today at accessibility size"
+    shot.lifetime = .keepAlways
+    add(shot)
+    schedule.tap()
+    XCTAssertTrue(app.navigationBars["Schedule"].waitForExistence(timeout: 6))
+  }
+}

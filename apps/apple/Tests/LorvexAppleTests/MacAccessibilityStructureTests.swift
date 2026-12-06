@@ -79,14 +79,17 @@ struct MacAccessibilityStructureTests {
   func sidebarRows() throws {
     let components = try Self.source("Views/SidebarComponents.swift")
     // The list row and the footer row each hide their icon column.
-    #expect(Self.occurrences(of: ".accessibilityHidden(true)", in: components) == 2)
+    let iconColumns = components.components(separatedBy: ".frame(width: SidebarMetrics.iconWidth, alignment: .center)").dropFirst()
+    #expect(iconColumns.count == 2)
+    for column in iconColumns {
+      #expect(column.prefix(120).contains(".accessibilityHidden(true)"))
+    }
     #expect(components.contains("accessibilityElement(children: .ignore).accessibilityLabel(label)"))
     let lists = try Self.source("Views/SidebarListSection.swift")
     #expect(lists.contains("spokenLabel: list.spokenSummary"))
     let catalog = try Self.source("Views/ListCatalogRow.swift")
     #expect(catalog.contains(".accessibilityLabel(list.spokenSummary)"))
-    // The card's Edit and Delete buttons appear on hover only, so VoiceOver gets
-    // them as actions.
+    // VoiceOver can act directly on the named list as well as open its menu.
     #expect(Self.follows("list_row.edit.action", ".accessibilityActions {", in: catalog, within: 250))
     #expect(Self.follows("list_row.delete.action", ".accessibilityActions {", in: catalog, within: 800))
   }

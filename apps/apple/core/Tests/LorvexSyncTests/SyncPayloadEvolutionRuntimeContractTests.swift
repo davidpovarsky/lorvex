@@ -236,7 +236,9 @@ final class SyncPayloadEvolutionRuntimeContractTests: XCTestCase {
         let legacyEnvelope = try rewrite(
           target, payloadSchemaVersion: historicalVersion,
           version: legacyUpdateVersion, fieldName: nil, fieldValue: nil)
-        try requireApplied(db, envelope: legacyEnvelope, context: "\(qualifiedName) legacy update")
+        try requireApplied(
+          db, envelope: legacyEnvelope, context: "\(qualifiedName) legacy update",
+          allowingTaskReemit: entityType == EntityName.task)
         try assertSnapshotField(
           db, reference: currentEnvelope, fieldName: fieldName, expected: probe,
           context: "\(qualifiedName) legacy update must preserve the current value")
@@ -305,7 +307,7 @@ final class SyncPayloadEvolutionRuntimeContractTests: XCTestCase {
     for entityType in orderedTypes {
       let envelope = try requireEnvelope(envelopes, entityType: entityType)
       if entityType == EdgeName.taskDependency {
-        try seedDependencyTarget(db, dependency: envelope, envelopes: envelopes)
+        try seedDependencyEndpoints(db, dependency: envelope, envelopes: envelopes)
       }
       let result = try Apply.applyEnvelope(db, registry: registry, envelope: envelope)
       guard result == .applied else {
@@ -316,7 +318,7 @@ final class SyncPayloadEvolutionRuntimeContractTests: XCTestCase {
     }
   }
 
-  private func seedDependencyTarget(
+  private func seedDependencyEndpoints(
     _ db: Database, dependency: SyncEnvelope, envelopes: [String: SyncEnvelope]
   ) throws {
     guard case .object(let dependencyPayload)? = JSONValue.parse(dependency.payload),
@@ -326,20 +328,17 @@ final class SyncPayloadEvolutionRuntimeContractTests: XCTestCase {
       case .object(let taskPayload)? = JSONValue.parse(task.payload),
       case .string(let listID)? = taskPayload["list_id"]
     else {
-      throw ProbeError.failure("task_dependency golden cannot seed its FK-only target")
+      throw ProbeError.failure("task_dependency golden cannot seed its FK-only endpoints")
     }
-    // The immutable golden edge names two FK-only tasks distinct from the
-    // golden task aggregate. Seed both endpoints; the first introduced field
-    // makes this previously dormant version-ladder probe execute.
-    for id in [sourceID, targetID] {
+    for taskID in [sourceID, targetID] {
       try db.execute(
         sql: """
           INSERT OR IGNORE INTO tasks
             (id, list_id, title, status, version, created_at, updated_at)
-          VALUES (?, ?, 'Evolution dependency target', 'open', ?, ?, ?)
+          VALUES (?, ?, 'Evolution dependency endpoint', 'open', ?, ?, ?)
           """,
         arguments: [
-          id, listID, "0000000000000_0000_0000000000000000",
+          taskID, listID, "0000000000000_0000_0000000000000000",
           "2026-07-15T12:34:56.000Z", "2026-07-15T12:34:56.000Z",
         ])
     }
@@ -378,13 +377,17 @@ final class SyncPayloadEvolutionRuntimeContractTests: XCTestCase {
   }
 
   private func requireApplied(
-    _ db: Database, envelope: SyncEnvelope, context: String
+    _ db: Database, envelope: SyncEnvelope, context: String,
+    allowingTaskReemit: Bool = false
   ) throws {
     let registry = EntityApplierRegistry(appliers: EntityApplierRegistry.defaultEntityAppliers())
     let result = try Apply.applyEnvelope(db, registry: registry, envelope: envelope)
-    guard result == .applied else {
-      throw ProbeError.failure("\(context) did not apply: \(result)")
-    }
+    if result == .applied { return }
+    if allowingTaskReemit,
+      case .repairRequired(.propagateTaskRollover(let targets, _)) = result,
+      targets == [.taskUpsert(taskId: envelope.entityId, registerIntent: [])]
+    { return }
+    throw ProbeError.failure("\(context) did not apply: \(result)")
   }
 
   private func assertSnapshotField(

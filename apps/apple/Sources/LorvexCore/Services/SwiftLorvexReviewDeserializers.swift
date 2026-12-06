@@ -21,7 +21,8 @@ enum SwiftLorvexReviewDeserializers {
       timezone: row.timezone,
       updatedAt: row.updatedAt,
       linkedTaskIDs: row.linkedTaskIds,
-      linkedListIDs: row.linkedListIds)
+      linkedListIDs: row.linkedListIds,
+      storageVersion: row.version)
   }
 
   /// Lower a `WeeklyReview.Snapshot` onto the app `WeeklyReviewSnapshot`. The
@@ -83,6 +84,12 @@ enum SwiftLorvexReviewDeserializers {
       frequentlyDeferred: snapshot.frequentlyDeferred.map(taskSummary),
       overdueTasks: snapshot.overdueTasks.map(taskSummary),
       topSomeday: snapshot.somedayItems.map(taskSummary))
+  }
+
+  static func taskSummary(_ task: DayReview.TaskItem) -> ReviewTaskSummary {
+    ReviewTaskSummary(
+      id: task.id, title: task.title, status: task.status, deferCount: Int(task.deferCount),
+      dueDate: task.dueDate, plannedDate: task.plannedDate, estimatedMinutes: task.estimatedMinutes)
   }
 
   static func taskSummary(_ item: WeeklyReview.TaskItem) -> ReviewTaskSummary {

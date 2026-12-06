@@ -1,5 +1,10 @@
 import Foundation
 
+public enum ReviewCompletedPeriod: Hashable, Sendable {
+  case day(String)
+  case week(endingOn: String)
+}
+
 public protocol LorvexReviewServicing: Sendable {
   /// Recheck the reviewed day and the task's displayed plan inside one write transaction.
   func arrangeReviewTasks(_ tasks: [ReviewTaskSummary], reviewedOn day: String,
@@ -46,6 +51,10 @@ public protocol LorvexReviewServicing: Sendable {
   func saveDailyReviewEdits(date: String, base: DailyReviewDraftFields, draft: DailyReviewDraftFields)
     async throws -> DailyReviewEntry
 
+  func loadWeekShape(endingOn day: String, timeZone: TimeZone) async throws -> LorvexWeekShape
+  func loadJournalFollowUpTasks(days: [String]) async throws -> [JournalFollowUpTask]
+  func loadCompletedReviewTasks(in period: ReviewCompletedPeriod) async throws -> [ReviewTaskSummary]
+
   func loadWeeklyReview() async throws -> WeeklyReviewSnapshot
 
   /// Applies only the provided fields from `patch` to the existing review for `date`.
@@ -74,6 +83,9 @@ public protocol LorvexReviewServicing: Sendable {
 
   /// Returns daily reviews in the optional window [from, to], newest first, up to `limit`.
   func getReviewHistory(from: String?, to: String?, limit: Int?) async throws -> [DailyReviewEntry]
+
+  /// Finds dated journal passages, with a cursor for the next page of actual matches.
+  func searchReviewJournal(_ query: String, through day: String, limit: Int) async throws -> ReviewJournalSearchPage
 
   /// Returns the full WeeklyReviewSnapshot for the week containing `weekOf` (YYYY-MM-DD).
   /// Defaults to the current week when `weekOf` is nil.

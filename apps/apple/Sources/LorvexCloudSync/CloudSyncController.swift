@@ -111,6 +111,7 @@ public actor CloudSyncController: CKSyncEngineDelegate {
   let accountIdentityStore: any CloudSyncAccountIdentityStoring
   let pauseStore: any CloudSyncPauseStateStoring
   let systemFieldsStore: any CloudSyncRecordSystemFieldsStoring
+  let recreateZone: @Sendable (CKRecordZone.ID) async throws -> Void
   let makeEngine: CloudSyncEngineFactory
 
   public internal(set) var state: CloudSyncControllerState = .stopped
@@ -122,6 +123,41 @@ public actor CloudSyncController: CKSyncEngineDelegate {
   var isDeletingCloudData = false
   var cloudDeletionConfirmed = false
   var explicitSyncs = 0
+  var automaticFetchResult = CloudSyncFetchResult.noData
+  var pushWaiters: [UUID: AsyncStream<CloudSyncFetchResult>.Continuation] = [:]
+
+  public var handlesPushesAutomatically: Bool {
+    state == .running && engine != nil && !isDeletingCloudData
+  }
+
+  /// A silent push already schedules a fetch in a live CKSyncEngine. Give the
+  /// OS the outcome of that fetch within its wake budget. Nil denotes a cold
+  /// transport, for which the app can bootstrap an explicit pass.
+  public func scheduledFetchResult(within timeout: Duration) async -> CloudSyncFetchResult? {
+    guard handlesPushesAutomatically else { return nil }
+    let id = UUID()
+    let (stream, continuation) = AsyncStream<CloudSyncFetchResult>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    pushWaiters[id] = continuation
+    let deadline = Task {
+      do { try await Task.sleep(for: timeout) } catch { return }
+      continuation.finish()
+    }
+    defer {
+      deadline.cancel()
+      pushWaiters.removeValue(forKey: id)
+    }
+    for await outcome in stream { return outcome }
+    return .noData
+  }
+
+  func finishPushWaiters(_ result: CloudSyncFetchResult) {
+    for waiter in pushWaiters.values {
+      waiter.yield(result)
+      waiter.finish()
+    }
+    pushWaiters.removeAll()
+  }
+
   /// The engine was set aside after a failed apply and must be rebuilt from
   /// the last persisted state before the next sync.
   var needsEngineRebuild = false
@@ -133,12 +169,14 @@ public actor CloudSyncController: CKSyncEngineDelegate {
   /// Consecutive sends CloudKit refused for full storage, for the hold's
   /// backoff.
   var storageFullRefusals = 0
+  var outboundRetryWake: Task<Void, Never>?
+  var outboundRetryDeadline: Date?
   /// The most records the next batch carries. CloudKit refuses a request that
   /// is too large as a whole with `limitExceeded`; sending the same batch again
   /// would fail the same way, so the cap halves after each such refusal and
   /// doubles back toward ``maxBatchRecords`` after each batch CloudKit takes.
   var batchRecordCap = CloudSyncController.maxBatchRecords
-  /// The clock the storage-full hold reads.
+  /// Wall clock used for storage holds and persisted retry deadlines.
   var now: @Sendable () -> Date = { Date() }
   var pendingReport = CloudSyncCycleReport.empty
   var reportHandler: (@Sendable (CloudSyncCycleReport) async -> Void)?
@@ -156,6 +194,7 @@ public actor CloudSyncController: CKSyncEngineDelegate {
     accountIdentityStore: any CloudSyncAccountIdentityStoring,
     pauseStore: any CloudSyncPauseStateStoring,
     systemFieldsStore: any CloudSyncRecordSystemFieldsStoring,
+    recreateZone: @escaping @Sendable (CKRecordZone.ID) async throws -> Void,
     makeEngine: @escaping CloudSyncEngineFactory
   ) {
     self.store = store
@@ -164,6 +203,7 @@ public actor CloudSyncController: CKSyncEngineDelegate {
     self.accountIdentityStore = accountIdentityStore
     self.pauseStore = pauseStore
     self.systemFieldsStore = systemFieldsStore
+    self.recreateZone = recreateZone
     self.makeEngine = makeEngine
   }
 
@@ -281,10 +321,30 @@ public actor CloudSyncController: CKSyncEngineDelegate {
   /// database is uploaded into a new zone.
   @discardableResult
   public func reenableAfterCloudDeletion() async throws -> CloudSyncControllerState {
+    let generation = lifecycleGeneration
+    let reason = try await pauseStore.loadPauseReason()
+    let current = await accountIdentifier.currentAccountIdentifier()
+    let bound = try await accountIdentityStore.loadLastAccountIdentifier()
+    guard generation == lifecycleGeneration else { return state }
+    guard reason == .userDeletedZone, let current else { return await start() }
+    if let bound, bound != current {
+      try await pauseStore.savePauseReason(.accountChanged)
+      guard generation == lifecycleGeneration else { return state }
+      return await start()
+    }
+    // A fresh engine receives the previous deletion before it can send its
+    // queued zone save. Restore the empty zone first, while consent to upload
+    // local records is still gated by the durable pause.
+    try await recreateZone(zoneID)
+    let stillCurrent = await accountIdentifier.currentAccountIdentifier()
+    guard generation == lifecycleGeneration else { return state }
+    guard stillCurrent == current else { return await start() }
     supersedeEvaluation()
-    await tearDownEngine()
+    let recoveryGeneration = lifecycleGeneration
     try await resetZoneState()
+    guard recoveryGeneration == lifecycleGeneration else { return state }
     try await pauseStore.clearPauseReason()
+    guard recoveryGeneration == lifecycleGeneration else { return state }
     return await start()
   }
 
@@ -436,6 +496,9 @@ public actor CloudSyncController: CKSyncEngineDelegate {
   func tearDownEngine(waitForCancellation: Bool = true) async {
     guard let engine else { return }
     self.engine = nil
+    cancelOutboundRetryWake()
+    finishPushWaiters(inboundApplyFailed ? .failed : .noData)
+    automaticFetchResult = .noData
     inFlight = [:]
     if waitForCancellation {
       await engine.cancelOperations()
@@ -467,7 +530,10 @@ public actor CloudSyncController: CKSyncEngineDelegate {
     let generation = lifecycleGeneration
     Task {
       try? await Task.sleep(for: .seconds(delay))
+      let access = DatabaseSuspension.backgroundAccess
+      await access?.begin()
       await self.rebuildEngineIfNeeded(generation: generation)
+      await access?.end()
     }
   }
 
@@ -500,10 +566,16 @@ public actor CloudSyncController: CKSyncEngineDelegate {
   func handleEngineAccountChange(isSignIn: Bool = false) async {
     if isSignIn {
       if isDeletingCloudData { return }
-      if state == .running, let accountID,
-        await accountIdentifier.currentAccountIdentifier() == accountID
-      {
-        return
+      if state == .running, let bound = accountID, let reportingEngine = engine {
+        let generation = lifecycleGeneration
+        let current = await accountIdentifier.currentAccountIdentifier()
+        guard generation == lifecycleGeneration, engine === reportingEngine else { return }
+        if current == bound {
+          // CloudKit resets both pending queues on an account transition. The
+          // durable outbox still owns the edits, even if no further write occurs.
+          await noteLocalChanges()
+          return
+        }
       }
     }
     let wasRunning = state == .running
@@ -511,31 +583,55 @@ public actor CloudSyncController: CKSyncEngineDelegate {
     guard wasRunning else { return }
     supersedeEvaluation()
     state = .stopped
+    requestStartForCurrentGeneration()
+  }
+
+  /// Restart outside an engine callback. The callback's own database access
+  /// may have ended by the time iCloud finishes identifying the account.
+  func requestStartForCurrentGeneration() {
     let generation = lifecycleGeneration
     Task {
-      guard self.lifecycleGeneration == generation else { return }
-      await self.start()
+      let access = DatabaseSuspension.backgroundAccess
+      await access?.begin()
+      if generation == lifecycleGeneration { _ = await start() }
+      await access?.end()
     }
   }
 
   // MARK: - Local changes and explicit sync
 
-  /// Adds a pending save for every record name with outbox work, so the
-  /// engine sends it. Call whenever the local database changes.
-  public func noteLocalChanges() async {
-    guard let engine, state == .running, !isDeletingCloudData else { return }
-    let names: Set<String>
-    do {
-      names = try store.unsyncedOutboundRecordNames()
-    } catch {
-      Self.log.error("Reading the outbox failed: \(String(describing: error), privacy: .public)")
+  /// Restore deferred work and tell the automatic scheduler which records are
+  /// dirty. Local edits do not need to download peer changes first.
+  public func scheduleLocalChanges() async {
+    switch state {
+    case .paused: return
+    case .stopped, .unavailable, .failed:
+      // Account checks can require the network. Never hold a local edit's
+      // UI while recovering; stop/reset invalidates a scheduled evaluation.
+      requestStartForCurrentGeneration()
       return
+    case .running: break
     }
-    guard !names.isEmpty else { return }
-    if (try? store.cloudSyncEngineCheckpoint(.zoneEstablished)) != "1" {
-      ensureZoneSaveQueued(on: engine)
+    await preparePendingChanges()
+  }
+
+  private func preparePendingChanges() async {
+    if engine == nil { await rebuildEngineIfNeeded() }
+    if engine != nil, (try? isRefetchRequired()) == true {
+      // The running engine resumes from its saved state; replace it with one
+      // that fetches the whole zone.
+      let generation = lifecycleGeneration
+      await tearDownEngine()
+      guard generation == lifecycleGeneration, state == .running, engine == nil else { return }
+      do {
+        try startEngine()
+      } catch {
+        state = .failed(String(describing: error))
+      }
     }
-    engine.add(pendingRecordZoneChanges: names.map { .saveRecord(recordID($0)) })
+    guard state == .running, engine != nil else { return }
+    try? reseedIfRequired()
+    await noteLocalChanges()
   }
 
   /// Fetches, then sends, and returns what that pass did. Returns nil when
@@ -546,21 +642,8 @@ public actor CloudSyncController: CKSyncEngineDelegate {
   /// the engine is being rebuilt.
   public func syncNow() async throws -> CloudSyncCycleReport? {
     guard state == .running else { return nil }
-    if engine == nil { await rebuildEngineIfNeeded() }
-    if engine != nil, (try? isRefetchRequired()) == true {
-      // The running engine resumes from its saved state; replace it with one
-      // that fetches the whole zone.
-      await tearDownEngine()
-      guard state == .running else { return nil }
-      do {
-        try startEngine()
-      } catch {
-        state = .failed(String(describing: error))
-      }
-    }
+    await preparePendingChanges()
     guard state == .running, let engine else { return nil }
-    try? reseedIfRequired()
-    await noteLocalChanges()
     explicitSyncs += 1
     defer { explicitSyncs -= 1 }
     do {
@@ -574,7 +657,9 @@ public actor CloudSyncController: CKSyncEngineDelegate {
         await setEngineAsideAfterInboundFailure()
         throw CloudSyncInboundApplyFailure()
       }
-      try await engine.sendChanges(.init())
+      guard self.engine === engine, acceptsSyncTraffic else { return nil }
+      try await sendExplicitChanges(on: engine)
+      guard self.engine === engine, acceptsSyncTraffic else { return nil }
       await systemFieldsStore.flush()
       if let fetchError { throw fetchError }
     } catch {
@@ -606,8 +691,12 @@ public actor CloudSyncController: CKSyncEngineDelegate {
       self.engine = engine
     }
     isDeletingCloudData = true
+    cancelOutboundRetryWake()
     cloudDeletionConfirmed = false
-    defer { isDeletingCloudData = false }
+    defer {
+      isDeletingCloudData = false
+      refreshOutboundRetryWake(for: engine)
+    }
     do {
       let zones = try await engine.allZoneIDs().filter {
         $0 == zoneID || $0.zoneName.hasPrefix(Self.legacyZonePrefix)
@@ -681,8 +770,7 @@ extension CloudSyncController {
     inboundApplyFailed = true
   }
 
-  /// Test hook: read the storage-full hold from `clock` instead of the system
-  /// clock.
+  /// Test hook for advancing the wall clock used by outbound holds.
   func setClockForTesting(_ clock: @escaping @Sendable () -> Date) {
     now = clock
   }

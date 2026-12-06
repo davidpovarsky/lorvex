@@ -13,7 +13,7 @@ private func seedTimelineEvent(
   startTime: String = "15:00", endTime: String = "15:45"
 ) async throws -> CalendarTimelineEvent {
   try await core.createCalendarEvent(
-    title: title, startDate: LorvexDateFormatters.ymd.string(from: Date()), endDate: nil,
+    title: title, startDate: seedToday(), endDate: nil,
     startTime: startTime, endTime: endTime, allDay: false, location: "Conference Room B",
     notes: nil)
 }
@@ -289,23 +289,15 @@ func appStoreCreatesPreviewCalendarEvent() async throws {
   let store = AppStore(
     core: try await makeSeededInMemoryCore(),
     eventKitCoordinator: makeCoordinator(access: access))
-  var components = DateComponents()
-  components.calendar = Calendar(identifier: .gregorian)
-  components.timeZone = .current
-  components.year = 2026
-  components.month = 5
-  components.day = 22
-  components.hour = 10
-  components.minute = 0
-  let startDate = try #require(components.date)
-  components.hour = 10
-  components.minute = 30
-  let endDate = try #require(components.date)
-
   await store.refresh()
-  try await store.refreshCalendarTimeline(anchorDate: startDate, dayCount: 1)
+  try await store.refreshCalendarTimeline(
+    anchorDate: try gridDate(on: "2026-05-22", hour: 10), dayCount: 1)
   store.draftCalendarTitle = "Native planning block"
-  store.draftCalendarTiming = CalendarEventTiming(start: startDate, end: endDate, allDay: false)
+  // The form's controls hand back instants read in the draft's zone.
+  store.draftCalendarTiming = CalendarEventTiming(
+    start: try seedInstant(on: "2026-05-22", hour: 10),
+    end: try seedInstant(on: "2026-05-22", hour: 10, minute: 30),
+    allDay: false, calendar: store.draftCalendarTiming.calendar)
   store.draftCalendarLocation = "Studio"
   store.draftCalendarNotes = "Created from the Apple app."
   await store.createDraftCalendarEvent()
@@ -328,29 +320,25 @@ func appStoreUpdatesEditableCalendarEventThroughCore() async throws {
   let core = try await makeSeededInMemoryCore()
   let seeded = try await seedTimelineEvent(core)
   let store = AppStore(core: core, eventKitCoordinator: makeCoordinator())
-  var components = Calendar(identifier: .gregorian).dateComponents(
-    [.year, .month, .day], from: Date())
-  components.calendar = Calendar(identifier: .gregorian)
-  components.timeZone = .current
-  components.hour = 9
-  components.minute = 15
-  let startDate = try #require(components.date)
-  components.hour = 10
-  components.minute = 0
-  let endDate = try #require(components.date)
-
   await store.refresh()
   let event = try #require(store.calendarTimeline?.events.first { $0.id == seeded.id })
   store.prepareCalendarDraft(for: event)
   store.draftCalendarTitle = "  Native calendar review  "
-  store.draftCalendarTiming = CalendarEventTiming(start: startDate, end: endDate, allDay: false)
+  // The form's controls are bound to the draft's zone and hand back instants
+  // read in it.
+  let calendar = store.draftCalendarTiming.calendar
+  let day = calendar.startOfDay(for: store.draftCalendarTiming.start)
+  store.draftCalendarTiming = CalendarEventTiming(
+    start: try #require(calendar.date(bySettingHour: 9, minute: 15, second: 0, of: day)),
+    end: try #require(calendar.date(bySettingHour: 10, minute: 0, second: 0, of: day)),
+    allDay: false, calendar: calendar)
   store.draftCalendarLocation = "  Design Studio  "
 
   await store.updateCalendarEvent(event)
 
   let updated = try #require(store.calendarTimeline?.events.first { $0.id == event.id })
   #expect(updated.title == "Native calendar review")
-  #expect(updated.startDate == LorvexDateFormatters.ymd.string(from: Date()))
+  #expect(updated.startDate == seedToday())
   #expect(updated.startTime == "09:15")
   #expect(updated.endTime == "10:00")
   #expect(updated.location == "Design Studio")
@@ -373,7 +361,6 @@ func appStoreSavesAnEditThatRunsAnEventOvernight() async throws {
   store.prepareCalendarDraft(for: event)
   let calendar = store.draftCalendarTiming.calendar
   let today = calendar.startOfDay(for: Date())
-  let tomorrow = try #require(calendar.date(byAdding: .day, value: 1, to: today))
   store.draftCalendarTiming.setStartTime(
     try #require(calendar.date(bySettingHour: 22, minute: 0, second: 0, of: today)))
   store.draftCalendarTiming.setEndTime(
@@ -384,9 +371,9 @@ func appStoreSavesAnEditThatRunsAnEventOvernight() async throws {
 
   #expect(store.errorMessage == nil)
   let updated = try #require(store.calendarTimeline?.events.first { $0.id == event.id })
-  #expect(updated.startDate == LorvexDateFormatters.ymd.string(from: today))
+  #expect(updated.startDate == seedToday())
   #expect(updated.startTime == "22:00")
-  #expect(updated.endDate == LorvexDateFormatters.ymd.string(from: tomorrow))
+  #expect(updated.endDate == seedToday(addingDays: 1))
   #expect(updated.endTime == "01:00")
 }
 
@@ -395,7 +382,7 @@ func appStoreSavesAnEditThatRunsAnEventOvernight() async throws {
 func appStoreFullCalendarEditorCanClearOptionalFields() async throws {
   let core = try await makeSeededInMemoryCore()
   let seeded = try await core.createCalendarEvent(
-    title: "Fields to clear", startDate: LorvexDateFormatters.ymd.string(from: Date()),
+    title: "Fields to clear", startDate: seedToday(),
     endDate: nil, startTime: "09:00", endTime: "09:30", allDay: false,
     location: "Room 4", notes: "Bring the draft", recurrence: nil,
     timezone: nil, url: nil, color: "#336699", eventType: nil,
@@ -494,8 +481,7 @@ func appStoreCalendarScheduledTasksUseFullTaskCorpus() async throws {
   let store = AppStore(core: core, eventKitCoordinator: makeCoordinator())
 
   await store.refresh()
-  let scheduledDate = try #require(
-    Calendar(identifier: .gregorian).date(from: DateComponents(year: 2026, month: 6, day: 19)))
+  let scheduledDate = try #require(LorvexDateFormatters.ymdUTC.date(from: "2026-06-19"))
   let task = try await core.importRemoteTask(
     id: UUID().uuidString.lowercased(),
     title: "Prepare flight day plan",
@@ -511,7 +497,7 @@ func appStoreCalendarScheduledTasksUseFullTaskCorpus() async throws {
 
   #expect(store.today.tasks.contains { $0.id == task.id } == false)
 
-  try await store.refreshCalendarTimeline(anchorDate: scheduledDate)
+  try await store.refreshCalendarTimeline(anchorDate: try gridDate(on: "2026-06-19", hour: 0))
 
   #expect(store.calendarScheduledTasks?.contains { $0.id == task.id } == true)
   #expect(store.scheduledTasks.contains { $0.id == task.id })
@@ -781,9 +767,23 @@ func appStoreResolvesEditDraftTargetCalendarFromMirror() async throws {
     isRecurring: false)
   store.selectCalendarEvent(event)
 
-  await store.resolveDraftTargetCalendar(for: event)
+  await store.resolveDraftTargetCalendar(for: event).value
 
   #expect(store.draftCalendarTargetCalendarID == "work")
+
+  // A late mirror lookup cannot overwrite a menu choice, even a tap on the
+  // already-selected Lorvex default, or a freshly opened draft for this event.
+  for choice: String? in ["home", nil] {
+    store.prepareCalendarDraft(for: event)
+    let pending = store.resolveDraftTargetCalendar(for: event)
+    store.draftCalendarTargetCalendarID = choice
+    await pending.value
+    #expect(store.draftCalendarTargetCalendarID == choice)
+  }
+  let previousDraft = store.resolveDraftTargetCalendar(for: event)
+  store.prepareCalendarDraft(for: event)
+  await previousDraft.value
+  #expect(store.draftCalendarTargetCalendarID == nil)
 }
 
 // MARK: - CalendarEventExport mapping (pure)
@@ -823,19 +823,38 @@ func calendarEventExportMapsAllDayAndTimedEvents() throws {
   #expect(multiDayExport.endDate.timeIntervalSince(multiDayExport.startDate) == 3 * 24 * 60 * 60 - 1)
 }
 
+@Test("Calendar export uses the exact end when present and a default only for an open end")
+func calendarEventExportPreservesShortAndPointEvents() throws {
+  let start = Date(timeIntervalSince1970: 1_904_979_600)
+  for (endTime, seconds) in [("09:00" as String?, 0), ("09:02", 120), (nil, 1800)] {
+    var event = CalendarTimelineEvent(
+      id: "brief-event", title: "Brief event", source: "lorvex", editable: true,
+      startDate: "2030-05-23", startTime: "09:00", endDate: nil, endTime: endTime,
+      allDay: false, location: nil, color: nil, eventType: "event", timezone: nil,
+      isRecurring: false)
+    let civil = try #require(CalendarEventExport(event: event, notes: nil))
+    #expect(civil.endDate.timeIntervalSince(civil.startDate) == Double(seconds))
+    event.endDate = event.startDate
+    let explicitDay = try #require(CalendarEventExport(event: event, notes: nil))
+    #expect(explicitDay.endDate == civil.endDate)
+    event.projection = CalendarEventProjection(
+      timezone: "UTC", start: start,
+      end: endTime.map { _ in start.addingTimeInterval(Double(seconds)) })
+    let projected = try #require(CalendarEventExport(event: event, notes: nil))
+    #expect(projected.startDate == start)
+    #expect(projected.endDate == start.addingTimeInterval(Double(seconds)))
+  }
+}
+
 @Test
 func calendarEventExportRollsCrossMidnightNilEndDateToNextDay() throws {
-  // Timed event with no endDate and an endTime that is at/before the start time
-  // on the start day (22:00 → 00:00) crosses midnight. The export must roll the
-  // end into the next day, not collapse it via the 5-minute floor to a tiny
-  // sub-minute event.
+  // An earlier end clock in a legacy span with no end day crosses midnight.
   let crossMidnight = CalendarTimelineEvent(
     id: "event-cross-midnight", title: "Late session", source: "lorvex", editable: true,
     startDate: "2030-05-23", startTime: "22:00", endDate: nil, endTime: "00:00",
     allDay: false, location: nil, color: nil, eventType: "event", timezone: nil,
     isRecurring: false)
   let export = try #require(CalendarEventExport(event: crossMidnight, notes: nil))
-  // 22:00 → next-day 00:00 == a 2-hour event, not a collapsed 5-minute one.
   #expect(export.endDate.timeIntervalSince(export.startDate) == 2 * 60 * 60)
 }
 
@@ -851,19 +870,13 @@ func rescheduleCalendarEventShiftsStartAndEndTimes() async throws {
   let original = try #require(
     store.calendarTimeline?.events.first { $0.id == seeded.id })
 
-  var comps = Calendar(identifier: .gregorian).dateComponents(
-    [.year, .month, .day], from: Date())
-  comps.calendar = Calendar(identifier: .gregorian)
-  comps.timeZone = .current
-  comps.hour = 11; comps.minute = 30
-  let newStart = try #require(comps.date)
-  comps.hour = 13; comps.minute = 0
-  let newEnd = try #require(comps.date)
+  let newStart = try gridDate(on: seedToday(), hour: 11, minute: 30)
+  let newEnd = try gridDate(on: seedToday(), hour: 13)
 
   await store.rescheduleCalendarEvent(original, newStart: newStart, newEnd: newEnd)
 
   let updated = try #require(store.calendarTimeline?.events.first { $0.id == original.id })
-  #expect(updated.startDate == LorvexDateFormatters.ymd.string(from: Date()))
+  #expect(updated.startDate == seedToday())
   #expect(updated.startTime == "11:30")
   #expect(updated.endTime == "13:00")
   #expect(updated.title == original.title)
@@ -928,39 +941,37 @@ func rescheduleCalendarEventSkipsMultiDayEvents() async throws {
 @Test
 func rescheduleCalendarEventMovesAnEventThatEndsAtMidnight() async throws {
   let core = try await makeSeededInMemoryCore()
-  let calendar = CalendarEventTiming.deviceCalendar
-  let today = calendar.startOfDay(for: Date())
-  let tomorrow = try #require(calendar.date(byAdding: .day, value: 1, to: today))
-  let dayAfter = try #require(calendar.date(byAdding: .day, value: 2, to: today))
-  let key = { (day: Date) in LorvexDateFormatters.ymd.string(from: day) }
+  let today = seedToday()
+  let tomorrow = seedToday(addingDays: 1)
+  let dayAfter = seedToday(addingDays: 2)
   let seeded = try await core.createCalendarEvent(
-    title: "Late session", startDate: key(today), endDate: key(tomorrow), startTime: "21:00",
+    title: "Late session", startDate: today, endDate: tomorrow, startTime: "21:00",
     endTime: "00:00", allDay: false, location: nil, notes: nil)
   let store = AppStore(core: core, eventKitCoordinator: makeCoordinator())
   await store.refresh()
   let event = try #require(store.calendarTimeline?.events.first { $0.id == seeded.id })
   #expect(!event.isMultiDay)
-  let earlierStart = try #require(calendar.date(bySettingHour: 20, minute: 0, second: 0, of: today))
-  let earlierEnd = try #require(calendar.date(bySettingHour: 23, minute: 0, second: 0, of: today))
+  let earlierStart = try gridDate(on: today, hour: 20)
+  let earlierEnd = try gridDate(on: today, hour: 23)
 
   await store.rescheduleCalendarEvent(event, newStart: earlierStart, newEnd: earlierEnd)
 
   #expect(store.errorMessage == nil)
   let movedUp = try #require(await core.getCalendarEvent(id: event.id))
-  #expect(movedUp.startDate == key(today))
+  #expect(movedUp.startDate == today)
   #expect(movedUp.endDate == nil)
   #expect(movedUp.startTime == "20:00")
   #expect(movedUp.endTime == "23:00")
 
-  let nextEvening = try #require(
-    calendar.date(bySettingHour: 21, minute: 0, second: 0, of: tomorrow))
-  await store.rescheduleCalendarEvent(movedUp, newStart: nextEvening, newEnd: dayAfter)
+  await store.rescheduleCalendarEvent(
+    movedUp, newStart: try gridDate(on: tomorrow, hour: 21),
+    newEnd: try gridDate(on: dayAfter, hour: 0))
 
   #expect(store.errorMessage == nil)
   let movedOn = try #require(await core.getCalendarEvent(id: event.id))
-  #expect(movedOn.startDate == key(tomorrow))
+  #expect(movedOn.startDate == tomorrow)
   #expect(movedOn.startTime == "21:00")
-  #expect(movedOn.endDate == key(dayAfter))
+  #expect(movedOn.endDate == dayAfter)
   #expect(movedOn.endTime == "00:00")
 }
 

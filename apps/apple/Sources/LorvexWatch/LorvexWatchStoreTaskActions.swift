@@ -14,6 +14,24 @@ extension LorvexWatchStore {
     }
   }
 
+  func undoCompletion(id: String) async {
+    guard !isLoading, let delivery = mutationForwarder as? any LorvexWatchDeliveryManaging else { return }
+    isLoading = true
+    defer { isLoading = false }
+    do {
+      if try await delivery.undoCompletion(id: id) {
+        let status = deliveryStatus
+        updateDeliveryStatus(LorvexWatchDeliveryStatus(
+          pendingCommands: status.pendingCommands.filter { $0.id != id },
+          appliedCommands: status.appliedCommands,
+          rejectedCommands: status.rejectedCommands, journalUnavailable: status.journalUnavailable))
+        await refresh()
+      }
+    } catch {
+      failAction(error)
+    }
+  }
+
   /// Marks a task started (`in_progress`), which moves it up with the other
   /// started tasks at the top of Today.
   public func startTask(id: LorvexTask.ID) async {
@@ -88,7 +106,8 @@ extension LorvexWatchStore {
       if let logicalDayOverride { return logicalDayOverride }
       return try await core.getSessionContext().date
     case .snapshot:
-      guard let logicalDay else {
+      let instant = now()
+      guard let logicalDay, let interval = snapshotDayInterval, interval.start <= instant, instant < interval.end else {
         throw LorvexCoreError.unsupportedOperation(
           "Refresh the watch snapshot before applying a day-scoped action.")
       }
@@ -186,10 +205,11 @@ extension LorvexWatchStore {
       defer { isLoading = false }
       do {
         try await forwarder.forward(mutation)
-        // Apply an optimistic update so the UI reflects the action immediately.
-        // The next phone-pushed snapshot is the source of truth and will overwrite
-        // this optimistic state when it arrives.
-        applyOptimisticUpdate(for: mutation)
+        // A journal-backed forwarder publishes status for one projection of the
+        // queued command. Lightweight forwarders only report enqueue completion.
+        if !(forwarder is any LorvexWatchDeliveryManaging) {
+          applyOptimisticUpdate(for: mutation)
+        }
       } catch {
         failAction(error)
       }

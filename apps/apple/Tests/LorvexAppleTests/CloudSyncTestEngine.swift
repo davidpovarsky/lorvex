@@ -45,6 +45,13 @@ final class FakeCloudSyncEngine: CloudSyncEngineDriving, @unchecked Sendable {
   func add(pendingDatabaseChanges changes: [CKSyncEngine.PendingDatabaseChange]) {
     lock.withLock { databaseChanges.append(contentsOf: changes) }
   }
+  func simulateAccountReset() {
+    lock.withLock {
+      recordChanges.removeAll()
+      databaseChanges.removeAll()
+    }
+  }
+
   func fetchChanges(_ options: CKSyncEngine.FetchChangesOptions) async throws {
     lock.withLock { fetchCount += 1 }
     try await onFetch?()
@@ -117,7 +124,8 @@ struct TestCloudSync {
   init(
     store: any CloudSyncEngineStore,
     accountChecker: any CloudKitAccountStatusChecking = StubAccountStatusChecker(),
-    account: String? = "account-a"
+    account: String? = "account-a",
+    recreateZone: @escaping @Sendable (CKRecordZone.ID) async throws -> Void = { _ in }
   ) {
     self.account = MutableAccountIdentifier(account)
     controller = CloudSyncController(
@@ -127,7 +135,7 @@ struct TestCloudSync {
       accountIdentityStore: identities,
       pauseStore: pause,
       systemFieldsStore: fields,
-      makeEngine: engines.factory)
+      recreateZone: recreateZone, makeEngine: engines.factory)
   }
 
   var engine: FakeCloudSyncEngine {

@@ -10,6 +10,7 @@ Contents: [Crashes and isolation](#crashes-and-isolation) ·
 [Layout](#layout) · [Lists, sheets, and dialogs](#lists-sheets-and-dialogs) ·
 [Gestures and hit targets](#gestures-and-hit-targets) ·
 [Text, type, and locale](#text-type-and-locale) · [Widgets](#widgets) ·
+[App Intents](#app-intents) · [MCP host](#mcp-host) ·
 [Data and time](#data-and-time) · [Data-flow facts](#data-flow-facts)
 
 ## Crashes and isolation
@@ -82,6 +83,19 @@ Contents: [Crashes and isolation](#crashes-and-isolation) ·
   End the flag after the write and the reads that show its result, then run
   the fan-out (`publishAfterTaskCreate()` on macOS; a detached
   `publishMobileSyncSurfaces()` or `habitSurfacesFlight` on iOS).
+- **Never block a cooperative-pool thread on something only async work can
+  end.** Swift's cooperative thread pool has one thread per core (three on a
+  hosted CI runner) and does not add a thread when one blocks. A blocking read
+  of a child process's pipe, a semaphore or `NSCondition` wait, or a pause in
+  a test seam, run inside a `Task`, holds its thread until something else
+  ends it; when that something is a task too (a timeout that kills the child,
+  the test body that signals), a few such waits at once leave it no thread and
+  the whole process stops. Run blocking reads on a GCD queue and await the
+  result (`MCPHelperProbe.readToEnd`). A test that pauses synchronous code
+  starts that task with `Task(executorPreference: SerialQueueTaskExecutor())`
+  (in each test target), so the pause blocks a queue's thread instead. To find
+  such a wait, run a suite with `LIBDISPATCH_COOPERATIVE_POOL_STRICT=1`, which
+  gives the pool one thread, and `sample` the process when it goes quiet.
 - **Never await a single flight from inside its own work.** A refresh that
   awaits a sync cycle that awaits the same refresh flight deadlocks every later
   refresh and sync. Inside a flight, call the local reload directly
@@ -101,9 +115,13 @@ Contents: [Crashes and isolation](#crashes-and-isolation) ·
   Group container, and the database is such a file. So a process that is
   suspended, or launched in the background, takes no database lock:
   `DatabaseSuspension` keeps a process-wide flag besides the per-connection one
-  (a connection opened after `suspend()` starts suspended, and the cutover
-  lease, a `flock`, is refused before it is taken), and a suspended queue
-  throws `SQLITE_ABORT`. The cold-launch refresh in the root view skips itself
+  so a suspended process refuses lazy opens, install identity resolution and
+  cutover leases before they acquire locks. Those operations count toward the
+  suspension wait, and a contended `flock` exits its retry loop on suspension.
+  After registering the new connection for suspension notifications, the
+  opener checks availability again before applying the schema. The store
+  reports `SQLITE_ABORT` so callers can retry on resume.
+  The cold-launch refresh in the root view skips itself
   while suspended; the scene turning active resumes and refreshes. App Intents
   and notification actions that run in a backgrounded process wrap their work in
   `DatabaseSuspension.withBackgroundAccess(_:)` and report success only after
@@ -207,6 +225,30 @@ Contents: [Crashes and isolation](#crashes-and-isolation) ·
 - Never nest a `NavigationStack` or `NavigationSplitView` inside a pushed view:
   the outer push silently does nothing. Attach `navigationDestination(item:)`
   to the enclosing stack.
+- **`.navigationSplitViewColumnWidth` must be the column's outermost
+  modifier.** Wrap it in another modifier, such as `.onGeometryChange`, and
+  the split view ignores it and gives the column its default width. Measure
+  inside it.
+- **A scroll asked for while a window opens is dropped.** macOS sizes a scroll
+  view more than once as its window opens (a first pass can report a container
+  a few dozen points tall), and `ScrollPosition.scrollTo` or
+  `ScrollViewReader.scrollTo` called on appear, or inside the layout pass that
+  reports a size, does nothing. Ask from `onScrollGeometryChange`, one turn of
+  the main actor later, and repeat until the reported offset is the target. A
+  size reported while the window opens may not be the one that holds, so ask
+  again when the size changes under a view the person has not scrolled
+  (`CalendarTimeAxisTracker`).
+- **A workspace can be open in two windows that share one store.** The main
+  window and a workspace's own window (⌥⌘1–⌥⌘5) draw from the same
+  `AppStore`. A value a window derives from its own size and writes to the
+  store when it changes, such as where Today places its schedule, is
+  overwritten by the other window; write it again when the window becomes key
+  (`TodayView`).
+- **An `NSViewRepresentable` that needs its window must wait for
+  `viewDidMoveToWindow`.** SwiftUI can build the view before the window holds
+  it, so `view.window` read once after `makeNSView` is sometimes nil, and
+  `updateNSView` does not run again while the inputs stay the same
+  (`WindowMinWidthEnforcer`).
 
 ## Lists, sheets, and dialogs
 
@@ -283,8 +325,10 @@ Contents: [Crashes and isolation](#crashes-and-isolation) ·
 - Every animation goes through `Sources/LorvexCore/Support/LorvexReduceMotion.swift`
   (`lorvexAnimated`, `.reduceMotionAnimation`, `.reduceMotionBounce`,
   `.reduceMotionPop`); SwiftUI does not gate `withAnimation` or `.animation` on
-  Reduce Motion. A pop-and-return scale must be skipped under Reduce Motion,
-  not only un-animated. Any new fold header applies
+  Reduce Motion. Its timing is a `LorvexDesign.Motion` token, chosen by the
+  table in `docs/design/DESIGN_SYSTEM.md` section 9 (`verify_design_tokens.py`
+  rejects a literal curve). A pop-and-return scale must be skipped under
+  Reduce Motion, not only un-animated. Any new fold header applies
   `.lorvexFoldState(isExpanded:)` so VoiceOver reads whether it is open.
 - Mac window shortcuts are Option-Command 1 to 5; Shift-Command 3, 4, and 5
   belong to the system screenshot tools. Check the menus for a conflict before
@@ -349,8 +393,71 @@ Contents: [Crashes and isolation](#crashes-and-isolation) ·
 - Widget timelines bake localized strings in when they are built; a language
   change shows after the next reload.
 
+## App Intents
+
+- **Declare an intent's `authenticationPolicy` in the intent's own body, as a
+  `static let` with a literal value.** The build's App Intents metadata step
+  reads only what a type declares itself. A value a protocol extension supplies
+  is true at run time, so a test that reads `Intent.authenticationPolicy`
+  passes, and it is absent from `Metadata.appintents`, which then records the
+  intent as `.alwaysAllowed`, runnable on a locked device. The same holds for
+  `isDiscoverable`. `verify_system_entrypoints.py` checks every intent's
+  declaration against the tier protocol it names, and
+  `extract_app_intents_metadata.py` fails the Mac build on an action without a
+  declared policy.
+- **Read the built metadata when a static intent property matters.** In a
+  built app, `Frameworks/LorvexSystemIntents.framework/Metadata.appintents/extract.actionsdata`
+  (iOS) or `Contents/Resources/Metadata.appintents/extract.actionsdata` (Mac)
+  is JSON: each action has `authenticationPolicy` (0 always allowed, 1 requires
+  authentication, 2 requires local device authentication),
+  `isAuthPolExplicit`, `isDiscoverable`, and `visibilityMetadata`.
+- **`swift build` does not validate an intent or entity that adopts an app
+  schema.** The `@AppIntent(schema:)` and `@AppEntity(schema:)` macros accept
+  a type that leaves schema fields out. The Xcode build's metadata step
+  rejects it: every parameter and property of the schema must be declared,
+  with nil or empty for what the app has no place for, and every entity an
+  action takes must be one Siri can look up, which a default
+  `EntityStringQuery` satisfies. Run `script/ios_sim_build.sh` after touching
+  a schema type. The schemas' exact fields, result types and the
+  confirmation wording the system shows are in the toolchain's
+  `usr/lib/AppIntentSchemas.framework/Resources/AppIntentSchemas.sqlite`;
+  copy the file before opening it, since SQLite cannot open it in place.
+
+## MCP host
+
+- **Never decode JSON into `MCP.Value` with `JSONDecoder`; decode
+  `LiteralValue`.** `MCP.Value`'s decoder turns a string whose whole value is
+  a data URL (`data:,hello`) into `.data`, which encodes back as a base64 data
+  URL, so a task titled that way changes on its way through. `LiteralValue`
+  (in `MCPWire.swift`) decodes the same kinds in the same order and keeps
+  strings as written; the protocol layer, the idempotency replay and the
+  backup comparison use it. Building a `Value` in code is safe.
+- **Each client picks its own protocol.** Claude Code 2.1.331 probes with
+  `server/discover` and then speaks MCP 2026-07-28 to Lorvex for every
+  request; Codex 0.170.0 sends `initialize` (2025-06-18) with object-valued
+  experimental capabilities, which the SDK's `Client.Capabilities` cannot
+  decode, so `MCPServer` never decodes them. A change to `MCPServer` is
+  checked against both: `MCPServerProtocolTests`, and
+  `script/mcp_stdio_smoke.py`, which speaks 2026-07-28 over Unix sockets (as
+  Claude Code and Claude Desktop connect) and `initialize` over pipes (as
+  Codex connects). The record of the real clients' runs is in
+  `../../../../docs/decisions/mcp-protocol-layer.md`.
+- **A client's connection check is not proof that its chats can connect.**
+  Codex's tool catalog listed Lorvex's tools while its chats failed this
+  handshake, so the check evidently did not declare what a chat declares. The
+  setup prompt (`MCPClientSetup`) ends by calling `get_overview` from inside
+  the chat for this reason.
+
 ## Data and time
 
+- **Foundation's `Calendar.RecurrenceRule` and a task's rule disagree in two
+  places.** Foundation decides which days of an every-other-week rule share a
+  week from its calendar's `firstWeekday`; a task rule uses `WKST`, Monday
+  when absent. Foundation's default `matchingPolicy` moves a day that does not
+  exist (the 31st in a 30-day month, 29 February) to the next day; a task rule
+  skips it. A conversion carries the week start and enumerates with
+  `.strict`, as `SiriTaskMapping` does. Its end-of-day arithmetic uses the
+  calendar, since a day is 23 or 25 hours long when the clocks change.
 - Stored and wire day keys never use the user's calendar.
   `LorvexDateFormatters.ymd`, `ymdUTC`, and `hourMinute` pin the Gregorian
   calendar and `en_US_POSIX`; hand-built date keys use a Gregorian calendar.
@@ -367,6 +474,45 @@ Contents: [Crashes and isolation](#crashes-and-isolation) ·
   initial scroll. Include the clock value in cached mobile page inputs so a
   zone change with unchanged events still redraws. Minute ticks stay inside
   the line/dot overlays and must not move a user's scroll position.
+- **A test over the seeded store never takes the day or the clock from the
+  device.** `makeSeededInMemoryCore()` keeps `America/Los_Angeles` as its
+  time zone, and the machine running the suite may be in any other zone and
+  on another date; hosted CI runs in UTC. Take today from
+  `seedToday(addingDays:)` or the core's `logicalDay`. Build what a form's
+  control hands back with `seedInstant(on:hour:minute:)` or the draft's own
+  calendar, and what a grid drop hands back with `gridDate(on:hour:minute:)`.
+  An empty store (`SwiftLorvexCoreService.inMemory()`) counts days in the
+  device's zone, so the device's today is right there; an event given an
+  explicit zone still shows on that store's own days, so set the store's
+  `timezone` preference when a test counts occurrences by day.
+- **A task's day field takes the UTC midnight of its day.** `dueDate`,
+  `plannedDate`, and `availableFrom` are `Date` values that name a calendar
+  day: build them with `LorvexDateFormatters.ymdUTC` or
+  `PlannedDayBridge.storageDate(forLogicalDay:)`. A midnight or noon built in
+  the device's calendar names the day before on every machine east of UTC,
+  and reads correctly on one west of it, where this repository is developed.
+- **Check date code under other zones.** `TZ=<zone> script/verify_swift.sh`
+  runs the suite as a machine in that zone. `Asia/Shanghai` covers east of
+  UTC, `Pacific/Kiritimati` puts the device a day ahead of the seeded store
+  for most of the day, and `Pacific/Honolulu` a day behind in the first two
+  hours after midnight in Los Angeles. `Asia/Kolkata` and `US/Pacific` are
+  names a device reports that Apple's canonical list leaves out.
+- **`TimeZone.current.identifier` is not always a canonical identifier.**
+  `TimeZone.knownTimeZoneIdentifiers` keeps `Asia/Calcutta` and has no
+  `Asia/Kolkata`, and a device has been seen reporting `US/Pacific` for
+  Los Angeles. The synced `timezone` preference stores canonical identifiers
+  only, so pass a name through `Timezone.normalizeProductTimezoneName`, which
+  turns another name of a canonical zone into that zone's identifier
+  (`TimezoneAliases`) and refuses abbreviations and fixed offsets. Read the
+  device's zone as `WorkflowTimezone.deviceTimezoneName` in the core and
+  `LorvexTimeZoneChoice.deviceIdentifier` in the apps, and never compare the
+  system's identifier with a stored one as strings. Sync apply keeps the
+  strict rule (`Timezone.canonicalProductTimezoneName`): a peer writes
+  canonical identifiers only, and rewriting its value would leave two devices
+  holding different bytes under one version. When there is no shared zone,
+  a fixed system offset such as `Etc/GMT+12` anchors the local day. Implicit
+  setup leaves the preference unset in that case. Run `DeviceTimezoneSetupTests`
+  with `TZ=Etc/GMT+12` and `TZ=GMT+0530` to check the host, task and widget paths.
 - A time-zone picker closes only after the saved zone reaches the Today
   snapshot. The Mac's ordinary `refresh()` returns early when coalesced;
   `setLogicalTimeZone` uses `refreshAndWaitForLatest()` so the picker cannot
@@ -420,11 +566,14 @@ Contents: [Crashes and isolation](#crashes-and-isolation) ·
   cutover guard) and refuses with `SchemaDowngrade` once a newer build has
   migrated the database. A new write funnel goes through
   `assertCommittingDatabaseIdentity`, which makes both checks.
-- **A quarantine is remembered in the fresh database.** The process that set
-  an unreadable file aside may be a helper, so the open path writes the notice
-  into `device_state` and the stores read it once per run
-  (`pendingDatabaseRecoveryNotice()`) until the user dismisses the alert
-  (`dismissDatabaseRecoveryNotice()`).
+- **A quarantine can resume after a process exits.** The open path records a
+  local marker before moving the unreadable database. An opener that finds the
+  archived file completes any outstanding WAL/SHM moves before opening a
+  replacement, under the exclusive cutover lock for managed storage. The
+  notice still points to the original archive if the replacement was half
+  created. The marker is removed after the notice commits to `device_state`.
+  The stores check for it after refresh and acknowledge the exact notice that
+  was displayed.
 - **The Mac inspector edits a draft against its baseline.** The draft
   (`taskDetail*` in `AppStoreTaskDetailStorage`) is compared only with
   `taskDetailDraftSource`, the record it was filled from, never with the live
@@ -575,7 +724,12 @@ Contents: [Crashes and isolation](#crashes-and-isolation) ·
 - **MCP responses are fenced by key name.** A new user-text field needs a
   marker in `storedMarkers` of `MCPResponseFencingSweepTests`; a new tool needs
   a `readCalls` entry or a successful call in the sweep's dataset.
-  `ToolRegistry.call` appends a fenced notice listing undeclared arguments.
+- **An MCP result reaches the model through one of two fields.** Some clients
+  hand the model only `structuredContent`, others only the text in `content`.
+  `ToolRegistry.delivering(_:for:)` is the one exit that fills both: it puts
+  the note about undeclared arguments in the payload's `warnings` and ends
+  `content` with the payload as JSON. Anything the model must read goes in
+  the structured payload, never in a text block alone.
 - **The watch is a replica.** The phone sends the watch replica through
   `updateApplicationContext` plus a pull message; a change to the wire format
   needs `WatchReplicaRoundTripTests`, because watch captures bypass the wire.

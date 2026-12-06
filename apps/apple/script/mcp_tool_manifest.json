@@ -234,7 +234,7 @@
     "advertises_idempotency_key": true,
     "properties": {
       "idempotency_key": "string",
-      "updates": "array<object{available_from:string,depends_on:array<string>,due_date:string,estimated_minutes:integer,id:string,notes:string,planned_date:string,planned_end_time:string,planned_start_time:string,priority:enum[1,2,3],tags:array<string>,title:string}required[id]>"
+      "updates": "array<object{available_from:string,depends_on:array<string>,due_date:string,estimated_minutes:integer,id:string,list_id:string,notes:string,planned_date:string,planned_end_time:string,planned_start_time:string,priority:enum[1,2,3],tags:array<string>,title:string}required[id]>"
     },
     "required": [
       "updates"
@@ -258,6 +258,18 @@
     },
     "required": [
       "id"
+    ]
+  },
+  "compare_with_daily_backup": {
+    "advertises_idempotency_key": false,
+    "properties": {
+      "day": "string",
+      "entities": "array<enum[calendar_events,daily_briefings,daily_reviews,habits,lists,memory,tags,task_calendar_event_links,tasks]>",
+      "ids": "array<string>",
+      "limit": "integer"
+    },
+    "required": [
+      "day"
     ]
   },
   "complete_habit": {
@@ -827,6 +839,11 @@
     ]
   },
   "list_all_tags": {
+    "advertises_idempotency_key": false,
+    "properties": {},
+    "required": []
+  },
+  "list_daily_backups": {
     "advertises_idempotency_key": false,
     "properties": {},
     "required": []

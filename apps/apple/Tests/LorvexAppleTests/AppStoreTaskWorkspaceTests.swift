@@ -70,6 +70,47 @@ func taskWorkspaceListScopeQueriesSelectedListBuckets() async throws {
   #expect(Set(store.taskWorkspaceOpenTasks.map(\.id)) == [scopedTask.id])
 }
 
+@MainActor
+@Test
+func archivedWorkspaceKeepsItsIdentityAndCaptureDestinationWhileCatalogsLoad() async throws {
+  let core = try await makeSeededInMemoryCore()
+  let list = try await core.createList(name: "Field notes", description: "Past observations")
+  _ = try await core.archiveList(id: list.id)
+  let suite = "LorvexAppleTests-\(UUID().uuidString)"
+  let defaults = try #require(UserDefaults(suiteName: suite))
+  defer { defaults.removePersistentDomain(forName: suite) }
+  let store = AppStore(core: core, defaults: defaults)
+  store.openTaskListScope(list.id)
+  let view = TasksView(store: store)
+
+  await store.loadTaskWorkspace()
+  #expect(store.taskWorkspaceHasLoaded)
+  #expect(view.headerTitle == "List")
+  #expect(store.workspaceSearchPrompt(for: .tasks) == "Search tasks")
+  let row = view.quickAddRow
+  #expect(row.placeholder == "Add a task")
+  #expect(row.draft === store.inlineDraft(for: .list(list.id)))
+
+  await store.refresh()
+  #expect(view.headerTitle == list.displayName)
+  #expect(view.headerSubtitle == list.description)
+  #expect(store.workspaceSearchPrompt(for: .tasks) == "Search “Field notes”")
+  #expect(view.quickAddRow.placeholder == "Add a task to “Field notes”")
+  #expect(view.quickAddRow.draft === row.draft)
+
+  #expect(await view.quickAddRow.submit("File the field report", false))
+  let detail = try await core.loadListDetail(id: list.id, limit: 10, offset: 0)
+  #expect(detail.tasks.contains { $0.title == "File the field report" && $0.listID == list.id })
+
+  store.navigateToWorkspace(.tasks)
+  #expect(view.headerTitle == "All Tasks")
+  #expect(store.workspaceSearchPrompt(for: .tasks) == "Search All Tasks")
+  #expect(view.quickAddRow.draft === store.inlineDraft(for: .inbox))
+  #expect(await view.quickAddRow.submit("Pack the notebook", false))
+  let inbox = try await core.loadListDetail(id: LorvexListNaming.inboxID, limit: 100, offset: 0)
+  #expect(inbox.tasks.contains { $0.title == "Pack the notebook" })
+}
+
 /// Switching lists once showed the previous scope's rows under the new list's
 /// header until the new load landed, and animating those rows away in a
 /// scrolled lazy stack hung the Mac app; the switch now empties the workspace.
@@ -163,7 +204,7 @@ func taskWorkspaceDeferredSearchDoesNotFilterOnlyTheFirstDeferredPage() async th
 
 @MainActor
 @Test
-func taskWorkspaceDeferredSearchFillsPageAcrossLocallyFilteredRawPages() async throws {
+func taskWorkspaceDeferredSearchFindsAMatchBeyond500OtherMatches() async throws {
   let core = try await makeSeededInMemoryCore()
   for index in 0..<500 {
     _ = try await core.createTask(title: "Open raw match \(index)", notes: "deferred-paging-token")
@@ -209,6 +250,11 @@ func taskWorkspaceLoadsAdditionalCoreBackedSearchPages() async throws {
   }
 
   let store = AppStore(core: core)
+  let future = try #require(store.deferStorageDate(daysFromNow: 5))
+  let deferred = try await core.createTask(title: "Paged Mac Workspace deferred", notes: "paged-mac-token")
+  _ = try await core.deferTask(id: deferred.id, until: future)
+  let hidden = try await core.createTask(.init(
+    title: "Paged Mac Workspace hidden", notes: "paged-mac-token", availableFrom: future))
   store.searchText = "paged-mac-token"
   await store.loadTaskWorkspace()
 
@@ -218,7 +264,9 @@ func taskWorkspaceLoadsAdditionalCoreBackedSearchPages() async throws {
   await store.loadMoreTaskWorkspace(status: .open)
 
   #expect(store.taskWorkspaceOpenTasks.count == 501)
-  #expect(store.taskWorkspaceOpenTasks.map(\.id).contains(createdIDs.last ?? ""))
+  #expect(Set(store.taskWorkspaceOpenTasks.map(\.id)) == Set(createdIDs))
+  #expect(store.taskWorkspaceDeferredTasks.map(\.id) == [deferred.id])
+  #expect(store.taskWorkspaceScheduledTasks.map(\.id) == [hidden.id])
   #expect(!store.taskWorkspaceHasMore(status: .open))
 }
 

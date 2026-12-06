@@ -282,20 +282,52 @@ extension SwiftLorvexCoreService {
       plannedDay: planned, reason: reason).updated
   }
 
+  /// Defer one task to `plannedDay` inside the caller's write transaction; the
+  /// single entry every defer (one task, a batch, a review move) goes through.
+  ///
+  /// A started task moved to a day after today is paused by the same write. A
+  /// started task is on Today whatever its day, so moving its day alone would
+  /// leave it there; pausing it makes a deferral to a later day take every
+  /// task off Today until that day. A started task moved to today or to an
+  /// earlier day stays started, because it is on Today either way. The pause
+  /// is the ordinary `in_progress → open` transition.
   func deferTaskInTransaction(_ db: Database, hlc: HlcSession, deviceId: String,
     id: String, plannedDay: String, reason: String?) throws -> TaskDeferral.DeferralResult {
-    let version = hlc.nextVersionString()
+    let started = try String.fetchOne(
+      db, sql: "SELECT status FROM tasks WHERE id = ?", arguments: [id]) == StatusName.inProgress
+    let pauses = try started && plannedDay > WorkflowTimezone.todayYmdForConn(db)
+    // `JSONValue` has a nil literal of its own, so the optional is spelled out.
+    let before: JSONValue? = pauses
+      ? .some(try OutboxEnqueue.readEntityPayloadSnapshot(
+        db, entityType: EntityName.task, entityId: id))
+      : .none
+    let now = SyncTimestampFormat.syncTimestampNow()
     let result = try TaskDeferral.deferTask(
       db, taskId: TaskId(trusted: id),
       patch: TaskDeferral.DeferralPatch(plannedDate: plannedDay, lastDeferReason: reason),
-      version: version, now: SyncTimestampFormat.syncTimestampNow(),
+      version: hlc.nextVersionString(), now: now,
       nextReminderVersion: { hlc.nextVersionString() })
-    if result.updated {
-      try self.enqueueUpsert(db, hlc: hlc, deviceId: deviceId, kind: .task, entityId: id)
-      try self.enqueueUpserts(
-        db, hlc: hlc, deviceId: deviceId, kind: .taskReminder,
-        entityIds: result.shiftedReminderIds)
+    guard result.updated else { return result }
+    // A deferral alone stamps one clock, which the queued upsert infers from
+    // the row. With the pause, the schedule and the lifecycle register carry
+    // separate clocks and the row's stamp shows only the later one, so the
+    // upsert names the registers that changed between the two snapshots.
+    var registers: EntityRegisterIntent?
+    if let before {
+      let transition = try LifecycleTransitions.applyLifecycleTransition(
+        db, taskId: TaskId(trusted: id), oldStatus: .inProgress, newStatus: .open,
+        now: now, reminderVersion: hlc.nextVersionString())
+      try self.flushLifecyclePlan(
+        db, hlc: hlc, deviceId: deviceId, plan: LifecycleSyncPlan.from(transition: transition))
+      let after = try OutboxEnqueue.readEntityPayloadSnapshot(
+        db, entityType: EntityName.task, entityId: id)
+      registers = .task(try TaskRegisterIntent.authoredRegisters(between: before, and: after))
     }
+    try self.enqueueUpsert(
+      db, hlc: hlc, deviceId: deviceId, kind: .task, entityId: id, registerIntent: registers)
+    try self.enqueueUpserts(
+      db, hlc: hlc, deviceId: deviceId, kind: .taskReminder,
+      entityIds: result.shiftedReminderIds)
     return result
   }
 
@@ -305,9 +337,11 @@ extension SwiftLorvexCoreService {
   /// the reserved ``AiChangelogDeferHistory/deferDetailKey`` object, so the
   /// coarse `structuredReason` and free-text `note` supplied at a defer survive
   /// on the append-only changelog (the `get_task` `defer_history` read side).
-  /// Both fields are already trimmed to nil-when-empty; a detail with neither
-  /// present writes nothing extra, keeping a plain defer's snapshot clean.
+  /// Reason and note are already trimmed to nil-when-empty. When the defer
+  /// paused a started task, the same object holds the clock for that pause.
   struct DeferChangelogDetail {
+    static let pauseVersionKey = "pause_version"
+
     var structuredReason: String?
     var note: String?
 
@@ -315,11 +349,12 @@ extension SwiftLorvexCoreService {
 
     /// Return `after` with the reserved `_defer` object merged in, or `after`
     /// unchanged when there is no detail to record (or `after` is not an object).
-    func enriched(_ after: JSONValue) -> JSONValue {
-      guard hasContent, case .object(var object) = after else { return after }
+    func enriched(_ after: JSONValue, pauseVersion: String? = nil) -> JSONValue {
+      guard hasContent || pauseVersion != nil, case .object(var object) = after else { return after }
       var detail: [String: JSONValue] = [:]
       if let structuredReason { detail["structured_reason"] = .string(structuredReason) }
       if let note { detail["note"] = .string(note) }
+      if let pauseVersion { detail[Self.pauseVersionKey] = .string(pauseVersion) }
       object[AiChangelogDeferHistory.deferDetailKey] = .object(detail)
       return .object(object)
     }
@@ -380,6 +415,15 @@ extension SwiftLorvexCoreService {
     let changed = try mutate(db, hlc, deviceId)
     let after = try TaskResponse.loadEnrichedTaskJSON(db, taskId: TaskId(trusted: id))
     if changed {
+      // Outbox enqueue advances the task's shared version again after the
+      // pause. Capture its lifecycle clock for undo's conflict check.
+      var pauseVersion: String?
+      if operation == "defer", case .object(let prior) = before, case .object(let next) = after,
+        prior["status"] == .string(StatusName.inProgress), next["status"] == .string(StatusName.open)
+      {
+        pauseVersion = try TaskRepo.Read.getTask(db, taskId: TaskId(trusted: id))?.lifecycle.lifecycleVersion
+      }
+      let auditAfter = (deferDetail ?? DeferChangelogDetail()).enriched(after, pauseVersion: pauseVersion)
       try self.writeChangelogRow(
         db,
         ChangelogEntry(
@@ -387,7 +431,7 @@ extension SwiftLorvexCoreService {
           entityId: id,
           summary: Self.lifecycleSummary(operation: operation, after: after),
           before: before,
-          after: deferDetail?.enriched(after) ?? after),
+          after: auditAfter),
         deviceId: deviceId)
     }
     return after
@@ -404,6 +448,7 @@ extension SwiftLorvexCoreService {
     case "start": return "Started task '\(title)'"
     case "pause": return "Paused task '\(title)'"
     case "someday": return "Moved task '\(title)' to Someday"
+    case "undo_defer": return "Undid the deferral of task '\(title)'"
     case "defer":
       if case .object(let map) = after, case .string(let day)? = map["planned_date"] {
         return "Deferred task '\(title)' to \(day)"

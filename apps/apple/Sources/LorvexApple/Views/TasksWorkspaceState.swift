@@ -1,26 +1,20 @@
 import LorvexCore
 import SwiftUI
 extension TasksView {
-  func byPriority(_ tasks: [LorvexTask]) -> [LorvexTask] {
-    guard let priorityFilter else { return tasks }
-    return tasks.filter { $0.priority == priorityFilter }
-  }
-
   var selectedListScope: LorvexList? {
-    guard let listID = store.taskWorkspaceListScopeID else { return nil }
-    return store.lists?.lists.first { $0.id == listID }
+    store.taskWorkspaceList
   }
 
   var visibleOpenTasks: [LorvexTask] {
-    byPriority(store.taskWorkspaceOpenTasks)
+    store.taskWorkspaceOpenTasks
   }
 
   var visibleCompletedTasks: [LorvexTask] {
-    byPriority(store.taskWorkspaceCompletedTasks)
+    store.taskWorkspaceCompletedTasks
   }
 
   var visibleCancelledTasks: [LorvexTask] {
-    byPriority(store.taskWorkspaceCancelledTasks)
+    store.taskWorkspaceCancelledTasks
   }
 
   /// Every task the table shows, each once. A task can sit in two lanes (a
@@ -125,26 +119,7 @@ extension TasksView {
       )
     }
 
-    // The list's name is the page title and the sidebar leaves the list in
-    // one click, so the empty panel names neither: it points at the
-    // quick-add row above it, where a task for this list is typed.
-    if let selectedListScope {
-      let tint = Color(lorvexHex: selectedListScope.color) ?? .accentColor
-      let icon = LorvexSymbol.name(for: selectedListScope.icon, fallback: "folder")
-      return LorvexEmptyStateModel(
-        title: String(localized: "tasks.empty.list_title", defaultValue: "No Tasks in This List", table: "Localizable", bundle: LorvexL10n.bundle),
-        message: String(
-          localized: "tasks.empty.list_description",
-          defaultValue: "Type a task in the field above to add it to this list.",
-          table: "Localizable",
-          bundle: LorvexL10n.bundle
-        ),
-        systemImage: icon,
-        tint: tint
-      )
-    }
-
-    if !isTableMode, let priorityFilter {
+    if !isTableMode, let priorityFilter = store.taskWorkspacePriorityFilter {
       return LorvexEmptyStateModel(
         title: String(localized: "tasks.empty.no_matching_title", defaultValue: "No Matching Tasks", table: "Localizable", bundle: LorvexL10n.bundle),
         message: String(
@@ -171,8 +146,27 @@ extension TasksView {
           ),
           systemImage: "line.3.horizontal.decrease.circle"
         ) {
-          self.priorityFilter = nil
+          store.taskWorkspacePriorityFilter = nil
         }
+      )
+    }
+
+    // The list's name is the page title and the sidebar leaves the list in
+    // one click, so the empty panel names neither: it points at the
+    // quick-add row above it, where a task for this list is typed.
+    if store.taskWorkspaceListScopeID != nil {
+      let tint = Color(lorvexHex: selectedListScope?.color) ?? .accentColor
+      let icon = LorvexSymbol.name(for: selectedListScope?.icon, fallback: "folder")
+      return LorvexEmptyStateModel(
+        title: String(localized: "tasks.empty.list_title", defaultValue: "No Tasks in This List", table: "Localizable", bundle: LorvexL10n.bundle),
+        message: String(
+          localized: "tasks.empty.list_description",
+          defaultValue: "Type a task in the field above to add it to this list.",
+          table: "Localizable",
+          bundle: LorvexL10n.bundle
+        ),
+        systemImage: icon,
+        tint: tint
       )
     }
 
@@ -202,8 +196,8 @@ extension TasksView {
   var isDefaultTaskReviewHeader: Bool {
     !isTableMode
       && !store.hasActiveSearch
-      && priorityFilter == nil
-      && selectedListScope == nil
+      && store.taskWorkspacePriorityFilter == nil
+      && store.taskWorkspaceListScopeID == nil
   }
 
   /// One line under the title saying what narrows the rows: the active search
@@ -227,7 +221,7 @@ extension TasksView {
         )
       )
     }
-    if let priorityFilter {
+    if let priorityFilter = store.taskWorkspacePriorityFilter {
       parts.append(priorityFilter.localizedPhrase)
     }
     if !parts.isEmpty {
@@ -237,15 +231,18 @@ extension TasksView {
   }
 
   var headerTitle: String {
-    selectedListScope?.displayName
-      ?? String(localized: "sidebar.item.tasks", defaultValue: "All Tasks", table: "Localizable", bundle: LorvexL10n.bundle)
+    if let selectedListScope { return selectedListScope.displayName }
+    if store.taskWorkspaceListScopeID != nil {
+      return String(localized: "tasks.column.list", defaultValue: "List", table: "Localizable", bundle: LorvexL10n.bundle)
+    }
+    return String(localized: "sidebar.item.tasks", defaultValue: "All Tasks", table: "Localizable", bundle: LorvexL10n.bundle)
   }
 
   /// The scoped list's own icon — an SF Symbol name or an emoji, "folder" when
   /// it has none — else the Tasks symbol.
   var headerIcon: String {
-    guard let selectedListScope else { return SidebarSelection.tasks.systemImage }
-    return selectedListScope.icon.trimmedNilIfEmpty ?? "folder"
+    guard store.taskWorkspaceListScopeID != nil else { return SidebarSelection.tasks.systemImage }
+    return selectedListScope?.icon.trimmedNilIfEmpty ?? "folder"
   }
 
   /// The scoped list's color, which tints its symbol icon; nil for All Tasks.

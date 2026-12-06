@@ -88,21 +88,24 @@ extension CoreBridgeClient {
         ])
     case "task_management":
       return (
-        "Tasks carry priority, planned_date with an optional time on that day (planned_start_time, planned_end_time), tags, dependencies, a checklist, reminders, and recurrence. Status transitions go through complete/cancel/reopen/defer and start/pause — never update_task. start_task marks work in_progress (an actionable state that surfaces wherever open does); pause_task clears it.",
+        "Tasks carry priority, planned_date with an optional time on that day (planned_start_time, planned_end_time), tags, dependencies, a checklist, reminders, and recurrence. Status transitions go through complete/cancel/reopen/defer and start/pause — never update_task. start_task marks work in_progress (an actionable state that surfaces wherever open does, and that keeps the task on Today whatever its dates); pause_task clears it, and so does defer_task.",
         [
           "Capture with create_task / batch_create_tasks; enrich fields with update_task.",
           "Break work down with add_task_checklist_item; set deadlines with update_task (due_date); add_task_reminder schedules a notification.",
           "Change status with complete_task / cancel_task / reopen_task / defer_task; mark active work with start_task and clear it with pause_task.",
           "Surface load with get_upcoming_tasks, get_deferred_tasks, and search_tasks.",
-          "To take back an update you made, find it in get_ai_changelog (undoable) and call undo_ai_change; a field the user edited since stays.",
+          "To take back an update or task deferral you made, find its undoable entry in get_ai_changelog and call undo_ai_change. Later edits stay in place.",
+          "For something deleted or overwritten that undo cannot reach, see the data_and_export guide.",
         ])
     case "planning":
       let day =
-        "Today lists every task that is overdue (its due date is before today), due or planned today or earlier, or started, started tasks first; "
-        + "planned_date, when set, decides a task's day, otherwise due_date does."
+        "A task's day is its planned_date when it has one, else its due_date. Today lists every "
+        + "unfinished task whose day is today or earlier, and every started task, started tasks first."
       let arrange =
         "Put work on a day with update_task or batch_update_tasks (planned_date); move what no "
-        + "longer fits with defer_task or batch_defer_tasks, which count the deferral."
+        + "longer fits to a day after today with defer_task or batch_defer_tasks, which count the "
+        + "deferral: a deferred task leaves Today until the day it moved to, keeps its due_date, "
+        + "and is paused when it was started."
       let times =
         "Offer times only when the user wants a timetable: propose_daily_schedule, then "
         + "save_daily_schedule; read the day's times with get_daily_schedule, and time one task "
@@ -143,7 +146,7 @@ extension CoreBridgeClient {
         ])
     case "preferences":
       return (
-        "\(configuredPreferenceCount) preference key(s) configured. Preferences cover working_hours, timezone, and default_list_id; the user's privacy settings (ai_changelog_retention_policy, notification_show_task_notes) are read-only here.",
+        "\(configuredPreferenceCount) preference key(s) configured. Preferences cover working_hours, timezone, and default_list_id; the user's privacy settings (ai_changelog_retention_policy, notification_show_task_notes, daily_backups) are read-only here.",
         [
           "Read with get_all_preferences or get_preference.",
           "Change with set_preference (values are JSON-encoded strings).",
@@ -151,9 +154,10 @@ extension CoreBridgeClient {
         ])
     case "data_and_export":
       return (
-        "Export the workspace as JSON or CSV, or the calendar as ICS. The export is a portable copy, not a full backup; Settings → Data → Export makes one.",
+        "Export the workspace as JSON or CSV, or the calendar as ICS. The export is a portable copy, not a full backup; Settings → Data → Export makes one. Unless the user turned them off, this Mac also keeps daily backups (7 days plus one a week for 4 weeks) to find what was deleted or overwritten.",
         [
           "Export entities with export_data (json or csv; scope with the entities list).",
+          "When the user wants something back, list the backups with list_daily_backups and call compare_with_daily_backup for a day before the loss; create the removed items again (they get new ids), or update the changed fields, with the usual tools.",
           "Export the calendar with export_calendar_ics.",
           "Check sync health with get_sync_status.",
         ])

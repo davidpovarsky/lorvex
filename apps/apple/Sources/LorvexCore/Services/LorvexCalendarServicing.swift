@@ -57,10 +57,23 @@ public struct CalendarEventCreateDraft: Equatable, Sendable {
 public protocol LorvexCalendarServicing: Sendable {
   func loadCalendarTimeline(from: String, to: String) async throws -> CalendarTimelineSnapshot
 
+  /// One title per visible source event or series segment in the inclusive
+  /// date window, honoring the same provider access as the timeline.
+  func loadCalendarSearchIndex(from: String, to: String) async throws -> [CalendarSearchIndexEntry]
+
   /// The single canonical Lorvex event with `id`, or nil when none exists.
   /// Reads only the `calendar_events` root (no provider blend), so it doubles as
   /// an id-existence probe for the import path.
   func getCalendarEvent(id: CalendarTimelineEvent.ID) async throws -> CalendarTimelineEvent?
+
+  /// The canonical Lorvex events with these ids, keyed by the id asked for,
+  /// each read as ``getCalendarEvent(id:)`` reads it; an id with no event has
+  /// no key. The default implementation reads them one at a time;
+  /// `SwiftLorvexCoreService` looks each one up inside a single read
+  /// transaction.
+  func getCalendarEvents(
+    ids: [CalendarTimelineEvent.ID]
+  ) async throws -> [CalendarTimelineEvent.ID: CalendarTimelineEvent]
 
   /// The canonical event projected for an external calendar adapter. For a
   /// recurring segment this clips recurrence at the next durable series
@@ -233,6 +246,16 @@ extension LorvexCalendarServicing {
     limit: Int?
   ) async throws -> [CalendarTimelineEvent] {
     try await searchCalendarEvents(query: query, from: from, to: to, limit: limit, offset: 0)
+  }
+
+  public func getCalendarEvents(
+    ids: [CalendarTimelineEvent.ID]
+  ) async throws -> [CalendarTimelineEvent.ID: CalendarTimelineEvent] {
+    var events: [CalendarTimelineEvent.ID: CalendarTimelineEvent] = [:]
+    for id in ids where events[id] == nil {
+      if let event = try await getCalendarEvent(id: id) { events[id] = event }
+    }
+    return events
   }
 }
 

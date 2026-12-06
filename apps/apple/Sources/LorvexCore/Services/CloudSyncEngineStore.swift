@@ -41,6 +41,13 @@ public enum CloudSyncEngineCheckpoint: String, Sendable, CaseIterable {
   case oracleCloudPendingPush = "oracle_cloud.pending_push"
 }
 
+/// Which outstanding writes a CloudKit operation needs to see.
+public enum CloudSyncOutboundRows: Sendable {
+  case active
+  case activeAndRetrying
+  case all
+}
+
 /// The local-store surface the CKSyncEngine transport depends on.
 ///
 /// The transport never touches SQLite directly. Outbound it reads the outbox
@@ -48,11 +55,13 @@ public enum CloudSyncEngineCheckpoint: String, Sendable, CaseIterable {
 /// inbound it hands decoded records to ``applyFetchedRecords(_:parking:undecodable:)``.
 /// Every method is synchronous and runs its own transaction.
 public protocol CloudSyncEngineStore: AnyObject, Sendable {
-  /// CloudKit record names of every outbox row that still has to be sent:
-  /// unsynced rows that are active or waiting to retry. Rows held behind a
-  /// future record are excluded because only an inbound record can release
-  /// them, and the device-local `ai_changelog` entity is never sent.
-  func unsyncedOutboundRecordNames() throws -> Set<String>
+  /// Device-local entities never enter the CloudKit queue.
+  func unsyncedOutboundRecordNames(_ rows: CloudSyncOutboundRows) throws -> Set<String>
+
+  /// The persisted deadline survives an app restart. Future-record holds
+  /// have no deadline and can only be released by inbound reconciliation.
+  func earliestOutboundRetry() throws -> Date?
+  func rearmDueOutboundRetries(at date: Date) throws
 
   /// The newest version among each entity's outbox rows that still have to be
   /// sent (the rows ``unsyncedOutboundRecordNames()`` counts), by CloudKit
@@ -60,18 +69,16 @@ public protocol CloudSyncEngineStore: AnyObject, Sendable {
   /// rows its change tag: they predate what the server holds.
   func newestUnsyncedOutboundVersions() throws -> [String: Hlc]
 
-  /// Ids of the outbox rows the server already holds, judged from fetched
-  /// `envelopes`: every unsynced row (active or waiting to retry) of an entity
-  /// whose newest such row carries exactly a fetched envelope's version. A
-  /// version names one write, so the server has that write and the older rows
-  /// it superseded; sending them again would upload what is already there.
+  /// Active or retrying outbox rows whose complete mutation matches a
+  /// fetched envelope under Core's replay rules. Two different mutations
+  /// can carry the same clock, so version equality alone cannot retire one.
   func unsyncedOutboxIdsHeldByServer(_ envelopes: [SyncEnvelope]) throws -> [Int64]
 
-  /// One bounded FIFO page of eligible outbox rows after `afterOutboxId`.
+  /// At most `limit` raw FIFO rows after `afterOutboxId`.
   /// Rows waiting to retry are included only once due. Advance with
   /// ``PendingOutboundPage/lastScannedOutboxId``, which stays set even when
   /// every scanned row was filtered out.
-  func pendingOutboundPage(afterOutboxId: Int64?, now: String) throws -> PendingOutboundPage
+  func pendingOutboundPage(afterOutboxId: Int64?, now: String, limit: Int64) throws -> PendingOutboundPage
 
   /// Apply fetched envelopes through the HLC merge and park schema-ahead raw
   /// records in one transaction. `undecodable` counts records the transport
@@ -95,4 +102,14 @@ public protocol CloudSyncEngineStore: AnyObject, Sendable {
 
   /// Store `value`, or delete the checkpoint when `value` is nil.
   func setCloudSyncEngineCheckpoint(_ key: CloudSyncEngineCheckpoint, value: String?) throws
+}
+
+extension CloudSyncEngineStore {
+  public func unsyncedOutboundRecordNames(includingHeld: Bool) throws -> Set<String> {
+    try unsyncedOutboundRecordNames(includingHeld ? .all : .activeAndRetrying)
+  }
+
+  public func unsyncedOutboundRecordNames() throws -> Set<String> {
+    try unsyncedOutboundRecordNames(.activeAndRetrying)
+  }
 }

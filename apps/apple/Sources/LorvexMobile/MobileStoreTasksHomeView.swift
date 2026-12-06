@@ -257,7 +257,7 @@ public struct MobileStoreTasksHomeView: View {
         Text(String(localized: "destination.lists", defaultValue: "Lists", table: "Localizable", bundle: MobileL10n.bundle))
           .font(LorvexDesign.Typography.pageLabel)
           .textCase(nil)
-          .listRowInsets(.horizontal, 0)
+          .mobileFlushHorizontalRowInsets()
       }
 
       MobileListArchivedSection(
@@ -418,7 +418,7 @@ public struct MobileStoreTasksHomeView: View {
     }
     let holds = smartCounts.values.contains { $0 > 0 } ? true : await store.holdsAnyTask()
     if holds != holdsTasks {
-      lorvexAnimated(.snappy(duration: 0.25)) { holdsTasks = holds }
+      lorvexAnimated(LorvexDesign.Motion.standard) { holdsTasks = holds }
     }
   }
 }

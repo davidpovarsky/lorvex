@@ -39,34 +39,108 @@ extension View {
 public struct MobileStoreReviewView: View {
   @Bindable private var store: MobileStore
   @State private var mode: MobileReviewMode = .daily
+  @State private var searchText = ""
+  @State private var searchPresented = false
+  @State private var inspectedEvent: CalendarTimelineEvent?
+  @State private var editingMatch: String?
+  @FocusState private var searchFocused: Bool
+
+  private var searchPrompt: String {
+    String(localized: "review.journal.search", defaultValue: "Search Journal",
+      table: "Localizable", bundle: MobileL10n.bundle)
+  }
+
+  private var phrase: String {
+    searchText.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+  }
+
+  private var showsMatches: Bool { searchPresented && !phrase.isEmpty && editingMatch == nil }
 
   public init(store: MobileStore) {
     self.store = store
   }
 
+  private func openEvent(_ event: CalendarTimelineEvent) {
+    if event.editable { store.prepareCalendarDraft(for: event) }
+    inspectedEvent = event
+  }
 
   public var body: some View {
-    Group {
+    ZStack {
       switch mode {
       case .daily:
-        MobileStoreReviewDayPage(store: store)
+        MobileStoreReviewDayPage(store: store, openEvent: openEvent)
       case .weekly:
-        MobileStoreReviewWeekPage(store: store) { date in
+        MobileStoreReviewWeekPage(store: store, openEvent: openEvent) { date in
           Task {
-            await store.selectReviewDay(date)
-            mode = .daily
+            await store.selectReviewDay(date) { mode = .daily }
           }
         }
       }
     }
+    .safeAreaInset(edge: .top, alignment: .leading, spacing: 0) {
+      if let day = editingMatch {
+        Button {
+          Task {
+            guard await store.finishDailyReviewEdits(), editingMatch == day,
+              store.selectedReviewDate == day else { return }
+            editingMatch = nil
+          }
+        } label: {
+          Label(String(localized: "review.journal.results", defaultValue: "Search Results",
+            table: "Localizable", bundle: MobileL10n.bundle), systemImage: "chevron.backward")
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .labelStyle(.titleAndIcon)
+        .buttonStyle(.borderless)
+        .padding(.horizontal, LorvexDesign.Spacing.l)
+        .keyboardShortcut("f", modifiers: .command)
+        .accessibilityIdentifier("review.search.back")
+      }
+    }
+    .accessibilityHidden(showsMatches)
+    .disabled(showsMatches)
+    .allowsHitTesting(!showsMatches)
+    .overlay {
+      if !phrase.isEmpty {
+        let query = phrase
+        MobileReviewJournalResults(store: store, phrase: query, editingMatch: editingMatch) { day in
+          await store.selectReviewDay(day, forEditing: true) {
+            guard searchPresented, phrase == query else { return }
+            editingMatch = day
+            searchFocused = false
+            mode = .daily
+          }
+        }
+        .id(query)
+        .opacity(showsMatches ? 1 : 0)
+        .accessibilityHidden(!showsMatches)
+        .allowsHitTesting(showsMatches)
+      }
+    }
+    .onChange(of: store.reviewLinkPresentationID) {
+      closeSearch()
+      inspectedEvent = nil
+      mode = .daily
+    }
+    .onChange(of: store.selectedReviewDate) {
+      if let editingMatch, store.selectedReviewDate != editingMatch { closeSearch() }
+    }
+    .onChange(of: mode) {
+      if mode != .daily, editingMatch != nil { closeSearch() }
+    }
+    .sheet(item: $inspectedEvent) { event in
+      MobileStoreCalendarEventSheet(event: event, store: store,
+        isPresented: Binding(get: { true }, set: { if !$0 { inspectedEvent = nil } }))
+    }
     .navigationTitle(MobileTab.review.title)
     .task {
       await store.loadDailyReviewDraft()
-      await store.loadWeekReviewDigest(weekOf: store.weeklyReviewAnchor)
     }
     .task(id: mode) {
       if mode == .weekly {
-        await store.loadWeekReviewDigest(weekOf: store.weeklyReviewAnchor)
+        await store.openWeeklyReview()
       }
     }
     #if DEBUG
@@ -83,22 +157,41 @@ public struct MobileStoreReviewView: View {
       // The Day / Week switch stands in for the title, as on Plan; the tab
       // bar already names the surface.
       ToolbarItem(placement: .principal) {
-        Picker(
-          String(
-            localized: "review.mode.picker", defaultValue: "Review Mode", table: "Localizable",
-            bundle: MobileL10n.bundle), selection: $mode
-        ) {
-          ForEach(MobileReviewMode.allCases) { mode in
-            Text(mode.title).tag(mode)
+        if searchPresented && editingMatch == nil {
+          journalSearchField
+        } else {
+          Picker(
+            String(
+              localized: "review.mode.picker", defaultValue: "Review Mode", table: "Localizable",
+              bundle: MobileL10n.bundle), selection: $mode
+          ) {
+            ForEach(MobileReviewMode.allCases) { mode in
+              Text(mode.title).tag(mode)
+            }
           }
+          .pickerStyle(.segmented)
+          .frame(maxWidth: 280)
+          .accessibilityIdentifier("review.mode.picker")
         }
-        .pickerStyle(.segmented)
-        .frame(maxWidth: 280)
-        .accessibilityIdentifier("review.mode.picker")
       }
-      if mode == .daily, let review = store.dailyReview, review.date == store.selectedReviewDate {
+      ToolbarItem(placement: .automatic) {
+        if searchPresented && editingMatch == nil {
+          Button(action: closeSearch) {
+            Label(String(localized: "common.done", defaultValue: "Done",
+              table: "Localizable", bundle: MobileL10n.bundle), systemImage: "xmark")
+          }
+          .accessibilityIdentifier("review.search.close")
+        } else if !searchPresented {
+          Button { searchPresented = true } label: {
+            Label(searchPrompt, systemImage: "magnifyingglass")
+          }
+          .keyboardShortcut("f", modifiers: .command)
+          .accessibilityIdentifier("review.search.open")
+        }
+      }
+      if (!searchPresented || editingMatch != nil), mode == .daily, let shareText = store.selectedDailyReviewShareText {
         ToolbarItem(placement: .automatic) {
-          ShareLink(item: MobileShareText.dailyReview(review)) {
+          ShareLink(item: shareText) {
             Label(
               String(
                 localized: "review.share_daily", defaultValue: "Share Daily", table: "Localizable",
@@ -115,7 +208,7 @@ public struct MobileStoreReviewView: View {
           .accessibilityIdentifier("review.toolbar.shareDaily")
         }
       }
-      if mode == .weekly, let review = store.snapshot.weeklyReview {
+      if !searchPresented, mode == .weekly, let review = store.snapshot.weeklyReview {
         ToolbarItem(placement: .automatic) {
           ShareLink(item: MobileShareText.weeklyReview(review)) {
             Label(
@@ -135,5 +228,47 @@ public struct MobileStoreReviewView: View {
         }
       }
     }
+  }
+
+  private func closeSearch() {
+    searchFocused = false
+    editingMatch = nil
+    searchText = ""
+    searchPresented = false
+  }
+
+  private var journalSearchField: some View {
+    HStack(spacing: LorvexDesign.Spacing.s) {
+      Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+      TextField(searchPrompt, text: $searchText)
+        .textFieldStyle(.plain)
+        .autocorrectionDisabled()
+        #if os(iOS)
+          .textInputAutocapitalization(.never)
+        #endif
+        .focused($searchFocused)
+        .submitLabel(.search)
+        .onSubmit { searchFocused = false }
+        .accessibilityAddTraits(.isSearchField)
+        .accessibilityIdentifier("review.search.field")
+      if !searchText.isEmpty {
+        Button {
+          searchText = ""
+          searchFocused = true
+        } label: {
+          Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+            .frame(minWidth: 36, minHeight: 44)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(String(localized: "common.clear_search", defaultValue: "Clear Search",
+          table: "Localizable", bundle: MobileL10n.bundle))
+        .accessibilityIdentifier("review.search.clear")
+      }
+    }
+    .padding(.leading, LorvexDesign.Spacing.m)
+    .padding(.trailing, LorvexDesign.Spacing.xs)
+    .frame(minWidth: 160, idealWidth: 340, maxWidth: 480, minHeight: 44)
+    .background(.quaternary, in: Capsule())
+    .onAppear { searchFocused = searchText.isEmpty }
   }
 }

@@ -1,7 +1,9 @@
 import AppIntents
 import Foundation
+import LorvexCore
 
 struct CompleteLorvexSetupIntent: LorvexAuthenticatedIntent {
+  static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
   static let title: LocalizedStringResource = LocalizedStringResource("system.setup.complete.title", defaultValue: "Complete Lorvex Setup", table: "Localizable", bundle: SystemL10n.bundle)
   static let description = IntentDescription(LocalizedStringResource("system.setup.complete.description", defaultValue: "Mark Lorvex setup complete with optional defaults.", table: "Localizable", bundle: SystemL10n.bundle))
 
@@ -72,6 +74,6 @@ struct LorvexTimeZoneOptionsProvider: DynamicOptionsProvider {
   }
 
   func defaultResult() async -> String? {
-    TimeZone.current.identifier
+    LorvexTimeZoneChoice.preferenceIdentifier(for: LorvexTimeZoneChoice.deviceIdentifier)
   }
 }

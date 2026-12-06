@@ -173,7 +173,7 @@ struct SpotlightTaskSearchIndexer: TaskSearchIndexing {
     self.indexer = indexer
   }
 
-  func replaceIndexedTasks(_ tasks: [LorvexTask]) async throws {
+  func replaceIndexedTasks(_ tasks: [TaskSearchIndexEntry]) async throws {
     let items = tasks.map { SpotlightTaskDocument(task: $0).searchableItem }
     try await indexer.replace(domain: SpotlightTaskDocument.domainIdentifier, items: items)
   }
@@ -201,7 +201,7 @@ struct SpotlightContentSearchIndexer: ContentSearchIndexing {
     try await indexer.replace(domain: SpotlightDailyReviewDocument.domainIdentifier, items: items)
   }
 
-  func replaceIndexedCalendarEvents(_ events: [CalendarTimelineEvent]) async throws {
+  func replaceIndexedCalendarEvents(_ events: [CalendarSearchIndexEntry]) async throws {
     let items = events.map { SpotlightCalendarEventDocument(event: $0).searchableItem }
     try await indexer.replace(domain: SpotlightCalendarEventDocument.domainIdentifier, items: items)
   }

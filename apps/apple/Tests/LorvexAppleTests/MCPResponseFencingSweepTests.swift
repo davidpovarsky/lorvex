@@ -280,7 +280,7 @@ struct MCPResponseFencingSweepTests {
         ["title": Self.text("blockedTitle"), "depends_on": .array([.string(data.task)])]))
     _ = try await call(
       "defer_task",
-      ["id": .string(data.blocked), "until_date": "2026-06-02", "reason": Self.text("deferNote")])
+      ["id": .string(data.blocked), "until_date": "2099-06-02", "reason": Self.text("deferNote")])
 
     data.habit = id(
       of: try await call(
@@ -400,7 +400,7 @@ struct MCPResponseFencingSweepTests {
     _ = try await call(
       "batch_defer_tasks",
       [
-        "task_ids": .array([.string(data.task)]), "until_date": "2026-06-03",
+        "task_ids": .array([.string(data.task)]), "until_date": "2099-06-03",
         "reason": Self.text("batchDeferNote"),
       ])
     _ = try await call("move_task_to_list", ["id": .string(data.task), "list_id": "inbox"])
@@ -558,6 +558,9 @@ struct MCPResponseFencingSweepTests {
   private func readCalls(_ data: Dataset) -> [(tool: String, arguments: [String: Value])] {
     let range: [String: Value] = ["from": "2026-05-01", "to": "2026-06-30"]
     var calls: [(String, [String: Value])] = [
+      // An in-memory store keeps no daily backups; MCPDailyBackupToolsTests
+      // covers this tool's fencing against an on-disk store.
+      ("compare_with_daily_backup", ["day": "2026-05-30"]),
       ("export_calendar_ics", range),
       ("export_data", ["entities": ["all"]]),
       ("export_data", ["entities": ["all"], "format": "csv"]),
@@ -598,6 +601,7 @@ struct MCPResponseFencingSweepTests {
       ("get_upcoming_tasks", ["days": 3650, "shape": "full"]),
       ("get_weekly_brief", [:]),
       ("list_all_tags", [:]),
+      ("list_daily_backups", [:]),
       ("list_tasks", [:]),
       ("list_tasks", ["shape": "full"]),
       ("list_tasks", ["delegation": "any"]),
@@ -617,7 +621,8 @@ struct MCPResponseFencingSweepTests {
   @Test("every tool fences each user-text field of a dataset it stores, rewrites, refuses, and reads")
   func toolsFenceStoredText() async throws {
     let recorder = Recorder()
-    let (registry, service) = try mcpInMemoryRegistryWithService()
+    let now = try #require(LorvexDateFormatters.utcMidnight(ofDayKey: "2026-05-28"))
+    let (registry, service) = try mcpInMemoryRegistryWithService(wallClock: { now })
     let caller = Caller(registry: registry, recorder: recorder)
     let data = try await buildDataset(caller, service)
 
@@ -627,7 +632,7 @@ struct MCPResponseFencingSweepTests {
     }
 
     // The writes that end records run against a copy of the dataset.
-    let (spareRegistry, spareService) = try mcpInMemoryRegistryWithService()
+    let (spareRegistry, spareService) = try mcpInMemoryRegistryWithService(wallClock: { now })
     let spare = Caller(registry: spareRegistry, recorder: recorder)
     try await consumeDataset(spare, try await buildDataset(spare, spareService))
 

@@ -41,17 +41,15 @@ func mobileStoreCreatesCalendarEventThroughCore() async throws {
 @MainActor
 @Test
 func mobileStoreCreatesAnOvernightCalendarEvent() async throws {
-  let calendar = CalendarEventTiming.deviceCalendar
-  let now = try #require(calendar.date(
-    from: DateComponents(year: 2026, month: 5, day: 23, hour: 21, minute: 10)))
+  // The store's clock and the form's controls both read in the store's zone.
+  let now = try seedInstant(on: "2026-05-23", hour: 21, minute: 10)
   let core = try await makeSeededInMemoryCore()
   let store = MobileStore(core: core, todayString: { "2026-05-23" }, now: { now })
   await store.refresh()
 
   store.beginCreateCalendarDraft()
   store.calendarDraft.title = "Night flight"
-  store.calendarDraft.timing.setEndTime(try #require(calendar.date(
-    from: DateComponents(year: 2026, month: 5, day: 23, hour: 1, minute: 0))))
+  store.calendarDraft.timing.setEndTime(try seedInstant(on: "2026-05-23", hour: 1))
   #expect(store.calendarDraft.canSubmit)
 
   let created = await store.createDraftCalendarEvent()
@@ -79,8 +77,7 @@ func mobileStoreShortensAMultiDayEventToOneDay() async throws {
     startTime: nil, endTime: nil, allDay: true, location: nil, notes: nil)
   await store.refresh()
   store.prepareCalendarDraft(for: event)
-  store.calendarDraft.timing.setEndDay(
-    try #require(LorvexDateFormatters.ymd.date(from: "2026-06-01")))
+  store.calendarDraft.timing.setEndDay(try seedInstant(on: "2026-06-01"))
 
   let updated = await store.updateCalendarEvent(event)
 
@@ -515,4 +512,28 @@ func mobileStoreRescheduleSkipsRecurringEvent() async throws {
   let ok = await store.rescheduleCalendarEvent(recurring, newStart: newStart, newEnd: newEnd)
   #expect(ok == false)
   #expect(store.errorMessage == nil)
+}
+
+@MainActor
+@Test("Review reflects a calendar edit and deletion before the Calendar tab has opened")
+func reviewAgendaTracksEventEdits() async throws {
+  let core = try makeInMemoryCore()
+  let today = try #require(try await core.loadToday().logicalDay)
+  let store = MobileStore(core: core, todayString: { today })
+  let tomorrow = try #require(LorvexDateFormatters.ymdUTCAddingDays(today, days: 1))
+  _ = try await core.createCalendarEvent(title: "Rehearsal", startDate: tomorrow, endDate: nil,
+    startTime: "11:00", endTime: "12:00", allDay: false, location: nil, notes: nil)
+  let event = try #require(await store.loadTomorrowAgenda()?.events.first)
+  let dayRead = store.dayReviewReadKey
+  #expect(store.calendarTimeline == nil)
+  store.prepareCalendarDraft(for: event)
+  store.calendarDraft.title = "Dress rehearsal"
+  #expect(await store.updateCalendarEvent(event))
+  #expect(dayRead != store.dayReviewReadKey)
+  let edited = try #require(await store.loadTomorrowAgenda()?.events.first)
+  #expect(edited.title == "Dress rehearsal")
+  let weekRead = store.weekReviewReadKey
+  #expect(await store.deleteCalendarEvent(edited))
+  #expect(weekRead != store.weekReviewReadKey)
+  #expect(await store.loadWeekAheadAgenda()?.isEmpty == true)
 }

@@ -12,6 +12,13 @@ component, not a default control). Native first: system materials, SF
 typography, system controls and gestures, then a considered layer of color,
 tiles, cards, and motion on top.
 
+### App icon
+
+Use the original serif L on the light tile across the app and website.
+The approved master is `Resources/AppIcon/master_1024.png`. Preserve the
+original artwork, its colors and its proportions. The owner has closed icon
+design exploration. Use the original artwork for any new distribution surface.
+
 ## 1. Color
 
 Color is semantic. A view never names a system hue (`.orange`, `Color.red`,
@@ -25,7 +32,7 @@ red flag never argue about what red means.
 | accent (the system accent) | selection, the lead task's row, primary actions, links, a reply the assistant handed back | `accent`, `selectionFill` |
 | red | overdue, high priority, errors, destructive actions, the calendar now-line | `overdue`, `priorityHigh`, `error`, `destructive`, `nowIndicator` |
 | orange | due today or soon, warnings | `dueSoon`, `warning` |
-| green | completed, success, a habit finished today | `done`, `success` |
+| green | completed, success, a habit finished today | `done`, `success`, `doneFill` |
 | secondary gray | neutral counts, cancelled, someday, blocked, normal and low priority, section leaders | `neutral`, `cancelled`, `someday`, `blocked`, `priorityNormal`, `priorityLow` |
 | pink | mood in reviews | `mood` |
 | yellow | energy in reviews | `energy` |
@@ -55,6 +62,19 @@ Rules that follow from the table:
   the deadline is today or tomorrow, red (`overdue`, with its own glyph) once
   the day has passed, secondary otherwise — the same rule as the inspector's
   Due row.
+- A text label on a fill the app chose reaches 4.5:1 against that fill, 3:1
+  when the text is large (18 pt, or 14 pt bold). The fill follows the label
+  its button style draws. A bordered prominent button draws a white label in
+  both appearances, and white on the system green measures 2.2:1 in light
+  and 2.0:1 in dark, so a filled button that completes something (a habit's
+  Complete Today, the task pane's Complete) takes `Palette.doneFill`, a
+  deeper green of the same hue: white on it measures 4.7:1 in both
+  appearances, and the fill stands 3.6:1 off a dark card. A glass prominent
+  toolbar button draws its label white in light and black in dark, so the
+  task detail's Complete takes `doneFill` in light and `done` in dark, where
+  black on the system green measures 10.4:1. `done` stays the color of glyphs,
+  rings, and progress marks. Swipe actions keep the platform's vivid fills,
+  as the system's own lists draw them.
 - The accent is the platform accent (`Color.accentColor`). There is no second
   brand blue; `Palette.accent` is an alias so call sites read semantically. On
   watchOS, where `Color.accentColor` renders as a light grey without an asset
@@ -243,11 +263,13 @@ Floating surfaces (toasts, celebrations, the command palette) use
 | `Radius.s` | 6 — chips, row selection, small controls |
 | `Radius.m` | 10 — inset panels, editors |
 | `Radius.card` | 12 on macOS; 26 on iOS and iPadOS, the corner of an inset-grouped list section; 16 on watchOS |
+| `Spacing.hairline` | 1 — optical alignment, dense calendar edges and tightly grouped marks |
 | `Spacing.xxs / xs / sm / s / m / l / xl` | 2 / 4 / 6 / 8 / 14 / 22 / 32 |
 | `Spacing.cardPadding` | 16 |
 | `TextColumn.clockTime` | 60 on macOS, 72 on iOS and iPadOS — a column holding the widest clock time in `secondaryText`; views scale it with the text |
 
-Padding and corner radii in views come from these tokens. A literal number is
+Use spacing tokens for stack gaps and padding, including the alternatives in adaptive
+layouts. Zero represents adjoining elements. Use radius tokens for rounded corners. A literal number is
 allowed only for geometry that is not spacing (column widths, hour-row height,
 icon sizes), and `CalendarMetrics` owns the calendar grid's numbers.
 
@@ -474,7 +496,7 @@ that hides two items behind an extra hover.
   from any other workspace opens All Tasks across every list to search there.
   Sidebar is a `List` with `.sidebar` style.
   Content lists draw rows on the window background with `selectionFill` for
-  the selected row and `hoverFill` on hover. Deployment target macOS 26.
+  the selected row and `hoverFill` on hover.
 - **iPhone and iPad.** Tab bar: Today, Calendar, Tasks, Review, and a round +
   that opens capture from every tab (iPadOS draws the bar floating at the top
   of the window). Settings is a toolbar gear on Today; Memory and Habits live
@@ -512,7 +534,11 @@ that hides two items behind an extra hover.
   configured Today widget shows, "Habits", "Progress"), except where the lead
   task's ring or the all-clear seal stands at the top-left of the small Today
   widget. A task's circle completes it in place and takes its priority's
-  tint; the lead's ring fills while its time runs. Widget buttons are
+  tint; the lead's ring fills while its time runs. Medium Today keeps a row
+  for the current or next timed event, or an all-day event when no timed
+  event remains. Large Today keeps its agenda order. Both show the agenda
+  when it is the only thing left on Today. A widget scoped to a list shows
+  that list's tasks. Widget buttons are
   `.plain`: on macOS the borderless style is an AppKit control, which WidgetKit
   cannot draw, so a widget would show its unsupported-view placeholder.
 
@@ -525,9 +551,10 @@ that hides two items behind an extra hover.
   position, uses `.font(.system(size:` outside the documented exceptions,
   passes a numeric corner radius, names a fixed-direction glyph
   (`chevron.left`, `arrow.right.to.line`) where a mirroring `forward` /
-  `backward` form belongs, or trims a circle into a progress arc instead of
-  using `LorvexProgressArc` (§6). The exception list is in the script and is
-  the complete inventory of intentional literals.
+  `backward` form belongs, trims a circle into a progress arc instead of
+  using `LorvexProgressArc` (§6), or passes a literal animation curve where a
+  `LorvexDesign.Motion` token belongs (§9). The exception list is in the
+  script and is the complete inventory of intentional literals.
 - Visual verification is part of every UI change. iOS runs headlessly in the
   simulator (`-lorvexSeedSampleData -lorvexOpenURL lorvex://tab/<tab>` plus
   `simctl io screenshot`); macOS uses the DEBUG `--ui-preview` mode, which
@@ -611,8 +638,13 @@ assistant put on today is folded away; only Done (on request) and the
 assistant's change log (by default) fold, because they are records rather
 than work. A task pushed off three or more times carries a "Pushed N times"
 chip. The schedule beside the list (on iPhone, a sheet opened from the day
-strip) draws only what has a time: calendar holds and the day's timed tasks
-(`LorvexTodayTimeline.timedItems`).
+strip) draws what is on the clock: calendar holds and the day's timed tasks
+(`LorvexTodayTimeline.build`). On macOS it is a rail beside the column, the
+Calendar's day grid for today (`CalendarGridModel`), 320 to 460 pt wide, with
+an all-day strip on a day that has an all-day event; a window too narrow for
+a 480 pt column beside it, and Today in a window of its own, move the
+schedule into the column as rows above the tasks without a time
+(`TodayPageLayout`).
 
 On the Mac, after the briefing, the current task row offers Start or
 Continue while the calendar permits work. It shows the time until the next
@@ -630,11 +662,13 @@ states it, so the page names the figure once.
 
 Suggested times are a draft until the user answers them. On iPhone they wait
 in a well whose button opens the schedule sheet; on iPad they stand in the
-schedule pane; on macOS they stand at the top of the schedule section in
-Today's column. Either way the suggestion is headed "Suggested Times"
-above the saved one, which reads "Current Schedule" while the suggestion
-waits, and "Use These Times" is its prominent button; "Dismiss" discards it
-without changing the day. On every platform the two answers lead the
+schedule pane; on macOS they stand in Today's column above the task list,
+beside the rail that shows the saved times, or at the top of the schedule
+section when the schedule is in the column. Either way the suggestion is
+headed "Suggested Times" and "Use These Times" is its prominent button;
+"Dismiss" discards it without changing the day. A saved schedule that shares
+the suggestion's pane or column reads "Current Schedule" while the
+suggestion waits; the macOS rail, a pane of its own, keeps "Schedule". On every platform the two answers lead the
 suggestion (beside its title on macOS), where a long proposal cannot push
 them off screen. Tasks that did not fit get "Move to Tomorrow", so a full day
 never ends in a dead-end list; it follows the rows that say what did not fit.
@@ -671,3 +705,31 @@ sentence, a deadline on the planned day reads "due the same day" rather than
 naming the day twice; a standalone Due row always names its day. A deadline
 that passed before yesterday says how late it is ("Sep 20 · 9 days late").
 
+
+## 9. Motion
+
+Every animation takes its timing from `LorvexDesign.Motion`
+(`Sources/LorvexCore/Support/LorvexDesign.swift`), passed to the Reduce Motion
+helpers (`lorvexAnimated`, `reduceMotionAnimation`, `lorvexAnimation`), which
+apply no animation while Reduce Motion is on. A change of the same kind moves at
+the same speed on every surface, so the app has one feel instead of a dozen.
+
+| Token | Value | Use |
+|---|---|---|
+| `quick` | snappy spring, 0.18 s | a control answering a tap in place: a selection, a toggle, a section or "show more" the person opens or closes with its own header or button, a chip or badge appearing, a color or icon chosen, a dial following its stepper, a list taking the order a drag gave it |
+| `standard` | snappy spring, 0.25 s | content changing because of an action elsewhere: rows joining, leaving, or moving between a list's sections after a task is completed, deferred, reopened, started, or paused, a composer or field unfolding, a pane, rail, sidebar, inspector, or toast sliding in or out. The helpers' default |
+| `page` | snappy spring, 0.35 s | moving between whole pages of content: the iPhone calendar's day, week, and month, the setup steps |
+| `fade` | ease-out, 0.14 s | a hover or press highlight: opacity, and the slight scale that goes with it; actions revealed on hover |
+| `progress` | ease-in-out, 0.3 s | a ring, bar, or arc filling to a new value; it does not overshoot, so a full bar stays inside its track |
+| `pop` | spring, response 0.34, damping 0.55 | the acknowledgment of a completion: a check or ring scaling up |
+| `settle` | spring, response 0.3, damping 0.7 | the return from a `pop` |
+| `celebrate` | spring, response 0.45, damping 0.6 | a milestone badge arriving; it settles over about a second |
+| `shimmer` | linear, 1.4 s, repeating | a loading placeholder's sweep |
+
+A tap's own feedback is `quick` or `pop`; what the tap changes elsewhere on the
+screen is `standard`. Apart from the settle of `celebrate`, nothing a person
+waits on runs longer than `page`.
+`script/verify_design_tokens.py` rejects a literal curve (`.snappy`,
+`.spring(`, `.easeOut(`, …) passed to an animation helper or built with
+`Animation.`, so a new animation picks one of these tokens or adds a token
+here.

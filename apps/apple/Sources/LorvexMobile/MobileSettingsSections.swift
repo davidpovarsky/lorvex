@@ -107,7 +107,7 @@ struct MobileStoreSettingsCloudSyncSection: View {
       .accessibilityIdentifier("mobileSettings.cloudSync.mode")
 
       if let transitionDetail = modeTransitionDetail {
-        HStack(spacing: 8) {
+        HStack(spacing: LorvexDesign.Spacing.s) {
           ProgressView()
             .controlSize(.small)
           Text(transitionDetail)
@@ -172,7 +172,7 @@ struct MobileStoreSettingsCloudSyncSection: View {
       if let lastSuccess = syncLastSuccessValue {
         LabeledContent(
           String(
-            localized: "settings.sync.last_success", defaultValue: "Last Success",
+            localized: "settings.cloud_sync.last_sync", defaultValue: "Last Sync",
             table: "Localizable", bundle: MobileL10n.bundle), value: lastSuccess
         )
         .accessibilityIdentifier("mobileSettings.syncLastSuccess")
@@ -200,7 +200,7 @@ struct MobileStoreSettingsCloudSyncSection: View {
   /// confirmation.
   @ViewBuilder
   private var pausedNotice: some View {
-    VStack(alignment: .leading, spacing: 6) {
+    VStack(alignment: .leading, spacing: LorvexDesign.Spacing.sm) {
       Label(
         String(
           localized: "settings.sync.paused", defaultValue: "Sync Paused", table: "Localizable",
@@ -280,20 +280,11 @@ struct MobileStoreSettingsCloudSyncSection: View {
   private var pausedDetail: String {
     switch store.cloudSyncPauseReason {
     case .userDeletedZone:
-      // The retry hint covers the crash window between the durable local pause
-      // and the remote deletion barrier: in that state no resume affordance can
-      // engage, and re-running the (idempotent) deletion is the recovery path.
       return String(
         localized: "settings.sync.paused.user_deleted_zone",
         defaultValue:
           "Lorvex data was deleted from iCloud. Sync stays paused so this device doesn’t re-upload it without your consent.",
         table: "Localizable", bundle: MobileL10n.bundle)
-        + " "
-        + String(
-          localized: "settings.sync.paused.user_deleted_zone.retry_hint",
-          defaultValue:
-            "If the deletion was interrupted before it finished, run Delete iCloud Data again to complete it safely.",
-          table: "Localizable", bundle: MobileL10n.bundle)
     case .accountChanged:
       return String(
         localized: "settings.sync.paused.account_changed",

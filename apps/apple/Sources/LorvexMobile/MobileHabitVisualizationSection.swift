@@ -284,8 +284,8 @@ private struct MobileHabitMomentumDial: View {
             tint.opacity(LorvexDesign.Palette.trackOpacity(for: colorScheme)),
             lineWidth: lineWidth)
         LorvexProgressArc(fraction: fraction, style: tint.gradient, lineWidth: lineWidth)
-          .reduceMotionAnimation(.easeInOut(duration: 0.25), value: fraction)
-        VStack(spacing: 1) {
+          .reduceMotionAnimation(LorvexDesign.Motion.progress, value: fraction)
+        VStack(spacing: LorvexDesign.Spacing.hairline) {
           Text("\(completed)")
             .font(.system(.title3, design: .rounded).weight(.semibold))
             .monospacedDigit()
@@ -329,7 +329,7 @@ private struct MobileHabitRhythmPanel: View {
       Text(String(localized: "habits.detail.rhythm", defaultValue: "Rhythm", table: "Localizable", bundle: MobileL10n.bundle))
         .font(LorvexDesign.Typography.primaryEmphasis)
       let labels = dayLabels
-      HStack(alignment: .top, spacing: 5) {
+      HStack(alignment: .top, spacing: LorvexDesign.Spacing.xs) {
         ForEach(Array(cells.enumerated()), id: \.offset) { index, cell in
           VStack(spacing: LorvexDesign.Spacing.xs) {
             Capsule()

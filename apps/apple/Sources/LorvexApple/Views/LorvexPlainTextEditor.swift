@@ -24,6 +24,7 @@ struct LorvexPlainTextEditor: View {
   var maxHeight: CGFloat?
   var fontSize: CGFloat = 13
   var growsWithContent = false
+  var focusAtEndOnMount = false
   var onFocusChange: @MainActor @Sendable (Bool) -> Void = { _ in }
 
   /// The height the text takes at the editor's width, as the text view last
@@ -35,13 +36,10 @@ struct LorvexPlainTextEditor: View {
       editor
       if text.isEmpty && !placeholder.isEmpty {
         Text(placeholder)
-          // Must track the caller-supplied `fontSize` exactly: this overlay only
-          // stands in for the AppKit `NSTextView` below, whose real font is set
-          // to the same `fontSize`, so a fixed typography token here would
-          // desync the placeholder's size from the actual typed text.
+          // Match the underlying NSTextView so typing never changes the font size.
           .font(.system(size: fontSize))  // lorvex-design-token: allow
           .foregroundStyle(LorvexDesign.Palette.placeholderText)
-          .padding(.top, 1)
+          .padding(.top, LorvexDesign.Spacing.hairline)
           .allowsHitTesting(false)
           // The text view carries the placeholder as its accessibility
           // placeholder value; this copy would be a stop of its own.
@@ -54,7 +52,8 @@ struct LorvexPlainTextEditor: View {
   private var editor: some View {
     if growsWithContent {
       PlainTextNSEditor(
-        text: $text, placeholder: placeholder, fontSize: fontSize, onFocusChange: onFocusChange,
+        text: $text, placeholder: placeholder, fontSize: fontSize,
+        focusAtEndOnMount: focusAtEndOnMount, onFocusChange: onFocusChange,
         onContentHeightChange: { contentHeight = $0 }
       )
       .frame(
@@ -62,7 +61,8 @@ struct LorvexPlainTextEditor: View {
           contentHeight: contentHeight, minHeight: minHeight, maxHeight: maxHeight))
     } else {
       PlainTextNSEditor(
-        text: $text, placeholder: placeholder, fontSize: fontSize, onFocusChange: onFocusChange,
+        text: $text, placeholder: placeholder, fontSize: fontSize,
+        focusAtEndOnMount: focusAtEndOnMount, onFocusChange: onFocusChange,
         onContentHeightChange: nil
       )
       .frame(minHeight: minHeight, maxHeight: maxHeight)
@@ -109,10 +109,47 @@ private final class PlainTextScrollView: NSScrollView {
   }
 }
 
+/// AppKit's editing notifications start with a text change. A caret already
+/// owns keyboard navigation before the first character is entered.
+private final class PlainTextView: NSTextView {
+  var onFocusChange: (@MainActor @Sendable (Bool) -> Void)?
+
+  var focusAtEndOnMount = false
+
+  override func viewDidMoveToWindow() {
+    super.viewDidMoveToWindow()
+    guard focusAtEndOnMount, let window else { return }
+    focusAtEndOnMount = false
+    if window.makeFirstResponder(self) {
+      setSelectedRange(NSRange(location: string.utf16.count, length: 0))
+      scrollRangeToVisible(selectedRange())
+    }
+  }
+
+  override func becomeFirstResponder() -> Bool {
+    let accepted = super.becomeFirstResponder()
+    if accepted { reportFocus(true) }
+    return accepted
+  }
+
+  override func resignFirstResponder() -> Bool {
+    let accepted = super.resignFirstResponder()
+    if accepted { reportFocus(false) }
+    return accepted
+  }
+
+  private func reportFocus(_ focused: Bool) {
+    // AppKit can transfer focus during a SwiftUI update.
+    guard let onFocusChange else { return }
+    Task { @MainActor in onFocusChange(focused) }
+  }
+}
+
 private struct PlainTextNSEditor: NSViewRepresentable {
   @Binding var text: String
   var placeholder: String
   var fontSize: CGFloat
+  var focusAtEndOnMount: Bool
   var onFocusChange: @MainActor @Sendable (Bool) -> Void
   /// Receives the text's height whenever its layout changes it; nil for an
   /// editor that does not grow.
@@ -120,11 +157,13 @@ private struct PlainTextNSEditor: NSViewRepresentable {
 
   func makeCoordinator() -> Coordinator {
     Coordinator(
-      text: $text, onFocusChange: onFocusChange, onContentHeightChange: onContentHeightChange)
+      text: $text, onContentHeightChange: onContentHeightChange)
   }
 
   func makeNSView(context: Context) -> NSScrollView {
-    let textView = NSTextView()
+    let textView = PlainTextView()
+    textView.onFocusChange = onFocusChange
+    textView.focusAtEndOnMount = focusAtEndOnMount
     textView.delegate = context.coordinator
     textView.isRichText = false
     textView.allowsUndo = true
@@ -155,8 +194,8 @@ private struct PlainTextNSEditor: NSViewRepresentable {
   }
 
   func updateNSView(_ scroll: NSScrollView, context: Context) {
-    guard let textView = scroll.documentView as? NSTextView else { return }
-    context.coordinator.onFocusChange = onFocusChange
+    guard let textView = scroll.documentView as? PlainTextView else { return }
+    textView.onFocusChange = onFocusChange
     if textView.accessibilityPlaceholderValue() != placeholder {
       textView.setAccessibilityPlaceholderValue(placeholder)
     }
@@ -174,17 +213,14 @@ private struct PlainTextNSEditor: NSViewRepresentable {
 
   final class Coordinator: NSObject, NSTextViewDelegate {
     private let text: Binding<String>
-    var onFocusChange: @MainActor @Sendable (Bool) -> Void
     var onContentHeightChange: (@MainActor (CGFloat) -> Void)?
     private var reportedContentHeight: CGFloat = -1
 
     init(
       text: Binding<String>,
-      onFocusChange: @escaping @MainActor @Sendable (Bool) -> Void,
       onContentHeightChange: (@MainActor (CGFloat) -> Void)?
     ) {
       self.text = text
-      self.onFocusChange = onFocusChange
       self.onContentHeightChange = onContentHeightChange
     }
 
@@ -212,14 +248,6 @@ private struct PlainTextNSEditor: NSViewRepresentable {
       guard height > 0, abs(height - reportedContentHeight) > 0.5 else { return }
       reportedContentHeight = height
       Task { @MainActor in onContentHeightChange(height) }
-    }
-
-    func textDidBeginEditing(_ notification: Notification) {
-      Task { @MainActor in onFocusChange(true) }
-    }
-
-    func textDidEndEditing(_ notification: Notification) {
-      Task { @MainActor in onFocusChange(false) }
     }
 
     func textDidChange(_ notification: Notification) {

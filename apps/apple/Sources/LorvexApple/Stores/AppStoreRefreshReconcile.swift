@@ -22,6 +22,14 @@ extension AppStore {
       if let selectedTaskID, visibleTasks.contains(where: { $0.id == selectedTaskID }) {
         return
       }
+      // The day rail draws a finished timed task as a block while the Done
+      // section that lists it is folded, so a task opened from its block is
+      // on the page without being a row.
+      if let selectedTaskID, todaySchedulePlacement == .besideColumn,
+        todayTimedTasks.contains(where: { $0.id == selectedTaskID })
+      {
+        return
+      }
       selectedTaskID = nil
     case .tasks:
       let visible = taskWorkspaceHasLoaded ? taskWorkspaceAllTasks : today.tasks
@@ -75,10 +83,14 @@ extension AppStore {
     let editedTask = selectedTaskHasUnsavedEditorState ? selectedTask : nil
     today = .empty
     proposedDayTimes = nil
-    dailyReview = nil
+    if dailyReviewDraftMatchesLoaded {
+      dailyReview = nil
+      syncDailyReviewDraft()
+    }
     weeklyReview = nil
     dayReviewEvidence = nil
-    weekReviewDigest = []
+    dailyReviewStorage.pendingWeek = nil
+    dailyReviewStorage.weekJournal = WeekReviewJournal()
     lists = nil
     selectedListID = nil
     selectedListDetail = nil

@@ -64,6 +64,11 @@ enum LorvexWatchReplicaFile {
     else {
       throw LorvexWatchReplicaStoreError.invalidSnapshot
     }
+    if let sequences = snapshot.watchTerminalSequences {
+      guard sequences.count <= LorvexWatchReplicaEnvelope.maximumCommandStreams,
+        sequences.allSatisfy({ LorvexWatchWire.isCanonicalUUID($0.key) && $0.value > 0 })
+      else { throw LorvexWatchReplicaStoreError.invalidSnapshot }
+    }
     let elementCount =
       snapshot.tasks.count + snapshot.habits.count
       + snapshot.lists.count + snapshot.listStats.count
@@ -182,11 +187,11 @@ public actor LorvexWatchReplicaStore {
     return true
   }
 
-  func currentWorkspaceInstanceID() throws -> String {
+  func currentSnapshot() throws -> WidgetSnapshot {
     let url = try replicaURL(containerURL: nil)
     do {
       let data = try Data(contentsOf: url, options: [.mappedIfSafe])
-      return try LorvexWatchReplicaFile.decode(data).envelope.workspaceInstanceID
+      return try LorvexWatchReplicaFile.decode(data).snapshot
     } catch {
       throw LorvexWatchReplicaStoreError.baselineUnavailable
     }

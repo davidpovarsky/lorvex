@@ -83,10 +83,10 @@ extension SwiftLorvexCoreService {
     }
   }
 
-  /// Reads the Cloud Sync queue state on its own, without the rest of the
-  /// diagnostics surface.
+  /// Reads the Cloud Sync queue state on its own, including durable inbound
+  /// records that could not be applied.
   ///
-  /// Touches only `sync_outbox` and the two sync checkpoints — no Overview
+  /// Touches only the sync queues, quarantine list, and two checkpoints. No Overview
   /// snapshot, preferences, task/list counts, changelog page, or merged log
   /// stream — so a status surface can re-read it whenever it repaints. The
   /// result is field-for-field the `sync` member ``loadRuntimeDiagnostics()``
@@ -104,7 +104,7 @@ extension SwiftLorvexCoreService {
   static let outboxReadyPredicate =
     "synced_at IS NULL AND disposition IS NULL AND retry_count < \(Outbox.maxRetries)"
 
-  /// Builds the outbox-derived sync status inside an open read.
+  /// Builds the local sync status inside an open read.
   ///
   /// The single definition behind both ``loadSyncStatus()`` and the `sync`
   /// member of ``loadRuntimeDiagnostics()``, so a narrow status refresh and a
@@ -130,22 +130,18 @@ extension SwiftLorvexCoreService {
   /// observe. `lastSyncedAt` is likewise runtime state the app layer owns, so it
   /// is nil here.
   static func readSyncStatus(_ db: Database) throws -> SyncStatusSnapshot {
-    let pendingCount =
-      try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM sync_outbox WHERE \(outboxReadyPredicate)")
-      ?? 0
-    let retryingCount = try Int.fetchOne(
-      db,
-      sql: "SELECT COUNT(*) FROM sync_outbox WHERE \(outboxReadyPredicate) "
-        + "AND retry_count > 0") ?? 0
-    let failedCount = try Int.fetchOne(
-      db,
-      sql: "SELECT COUNT(*) FROM sync_outbox WHERE synced_at IS NULL "
-        + "AND disposition = ?",
-      arguments: [Outbox.Disposition.retryWait.rawValue]) ?? 0
-    let oldestPendingAt = try String.fetchOne(
-      db, sql: "SELECT MIN(created_at) FROM sync_outbox WHERE \(outboxReadyPredicate)")
-    let newestPendingAt = try String.fetchOne(
-      db, sql: "SELECT MAX(created_at) FROM sync_outbox WHERE \(outboxReadyPredicate)")
+    let counts = try Row.fetchOne(db, sql: """
+      SELECT COUNT(*) FILTER (WHERE \(outboxReadyPredicate)) AS ready,
+             COUNT(*) FILTER (WHERE \(outboxReadyPredicate) AND retry_count > 0) AS retrying,
+             COUNT(*) FILTER (WHERE disposition = :retryWait) AS failed,
+             MIN(created_at) FILTER (WHERE \(outboxReadyPredicate)) AS oldest,
+             MAX(created_at) FILTER (WHERE \(outboxReadyPredicate)) AS newest,
+             COUNT(*) FILTER (WHERE entity_type <> :localOnly) AS cloudOutstanding,
+             COUNT(*) FILTER (WHERE entity_type <> :localOnly
+                              AND (disposition IS NOT NULL OR retry_count > 0 OR last_error IS NOT NULL)) AS cloudWaiting
+      FROM sync_outbox WHERE synced_at IS NULL
+      """, arguments: ["retryWait": Outbox.Disposition.retryWait.rawValue,
+                       "localOnly": EntityName.aiChangelog])
     // SQLite orders NULL below every value, so a `DESC` sort puts a row that
     // carries an error but no retry stamp last rather than first.
     let lastError = try String.fetchOne(
@@ -156,11 +152,15 @@ extension SwiftLorvexCoreService {
 
     return SyncStatusSnapshot(
       backend: "unknown",
-      pendingCount: pendingCount,
-      retryingCount: retryingCount,
-      failedCount: failedCount,
-      oldestPendingAt: oldestPendingAt,
-      newestPendingAt: newestPendingAt,
+      pendingCount: counts?["ready"] ?? 0,
+      retryingCount: counts?["retrying"] ?? 0,
+      failedCount: counts?["failed"] ?? 0,
+      cloudOutstandingCount: counts?["cloudOutstanding"] ?? 0,
+      cloudWaitingCount: counts?["cloudWaiting"] ?? 0,
+      inboundDeferredCount: Int(try PendingInbox.countPending(db)),
+      inboundQuarantinedCount: try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM sync_quarantine_blocklist") ?? 0,
+      oldestPendingAt: counts?["oldest"],
+      newestPendingAt: counts?["newest"],
       lastSyncedAt: nil,
       lastError: lastError,
       deviceID: try SyncCheckpoints.get(db, key: SyncCheckpoints.keyDeviceId),

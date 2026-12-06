@@ -176,6 +176,7 @@ struct TaskDetailDayPicker: View {
     minutes: Int, label: String, onSet: @escaping (Int) -> Void
   ) -> some View {
     let day = calendar.startOfDay(for: selection ?? .now)
+    // native-picker-editor: Clock entry inside the time-block editor.
     return DatePicker(
       label,
       selection: Binding(
@@ -251,7 +252,7 @@ struct TaskDetailLengthPicker: View {
           }
         }
         .frame(width: 96, height: 96)
-        .reduceMotionAnimation(.snappy(duration: 0.2), value: minutes)
+        .reduceMotionAnimation(LorvexDesign.Motion.quick, value: minutes)
         stepButton(systemImage: "plus", delta: Choices.lengthStep)
       }
       .frame(maxWidth: .infinity)

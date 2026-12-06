@@ -1,3 +1,4 @@
+import LorvexCloudSync
 import LorvexCore
 import LorvexWidgetKitSupport
 
@@ -8,56 +9,53 @@ extension MobileStore {
   enum TaskMutationAdmissionError: Error {
     case revokedBeforeDispatch
   }
-  /// Runs the full refresh fan-out under the shared `refreshFlight`, coalescing
-  /// concurrent triggers.
-  ///
-  /// A trigger arriving while a refresh is in flight (scene-active, a CloudKit
-  /// push, a DB-change signal, a notification action — each from its own stream)
-  /// arms one trailing rerun and awaits the loop instead of running a parallel
-  /// body; the in-flight refresh then reruns exactly once after it completes.
-  /// Serializing the bodies prevents an older read that completes last from
-  /// clobbering the snapshot a newer refresh committed, and any number of pending
-  /// triggers collapse into a single rerun. Coalesced callers are resumed with
-  /// the final rerun's result, so a caller's `await` still means "a body that saw
-  /// my trigger has finished" — the app delegate's background-fetch completion
-  /// stays honest. Re-entrancy-safe on `@MainActor`.
-  @discardableResult
-  public func refresh() async -> MobileCloudSyncLifecycleResult {
-    await refreshFlight.run(body: { await performRefresh() })
+  /// Open what the user requested even when the foreground sync is waiting for iCloud.
+  public func refreshOnActivation() async {
+    applyPendingIntentHandoff()
+    await refresh()
   }
 
-  private func performRefresh() async -> MobileCloudSyncLifecycleResult {
-    // The store is closed while the app is in the background; the refresh that
-    // runs as the app returns, or one that takes the store back first
-    // (`refreshAdoptingBackgroundWrite`), does the work.
+  @discardableResult
+  public func refresh() async -> MobileCloudSyncLifecycleResult {
+    await refreshFlight.run {
+      guard !DatabaseSuspension.isSuspended else { return .noData }
+      let signpost = LorvexSignpost.begin(.refreshTotal)
+      defer { LorvexSignpost.end(signpost) }
+      guard await readLocalSurfaces(.workspace) else { return .failed }
+      guard !DatabaseSuspension.isSuspended, !isDataImportRunning else { return .noData }
+      return await runCloudSyncCycle(adoptingInbound: true)
+    }
+  }
+
+  func refreshAfterDatabaseChange() async -> MobileCloudSyncLifecycleResult {
     guard !DatabaseSuspension.isSuspended else { return .noData }
-    let signpost = LorvexSignpost.begin(.refreshTotal)
-    defer { LorvexSignpost.end(signpost) }
+    guard await readLocalSurfaces(.workspace) else { return .failed }
+    if !DatabaseSuspension.isSuspended, !isDataImportRunning, cloudSyncMode == .live {
+      await cloudSyncController?.scheduleLocalChanges()
+    }
+    return .noData
+  }
 
-    // Run retention before any fallible local read or network gate. The
-    // always-safe subset must continue while live sync is unavailable/paused;
-    // only a non-live mode may shed an oversized active outbox backlog.
-    await runLocalRetentionMaintenance()
-
-    // Publish the local snapshot FIRST — before any network work — so the UI
-    // shows on-disk data without waiting on the network at all. The loading indicator only appears while
-    // the snapshot is still empty (the root view gates on `isLoading && today ==
-    // .empty`), so a cold launch shows the spinner until this fast local load lands
-    // and a later reload over populated data is silent.
-    guard await loadLocalSurfaces(clearOnFailure: true) else { return .failed }
-
-    // Local writes since the last pass (this app's own mutations, an MCP or App
-    // Intent write that raised the change signal) have already changed the
-    // outbox depth. Read it before the network so Settings reflects the queue as
-    // it stands, rather than only after a cycle gets to run.
-    await refreshSyncStatus()
-
-    // Now the network. A confirmed import's own refresh stays local; the
-    // import finishes with one explicit pass.
-    guard !isDataImportRunning else { return .noData }
-    let syncResult = await runCloudSyncCycle()
-    await reloadInboundSurfacesIfNeeded(after: syncResult)
-    return syncResult
+  private func readLocalSurfaces(_ request: MobileSurfaceRead) async -> Bool {
+    pendingSurfaceRead = pendingSurfaceRead?.merged(with: request) ?? request
+    return await localSurfaceFlight.run {
+      let next = pendingSurfaceRead ?? request
+      pendingSurfaceRead = nil
+      switch next {
+      case .workspace:
+        guard !DatabaseSuspension.isSuspended else { return true }
+        await runLocalRetentionMaintenance()
+        guard await loadLocalSurfaces(clearOnFailure: true) else { return false }
+        await refreshSyncStatus()
+        startDailyBackupIfDue()
+        return true
+      case .inbound(let domains?):
+        await reloadInboundDomains(domains)
+        return true
+      case .inbound(nil):
+        return await loadLocalSurfaces(clearOnFailure: false)
+      }
+    }
   }
 
   /// Adopt what a completed sync cycle changed: the outbox depth it moved, and
@@ -79,18 +77,13 @@ extension MobileStore {
   /// records already held (this device's own pushes coming back), performs no
   /// local reload. Neither branch calls CloudKit, so adoption cannot form a
   /// sync loop.
-  func reloadInboundSurfacesIfNeeded(after syncResult: MobileCloudSyncLifecycleResult) async {
+  func reloadInboundSurfacesIfNeeded(
+    after syncResult: MobileCloudSyncLifecycleResult, report: CloudSyncCycleReport? = nil
+  ) async {
     if syncResult != .noData { await refreshSyncStatus() }
-    guard syncResult == .newData else { return }
-    guard let report = lastCloudSyncCycleReport, report.inbound.canonicalStateChanged else {
-      return
-    }
-    if let domains = InboundReloadScope.domains(for: report.inbound.appliedEntityTypes) {
-      await reloadInboundDomains(domains)
-    } else {
-      // Best-effort — preserve the already-published UI if any local read fails.
-      _ = await loadLocalSurfaces(clearOnFailure: false)
-    }
+    guard syncResult == .newData, let report, report.inbound.canonicalStateChanged else { return }
+    let domains = InboundReloadScope.domains(for: report.inbound.appliedEntityTypes)
+    _ = await readLocalSurfaces(.inbound(domains))
     // Inbound apply bypasses the ordinary local-write funnel, so notify any
     // independent same-process store here; the origin guard in the
     // database-change observer keeps this already-reconciled store from
@@ -100,34 +93,24 @@ extension MobileStore {
 
   /// Load and publish every local surface from the on-disk store, managing
   /// `isLoading` across the load. Returns `false` — after surfacing the error, and
-  /// (only when `clearOnFailure` is true) clearing the loaded snapshots — when a
+  /// (only for a non-transient failure when `clearOnFailure` is true) clearing the loaded snapshots — when a
   /// load throws. A post-sync reload passes `clearOnFailure: false` so a failed
   /// reload does not blank an already-populated UI.
   private func loadLocalSurfaces(clearOnFailure: Bool) async -> Bool {
     isLoading = true
     defer { isLoading = false }
     do {
-      let previousLogicalDay = snapshot.today.logicalDay
       let loadedToday = try await core.loadToday()
-      let date = loadedToday.logicalDay ?? todayString()
-      if previousLogicalDay == nil || selectedReviewDate > date {
-        selectedReviewDate = date
-      } else if let previousLogicalDay {
-        await carryReviewToNewLogicalDay(from: previousLogicalDay, to: date)
-      }
-      let weekDigestToDay = weeklyReviewAnchor ?? date
-      let weekDigestFromDay =
-        LorvexDateFormatters.ymdUTCAddingDays(weekDigestToDay, days: -6) ?? weekDigestToDay
+      await adoptToday(loadedToday, reloadingJournal: true)
+      let date = logicalTodayString
+      let journalRead = weekJournal.beginRead(endingOn: weeklyReviewAnchor ?? date)
       let reviewDate = selectedReviewDate
+      let reviewBeforeRead = dailyReview
       async let loadedDailyReview = core.loadDailyReview(date: reviewDate)
       async let loadedDayEvidence = try? core.loadDaySummary(date: reviewDate)
       async let loadedWeeklyReview = core.getWeeklyReviewSnapshot(weekOf: weeklyReviewAnchor)
-      async let loadedWeekDigest = (try? await core.getReviewHistory(
-        from: weekDigestFromDay, to: weekDigestToDay, limit: 7)) ?? []
-      snapshot = MobileHomeSnapshot(
-        today: loadedToday,
-        weeklyReview: try await loadedWeeklyReview
-      )
+      async let loadedWeekDigest = try? journalRead.load(from: core)
+      snapshot.weeklyReview = try await loadedWeeklyReview
       // The initial Today view can appear while protected storage is still closed.
       // Read the working hours alongside the day they govern, including after sync.
       await loadWorkdayWindow()
@@ -139,9 +122,13 @@ extension MobileStore {
       await surfaceDatabaseRecoveryNoticeIfNeeded()
       // The reads above suspend the main actor, so the editor may have moved or
       // been typed in since they started; adoption checks both.
-      adoptLoadedDailyReview(try await loadedDailyReview, readFor: reviewDate)
+      let loadedEntry = try await loadedDailyReview
+      if DailyReviewEntry.canAdoptRead(loadedEntry, over: dailyReview, startedFrom: reviewBeforeRead) {
+        adoptLoadedDailyReview(loadedEntry, readFor: reviewDate)
+      }
       adoptDayReviewEvidence(await loadedDayEvidence, readFor: reviewDate)
-      weekReviewDigest = await loadedWeekDigest
+      let rows = await loadedWeekDigest
+      weekJournal.finish(journalRead, with: rows)
       let planningError = await loadPlanningSnapshotsPreservingLoadedState(date: date)
       // Keep an already-open Memory workspace fresh after an out-of-band write
       // that reaches the full refresh rather than the selective `.memory` inbound
@@ -184,7 +171,9 @@ extension MobileStore {
       // surface the recovery notice so it isn't lost, then present the failure —
       // which, for a fatal open, is the `unrecoverable` fatal copy.
       await surfaceDatabaseRecoveryNoticeIfNeeded(readingStoredNotice: false)
-      if clearOnFailure { clearLoadedSnapshots() }
+      if clearOnFailure && !UserFacingError.isTemporaryDatabaseReadFailure(error) {
+        clearLoadedSnapshots()
+      }
       await presentRefreshFailure(error)
       return false
     }
@@ -200,6 +189,9 @@ extension MobileStore {
   }
 
   func clearLoadedSnapshots() {
+    if selectedReviewDate == logicalTodayString, isSavingReview || !dailyReviewDraftMatchesLoaded {
+      editingPastReviewDate = selectedReviewDate
+    }
     snapshot = MobileHomeSnapshot(today: .empty, weeklyReview: nil)
     lists = nil
     habits = nil
@@ -212,10 +204,13 @@ extension MobileStore {
     separateTodayTimeline = nil
     calendarTimeline = nil
     calendarScheduledTasks = []
-    dailyReview = nil
+    if dailyReviewSave == nil, dailyReviewDraftMatchesLoaded {
+      dailyReview = nil
+      dailyReviewDraft = MobileDailyReviewDraft()
+    }
     dayReviewEvidence = nil
-    weekReviewDigest = []
-    proposedDayTimes = nil
+    weekJournal = WeekReviewJournal()
+    dismissSuggestedDayTimes()
     selectedTaskID = nil
     captureReceipt = nil
     invalidateAllViewOwnedData()
@@ -224,27 +219,24 @@ extension MobileStore {
   public func submitCaptureDraft() async {
     guard canSubmitCapture else { return }
     isCapturing = true
-    defer { isCapturing = false }
+    let tasks: [LorvexTask]
     do {
-      let tasks = try await submitCaptureDraftTasks()
-      let receipt = MobileCaptureReceipt(tasks: tasks, lists: lists?.lists ?? [])
-      captureDraft = MobileCaptureDraft()
-      // The write is committed; repaint from the on-disk store and close the
-      // sheet now. `refresh()` joins the shared single-flight, whose in-flight
-      // pass can include the sync cycle's network tail (a first Live enable
-      // pushes the entire baseline), so awaiting it here pins the sheet on
-      // "Capturing" for the duration of someone else's sync. Local reload +
-      // view invalidation is what actually surfaces the new task; the full
-      // fan-out (outbox drain, widgets, sync) follows without gating dismissal.
-      invalidateAllViewOwnedData()
-      _ = await loadLocalSurfaces(clearOnFailure: false)
-      isPresentingCapture = false
-      captureReceipt = receipt
-      feedbackProvider.playFeedback(.captureSubmitted)
-      Task { await self.refresh() }
+      tasks = try await submitCaptureDraftTasks()
     } catch {
+      isCapturing = false
       await presentUserFacingError(error)
+      return
     }
+
+    // The receipt opens the exact rows returned by the write, even when a
+    // background refresh is still waiting on the network.
+    cacheTasks(tasks)
+    captureDraft = MobileCaptureDraft()
+    isPresentingCapture = false
+    captureReceipt = MobileCaptureReceipt(tasks: tasks, lists: lists?.lists ?? [])
+    isCapturing = false
+    feedbackProvider.playFeedback(.captureSubmitted)
+    await refreshAfterTaskCreation()
   }
 
   /// Each captured line becomes one task with the details its words name
@@ -307,12 +299,14 @@ extension MobileStore {
     }
   }
 
+  /// A committed write may have no fresh Today snapshot. Keep the current
+  /// snapshot in that case and still reconcile the affected tasks and views.
   @discardableResult
   func mutateTaskReturningToday(
     id taskID: LorvexTask.ID? = nil,
     affectedIDs: [LorvexTask.ID] = [],
     publication: MobileTaskMutationPublication = .awaited,
-    _ operation: () async throws -> TodaySnapshot
+    _ operation: () async throws -> TodaySnapshot?
   ) async -> Bool {
     guard beginTaskMutation(id: taskID) else { return false }
     var isEnded = false
@@ -326,7 +320,7 @@ extension MobileStore {
       [taskID, selectedTaskID].compactMap { $0 } + affectedIDs)
     let placementsBefore = taskPlacements(of: namedIDs)
     do {
-      snapshot.today = try await operation()
+      if let fresh = try await operation() { await adoptToday(fresh) }
       if let taskID, let mutatedTask = try? await core.loadTask(id: taskID) {
         replaceKnownTask(mutatedTask)
       }
@@ -379,7 +373,7 @@ extension MobileStore {
       let updated = try await operation()
       // The write is committed. A reload that fails must not report it as
       // failed: the caller would offer the change again and apply it twice.
-      if let loaded = try? await core.loadToday() { snapshot.today = loaded }
+      if let loaded = try? await core.loadToday() { await adoptToday(loaded) }
       replaceKnownTask(updated)
       await reloadSurfacesAfterTaskMutation(
         ifPlacementsChangedFrom: placementsBefore, of: namedIDs)
@@ -397,6 +391,21 @@ extension MobileStore {
     } catch {
       await presentUserFacingError(error)
       return false
+    }
+  }
+}
+
+/// A workspace read covers every inbound domain and also runs local maintenance.
+/// Unknown inbound kinds require a full best-effort read.
+enum MobileSurfaceRead {
+  case workspace
+  case inbound(Set<InboundReloadDomain>?)
+
+  func merged(with other: Self) -> Self {
+    switch (self, other) {
+    case (.workspace, _), (_, .workspace): .workspace
+    case (.inbound(let lhs?), .inbound(let rhs?)): .inbound(lhs.union(rhs))
+    default: .inbound(nil)
     }
   }
 }

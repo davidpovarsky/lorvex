@@ -9,12 +9,28 @@ extension SwiftLorvexCoreService {
   /// checklist / reminders / lateness match the stable MCP/UI shape. See
   /// ``TodaySnapshot/tasks`` for what the day owns.
   public func loadToday() async throws -> TodaySnapshot {
-    // The snapshot's database identity and local sequence must come from the
-    // exact SQLite transaction that reads its rows. This identity-bound
-    // maintenance transaction seeds the per-database id on a fresh install and
-    // closes the managed-storage reset race without advertising a data change.
-    try withWatchCommandMaintenanceWrite { db in
-      try Self.loadTodaySnapshot(db)
+    try readWorkspaceSnapshot { db, workspaceID in
+      try Self.loadTodaySnapshot(db, workspaceInstanceID: workspaceID)
+    }
+  }
+
+  /// On an established workspace, rows, sequence and identity all come from
+  /// one SQLite read transaction. Only a fresh database needs the writer to
+  /// mint its identity. Both paths retain the managed-store cutover checks.
+  func readWorkspaceSnapshot<T>(_ body: @Sendable (Database, String) throws -> T) throws -> T {
+    try withStorageCutoverRetry {
+      let (deviceID, _) = try writeState()
+      Self.afterWriteStateBarrierForTesting?()
+      let snapshot: T? = try read { db in
+        try self.assertCommittingDatabaseIdentity(db, expected: deviceID)
+        guard let id = try SyncCheckpoints.get(db, key: SyncCheckpoints.keyDatabaseInstanceId)
+        else { return nil }
+        return try body(db, id)
+      }
+      if let snapshot { return snapshot }
+      return try withWatchCommandMaintenanceWrite { db in
+        try body(db, SyncCheckpoints.getOrCreateDatabaseInstanceId(db))
+      }
     }
   }
 
@@ -24,20 +40,28 @@ extension SwiftLorvexCoreService {
     }
   }
 
-  /// See ``LorvexTaskServicing/loadWidgetStatsSource()``. Unions the uncapped,
-  /// priority-ordered actionable pool with every started task — so a started
-  /// task hidden by defer-until or ranked below the dashboard cap is still
-  /// present — and reads the exact current-day completion window. Neither side
-  /// is a top-N slice, so glance-surface counts stay exact above 500 rows.
   public func loadWidgetStatsSource() async throws -> WidgetStatsSource {
     try read { db in
       try Self.loadWidgetStatsSource(db)
     }
   }
 
-  public func loadSearchIndexTasks() async throws -> [LorvexTask] {
+  public func loadCompletedTodayTasks() async throws -> [LorvexTask] {
     try read { db in
-      try Self.enrich(db, rows: TaskRepo.Read.getSearchIndexTasks(db))
+      let logicalDay = try WorkflowTimezone.todayYmdForConn(db)
+      let window = try WorkflowTimezone.dayWindowUtcBoundsForConn(db, endingOn: logicalDay, spanDays: 1)
+      let rows = try TaskRepo.Read.getCompletedTasks(db, startUtc: window.startUtc, endUtc: window.endUtc)
+      return try Self.enrich(db, rows: rows)
+    }
+  }
+
+  public func loadSearchIndexTasks() async throws -> [TaskSearchIndexEntry] {
+    try read { db in
+      try TaskRepo.Read.getSearchIndexTasks(db).map { row in
+        TaskSearchIndexEntry(
+          id: row.id, title: row.title,
+          dueDate: row.dueDate.flatMap { LorvexDateFormatters.utcMidnight(ofDayKey: $0.asString) })
+      }
     }
   }
 
@@ -70,9 +94,9 @@ extension SwiftLorvexCoreService {
   /// core of `loadToday`, reused by the lifecycle/batch funnels so the rich
   /// return reflects the just-committed state without a second connection.
   static func loadTodaySnapshot(
-    _ db: Database, logicalDay: String? = nil
+    _ db: Database, logicalDay: String? = nil, workspaceInstanceID: String? = nil
   ) throws -> TodaySnapshot {
-    let workspaceInstanceID = try SyncCheckpoints.getOrCreateDatabaseInstanceId(db)
+    let workspaceInstanceID = try workspaceInstanceID ?? SyncCheckpoints.getOrCreateDatabaseInstanceId(db)
     let resolvedLogicalDay = try logicalDay ?? WorkflowTimezone.todayYmdForConn(db)
     let timezone = try WorkflowTimezone.anchoredTimezoneName(db)
     // The day pool, NOT the overview's top-by-priority slice. The overview

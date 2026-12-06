@@ -143,6 +143,43 @@ final class WriteSyncBenchmarks: XCTestCase {
   func testTaskComplete1k() throws { try BenchSupport.requireBenchEnabled(); try benchComplete(1_000) }
   func testTaskComplete10k() throws { try BenchSupport.requireBenchEnabled(); try benchComplete(10_000) }
 
+  func testPendingOutboxPage() throws {
+    try BenchSupport.requireBenchEnabled()
+    let (store, dir) = try BenchSupport.freshOnDiskStore()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let count = 1_000
+    let payload = "{\"notes\":\"\(String(repeating: "n", count: 16 * 1024))\"}"
+    try store.writer.write { db in
+      for index in 0..<count {
+        try db.execute(
+          sql: """
+            INSERT INTO sync_outbox
+              (entity_type, entity_id, operation, version, payload_schema_version, payload, device_id)
+            VALUES ('task', ?, 'upsert', '1711234567999_0000_a1b2c3d4a1b2c3d4', 1, ?, 'benchmark')
+            """,
+          arguments: [uuid(index), payload])
+      }
+    }
+
+    let limits: [Int64] = [200, Outbox.maxPendingFetch]
+    var trials: [Int64: [Double]] = [:]
+    for trial in 0..<10 {
+      for limit in (trial.isMultiple(of: 2) ? limits : Array(limits.reversed())) {
+        let ms = try BenchSupport.timeMs {
+          let page = try store.writer.write { try Outbox.getPendingPage($0, limit: limit) }
+          XCTAssertEqual(page.entries.count, Int(limit))
+        }
+        if trial > 0 { trials[limit, default: []].append(ms) }
+      }
+    }
+    for limit in limits {
+      BenchResults.shared.record(
+        path: "outbox-page-\(limit)-rows", scale: count,
+        ms: BenchSupport.median(trials[limit, default: []]),
+        method: "median/9, on-disk SQLite, 16 KiB payloads")
+    }
+  }
+
   // MARK: - sync applyEnvelope batch (1k inbound task-upsert envelopes)
 
   private func benchApply(_ scale: Int) throws {
@@ -150,6 +187,17 @@ final class WriteSyncBenchmarks: XCTestCase {
     defer { try? FileManager.default.removeItem(at: dir) }
     let registry = EntityApplierRegistry(appliers: EntityApplierRegistry.defaultEntityAppliers())
     let batch = 1_000
+    // A seeded task's full outbound payload is the template, so every
+    // envelope carries the fields the sync payload contract requires today.
+    let template: [String: JSONValue] = try store.writer.read { db in
+      let seededID = try XCTUnwrap(
+        try String.fetchOne(db, sql: "SELECT id FROM tasks ORDER BY id LIMIT 1"))
+      guard
+        case .object(let object) = try OutboxEnqueue.readEntityPayloadSnapshot(
+          db, entityType: EntityName.task, entityId: seededID)
+      else { throw XCTSkip("the seeded task has no object payload") }
+      return object
+    }
     var trials: [Double] = []
     for t in 0..<3 {
       // Pre-build envelopes so envelope construction isn't timed.
@@ -158,50 +206,14 @@ final class WriteSyncBenchmarks: XCTestCase {
         let version = try! Hlc(
           physicalMs: UInt64(1_716_768_000_000 + t * batch + i), counter: 0,
           deviceSuffix: "fedcba9876543210")
-        let v = version.description
-        let payload =
-          (try? SyncCanonicalize.canonicalizeJSON(
-            .object([
-              "id": .string(id),
-              "title": .string("inbound \(t)-\(i)"),
-              "body": .string(""),
-              "rich_content": .null,
-              "status": .string("open"),
-              "priority": .null,
-              "due_date": .null,
-              "planned_date": .null,
-              "planned_start_minutes": .null,
-              "planned_end_minutes": .null,
-              "available_from": .null,
-              "estimated_minutes": .null,
-              "list_id": .string(inboxListId),
-              "recurrence": .null,
-              "recurrence_group_id": .null,
-              "recurrence_instance_key": .null,
-              "canonical_occurrence_date": .null,
-              "recurrence_rollover_state": .string("none"),
-              "recurrence_successor_id": .null,
-              "recurrence_exceptions": .null,
-              "spawned_from": .null,
-              "raw_input": .null,
-              "ai_notes": .null,
-              "defer_count": .int(0),
-              "last_deferred_at": .null,
-              "last_defer_reason": .null,
-              "created_at": .string(BenchmarkSeeder.todayStartUtc),
-              "updated_at": .string(BenchmarkSeeder.todayStartUtc),
-              "completed_at": .null,
-              "archived_at": .null,
-              "version": .string(v),
-              "content_version": .string(v),
-              "schedule_version": .string(v),
-              "lifecycle_version": .string(v),
-              "archive_version": .string(v),
-              "spawned_from_version": .null,
-            ]))) ?? "{}"
+        var object = template
+        object["id"] = .string(id)
+        object["title"] = .string("inbound \(t)-\(i)")
+        object["list_id"] = .string(inboxListId)
+        object["version"] = .string(version.description)
+        let payload = (try? SyncCanonicalize.canonicalizeJSON(.object(object))) ?? "{}"
         return SyncEnvelope(
-          entityType: .task, entityId: id, operation: .upsert,
-          version: version,
+          entityType: .task, entityId: id, operation: .upsert, version: version,
           payloadSchemaVersion: LorvexVersion.payloadSchemaVersion, payload: payload,
           deviceId: "remote-device")
       }

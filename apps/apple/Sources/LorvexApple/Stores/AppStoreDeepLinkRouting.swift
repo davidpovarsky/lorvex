@@ -6,13 +6,14 @@ extension AppStore {
   func applyPendingIntentHandoff() {
     navigateAfterSavingRichContent { [self] in
       if let taskID = LorvexIntentHandoff.consumeTaskID() {
+        setTaskWorkspaceListScope(nil)
         selectedTaskID = taskID
         selection = .tasks
         syncSelectedTaskDraft()
         return
       }
       guard let destination = LorvexIntentHandoff.consumeDestination() else { return }
-      selection = destination
+      applyRouteNavigation(.destination(destination))
     }
   }
 
@@ -39,9 +40,11 @@ extension AppStore {
   func applyRouteNavigation(_ route: LorvexDeepLinkRoute) -> (() async -> Void)? {
     switch route {
     case .destination(let destination):
+      if destination == .tasks { setTaskWorkspaceListScope(nil) }
       selection = destination
       return nil
     case .task(let id):
+      setTaskWorkspaceListScope(nil)
       selectedTaskID = id
       selection = .tasks
       if todayTask(id: id) != nil {
@@ -59,7 +62,16 @@ extension AppStore {
       return nil
     case .review(let date):
       selection = .reviews
-      return { [weak self] in await self?.selectReviewDay(date) }
+      let query = searchText
+      let mode = mainReviewMode
+      return { [weak self] in
+        guard let self else { return }
+        await selectReviewDay(date) {
+          guard selection == .reviews, searchText == query, mainReviewMode == mode else { return }
+          searchText = ""
+          mainReviewMode = .daily
+        }
+      }
     }
   }
 }

@@ -129,10 +129,12 @@ every consecutive failure up to 10 minutes. A successful fetch resets the
 backoff. A record is never marked fetched unless it was applied or durably
 parked.
 
-An engine that has been set aside, for any reason, can no longer act: every
-callback first checks that it comes from the current engine, and a sent batch
-whose engine was replaced while it was being committed is not committed. Its
-rows stay unsynced and go out on the next engine.
+Every callback checks that it comes from the current engine. Outbound
+callbacks check again after awaiting the system-fields cache before tracking
+records in flight, reconciling a response, or updating retry and quota state.
+If the engine is replaced before reconciliation, its unconfirmed rows stay
+in the outbox for the next engine. A reconciliation already committed to
+the outbox survives the restart.
 
 ### Outbound
 
@@ -140,15 +142,23 @@ rows stay unsynced and go out on the next engine.
 2. Before each explicit sync, and whenever `DatabaseChangeSignal` fires, the
    transport adds a `saveRecord` pending change for every record name with an
    unsynced, eligible outbox row. `CKSyncEngine` deduplicates pending changes.
-3. `nextRecordZoneChangeBatch` reads the next page of pending outbound
-   envelopes from the outbox (coalesced per entity by Core, rows in
-   `retry_wait` excluded until due), builds `LorvexEntity` records on top of
-   the cached server system fields when present, and records which outbox ids
-   each record carried. When the outbox has nothing eligible, it removes the
-   remaining record-zone saves from the engine state.
+3. `nextRecordZoneChangeBatch` reads FIFO pages sized to the current record
+   limit, with a minimum page size for sparse scopes. Core coalesces each
+   entity's outbox writes and excludes `retry_wait` rows until due. The
+   transport advances by the last SQL row even if an entire page was filtered
+   out, and stops scanning when the batch fills. It builds `LorvexEntity`
+   records with cached server system fields when present and tracks the
+   corresponding outbox ids. After a complete scan, it removes pending saves
+   whose outbox work is gone.
 4. `sentRecordZoneChanges` commits the whole result through
    `reconcileOutbound` in one transaction: saved records confirm their outbox
    ids and cache the returned system fields; failures are classified below.
+
+When repeated per-record failures put an edit into `retry_wait`, the transport
+keeps one wake for the earliest persisted retry deadline. At that deadline,
+or on the next launch if it has passed, Core makes due writes eligible again
+and the transport registers them with the automatic engine. Stopping the
+engine cancels its wake. A future-record hold has no timed retry.
 
 If the process dies after CloudKit saved a batch but before the
 reconciliation committed, the outbox rows stay unsynced and are sent again.
@@ -164,7 +174,7 @@ an exact replay, and the rows are confirmed.
 | `unknownItem` | Drop the cached system fields and re-add the save. |
 | `quotaExceeded` | Leave the rows unsynced, surface "iCloud storage is full", and re-add pending saves on the next foreground. |
 | Transient (network, zone busy, throttled, not authenticated) | Nothing; the engine retries. |
-| Anything else | Record a per-record failure on the outbox row, which applies the existing retry and give-up policy. |
+| Anything else | Record a per-record failure. Repeated rejections put the row into persisted retry wait. |
 
 When Core records that outbox rows were lost (rows dropped at the outbox cap
 while sync could not drain it, or rows a backfill had to skip), it sets the
@@ -196,7 +206,10 @@ account instead: the system posts that notification several times a day with
 the same account signed in (seen on macOS 27), and tearing the engine down for
 each one cancelled its operations and built an engine whose background task the
 system refused to register again. A running engine on the account it syncs is
-kept; a real switch is also reported by the engine itself. Otherwise the engine
+kept. On the engine's same-account sign-in event, the controller restores its
+pending zone creation and record saves from SQLite because CloudKit clears
+those queues on an account transition. A real switch is also reported by the
+engine itself. Otherwise the engine
 is set aside, the account is evaluated again, and one of the rules below
 applies.
 
@@ -222,8 +235,10 @@ with.
 - **`deleted` or `purged`** (Delete iCloud Data on another device, or the user
   removed Lorvex's data in iCloud settings): pause with `userDeletedZone`,
   discard engine state and cached system fields, and keep local data. Turning
-  sync back on is an explicit user action that re-uploads everything into a new
-  zone.
+  sync back on explicitly recreates the empty zone in the bound account before
+  clearing the pause. Otherwise a fresh engine can receive the old deletion
+  again before it sends its queued zone save. If recreation fails, the local
+  database and deletion pause survive for the next attempt.
 - **`encryptedDataReset`** (the user reset their iCloud Keychain end-to-end
   encryption keys): the data was lost, not withdrawn. Discard engine state and
   re-upload everything automatically, as Apple recommends.
@@ -299,16 +314,20 @@ never `LorvexDataImporter.apply` directly.
 
 ### Background on iOS
 
-When the app leaves the foreground, it begins a `UIApplication` background
-task, runs one sync pass (`BackgroundSyncFlush` in `LorvexMobileApp`), and
-suspends the database when that pass ends or the task expires, whichever comes
-first. If the app returns to the foreground before then, the database resumes
-as usual and the late suspension is skipped.
+When the scene becomes inactive, it flushes the current journal field locally.
+On background entry, `BackgroundSyncFlush` takes the same database execution
+time as other background work, finishes pending edits, and runs one sync pass
+if the database is still available. The last user releases the database when
+its work ends. Expiration releases its locks even if a network request is
+still pending. Returning to the foreground resumes the database.
 
 Silent pushes are handled by the engine. The app delegate only keeps the app
 awake for them, with a 22-second deadline inside Apple's silent-push budget. A
-sync that the system starts while the database is suspended fails its apply
-and is retried through the rule under "Engine state".
+running engine wakes its push waiters when its own fetch completes. A cold
+transport runs an explicit pass. Delegate callbacks that access SQLite, and
+the mobile surface reload following an apply, borrow background execution
+time. If iOS expires that time and interrupts an apply, the engine replays
+from the last committed checkpoint as described under "Engine state".
 
 ## Schema
 
@@ -337,14 +356,36 @@ transaction:
 
 ## Testing
 
-Real CloudKit is not available to tests. The transport separates the
-`CKSyncEngine` delegate from a pure event handler that takes engine events,
-the outbox, and Core, and returns the decisions (records to send, pending
-changes to add, pause reasons, reports). Unit tests drive the handler with
-simulated events: fetched modifications, sent batches with each error class,
-account changes of every type, zone deletions of every reason, apply failures,
-and crash-between-steps replays. Core's apply and reconciliation tests stay as
-they are. The owner verifies two-device behavior on TestFlight builds.
+The automated suite runs without an iCloud account. It exercises the delegate's
+database-access boundary, account-change handling, the persistent outbound
+queue, and recovery from interrupted applies. Independent SQLite stores check
+what another client receives.
+
+Build 186 was also exercised against Apple's Development private database on a
+registered Mac. A signed test app used the shipping controller with a unique
+test zone and subscription. One process created a task before starting sync.
+A second process fetched it and changed its title. A third process with a
+fresh database fetched the new title. A separate run on a new zone confirmed a
+normal task edit reached the server through automatic scheduling. Reusing a
+deleted zone reproduced a repeated deletion pause on 186. On 187, the same
+test observed the pause, confirmed the local task survived, explicitly
+re-enabled sync, and verified the restored task and a subsequent peer edit.
+Later signed development runs exercised the following failure and recovery paths:
+
+- A sender changed a task's schedule offline while a peer changed its title.
+  After a server conflict, one manual sync preserved both edits. A fresh
+  database read the merged task back from the server.
+- A retrying edit fetched from the server with its exact contents was
+  acknowledged locally, leaving the server change tag unchanged.
+- A task waiting for retry stayed out of the engine's send queue until its
+  deadline. With no new user action, the running engine then uploaded it.
+  The local status changed from waiting to up to date after confirmation, and
+  an independent empty database fetched the original title and notes. The
+  test advanced the controller clock to exercise the persisted deadline.
+
+Each run deleted its isolated development zone and verified it was gone.
+Delivery of a silent push to a locked physical iPhone requires a separate
+device test.
 
 ## Alternatives considered
 

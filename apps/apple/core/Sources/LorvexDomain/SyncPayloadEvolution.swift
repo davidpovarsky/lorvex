@@ -39,6 +39,7 @@ public enum SyncPayloadEvolution {
   public static let fieldIntroductions: [SyncPayloadFieldIntroduction] = [
     .init(entityType: .task, fieldName: "rich_content", introducedIn: 5),
     .init(entityType: .taskReminder, fieldName: "rich_content", introducedIn: 5),
+    SyncPayloadFieldIntroduction(entityType: .task, fieldName: "recurrence_release_versions", introducedIn: 6)
   ]
 
   /// Whether this runtime knows any field on `entityType` that the incoming

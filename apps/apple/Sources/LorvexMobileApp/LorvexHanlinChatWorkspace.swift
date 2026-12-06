@@ -30,8 +30,8 @@ struct LorvexHanlinChatWorkspace: View {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 14) {
                             if assistant.messages.isEmpty {
-                                ContentUnavailableView("Your tasks, with AI", systemImage: "sparkles",
-                                    description: Text("Ask about your day or manage tasks, lists, calendar and habits."))
+                                MobileEmptyState(icon: "sparkles", title: String(localized: "Your tasks, with AI"),
+                                    message: String(localized: "Ask about your day or manage tasks, lists, calendar and habits."))
                                     .accessibilityIdentifier("hanlin.empty")
                             }
                             ForEach(assistant.messages) { entry in

@@ -5,7 +5,7 @@ import SwiftUI
 /// each pick a day and, for a timed event, a clock time, so an event can run
 /// overnight or across several days. Moving the start keeps the event's
 /// length, and an end time earlier than the start runs the event into the next
-/// day (``CalendarEventTiming``). An end that is not after the start shows a
+/// day (``CalendarEventTiming``). An end before the start shows a
 /// warning under the rows, and the form keeps its save action off until it is
 /// fixed.
 /// A timed event may instead have no end; add/clear controls keep that choice
@@ -23,7 +23,7 @@ struct MobileCalendarEventTimingRows: View {
         bundle: MobileL10n.bundle), isOn: $timing.allDay
     )
     .accessibilityIdentifier("\(idPrefix).allDay")
-    DatePicker(
+    MobileDateTimeField(
       String(
         localized: "calendar.field.start", defaultValue: "Start", table: "Localizable",
         bundle: MobileL10n.bundle),
@@ -34,13 +34,9 @@ struct MobileCalendarEventTimingRows: View {
     )
     .environment(\.timeZone, timing.calendar.timeZone)
     .accessibilityIdentifier("\(idPrefix).start")
-    // End takes any day, as Apple Calendar's does: an end before the start is
-    // reported by the warning row. A lower bound would also make the date-only
-    // compact picker show its day in the short numeric style ("10/4/26") beside
-    // Start's "Oct 2, 2026".
     if timing.allDay || timing.hasEndTime {
       HStack(spacing: LorvexDesign.Spacing.xs) {
-        DatePicker(
+        MobileDateTimeField(
           String(
             localized: "calendar.field.end", defaultValue: "End", table: "Localizable",
             bundle: MobileL10n.bundle),
@@ -90,7 +86,7 @@ struct MobileCalendarEventTimingRows: View {
       Label(
         String(
           localized: "calendar.event.end_after_start.help",
-          defaultValue: "The end time must be after the start time", table: "Localizable",
+          defaultValue: "The end time can’t be before the start time", table: "Localizable",
           bundle: MobileL10n.bundle),
         systemImage: "exclamationmark.triangle"
       )

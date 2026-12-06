@@ -61,23 +61,13 @@ extension SettingsView {
   private var cloudSyncPausedDetail: String {
     switch store.cloudSyncPauseReason {
     case .userDeletedZone:
-      // The retry hint covers the crash window between the durable local pause
-      // and the remote deletion barrier: in that state no resume affordance can
-      // engage, and re-running the (idempotent) deletion is the recovery path.
       return String(
         localized: "settings.cloud_sync.paused.user_deleted_zone",
         defaultValue:
           "Lorvex data was deleted from iCloud. Sync stays paused so this Mac doesn’t re-upload it without your consent.",
         table: "Localizable",
         bundle: LorvexL10n.bundle
-      ) + " "
-        + String(
-          localized: "settings.cloud_sync.paused.user_deleted_zone.retry_hint",
-          defaultValue:
-            "If the deletion was interrupted before it finished, run Delete iCloud Data again to complete it safely.",
-          table: "Localizable",
-          bundle: LorvexL10n.bundle
-        )
+      )
     case .accountChanged:
       return String(
         localized: "settings.cloud_sync.paused.account_changed",
@@ -126,12 +116,24 @@ extension SettingsView {
   private func cloudSyncOverviewRows(_ report: CloudSyncStatusReport) -> [SettingsCloudSyncOverviewRow] {
     let accountUnchecked =
       report.mode == .off && report.accountAvailability == .couldNotDetermine
+    let queue = store.runtimeDiagnostics?.sync
+    let activity = report.activity(for: queue)
+    let activityLabel: String? = switch activity {
+    case .waiting:
+      String(localized: "settings.sync.status.waiting", defaultValue: "Waiting to sync", table: "Localizable", bundle: LorvexL10n.bundle)
+    case .checking:
+      String(localized: "settings.sync.status.checking", defaultValue: "Checking…", table: "Localizable", bundle: LorvexL10n.bundle)
+    case .syncing:
+      String(localized: "settings.sync.status.syncing", defaultValue: "Syncing…", table: "Localizable", bundle: LorvexL10n.bundle)
+    case .upToDate, .disabled:
+      nil
+    }
     var rows = [
       SettingsCloudSyncOverviewRow(
         id: "mode",
         title: CloudSyncMode.localizedSettingsStatusTitle,
         value: report.mode.localizedSettingsTitle,
-        detail: report.localizedSettingsSummary,
+        detail: activityLabel ?? report.localizedSettingsSummary,
         systemImage: report.isOperational ? "icloud.fill" : "icloud.slash",
         level: report.isOperational ? .success : .neutral
       ),
@@ -156,27 +158,29 @@ extension SettingsView {
       SettingsCloudSyncOverviewRow(
         id: "pending",
         title: String(localized: "settings.cloud_sync.pending_changes", defaultValue: "Pending Changes", table: "Localizable", bundle: LorvexL10n.bundle),
-        value: report.pendingCount.formatted(),
+        value: queue == nil ? "—" : report.pendingCount.formatted(),
         detail: cloudSyncPendingDetail(report),
         systemImage: "tray.and.arrow.up",
         level: cloudSyncPushError(report) == nil ? .neutral : .warning
       ),
     ]
 
-    if let lastAt = report.lastPullAt {
+    if report.lastPullAt != nil || report.lastPullError != nil {
       rows.append(
         SettingsCloudSyncOverviewRow(
           id: "last-sync",
           title: String(localized: "settings.cloud_sync.last_sync", defaultValue: "Last Sync", table: "Localizable", bundle: LorvexL10n.bundle),
-          value: cloudSyncRelativeDateString(for: lastAt),
-          detail: report.lastPullError ?? String(
+          value: report.lastPullAt.map { cloudSyncRelativeDateString(for: $0) } ?? String(
+            localized: "settings.diagnostics.status.failed", defaultValue: "Failed",
+            table: "Localizable", bundle: LorvexL10n.bundle),
+          detail: report.lastPullError ?? activityLabel ?? String(
             localized: "settings.cloud_sync.complete",
             defaultValue: "Complete",
             table: "Localizable",
             bundle: LorvexL10n.bundle
           ),
           systemImage: report.lastPullError == nil ? "arrow.triangle.2.circlepath" : "exclamationmark.triangle.fill",
-          level: report.lastPullError == nil ? .success : .warning
+          level: report.lastPullError != nil ? .warning : (activity == .upToDate ? .success : .neutral)
         )
       )
     }

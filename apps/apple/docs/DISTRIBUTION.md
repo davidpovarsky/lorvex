@@ -28,10 +28,10 @@ WidgetKit, App Intents, EventKit, and CloudKit/iCloud.
 
 | Platform | App target | Extensions embedded | Build system | Archive script |
 |---|---|---|---|---|
-| macOS 26+ direct distribution | `LorvexApple` | `LorvexWidgets.appex` | SwiftPM → Developer ID + notarized DMG | `package_dmg.sh` |
-| macOS 26+ local/CI | `LorvexApple` | `LorvexWidgets.appex` | SwiftPM → ad-hoc app/ZIP | `package_local.sh` / `archive_local.sh` |
-| macOS 26+ Mac App Store | `LorvexApple` | `LorvexWidgets.appex` | SwiftPM → App Store signed package | `archive_mas.sh` |
-| iOS/iPadOS 26+ | `LorvexMobileApp` | `LorvexWidgets.appex`, `LorvexFocusFilterExtension.appex` | XcodeGen → xcodebuild | `archive_ios.sh` |
+| macOS 15+ direct distribution | `LorvexApple` | `LorvexWidgets.appex` | SwiftPM → Developer ID + notarized DMG | `package_dmg.sh` |
+| macOS 15+ local/CI | `LorvexApple` | `LorvexWidgets.appex` | SwiftPM → ad-hoc app/ZIP | `package_local.sh` / `archive_local.sh` |
+| macOS 15+ Mac App Store | `LorvexApple` | `LorvexWidgets.appex` | SwiftPM → App Store signed package | `archive_mas.sh` |
+| iOS/iPadOS 18+ | `LorvexMobileApp` | `LorvexWidgets.appex`, `LorvexFocusFilterExtension.appex` | XcodeGen → xcodebuild | `archive_ios.sh` |
 | watchOS 26+ | `LorvexWatchApp` | `LorvexWatchComplication.appex` | XcodeGen → xcodebuild | `archive_ios.sh --scheme LorvexWatchApp` |
 
 ---
@@ -45,45 +45,46 @@ The output is
 `dist/Lorvex-macOS-<version>+<build>-arm64.dmg` plus a sibling `.sha256` and
 `dist/release-evidence/<artifact>/release-evidence.json`.
 
-Before running it, arm the schema freeze and create a notarytool keychain
-profile. The app, MCP helper and widget need three explicit **Developer ID**
+Before running it, arm the schema freeze and load the App Store Connect
+team API key (`ASC_KEY_PATH`, `ASC_KEY_ID`, and `ASC_ISSUER_ID`). An explicitly
+set `NOTARY_KEYCHAIN_PROFILE` takes precedence. The app, MCP helper and
+widget need three explicit **Developer ID**
 macOS provisioning profiles for their own bundle IDs; the app profile must
 authorize the production CloudKit container and push environment, and all
 three must authorize `group.com.lorvex.apple`.
 
 ```bash
-xcrun notarytool store-credentials LorvexNotary \
-  --key "$ASC_KEY_PATH" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID"
+set -a
+source ../../secrets/apple-developer.env
+set +a
+unset NOTARY_KEYCHAIN_PROFILE
 
-export APPLE_TEAM_ID="ABCDE12345"
 export CODE_SIGN_IDENTITY="Developer ID Application: Team Name (ABCDE12345)"
-export NOTARY_KEYCHAIN_PROFILE="LorvexNotary"
 export DEVELOPER_ID_APP_PROVISIONING_PROFILE="$PWD/secrets/profiles/LorvexApple.devid.provisionprofile"
 export DEVELOPER_ID_MCP_HOST_PROVISIONING_PROFILE="$PWD/secrets/profiles/LorvexMCPHost.devid.provisionprofile"
 export DEVELOPER_ID_WIDGET_PROVISIONING_PROFILE="$PWD/secrets/profiles/LorvexWidgets.devid.provisionprofile"
-export LORVEX_ALLOW_DESTRUCTIVE_APP_GROUP_RESET=1
-./script/package_dmg.sh
+./script/package_dmg.sh --skip-runtime-verification
 ```
 
-On a Mac that holds real Lorvex data, pass `--skip-runtime-verification` and
-leave `LORVEX_ALLOW_DESTRUCTIVE_APP_GROUP_RESET` unset. The command then stops
-after the read-only verification of the mounted final DMG: the DMG is signed,
-notarized, stapled, and statically verified as below, but nothing is
-installed, launched, quiesced, or reset. It writes the `.sha256` and
-`runtime-verification-skipped.txt` in place of `release-evidence.json`.
+When several Developer ID certificates share a subject name, pass the SHA-1
+fingerprint of the identity authorized by the profiles. The
+`security find-identity -v -p codesigning` command lists the local identities.
 
-The final verification installs the app at `/Applications/Lorvex.app`. The
-calling user must be able to write `/Applications`; the script is intentionally
-noninteractive and never invokes `sudo`. A release-only machine may instead set
-`LORVEX_PRODUCTION_INSTALL_PATH` to another existing, writable, absolute path
-whose last component is `Lorvex.app`. The existing app at that path is deleted,
-not backed up or restored. A version/build output is immutable: if its exact DMG,
-checksum, or release-evidence path already exists, packaging refuses to overwrite
-it and the build number must advance. Before starting, move previously retained
-`dist/Lorvex-macOS-*.dmg` releases out of `dist/`: any differently named Lorvex
-DMG also makes the production command fail so an old unsigned image cannot be
-mistaken for the new output. A failed attempt that has already reserved its
-evidence path likewise consumes that build number.
+The sample command stops after read-only verification of the mounted DMG. It
+signs, notarizes, and staples the DMG and writes its `.sha256` and
+`runtime-verification-skipped.txt`. The published image can then be exercised
+on the disposable Sequoia runner.
+
+Run the script without `--skip-runtime-verification` only on a disposable
+release machine with `LORVEX_ALLOW_DESTRUCTIVE_APP_GROUP_RESET=1`. That path
+erases the app group and installs the app at `/Applications/Lorvex.app`. The
+calling user needs write access to `/Applications`. A release-only machine may
+set `LORVEX_PRODUCTION_INSTALL_PATH` to another existing, writable, absolute
+path whose last component is `Lorvex.app`. The runtime check deletes any app
+already at that path. Keep signed DMGs and checksums immutable. Before
+packaging, archive earlier DMGs out of `dist/`. To retry a failure that stopped
+before signing the app or creating a DMG, archive the incomplete evidence
+directory with its logs.
 
 The command enforces all of the following before reporting success:
 
@@ -376,6 +377,10 @@ build.
    exports reject wildcard/development profiles, and each profile must authorize
    the restricted capabilities in that bundle's signed entitlements. This keeps
    the Focus Filter's App Group grant independent from the Widget profile.
+   The archive and exported IPA also check that each bundled library resolves
+   and that its required direct imports have matching exports in the same
+   architecture. This catches a mismatched copy of a framework even when its
+   file is present and the bundle is correctly signed.
 
 ### Export methods
 

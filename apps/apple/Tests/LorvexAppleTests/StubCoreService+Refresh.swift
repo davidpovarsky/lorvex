@@ -105,6 +105,13 @@ extension StubCoreService {
       requiresScheduledDate: requiresScheduledDate, limit: limit, offset: offset)
   }
 
+  func searchActionableTasks(
+    query: String, listID: String?, priority: Int?, deferred: Bool, limit: Int, offset: Int
+  ) async throws -> TaskSearchResult {
+    try await preview.searchActionableTasks(
+      query: query, listID: listID, priority: priority, deferred: deferred, limit: limit, offset: offset)
+  }
+
   func listTasks(query: TaskListQueryRequest) async throws -> TaskPageResult {
     listTasksCallCount += 1
     if let listTasksError { throw listTasksError }
@@ -132,9 +139,9 @@ extension StubCoreService {
     scheduledTasksCallCount += 1
     return try await preview.getScheduledTasks(from: from, to: to, limit: limit)
   }
-  func loadAgendaTasks(on day: String) async throws -> [LorvexTask] {
+  func loadAgendaTasks(from first: String, to last: String) async throws -> [LorvexTask] {
     scheduledTasksCallCount += 1
-    return try await preview.loadAgendaTasks(on: day)
+    return try await preview.loadAgendaTasks(from: first, to: last)
   }
   func getHiddenScheduledTasks(limit: Int, offset: Int) async throws -> TaskPageResult {
     try await preview.getHiddenScheduledTasks(limit: limit, offset: offset)

@@ -13,6 +13,9 @@ struct ContentView: View {
   var body: some View {
     NavigationSplitView(columnVisibility: $layout.columnVisibility) {
       SidebarView(store: store)
+        // Measured inside the column-width modifier, which the split view
+        // reads only as the column's outermost modifier.
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { layout.sidebarWidth = $0 }
         .navigationSplitViewColumnWidth(
           min: SidebarMetrics.columnMinWidth,
           ideal: SidebarMetrics.columnIdealWidth,
@@ -26,6 +29,8 @@ struct ContentView: View {
       // shows by default.
       WorkspaceView(store: store)
         .environment(settings)
+        // Today reads the width right of the sidebar from the layout.
+        .environment(layout)
         // Mounted here rather than in the inspector, so an edit sheet or a
         // delete confirmation outlives the inspector closing under it.
         .calendarEventActions(todayEventActions, store: store)
@@ -39,8 +44,9 @@ struct ContentView: View {
             } else if let event = store.todayInspectorEvent {
               CalendarEventInspector(
                 event: event,
-                edit: { todayEventActions.beginEditing(event, store: store) },
-                requestDelete: { todayEventActions.requestDelete(event) },
+                actions: .manage(
+                  edit: { todayEventActions.beginEditing(event, store: store) },
+                  requestDelete: { todayEventActions.requestDelete(event) }),
                 close: { store.clearSelectedCalendarEvent() },
                 resolveSource: { await store.calendarEventSource(for: $0) },
                 fixedWidth: nil,
@@ -56,6 +62,7 @@ struct ContentView: View {
         }
     }
     .navigationSplitViewStyle(.balanced)
+    .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { layout.windowWidth = $0 }
     .lorvexWorkspaceSearchField(store: store, selection: store.selection)
     // Escape collapses the open task/habit inspector, matching its ✕ and the
     // re-click-to-close gesture. A focused text field consumes Escape first
@@ -73,7 +80,7 @@ struct ContentView: View {
     // changes and reports the screen's width to the layout.
     .background(WindowMinWidthEnforcer(store: store, layout: layout))
     .onChange(of: store.isMainInspectorOpen) { _, isOpen in
-      lorvexAnimated(.snappy) { layout.inspectorDidChange(isOpen: isOpen) }
+      lorvexAnimated(LorvexDesign.Motion.standard) { layout.inspectorDidChange(isOpen: isOpen) }
     }
     .onChange(of: layout.columnVisibility) {
       if layout.sidebarVisibilityDidChange(inspectorOpen: store.isMainInspectorOpen) {
@@ -139,7 +146,7 @@ struct ContentView: View {
       store.toastMessage = nil
     }
     .lorvexMilestoneCelebration(store.milestoneCelebration) {
-      lorvexAnimated(.spring(response: 0.4, dampingFraction: 0.82)) {
+      lorvexAnimated(LorvexDesign.Motion.standard) {
         store.milestoneCelebration = nil
       }
     }

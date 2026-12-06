@@ -46,6 +46,9 @@ extension LorvexWatchStore {
         throw LorvexCoreError.validation(
           field: "logical_day", message: "The watch snapshot has no valid logical day.")
       }
+      let calendar = WidgetSnapshotFreshnessPolicy().logicalCalendar(for: snapshot, fallback: .autoupdatingCurrent)
+      snapshotDayInterval = calendar.dateInterval(of: .day, for: refreshDate)
+      replicaGeneratedAt = WidgetSnapshotOrdering.parse(snapshot.generatedAt)
       logicalDay = snapshotDay
       timezone = snapshot.timezone
       self.tasks = tasks
@@ -59,8 +62,10 @@ extension LorvexWatchStore {
       habits = snapshot.habits
       completedTodayCount = snapshot.stats.completedTodayCount
       snapshotStatusText = Self.snapshotStatusLabel(snapshot, now: refreshDate)
-      staleAgeLabel = WidgetSnapshotFreshnessPolicy().classify(snapshot: snapshot, now: refreshDate)
-        .staleAgeLabel()
+      let freshnessPolicy = WidgetSnapshotFreshnessPolicy(warningAfterSeconds: Self.replicaRefreshAgeSeconds)
+      staleAgeLabel = freshnessPolicy.classify(snapshot: snapshot, now: refreshDate)
+        .staleAgeLabel(policy: freshnessPolicy)
+      reapplyPendingCommands(over: snapshot)
     case .fallback(let fallback):
       self.tasks = []
       moreCount = 0
@@ -107,7 +112,7 @@ extension LorvexWatchStore {
       return String(
         localized: "watch.status.open_to_sync", defaultValue: "Open Lorvex to sync",
         table: "Localizable", bundle: WatchL10n.bundle)
-    case .unreadableFile:
+    case .accessDenied, .unreadableFile:
       return String(
         localized: "watch.status.unreadable", defaultValue: "Snapshot unreadable",
         table: "Localizable", bundle: WatchL10n.bundle)

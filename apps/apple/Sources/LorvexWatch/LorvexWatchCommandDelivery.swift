@@ -25,12 +25,6 @@ actor LorvexWatchCommandDelivery {
   private var drainRequested = false
   private var drainWaiters: [CheckedContinuation<Void, Never>] = []
   private var scheduledRetry: Task<Void, Never>?
-  /// Replies without a valid ACK per command, since launch. The phone answers
-  /// that way only to a command it cannot read, which no retry will change.
-  private var unreadableReplies: [String: Int] = [:]
-  /// Unreadable replies after which the head command is rejected locally, so
-  /// it stops holding every later command back.
-  static let maximumUnreadableReplies = 3
 
   init(
     journal: LorvexWatchCommandJournal,
@@ -61,14 +55,32 @@ actor LorvexWatchCommandDelivery {
   /// deliberately a separate trigger so the store can apply optimistic UI at
   /// this exact durability boundary rather than waiting for the phone.
   @discardableResult
-  func enqueue(_ mutation: LorvexWatchMutation) async throws -> LorvexWatchJournalCommand {
-    let workspaceInstanceID = try await replicaStore.currentWorkspaceInstanceID()
+  func enqueue(
+    _ mutation: LorvexWatchMutation, allowUndo: Bool = false
+  ) async throws -> LorvexWatchJournalCommand {
+    let workspaceInstanceID = try await replicaStore.currentSnapshot().workspaceInstanceID.lowercased()
+    let createdAt = now()
+    let deliverAfter: Date?
+    switch mutation {
+    case .completeTask, .completeHabit:
+      deliverAfter = allowUndo ? createdAt.addingTimeInterval(5) : nil
+    default:
+      deliverAfter = nil
+    }
     let command = try await journal.enqueue(
       mutation: mutation,
       workspaceInstanceID: workspaceInstanceID,
-      createdAt: LorvexDateFormatters.iso8601Fractional.string(from: now()))
+      createdAt: LorvexDateFormatters.iso8601Fractional.string(from: createdAt),
+      deliverAfter: deliverAfter)
     await publishStatus()
     return command
+  }
+
+  func undoCompletion(id: String) async throws -> Bool {
+    guard try await journal.undoCompletion(commandID: id, now: now()) else { return false }
+    await publishStatus()
+    Task { await drain() }
+    return true
   }
 
   func dismissRejectedCommand(id: String) async {
@@ -170,11 +182,12 @@ actor LorvexWatchCommandDelivery {
     while true {
       let workspaceInstanceID: String
       do {
-        workspaceInstanceID = try await replicaStore.currentWorkspaceInstanceID()
-        let workspaceChanged = try await journal.rejectCommandsOutsideWorkspace(
+        let snapshot = try await replicaStore.currentSnapshot()
+        workspaceInstanceID = snapshot.workspaceInstanceID.lowercased()
+        let journalChanged = try await journal.reconcileReplica(
           workspaceInstanceID,
-          code: LorvexWatchDeliveryRejectionText.workspaceReplacedCode)
-        if workspaceChanged { await publishStatus() }
+          terminalSequences: snapshot.watchTerminalSequences)
+        if journalChanged { await publishStatus() }
       } catch {
         return
       }
@@ -223,11 +236,7 @@ actor LorvexWatchCommandDelivery {
         do {
           try await journal.markAttemptStarted(commandID: entry.command.id)
           let reply = try await channel.sendDirect(commandData)
-          guard let acknowledgement = try? LorvexWatchCommandAck.decodeWireData(reply) else {
-            if await recordUnreadableReply(entry: entry) { continue }
-            return
-          }
-          unreadableReplies[entry.command.id] = nil
+          let acknowledgement = try LorvexWatchCommandAck.decodeWireData(reply)
           let wireCommand = try entry.command.wireCommand()
           guard acknowledgement.matches(wireCommand) else {
             throw LorvexWatchCommandJournalError.acknowledgementMismatch
@@ -249,29 +258,6 @@ actor LorvexWatchCommandDelivery {
           return
         }
       }
-    }
-  }
-
-  /// Counts a reply that carried no valid ACK. Returns true once the command
-  /// has been rejected locally and delivery can move to the next one; until
-  /// then the command retries like any transport failure.
-  private func recordUnreadableReply(entry: LorvexWatchJournalEntry) async -> Bool {
-    let count = unreadableReplies[entry.command.id, default: 0] + 1
-    guard count >= Self.maximumUnreadableReplies else {
-      unreadableReplies[entry.command.id] = count
-      await recordTransportFailure(entry: entry)
-      return false
-    }
-    unreadableReplies[entry.command.id] = nil
-    do {
-      try await journal.rejectPendingHead(
-        commandID: entry.command.id,
-        code: LorvexWatchDeliveryRejectionText.unreadableCode)
-      await publishStatus()
-      return true
-    } catch {
-      await recordTransportFailure(entry: entry)
-      return false
     }
   }
 

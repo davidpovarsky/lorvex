@@ -12,6 +12,7 @@ struct SetupWizardSheet: View {
   let settings: AppSettingsStore
   let onDismiss: () -> Void
 
+  @Environment(\.openSettings) private var openSettings
   @State private var wizardState: SetupWizardState
 
   /// `wizardState` is the wizard's model, a fresh one by default; a caller
@@ -31,13 +32,13 @@ struct SetupWizardSheet: View {
   var body: some View {
     VStack(spacing: 0) {
       if wizardState.currentStep != .welcome {
-        stepIndicator.padding(.top, 20)
+        stepIndicator.padding(.top, LorvexDesign.Spacing.l)
       }
 
       currentStepView
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .transition(.opacity)
-        .reduceMotionAnimation(.easeInOut, value: wizardState.currentStep)
+        .reduceMotionAnimation(LorvexDesign.Motion.page, value: wizardState.currentStep)
     }
     .frame(width: 540, height: wizardState.currentStep == .welcome ? 340 : 480)
   }
@@ -49,13 +50,13 @@ struct SetupWizardSheet: View {
       ScrollView {
         LorvexTodayTaskForm(welcome: .init(
           context: TodayCalmCopy.dateLine(logicalDay: store.logicalTodayDateString),
-          sync: advance, skip: finish)
+          assistant: (Self.connectAssistantTitle, connectAssistant), sync: advance, skip: finish)
         ) { title in
           try await store.addTaskForToday(title)
           store.selection = .today
           finish()
         }
-        .padding(32)
+        .padding(LorvexDesign.Spacing.xl)
         .frame(maxWidth: 484)
       }
     case .cloudSync:
@@ -63,19 +64,30 @@ struct SetupWizardSheet: View {
     case .permissions:
       PermissionsStep(store: store, settings: settings, wizardState: wizardState, onNext: advance)
     case .done:
-      DoneStep(store: store, settings: settings, wizardState: wizardState, onDone: onDismiss)
+      DoneStep(onConnectAssistant: connectAssistant, onDone: finish)
     }
   }
 
   private var stepIndicator: some View {
-    HStack(spacing: 8) {
+    HStack(spacing: LorvexDesign.Spacing.s) {
       ForEach(SetupWizardStep.allCases, id: \.self) { step in
         Circle()
           .fill(step.rawValue <= wizardState.currentStep.rawValue ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.secondary.opacity(0.3)))
           .frame(width: 8, height: 8)
-          .reduceMotionAnimation(.easeInOut, value: wizardState.currentStep)
+          .reduceMotionAnimation(LorvexDesign.Motion.page, value: wizardState.currentStep)
       }
     }
+  }
+
+  static var connectAssistantTitle: String {
+    String(localized: "setup.done.connect_assistant", defaultValue: "Connect an Assistant…",
+      table: "Localizable", bundle: LorvexL10n.bundle)
+  }
+
+  private func connectAssistant() {
+    store.requestedSettingsCategory = .mcpHost
+    finish()
+    openSettings()
   }
 
   private func finish() {
@@ -84,6 +96,6 @@ struct SetupWizardSheet: View {
   }
 
   private func advance() {
-    lorvexAnimated(.default) { wizardState.advance() }
+    lorvexAnimated(LorvexDesign.Motion.page) { wizardState.advance() }
   }
 }

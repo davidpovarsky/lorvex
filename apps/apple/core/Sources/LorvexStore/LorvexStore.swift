@@ -159,30 +159,72 @@ public final class LorvexStore: @unchecked Sendable {
   /// already recreated a healthy file in the window is found healthy and never
   /// moved. A non-recoverable fault (checksum mismatch, downgrade, a
   /// transient/environmental error) re-throws regardless of this flag.
+  /// `checkAvailability` lets a suspending host refuse a new connection or
+  /// schema work before the connection can observe its suspend notifications.
+  /// An interrupted quarantine also requires an exclusive open. Pass
+  /// `resumeInterruptedQuarantine: true` for the exclusive re-check, which
+  /// can finish a previous quarantine without starting a new one.
+  /// `persistRecovery` commits the host's notice to the replacement before
+  /// the journaled quarantine is considered complete.
   public static func open(
     at url: URL, schemaSQL: String, schemaChecksum: String? = nil,
     migrations: [SchemaMigration] = [], managed: Bool = false,
-    onFaultQuarantine: Bool = true
+    onFaultQuarantine: Bool = true, resumeInterruptedQuarantine: Bool = false,
+    persistRecovery: ((DatabaseRecovery, LorvexStore) throws -> Void)? = nil,
+    checkAvailability: (() throws -> Void)? = nil
   ) throws
     -> LorvexStore
   {
+    try checkAvailability?()
+    let fm = FileManager.default
+    let interrupted = try DatabaseQuarantine.pending(at: url)
+    var recovery = interrupted?.recovery
+    if let interrupted {
+      guard onFaultQuarantine || resumeInterruptedQuarantine else {
+        throw DatabaseQuarantine.Interrupted()
+      }
+      if !fm.fileExists(atPath: url.path) {
+        // If the main file moved before the interruption, finish moving its
+        // sidecars before SQLite can open a replacement at the active path.
+        try DatabaseQuarantine.moveSidecars(from: url, to: interrupted.latestArchive)
+      }
+    }
+    let store: LorvexStore
     do {
-      return try openOnce(
+      store = try openOnce(
         at: url, schemaSQL: schemaSQL, schemaChecksum: schemaChecksum, migrations: migrations,
-        managed: managed)
+        managed: managed, checkAvailability: checkAvailability)
     } catch {
       guard onFaultQuarantine,
         shouldQuarantineAndRecreate(error),
-        FileManager.default.fileExists(atPath: url.path)
+        fm.fileExists(atPath: url.path)
       else { throw error }
+      try checkAvailability?()
       let reason = describe(error)
-      let backupURL = try quarantineDatabaseFile(at: url)
-      let store = try openOnce(
+      recovery = try DatabaseQuarantine.moveDatabase(
+        at: url, reason: reason, previousRecovery: recovery, checkAvailability: checkAvailability)
+      store = try openOnce(
         at: url, schemaSQL: schemaSQL, schemaChecksum: schemaChecksum, migrations: migrations,
-        managed: managed)
-      store.recovery = DatabaseRecovery(backupURL: backupURL, reason: reason)
-      return store
+        managed: managed, checkAvailability: checkAvailability)
     }
+    if let recovery {
+      // Publish the existing database-backed notice before deleting the
+      // marker. Until both succeed no caller can acknowledge the notice.
+      try checkAvailability?()
+      do {
+        try persistRecovery?(recovery, store)
+      } catch {
+        throw DatabaseQuarantine.NoticeWriteFailed(underlying: error)
+      }
+      try DatabaseQuarantine.clearMarker(for: url)
+      store.recovery = recovery
+    }
+    return store
+  }
+
+  /// Local state for an interrupted quarantine, included in a factory reset.
+  public static func quarantineMarkerURL(forDatabase url: URL) -> URL {
+    DatabaseQuarantine.markerURL(for: url)
   }
 
   /// Single open attempt: create the queue and apply the schema, with no
@@ -195,7 +237,7 @@ public final class LorvexStore: @unchecked Sendable {
   /// dev-injected stores, which carry no managed self-heal contract.
   private static func openOnce(
     at url: URL, schemaSQL: String, schemaChecksum: String?, migrations: [SchemaMigration],
-    managed: Bool
+    managed: Bool, checkAvailability: (() throws -> Void)?
   ) throws
     -> LorvexStore
   {
@@ -219,7 +261,11 @@ public final class LorvexStore: @unchecked Sendable {
     // never post the notification are unaffected.
     config.observesSuspensionNotifications = true
     registerSearchFunctions(in: &config)
+    try checkAvailability?()
     let queue = try DatabaseQueue(path: url.path, configuration: config)
+    // DatabaseQueue registers its observers at the end of initialization. If
+    // suspension was posted during that window, the new queue missed it.
+    try checkAvailability?()
     try applySchema(
       queue, sql: schemaSQL, schemaChecksum: schemaChecksum, migrations: migrations,
       managed: managed)
@@ -501,7 +547,7 @@ public final class LorvexStore: @unchecked Sendable {
   /// the file-still-present check the in-process quarantine additionally makes
   /// stays inside `open`.
   public static func isQuarantineRecoverable(_ error: Error) -> Bool {
-    shouldQuarantineAndRecreate(error)
+    error is DatabaseQuarantine.Interrupted || shouldQuarantineAndRecreate(error)
   }
 
   /// Whether `open` should set the existing file aside and start fresh: a
@@ -568,65 +614,6 @@ public final class LorvexStore: @unchecked Sendable {
     return String(describing: error)
   }
 
-  /// Rename the database file (and its `-wal`/`-shm` sidecars) to a timestamped
-  /// `…​.incompatible-<stamp>.bak` alongside the original, and return the backup
-  /// URL of the main file. The data is preserved, never deleted.
-  private static func quarantineDatabaseFile(at url: URL) throws -> URL {
-    let fm = FileManager.default
-    let backupURL = uniqueQuarantineURL(for: url, fm: fm)
-
-    // Move the main file first; mirror the same suffix onto the sidecars so a
-    // later restore keeps the WAL set together.
-    try moveIfExists(at: url, to: backupURL, fm: fm)
-    for sidecar in ["-wal", "-shm"] {
-      let from = URL(fileURLWithPath: url.path + sidecar)
-      let to = URL(fileURLWithPath: backupURL.path + sidecar)
-      try moveIfExists(at: from, to: to, fm: fm)
-    }
-    return backupURL
-  }
-
-  /// A `…​.incompatible-<stamp>.bak` URL (with its `-wal`/`-shm` sidecar slots)
-  /// that does not yet exist. The stamp carries millisecond resolution, and if a
-  /// backup with the same stamp is already present — two quarantines racing
-  /// within one tick, or a re-quarantine — a `-N` uniquifier is appended so an
-  /// earlier set-aside database is never overwritten (the point of quarantine is
-  /// that the data stays recoverable).
-  private static func uniqueQuarantineURL(for url: URL, fm: FileManager) -> URL {
-    let stamp = recoveryTimestamp()
-    func isFree(_ candidate: URL) -> Bool {
-      !fm.fileExists(atPath: candidate.path)
-        && !fm.fileExists(atPath: candidate.path + "-wal")
-        && !fm.fileExists(atPath: candidate.path + "-shm")
-    }
-    let base = url.appendingPathExtension("incompatible-\(stamp).bak")
-    if isFree(base) { return base }
-    var counter = 2
-    while true {
-      let candidate = url.appendingPathExtension("incompatible-\(stamp)-\(counter).bak")
-      if isFree(candidate) { return candidate }
-      counter += 1
-    }
-  }
-
-  private static func moveIfExists(at from: URL, to: URL, fm: FileManager) throws {
-    guard fm.fileExists(atPath: from.path) else { return }
-    if fm.fileExists(atPath: to.path) {
-      try fm.removeItem(at: to)
-    }
-    try fm.moveItem(at: from, to: to)
-  }
-
-  /// Filesystem-safe `yyyyMMdd-HHmmss-SSS` (millisecond-resolution) stamp for
-  /// quarantine filenames, so two quarantines in the same UTC second do not
-  /// collide on the same `.bak` name.
-  private static func recoveryTimestamp() -> String {
-    let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "en_US_POSIX")
-    formatter.timeZone = TimeZone(identifier: "UTC")
-    formatter.dateFormat = "yyyyMMdd-HHmmss-SSS"
-    return formatter.string(from: Date())
-  }
 }
 
 /// Convenience: dump the realized sqlite_master rows in a stable order for

@@ -10,6 +10,7 @@ extension AppStore {
   /// The durable pause reason rides along so the tab's "Sync Paused" notice is
   /// current whenever the tab is opened.
   func refreshCloudKitAccountAvailability() async {
+    await refreshLoadedSyncQueue()
     await refreshCloudSyncPauseReason()
     guard let cloudSyncController else { return }
     guard cloudSyncMode == .live else {
@@ -19,21 +20,25 @@ extension AppStore {
     cloudKitAccountAvailability = await cloudSyncController.accountAvailability()
   }
 
+  /// A first diagnostics load includes this queue. Subsequent visits and
+  /// engine callbacks only need the narrow read, without paging the log.
+  func refreshLoadedSyncQueue() async {
+    guard runtimeDiagnostics != nil, let status = try? await core.loadSyncStatus() else { return }
+    runtimeDiagnostics?.sync = status
+  }
+
   /// A point-in-time snapshot of Cloud Sync health, derived from sync report
   /// storage and account availability. Suitable for display in Settings.
   var cloudSyncStatusReport: CloudSyncStatusReport {
-    // Push and pull complete in one cycle, so both timestamps track the same
-    // last-successful-cycle moment; the pull error doubles as the cycle error.
-    let cycleAt = lastCloudSyncCycleReport == nil ? nil : lastCloudSyncRemoteChangeSucceededAt
     return CloudSyncStatusReport(
       mode: cloudSyncMode,
       accountAvailability: cloudKitAccountAvailability,
       pauseReason: cloudSyncPauseReason,
-      lastPushAt: cycleAt,
+      lastPushAt: syncReportsStorage.lastCloudUploadAt,
       lastPushError: nil,
       lastPullAt: lastCloudSyncRemoteChangeSucceededAt,
       lastPullError: lastCloudSyncRemoteChangeErrorMessage,
-      pendingCount: runtimeDiagnostics?.sync.pendingCount ?? 0
+      pendingCount: runtimeDiagnostics?.sync.cloudOutstandingCount ?? 0
     )
   }
 }

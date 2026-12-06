@@ -61,7 +61,9 @@ extension SettingsView {
       SettingsClockFormatRow()
       SettingsTimeZoneRow(store: store)
     } footer: {
-      Text(SettingsTimeZoneRow.caption)
+      if LorvexTimeZoneChoice.preferenceIdentifier(for: store.logicalTimezoneName) != nil {
+        Text(SettingsTimeZoneRow.caption)
+      }
     }
   }
 
@@ -100,7 +102,7 @@ struct AppearanceThumbnailPicker: View {
     HStack(alignment: .top, spacing: LorvexDesign.Spacing.m) {
       ForEach(AppAppearance.allCases) { appearance in
         AppearanceSwatch(appearance: appearance, isSelected: selection == appearance) {
-          lorvexAnimated(.snappy(duration: 0.18)) { selection = appearance }
+          lorvexAnimated(LorvexDesign.Motion.quick) { selection = appearance }
         }
       }
     }
@@ -150,7 +152,7 @@ private struct AppearanceSwatch: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .onHover { inside in lorvexAnimated(.easeOut(duration: 0.14)) { hovering = inside } }
+    .onHover { inside in lorvexAnimated(LorvexDesign.Motion.fade) { hovering = inside } }
     .accessibilityIdentifier("settings.appearance.swatch.\(appearance.rawValue)")
     .accessibilityLabel(appearance.localizedSettingsLabel)
     .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
@@ -175,7 +177,7 @@ private struct AppearancePreviewCanvas: View {
 
   var body: some View {
     VStack(spacing: 0) {
-      HStack(spacing: 3) {
+      HStack(spacing: LorvexDesign.Spacing.xxs) {
         Circle().fill(Color.red.opacity(0.85)).frame(width: 5, height: 5)  // lorvex-design-token: allow
         Circle().fill(Color.yellow.opacity(0.85)).frame(width: 5, height: 5)  // lorvex-design-token: allow
         Circle().fill(Color.green.opacity(0.85)).frame(width: 5, height: 5)  // lorvex-design-token: allow
@@ -185,7 +187,7 @@ private struct AppearancePreviewCanvas: View {
       .frame(height: 14)
       .background(barColor)
 
-      VStack(alignment: .leading, spacing: 4) {
+      VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xs) {
         Capsule().fill(lineColor).frame(width: 34, height: 4)
         Capsule().fill(lineColor.opacity(0.6)).frame(width: 48, height: 4)
         Capsule().fill(lineColor.opacity(0.6)).frame(width: 40, height: 4)

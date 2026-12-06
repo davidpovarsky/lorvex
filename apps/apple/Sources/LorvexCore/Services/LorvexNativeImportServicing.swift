@@ -93,8 +93,8 @@ public enum TaskRecordCreateOutcome: Sendable {
   case failed(reference: String, error: any Error)
 }
 
-/// Exact row-version witness returned by a portable task restore's create
-/// transaction. Deferred dependency/lifecycle/metadata work may proceed only
+/// Exact row-version witness returned when a portable task restore starts or
+/// resumes. Deferred dependency/lifecycle/metadata work may proceed only
 /// while the task still carries this version; any intervening UI, MCP, intent,
 /// or sync edit makes the witness stale instead of letting backup fields win.
 public struct ImportedTaskRecordCreationWitness: Sendable, Equatable {
@@ -207,22 +207,22 @@ public protocol LorvexNativeImportServicing: Sendable {
   /// already-existing dependency ids and commit them with the task. Cancelled /
   /// in-progress state and exact metadata are applied by the caller after this
   /// record transaction. Returns an exact creation witness when the task was
-  /// imported, `nil` when
-  /// a task with the same id already existed or the id is tombstoned (import
-  /// never overwrites or resurrects a task). Throws on any failure, having rolled
-  /// the record back.
+  /// created or the same unfinished restore can resume. An existing task
+  /// without a matching receipt, an edited task or a tombstone returns nil.
+  /// Throws on a write failure, having rolled the record back.
   func importTaskRecordTransactionally(
     _ task: ExportTask, priority: LorvexTask.Priority, dueDate: Date?, plannedDate: Date?,
     availableFrom: Date?, dependenciesToApply: [LorvexTask.ID]
   ) async throws -> ImportedTaskRecordCreationWitness?
 
-  /// Complete a portable task restore only if the row is still exactly the one
-  /// created by ``importTaskRecordTransactionally``. Dependency attachment is a
+  /// Finish the pending parts of a portable task restore if its row still
+  /// matches the local receipt. Dependency attachment is a
   /// dependency-only patch; it never rewrites title/body/schedule fields from a
   /// stale export object. The witness check and every successful deferred step
   /// share one write transaction, so a post-create edit either wins in full or
   /// cannot interleave. Independent step failures are returned for the import
-  /// summary while their savepoints roll back only that step.
+  /// summary while their savepoints roll back only that step. Its receipt
+  /// carries the remaining steps across a retry.
   func finalizeImportedTaskRecordTransactionally(
     _ task: ExportTask,
     creationWitness: ImportedTaskRecordCreationWitness

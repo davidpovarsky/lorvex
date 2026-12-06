@@ -2,62 +2,96 @@ import LorvexCore
 import SwiftUI
 
 /// The macOS week review: the shared calm week page in a readable column. A
-/// day opens in the Day scope through `openDay`; an overdue or pushed task's
-/// circle completes it (⌘Z reopens it) and its title opens it in Tasks with
-/// its inspector; the decision parks the task that keeps getting pushed in
-/// Someday. Under the week's sentence, a bar per day shows how many tasks
+/// day opens in the Day scope through `openDay`. Task details open over the
+/// week, including in a separate Review window. The circle on an overdue or
+/// pushed task completes it, and the decision can park a task in Someday.
+/// Under the week's sentence, a bar per day shows how many tasks
 /// were finished; while the review is of the current week, the page closes on
 /// the seven days ahead.
 struct WeeklyReviewPage: View {
   @Bindable var store: AppStore
   let openDay: (String) -> Void
+  @Environment(\.openWindow) private var openWindow
   @Environment(\.undoManager) private var undoManager
   @State private var weekAhead: [LorvexAgendaDay]?
+  @State private var inspectedTask: ReviewTaskSheet.Selection?
   @State private var shape: LorvexWeekShape?
 
   private typealias Copy = ReviewCalmCopy
 
   var body: some View {
-    ScrollView {
-      Group {
-        if let review = store.weeklyReview {
-          LorvexWeekReviewPage(
-            dateLine: review.windowRangeLabel(),
-            review: review,
-            days: store.weekReviewDigest,
-            words: Self.words(review),
-            openDay: openDay,
-            openTask: { id in
-              Task { await store.openDeepLinkRoute(.task(id)) }
-            },
-            decide: { id in Task { await store.parkReviewTaskInSomeday(id) } },
-            followUp: .init(logicalToday: store.logicalTodayDateString, create: store.createPlannedTask),
-            completion: .init(label: TaskDisplayText.completionToggle(isDone: false)) { id in
-              await store.completeTask(id: id, undoManager: undoManager)
-            },
-            weekAhead: store.isViewingCurrentWeek ? weekAhead.map { ($0, Self.weekAheadWords) } : nil,
-            shape: shape.map { ($0, Self.shapeWords) })
-        } else {
-          LorvexEmptyStatePanel(
-            title: String(localized: "reviews.weekly.empty.title", defaultValue: "No review yet", table: "Localizable", bundle: LorvexL10n.bundle),
-            message: String(localized: "reviews.weekly.empty.message", defaultValue: "The week appears here once Lorvex has task activity to summarize.", table: "Localizable", bundle: LorvexL10n.bundle),
-            systemImage: "chart.bar.doc.horizontal",
-            tint: .secondary,
-            style: .inline)
+    GeometryReader { geometry in
+      ScrollView {
+        Group {
+          if let review = store.weeklyReview {
+            LorvexWeekReviewPage(
+              dateLine: review.windowRangeLabel(),
+              review: review,
+              days: store.weekReviewDigest,
+              words: Self.words(review),
+              availableWidth: geometry.size.width,
+              currentWeekEnding: store.isViewingCurrentWeek ? store.logicalTodayDateString : nil,
+              openDay: openDay,
+              openTask: { id in
+                inspectedTask = .init(id: id, from: store, undoManager: undoManager)
+              },
+              decide: { id in Task { await store.parkReviewTaskInSomeday(id) } },
+              completedExpansion: .init(period: .week(endingOn: store.weeklyReviewAnchor ?? store.logicalTodayDateString),
+                revision: store.taskDataGeneration, core: store.core, onError: store.presentUserFacingError),
+              followUp: .init(logicalToday: store.logicalTodayDateString,
+                history: (store.core, store.taskDataGeneration, store.presentUserFacingError), create: store.createPlannedTask),
+              completion: .init(label: TaskDisplayText.completionToggle(isDone: false)) { id in
+                await store.completeTask(id: id, undoManager: undoManager)
+              },
+              weekAhead: visibleAgenda.map { ($0, Self.weekAheadWords) },
+              eventPreview: eventPreview,
+              shape: shape.flatMap { loaded in
+                guard loaded.days.last?.key == (store.weeklyReviewAnchor ?? store.logicalTodayDateString) else { return nil }
+                return (loaded, Self.shapeWords)
+              })
+          } else {
+            LorvexEmptyStatePanel(
+              title: String(localized: "reviews.weekly.empty.title", defaultValue: "No review yet", table: "Localizable", bundle: LorvexL10n.bundle),
+              message: String(localized: "reviews.weekly.empty.message", defaultValue: "The week appears here once Lorvex has task activity to summarize.", table: "Localizable", bundle: LorvexL10n.bundle),
+              systemImage: "chart.bar.doc.horizontal",
+              tint: .secondary,
+              style: .inline)
+          }
         }
+        .padding(.horizontal, LorvexDesign.Spacing.xl)
+        .padding(.vertical, LorvexDesign.Spacing.l)
+        .frame(maxWidth: .infinity)
       }
-      .padding(.horizontal, LorvexDesign.Spacing.xl)
-      .padding(.vertical, LorvexDesign.Spacing.l)
-      .frame(maxWidth: 680, alignment: .leading)
-      .frame(maxWidth: .infinity)
     }
+    .sheet(item: $inspectedTask, onDismiss: {
+      Task { await store.reloadViewedWeekActivity() }
+    }) { item in ReviewTaskSheet(selection: item) }
     .background(.background)
     .accessibilityIdentifier("reviews.weekly")
     .task(id: store.weekReviewReadKey) {
-      if let loaded = await store.loadWeekShape() { shape = loaded }
-      guard store.isViewingCurrentWeek else { return }
-      if let loaded = await store.loadWeekAheadAgenda() { weekAhead = loaded }
+      if let loaded = await store.loadWeekShape(), !Task.isCancelled { shape = loaded }
     }
+    .task(id: AgendaReadKey(week: store.weekReviewReadKey, calendar: store.calendarTimelineLoadToken)) {
+      guard store.isViewingCurrentWeek else { return }
+      if let loaded = await store.loadWeekAheadAgenda(), !Task.isCancelled { weekAhead = loaded }
+    }
+  }
+
+  private var visibleAgenda: [LorvexAgendaDay]? {
+    guard store.isViewingCurrentWeek else { return nil }
+    return weekAhead?.map { $0.groupingDuplicates(store.calendarDuplicateGrouping) }
+  }
+
+  private func eventPreview(_ event: CalendarTimelineEvent, on day: String) -> AnyView {
+    AnyView(ReviewCalendarEventPreview(event: event, resolveSource: store.calendarEventSource(for:)) { copy in
+      store.showEventInCalendar(copy, onDayKey: day)
+      openWindow(.main)
+    })
+  }
+
+  private struct AgendaReadKey: Equatable {
+    let week: WeekReviewReadKey
+    let calendar: Int
   }
 
   static var shapeWords: LorvexWeekShapeStrip.Words {
@@ -87,6 +121,6 @@ struct WeeklyReviewPage: View {
       pushedCount: Copy.pushedCount,
       moreLine: Copy.moreCount,
       somedayLine: Copy.someday(review.someday),
-      decision: decision)
+      decision: decision, feelingWord: Copy.feelWord, energyWord: Copy.energyWord)
   }
 }

@@ -494,20 +494,29 @@ struct WidgetSnapshotEngineTests {
     // The old projection loads revision 0 (no Focus filter), then pauses inside
     // projection. While paused, the system Focus transition atomically mints
     // revision 1 and a second publisher commits that state for the same
-    // database revision. Both gates wait up to five minutes: in a full run the
-    // test's tasks queue behind thousands of others, and a gate that expired
-    // early would let the old projection finish unpaused and hide the race.
+    // database revision. Both gates wait up to thirty minutes: in a full run
+    // the test's tasks queue behind thousands of others (about ten minutes on a
+    // three-core hosted runner), and a gate that expired early would let the
+    // old projection finish unpaused and hide the race. The projector is
+    // synchronous, so the paused projection blocks its thread: the old publish
+    // runs on a serial queue of its own rather than the cooperative pool, which
+    // the test body needs to reach the release. The body waits for the pause
+    // without blocking a thread.
     let oldProjectionPaused = EngineGate()
     let releaseOldProjection = EngineGate()
     let oldPublisher = WidgetSnapshotPublisher(
       destination: .init(snapshotURL: url, focusFilterStore: store, reload: {}),
       projector: WidgetSnapshotProjector(now: {
         oldProjectionPaused.signal()
-        _ = releaseOldProjection.wait(timeout: 300)
+        _ = releaseOldProjection.wait(timeout: 1800)
         return Date(timeIntervalSince1970: 1_779_465_600)
       }))
-    let oldTask = Task { try await oldPublisher.publish(source: source) }
-    #expect(oldProjectionPaused.wait(timeout: 300))
+    let oldTask = Task(executorPreference: SerialQueueTaskExecutor()) {
+      try await oldPublisher.publish(source: source)
+    }
+    var released = false
+    defer { if !released { releaseOldProjection.signal() } }
+    #expect(await oldProjectionPaused.waitWithoutBlocking(timeout: 1800))
 
     let active = try await store.save(FocusFilterConfiguration(listIDs: ["list-work"]))
     #expect(active.revision == 1)
@@ -521,6 +530,7 @@ struct WidgetSnapshotEngineTests {
     #expect(fresh.tasks.map(\.id) == ["work"])
 
     releaseOldProjection.signal()
+    released = true
     let oldCallWinner = try await oldTask.value
     #expect(oldCallWinner == fresh)
     guard case .snapshot(let diskWinner) = WidgetSnapshotLoader().loadSnapshot(at: url) else {
@@ -556,9 +566,10 @@ final class EngineLockedBox<Value>: @unchecked Sendable {
   }
 }
 
-/// Synchronous test gate wrapped behind a Sendable type so Swift 6 async tests
-/// do not call `DispatchSemaphore.wait` (explicitly unavailable from async
-/// contexts) directly. The projector callback itself is synchronous.
+/// Test gate wrapped behind a Sendable type so Swift 6 async tests do not call
+/// `DispatchSemaphore.wait` (explicitly unavailable from async contexts)
+/// directly. ``wait(timeout:)`` blocks its thread, for the synchronous
+/// projector callback; an async test body uses ``waitWithoutBlocking(timeout:)``.
 final class EngineGate: @unchecked Sendable {
   private let semaphore = DispatchSemaphore(value: 0)
 
@@ -568,5 +579,16 @@ final class EngineGate: @unchecked Sendable {
 
   func wait(timeout: TimeInterval) -> Bool {
     semaphore.wait(timeout: .now() + timeout) == .success
+  }
+
+  /// Waits for a signal by checking every 10 ms between sleeps, so the
+  /// waiting task gives its cooperative-pool thread back while it waits.
+  func waitWithoutBlocking(timeout: TimeInterval) async -> Bool {
+    let deadline = ContinuousClock.now + .seconds(timeout)
+    while ContinuousClock.now < deadline {
+      if wait(timeout: 0) { return true }
+      try? await Task.sleep(for: .milliseconds(10))
+    }
+    return wait(timeout: 0)
   }
 }

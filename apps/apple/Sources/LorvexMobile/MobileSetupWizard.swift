@@ -145,7 +145,7 @@ public struct MobileSetupWizard: View {
         title: String(localized: "setup.sync.off.title", defaultValue: "Off whenever you like", table: "Localizable", bundle: MobileL10n.bundle),
         detail: String(localized: "setup.sync.off.detail", defaultValue: "Turn syncing off anytime in Settings. Your data stays on this device.", table: "Localizable", bundle: MobileL10n.bundle))
     }
-    .safeAreaBar(edge: .bottom) {
+    .setupFooter {
       actionStack {
         primaryButton(String(localized: "setup.sync.turn_on", defaultValue: "Turn On iCloud Sync", table: "Localizable", bundle: MobileL10n.bundle)) {
           turnOnCloudSync()
@@ -188,7 +188,7 @@ public struct MobileSetupWizard: View {
         .frame(maxWidth: .infinity)
     }
     .task { await permissionsViewModel.refresh() }
-    .safeAreaBar(edge: .bottom) {
+    .setupFooter {
       notificationsActions
     }
   }
@@ -256,7 +256,7 @@ public struct MobileSetupWizard: View {
         title: String(localized: "setup.done.assistant.title", defaultValue: "Or let your assistant add it", table: "Localizable", bundle: MobileL10n.bundle),
         detail: String(localized: "setup.done.assistant.detail", defaultValue: "Connect Claude or another assistant in Lorvex’s settings on your Mac, and it adds tasks and plans your day with you.", table: "Localizable", bundle: MobileL10n.bundle))
     }
-    .safeAreaBar(edge: .bottom) {
+    .setupFooter {
       actionStack {
         primaryButton(String(localized: "setup.get_started", defaultValue: "Get Started", table: "Localizable", bundle: MobileL10n.bundle)) {
           preferences.complete()
@@ -270,7 +270,7 @@ public struct MobileSetupWizard: View {
   // MARK: - Helpers
 
   private func advance() {
-    lorvexAnimated { step = Step(rawValue: step.rawValue + 1) ?? .done }
+    lorvexAnimated(LorvexDesign.Motion.page) { step = Step(rawValue: step.rawValue + 1) ?? .done }
   }
 
   /// Raises the system's notification prompt, then moves on whatever the
@@ -321,17 +321,17 @@ public struct MobileSetupWizard: View {
           .font(LorvexDesign.Typography.screenTitle)
           .multilineTextAlignment(.center)
           .fixedSize(horizontal: false, vertical: true)
-          .padding(.top, 24)
+          .padding(.top, LorvexDesign.Spacing.l)
 
-        VStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: LorvexDesign.Spacing.l) {
           content()
         }
-        .padding(.top, 32)
+        .padding(.top, LorvexDesign.Spacing.xl)
       }
       .frame(maxWidth: 480)
-      .padding(.horizontal, 28)
-      .padding(.top, 24)
-      .padding(.bottom, 16)
+      .padding(.horizontal, LorvexDesign.Spacing.xl)
+      .padding(.top, LorvexDesign.Spacing.l)
+      .padding(.bottom, LorvexDesign.Spacing.cardPadding)
       .frame(maxWidth: .infinity)
     }
     .scrollBounceBehavior(.basedOnSize)
@@ -341,14 +341,14 @@ public struct MobileSetupWizard: View {
   /// that explains it, read by VoiceOver as one element. The symbol takes its
   /// size from a text style, so it grows with the text, as does its column.
   private func featureRow(systemImage: String, title: String, detail: String) -> some View {
-    HStack(spacing: 16) {
+    HStack(spacing: LorvexDesign.Spacing.m) {
       Image(systemName: systemImage)
         .font(LorvexDesign.Typography.screenTitle)
         .fontWeight(.regular)
         .foregroundStyle(.tint)
         .frame(width: featureSymbolColumnWidth)
         .accessibilityHidden(true)
-      VStack(alignment: .leading, spacing: 2) {
+      VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xxs) {
         Text(title)
           .font(LorvexDesign.Typography.primaryEmphasis)
         Text(detail)
@@ -378,7 +378,7 @@ public struct MobileSetupWizard: View {
     }
     .controlSize(.large)
     .padding(.horizontal)
-    .padding(.vertical, 12)
+    .padding(.vertical, LorvexDesign.Spacing.m)
   }
 
   /// A page's bottom buttons when it offers only its main action.
@@ -423,5 +423,16 @@ private struct SetupPresentationSize: PresentationSizing {
   func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize {
     if largeText { return PagePresentationSizing.page.proposedSize(for: root, context: context) }
     return AutomaticPresentationSizing.automatic.proposedSize(for: root, context: context)
+  }
+}
+
+private extension View {
+  @ViewBuilder
+  func setupFooter<Footer: View>(@ViewBuilder content: () -> Footer) -> some View {
+    if #available(iOS 26, macOS 26, *) {
+      safeAreaBar(edge: .bottom, content: content)
+    } else {
+      safeAreaInset(edge: .bottom, content: content)
+    }
   }
 }

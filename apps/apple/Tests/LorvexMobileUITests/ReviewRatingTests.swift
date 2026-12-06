@@ -2,6 +2,25 @@ import XCTest
 
 final class ReviewRatingTests: XCTestCase {
   @MainActor
+  func testLeavingWithTheKeyboardOpenKeepsTheLastJournalEditAfterRelaunch() throws {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-setupCompleted", "YES", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+    launchReview(app)
+    let note = app.textFields["review.daily.summary"]
+    XCTAssertTrue(note.waitForExistence(timeout: 8))
+    note.tap()
+    let marker = String(UUID().uuidString.prefix(8))
+    note.typeText(marker)
+    // Leave without tapping Done or waiting for the editor's saved indicator.
+    XCUIDevice.shared.press(.home)
+    app.terminate()
+    launchReview(app)
+    XCTAssertTrue(note.waitForExistence(timeout: 8))
+    XCTAssertTrue((note.value as? String)?.contains(marker) == true)
+  }
+
+  @MainActor
   func testSaveChangeAndClearJournalRatings() throws {
     continueAfterFailure = false
     let app = XCUIApplication()
@@ -62,6 +81,108 @@ final class ReviewRatingTests: XCTestCase {
     expectRating("Add", in: mood)
     expectRating("Add", in: energy)
     capture(app, "Unrated journal")
+  }
+
+  @MainActor
+  func testOptionalJournalEntrySurvivesRelaunchAndCanBeCleared() throws {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-setupCompleted", "YES", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+    launchReview(app)
+    let add = app.buttons["review.daily.add.wins"]
+    let field = app.textFields["review.daily.wins"]
+    let note = app.textFields["review.daily.summary"]
+    XCTAssertTrue(note.waitForExistence(timeout: 10))
+    // Other UI tests can leave entries on the simulator. Only an empty day
+    // offers to start an entry; a day with even a single rating has its own row.
+    let start = app.buttons["review.week.openToday"]
+    let week = app.buttons["Week"].firstMatch
+    let hasOtherContent = (note.value as? String).map { !$0.isEmpty && $0 != note.placeholderValue } == true
+      || app.textFields["review.daily.blockers"].exists || app.textFields["review.daily.learnings"].exists
+      || (app.buttons["review.daily.mood"].value as? String) != "Add"
+      || (app.buttons["review.daily.energy"].value as? String) != "Add"
+    if field.exists {
+      clearJournalText(field, in: app)
+      note.tap()
+    }
+    let hadBlocker = app.textFields["review.daily.blockers"].exists
+    XCTAssertTrue(add.waitForExistence(timeout: 5))
+    XCTAssertGreaterThanOrEqual(add.frame.height, 44)
+    add.tap()
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+    app.typeText("Walk")
+    let saved = app.descendants(matching: .any)["review.daily.saved"].firstMatch
+    XCTAssertTrue(saved.waitForExistence(timeout: 8))
+
+    launchReview(app)
+    XCTAssertTrue(field.waitForExistence(timeout: 8))
+    XCTAssertEqual(field.value as? String, "Walk")
+    XCTAssertFalse(add.exists)
+    XCTAssertEqual(app.textFields["review.daily.blockers"].exists, hadBlocker)
+    capture(app, "A saved win visible on returning to today")
+    week.tap()
+    // The entry's own row opens it, including when only an optional field is filled.
+    let entries = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "review.week.day."))
+    XCTAssertTrue(entries.firstMatch.waitForExistence(timeout: 8))
+    XCTAssertFalse(start.exists)
+    let todayRow = app.buttons[entries.firstMatch.identifier]
+    todayRow.tap()
+    XCTAssertTrue(field.waitForExistence(timeout: 8))
+
+    clearJournalText(field, in: app)
+    app.typeText("Run")
+    XCTAssertEqual(field.value as? String, "Run")
+    clearJournalText(field, in: app)
+    note.tap()
+    XCTAssertTrue(add.waitForExistence(timeout: 5))
+    XCTAssertTrue(saved.waitForExistence(timeout: 8))
+    launchReview(app)
+    XCTAssertTrue(add.waitForExistence(timeout: 8))
+    XCTAssertFalse(field.exists)
+    week.tap()
+    if !hasOtherContent {
+      XCTAssertTrue(start.waitForExistence(timeout: 8))
+      XCTAssertFalse(todayRow.exists)
+      XCTAssertGreaterThanOrEqual(start.frame.height, 44)
+      capture(app, "Start today's journal from the week")
+      start.tap()
+      XCTAssertTrue(note.waitForExistence(timeout: 8))
+      XCTAssertFalse(app.buttons["review.day.returnToday"].exists)
+    } else {
+      XCTAssertTrue(todayRow.waitForExistence(timeout: 8))
+      XCTAssertFalse(start.exists)
+    }
+  }
+
+  @MainActor func testFinishMultilineJournalWithoutLeavingReview() throws {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-setupCompleted", "YES", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+    launchReview(app)
+    let note = app.textFields["review.daily.summary"]
+    XCTAssertTrue(note.waitForExistence(timeout: 8))
+    note.tap()
+    note.typeText("First thought.\nNext step.")
+    let done = app.buttons["review.daily.keyboardDone"]
+    XCTAssertTrue(done.waitForExistence(timeout: 5))
+    capture(app, "Finish writing a multiline reflection")
+    done.tap()
+    XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+    XCTAssertTrue(app.descendants(matching: .any)["review.daily.saved"].firstMatch.waitForExistence(timeout: 5))
+    launchReview(app)
+    XCTAssertTrue(note.waitForExistence(timeout: 8))
+    XCTAssertTrue((note.value as? String)?.contains("First thought.\nNext step.") == true)
+  }
+
+  @MainActor
+  private func clearJournalText(_ field: XCUIElement, in app: XCUIApplication) {
+    field.tap()
+    XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+    // Triple-tap the text itself to select the paragraph on the software keyboard.
+    field.tap(withNumberOfTaps: 3, numberOfTouches: 1)
+    app.typeText(XCUIKeyboardKey.delete.rawValue)
+    XCTAssertTrue((field.value as? String ?? "").isEmpty || field.value as? String == field.placeholderValue,
+      field.debugDescription)
   }
 
   #if compiler(>=6.4) && targetEnvironment(simulator)

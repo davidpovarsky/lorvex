@@ -76,22 +76,7 @@ extension AppStore {
     LorvexCaptureParser.parse(
       text,
       lists: orderedLists.map(LorvexCaptureParser.ListOption.init(list:)),
-      todayWeekday: logicalTodayWeekday,
       today: logicalTodayDateString)
-  }
-
-  /// The logical today's weekday, 1 = Sunday … 7 = Saturday, read from the
-  /// logical day string in UTC so the device zone cannot shift it.
-  var logicalTodayWeekday: Int {
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = TimeZone(identifier: "UTC") ?? .gmt
-    let formatter = DateFormatter()
-    formatter.calendar = calendar
-    formatter.timeZone = calendar.timeZone
-    formatter.locale = Locale(identifier: "en_US_POSIX")
-    formatter.dateFormat = "yyyy-MM-dd"
-    guard let date = formatter.date(from: logicalTodayDateString) else { return 1 }
-    return calendar.component(.weekday, from: date)
   }
 
   /// Create a task from an inline quick-add line without leaving the surface
@@ -217,7 +202,7 @@ extension AppStore {
 
 /// Where an inline quick-add line lands when the line itself names no day or
 /// list: the surface the row sits on decides.
-enum InlineCaptureDestination: Equatable {
+enum InlineCaptureDestination: Hashable {
   /// Planned for the logical today (the Today page).
   case today
   /// Filed in one list (a list page or a list-scoped task workspace).

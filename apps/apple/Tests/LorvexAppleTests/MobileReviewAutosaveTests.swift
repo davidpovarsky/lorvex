@@ -11,6 +11,76 @@ private actor ReviewWriteCounter {
   func record() { count += 1 }
 }
 
+@MainActor
+@Test
+func mobileReviewCanWriteAndShareWhileDayActivityLoads() async throws {
+  let core = StubCoreService(preview: try makeInMemoryCore())
+  let store = MobileStore(core: core)
+  let gate = ReviewGate()
+  core.daySummaryReadGate = { _ in await gate.hold() }
+  let loading = Task { await store.loadDailyReviewDraft() }
+  await gate.waitUntilHeld()
+
+  #expect(store.reviewDraftDate == store.selectedReviewDate)
+  #expect(!store.isLoadingDailyReviewDraft)
+  #expect(store.selectedDailyReviewShareText == nil)
+  store.dailyReviewDraft.summary = "Took the train"
+  #expect(store.selectedDailyReviewShareText?.contains("Took the train") == true)
+  await gate.release()
+  await loading.value
+  #expect(store.dailyReviewDraft.summary == "Took the train")
+  #expect(await store.flushDailyReviewDraftIfNeeded())
+
+  store.dailyReviewDraft.summary = "Walked home"
+  let shared = try #require(store.selectedDailyReviewShareText)
+  #expect(shared.contains("Walked home"))
+  #expect(!shared.contains("Took the train"))
+  store.dailyReviewDraft.summary = "  "
+  #expect(store.selectedDailyReviewShareText == nil)
+  store.dailyReviewDraft.mood = 4
+  #expect(store.selectedDailyReviewShareText != nil)
+  #expect(store.dailyReview?.summary == "Took the train")
+}
+
+@MainActor
+@Test
+func mobileReviewAutosaveKeepsAnUndoWhenSyncReadsThePendingWrite() async throws {
+  let core = StubCoreService(preview: try makeInMemoryCore())
+  let store = MobileStore(core: core)
+  await store.refresh()
+  await store.loadDailyReviewDraft()
+  let date = store.selectedReviewDate
+  let gate = ReviewGate()
+  core.upsertDailyReviewGate = { await gate.hold() }
+  store.dailyReviewDraft.blockers = "Waiting on drawings"
+  store.dailyReviewDraft.mood = 2
+  let saving = Task { await store.flushDailyReviewDraftIfNeeded() }
+  await gate.waitUntilHeld()
+  core.upsertDailyReviewGate = nil
+  store.dailyReviewDraft.blockers = ""
+  store.dailyReviewDraft.mood = nil
+  _ = try await core.preview.importDailyReview(date: date, summary: "", mood: 2,
+    energyLevel: nil, wins: "Sent the draft", blockers: "Waiting on drawings", learnings: nil)
+  await store.refresh()
+  #expect(store.dailyReviewDraft.blockers.isEmpty)
+  #expect(store.dailyReviewDraft.mood == nil)
+  #expect(store.dailyReviewDraft.wins == "Sent the draft")
+  _ = try await core.preview.importDailyReview(date: date, summary: "", mood: 2,
+    energyLevel: nil, wins: "Got feedback", blockers: "Waiting on drawings", learnings: nil)
+  await store.loadDailyReviewDraft()
+  #expect(store.dailyReviewDraft.wins == "Got feedback")
+  _ = try await core.preview.importDailyReview(date: date, summary: "", mood: 2,
+    energyLevel: nil, wins: "Approved", blockers: "Waiting on drawings", learnings: nil)
+  await gate.release()
+  #expect(await saving.value)
+  #expect(store.dailyReviewDraft.wins == "Approved")
+  #expect(await store.flushDailyReviewDraftIfNeeded())
+  let saved = try #require(try await core.loadDailyReview(date: date))
+  #expect(saved.blockers == nil)
+  #expect(saved.mood == nil)
+  #expect(saved.wins == "Approved")
+}
+
 /// The review saves when a field loses focus, a rating changes, the page
 /// disappears or the app goes to the background. A save stores each section
 /// trimmed, and any of these can come right after a space or a line break the
@@ -195,6 +265,64 @@ func mobileStoreReviewReloadAdoptsARemoteEditOverTrailingWhitespace() async thro
     learnings: nil, linkedTaskIDs: [], linkedListIDs: [])
   await store.reloadInboundDomains([.reviews])
   #expect(store.dailyReviewDraft.summary == "Edited again")
+}
+
+@MainActor
+@Test
+func mobileReviewPresentsOnlyTheLatestDayRequestedDuringASave() async throws {
+  let core = StubCoreService(preview: try makeInMemoryCore())
+  let store = MobileStore(core: core)
+  await store.refresh()
+  let today = store.selectedReviewDate
+  let firstDay = try #require(LorvexDateFormatters.ymdUTCAddingDays(today, days: -2))
+  let lastDay = try #require(LorvexDateFormatters.ymdUTCAddingDays(today, days: -1))
+  await store.loadDailyReviewDraft()
+  store.dailyReviewDraft.summary = "Keep on the original day"
+  let saving = ReviewGate()
+  core.upsertDailyReviewGate = { await saving.hold() }
+  var shown: [String] = []
+  let first = Task { await store.selectReviewDay(firstDay) { shown.append(store.selectedReviewDate) } }
+  await saving.waitUntilHeld()
+  let selecting = store.reviewDaySelectionID
+  let latest = Task { await store.selectReviewDay(lastDay) { shown.append(store.selectedReviewDate) } }
+  let deadline = ContinuousClock.now + .seconds(10)
+  while store.reviewDaySelectionID == selecting && ContinuousClock.now < deadline { await Task.yield() }
+  #expect(store.reviewDaySelectionID != selecting)
+  await saving.release()
+  await first.value
+  await latest.value
+  #expect(shown == [lastDay])
+  #expect(store.reviewDraftDate == lastDay)
+  #expect(try await core.loadDailyReview(date: today)?.summary == "Keep on the original day")
+}
+
+@MainActor
+@Test
+func mobileOpeningPastDayKeepsPeerUpdateReceivedDuringItsFirstRead() async throws {
+  let core = StubCoreService(preview: try makeInMemoryCore())
+  let store = MobileStore(core: core, todayString: { "2026-05-23" })
+  let date = "2026-05-20"
+  _ = try await core.preview.importDailyReview(date: date, summary: "Initial", mood: nil,
+    energyLevel: nil, wins: nil, blockers: nil, learnings: nil)
+  let gate = ReviewGate()
+  core.loadDailyReviewGate = { await gate.hold() }
+  var opened = false
+  let opening = Task { await store.selectReviewDay(date) { opened = true } }
+  await gate.waitUntilHeld()
+  #expect(opened)
+  core.loadDailyReviewGate = nil
+  _ = try await core.preview.importDailyReview(date: date, summary: "From the other device", mood: nil,
+    energyLevel: nil, wins: nil, blockers: nil, learnings: nil)
+  await store.reloadInboundDomains([.reviews])
+  await gate.release()
+  await opening.value
+  #expect(store.dailyReviewDraft.summary == "From the other device")
+  #expect(store.selectedDailyReviewShareText?.contains("From the other device") == true)
+
+  // A cold launch can deliver the dated link before its first Today snapshot.
+  await store.refresh()
+  #expect(store.selectedReviewDate == date)
+  #expect(store.dailyReview?.summary == "From the other device")
 }
 
 /// Re-entering the Review tab reloads the day the page already shows. The

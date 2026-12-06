@@ -27,8 +27,12 @@ public final class MobileStore {
   public internal(set) var dailyReview: DailyReviewEntry?
   public internal(set) var selectedReviewDate: String
   var editingPastReviewDate: String?
+  @ObservationIgnored var reviewDaySelectionID = 0
+  /// A dated link must reveal its entry even when it points to the already-selected day.
+  var reviewLinkPresentationID = 0
   public internal(set) var dayReviewEvidence: DayReviewSummary?
-  public internal(set) var weekReviewDigest: [DailyReviewEntry] = []
+  var weekJournal = WeekReviewJournal()
+  public var weekReviewDigest: [DailyReviewEntry] { weekJournal.entries }
   public internal(set) var weeklyReviewAnchor: String?
   public var dailyReviewDraft: MobileDailyReviewDraft
   public internal(set) var isLoadingDailyReviewDraft = true
@@ -38,9 +42,10 @@ public final class MobileStore {
   /// The times the day's unfinished tasks had when ``proposedDayTimes`` was
   /// drawn, so using it can tell a time set since from one it replaces.
   @ObservationIgnored var timesWhenDayTimesWereSuggested: [LorvexTask.ID: Range<Int>] = [:]
-  public internal(set) var isSuggestingDayTimes = false
+  var dayTimesSuggestionID: UUID?
+  public var isSuggestingDayTimes: Bool { dayTimesSuggestionID != nil }
   public internal(set) var isSavingDayTimes = false
-  var dailyReviewSave: Task<Bool, Never>?
+  var dailyReviewSave: (edit: DailyReviewDraftWrite, task: Task<Bool, Never>)?
   public var isSavingReview: Bool { dailyReviewSave != nil }
   public internal(set) var memory: MemorySnapshot?
   public internal(set) var selectedMemoryKey: MemoryEntry.ID?
@@ -95,13 +100,17 @@ public final class MobileStore {
   var milestoneCelebration: MobileHabitMilestoneCelebration?
   /// A day-only read when the browsed window cannot supply today’s complete agenda.
   var separateTodayTimeline: CalendarTimelineSnapshot?
-  var rawCalendarTimeline: CalendarTimelineSnapshot?
+  private var timelinePresentation: CalendarTimelinePresentation?
   public internal(set) var calendarTimeline: CalendarTimelineSnapshot? {
-    get { rawCalendarTimeline?.groupingDuplicates(calendarDuplicateGrouping) }
-    set { rawCalendarTimeline = newValue?.groupingDuplicates(.off) }
+    get { timelinePresentation?.displayed }
+    set { timelinePresentation = newValue.map { .init($0, grouping: calendarDuplicateGrouping) } }
   }
   public var calendarDuplicateGrouping: CalendarDuplicateGrouping {
-    didSet { defaults.set(calendarDuplicateGrouping.rawValue, forKey: CalendarDuplicateGrouping.preferenceKey) }
+    didSet {
+      defaults.set(calendarDuplicateGrouping.rawValue, forKey: CalendarDuplicateGrouping.preferenceKey)
+      guard oldValue != calendarDuplicateGrouping else { return }
+      timelinePresentation?.regroup(calendarDuplicateGrouping)
+    }
   }
   /// Tasks completed on the logical today, for Today's facts line.
   var doneTodayCount = 0
@@ -233,35 +242,26 @@ public final class MobileStore {
 
   /// Drives a one-time, dismissible alert in the mobile shell when the on-disk
   /// database had to be quarantined on open (schema mismatch / corruption) and a
-  /// fresh one was created. Composed once from the core's `databaseRecoveryNotice`
-  /// on the first refresh so the quarantine is never silent; `nil` otherwise.
+  /// fresh one was created. Composed from the pending notice after a refresh.
   public var databaseRecoveryMessage: String?
 
-  /// Latches `databaseRecoveryMessage` so the quarantine notice surfaces exactly
-  /// once — across repeated refreshes and after the user dismisses it.
-  @ObservationIgnored var hasSurfacedDatabaseRecoveryNotice = false
+  /// The exact recovery notice last presented, used for dismissal and deduplication.
+  @ObservationIgnored var presentedDatabaseRecoveryNotice: DatabaseRecoveryNotice?
 
-  /// Whether this run has asked the database for a quarantine notice left by
-  /// another process; it is asked once.
-  @ObservationIgnored var hasReadStoredDatabaseRecoveryNotice = false
-
-  /// Coalescing single-flight for the `refresh()` fan-out. A trigger arriving
-  /// mid-refresh (scene-active, CloudKit push, DB-change signal, notification
-  /// action) does not start a parallel body; it arms one trailing rerun and
-  /// registers as a waiter that is resumed with the final rerun's lifecycle
-  /// result. Serializing the bodies is what prevents an older read that completes
-  /// last from clobbering the snapshot a newer refresh already committed, and
-  /// keeps `isLoading` owned by exactly one body at a time. Resuming coalesced
-  /// callers with the final result keeps `await refresh()` honest for the app
-  /// delegate's background-fetch completion — it still means "a body that saw my
-  /// trigger has finished." Mirrors the macOS `AppStore` single-flight.
+  /// Explicit refresh callers share the result of every overlapping CloudKit pass.
   @ObservationIgnored let refreshFlight =
     RefreshSingleFlight<MobileCloudSyncLifecycleResult>(
       combineResults: MobileCloudSyncLifecycleResult.combine)
 
-  /// True while the `refresh()` fan-out loop is in flight. Read by the queued
-  /// sync-mode drain to hold a mode change until the refresh finishes.
-  var isRefreshing: Bool { refreshFlight.isRunning }
+  /// Disk reads serialize independently of the network so out-of-process edits
+  /// reach the UI even while a foreground fetch is waiting for iCloud.
+  @ObservationIgnored let localSurfaceFlight = RefreshSingleFlight<Bool>()
+  @ObservationIgnored var pendingSurfaceRead: MobileSurfaceRead?
+
+  @ObservationIgnored let taskCreationSurfacesFlight = RefreshSingleFlight<Void>()
+
+  /// Serializes reminder reads, notification replacement, and delivery receipts.
+  @ObservationIgnored let reminderReplanFlight = RefreshSingleFlight<Void>()
 
   /// Coalesces the best-effort surfaces a habit write refreshes once it has
   /// committed: the widget snapshot and the reminder plan. A write that lands
@@ -323,6 +323,7 @@ public final class MobileStore {
   public internal(set) var lastCloudSyncCycleReport: CloudSyncCycleReport?
   public internal(set) var lastCloudSyncRemoteChangeErrorMessage: String?
   public internal(set) var lastCloudSyncRemoteChangeSucceededAt: Date?
+  public internal(set) var lastCloudUploadAt: Date?
   public internal(set) var cloudKitAccountAvailability: CloudKitAccountAvailability =
     .couldNotDetermine
   /// True while turning sync on waits for the controller's first evaluation.
@@ -449,7 +450,7 @@ public final class MobileStore {
 
   /// IANA zone that owns ``logicalTodayString``.
   public var logicalTimezoneName: String {
-    snapshot.today.timezone ?? TimeZone.current.identifier
+    snapshot.today.timezone ?? LorvexTimeZoneChoice.deviceIdentifier
   }
 
   /// Product timezone for wall-clock UI. The device zone is used only before

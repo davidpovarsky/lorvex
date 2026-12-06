@@ -3,8 +3,8 @@ import LorvexCore
 
 extension AppStore {
   var calendarTimeline: CalendarTimelineSnapshot? {
-    get { calendarStorage.calendarTimeline?.groupingDuplicates(calendarDuplicateGrouping) }
-    set { calendarStorage.calendarTimeline = newValue?.groupingDuplicates(.off) }
+    get { calendarStorage.timelinePresentation?.displayed }
+    set { calendarStorage.timelinePresentation = newValue.map { .init($0, grouping: calendarDuplicateGrouping) } }
   }
 
   /// A count that changes each time the calendar timeline starts a load, which
@@ -147,11 +147,11 @@ extension AppStore {
   }
 
   var calendarUnplannedTasks: [LorvexTask]? {
-    calendarStorage.calendarUnplannedTasks
+    calendarStorage.unplanned.tasks
   }
 
   var calendarUnplannedTotal: Int {
-    calendarStorage.calendarUnplannedTotal
+    calendarStorage.unplanned.total
   }
 
   /// Today's calendar events — the day's fixed commitments (Lorvex-owned events
@@ -253,7 +253,8 @@ extension AppStore {
       recurrenceWasEdited: calendarDraftStorage.draftCalendarRecurrenceWasEdited,
       recurrenceBaseline: calendarDraftStorage.draftCalendarRecurrenceBaseline,
       editBaseline: calendarDraftStorage.draftCalendarEditBaseline,
-      targetCalendarID: draftCalendarTargetCalendarID)
+      targetCalendarID: draftCalendarTargetCalendarID,
+      targetCalendarWasEdited: calendarDraftStorage.targetCalendarWasEdited)
   }
 
   /// Restore the draft stashed by ``stashCalendarDraftForCreate()`` (a no-op when
@@ -271,6 +272,7 @@ extension AppStore {
     calendarDraftStorage.draftCalendarRecurrenceWasEdited = stashed.recurrenceWasEdited
     calendarDraftStorage.draftCalendarRecurrenceBaseline = stashed.recurrenceBaseline
     calendarDraftStorage.draftCalendarEditBaseline = stashed.editBaseline
-    draftCalendarTargetCalendarID = stashed.targetCalendarID
+    calendarDraftStorage.draftCalendarTargetCalendarID = stashed.targetCalendarID
+    calendarDraftStorage.targetCalendarWasEdited = stashed.targetCalendarWasEdited
   }
 }

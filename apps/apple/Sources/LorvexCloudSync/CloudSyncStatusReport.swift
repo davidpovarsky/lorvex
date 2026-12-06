@@ -1,4 +1,9 @@
 import Foundation
+import LorvexCore
+
+public enum CloudSyncActivityState: Equatable, Sendable {
+  case disabled, checking, upToDate, syncing, waiting
+}
 
 /// An aggregated view of CloudKit sync status, derived from push reports,
 /// pull reports, account availability, and the durable pause reason.
@@ -43,6 +48,22 @@ public struct CloudSyncStatusReport: Equatable, Sendable {
     self.lastPullAt = lastPullAt
     self.lastPullError = lastPullError
     self.pendingCount = pendingCount
+  }
+
+  /// Local upload, download, and account state for Settings. A completed
+  /// cycle can leave inbound records parked or quarantined.
+  public func activity(for queue: SyncStatusSnapshot?) -> CloudSyncActivityState {
+    guard mode == .live else { return .disabled }
+    guard let queue else { return .checking }
+    if pauseReason != nil || lastPullError != nil || queue.reseedRequired
+      || queue.inboundDeferredCount > 0 || queue.inboundQuarantinedCount > 0
+    {
+      return .waiting
+    }
+    if accountAvailability == .couldNotDetermine { return .checking }
+    guard accountAvailability == .available, queue.cloudWaitingCount == 0 else { return .waiting }
+    if queue.cloudOutstandingCount > 0 { return .syncing }
+    return lastPullAt == nil ? .checking : .upToDate
   }
 
   /// Sync is live, the account is reachable, and no durable pause is standing.

@@ -3,6 +3,10 @@ import LorvexCore
 import LorvexWidgetKitSupport
 import OSLog
 
+extension Notification.Name {
+  static let lorvexWatchPhoneReachable = Notification.Name("LorvexWatchPhoneReachable")
+}
+
 #if canImport(WatchConnectivity)
   @preconcurrency import WatchConnectivity
 
@@ -160,7 +164,7 @@ import OSLog
       guard let delivery else {
         throw startupFailure ?? WatchForwardingError.unavailable
       }
-      try await delivery.enqueue(mutation)
+      try await delivery.enqueue(mutation, allowUndo: true)
       Task {
         await Task.yield()
         await delivery.drain()
@@ -177,6 +181,10 @@ import OSLog
         return
       }
       Task { await delivery.setStatusHandler(handler) }
+    }
+
+    public func undoCompletion(id: String) async throws -> Bool {
+      try await delivery?.undoCompletion(id: id) ?? false
     }
 
     public func dismissRejectedCommand(id: String) async {
@@ -240,6 +248,7 @@ import OSLog
       Self.log.info(
         "WCSession activated (state \(activationState.rawValue, privacy: .public), reachable \(session.isReachable, privacy: .public))"
       )
+      notifyIfReachable(session)
       let replicaData =
         session.receivedApplicationContext[
           LorvexWatchConnectivityKey.replicaEnvelopeV1] as? Data
@@ -251,7 +260,15 @@ import OSLog
     }
 
     public func sessionReachabilityDidChange(_ session: WCSession) {
+      notifyIfReachable(session)
       Task { await delivery?.drain() }
+    }
+
+    private func notifyIfReachable(_ session: WCSession) {
+      guard session.isReachable else { return }
+      Task { @MainActor in
+        NotificationCenter.default.post(name: .lorvexWatchPhoneReachable, object: nil)
+      }
     }
 
     public func session(

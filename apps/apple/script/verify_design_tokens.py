@@ -11,6 +11,7 @@ UI targets and fails when a view
   a color from components (``Color(red:``);
 - uses a fixed point size (``.font(.system(size:``) instead of a typography
   token;
+- writes a nonzero literal spacing or padding value, including conditional branches;
 - passes a numeric corner radius (``cornerRadius: 12``) instead of a radius
   token;
 - names a fixed-direction glyph (``chevron.left``, ``arrow.right.to.line``,
@@ -20,11 +21,20 @@ UI targets and fails when a view
   (``arrow.left.and.right``) are symmetric and pass;
 - trims a circle into a progress arc (``.trim(from:``) instead of drawing it
   with ``LorvexProgressArc``, which starts at twelve o'clock and fills with
-  the reading direction.
+  the reading direction;
+- passes a literal animation curve (``.snappy``, ``.spring(``,
+  ``.easeOut(``, ``.default``, …) to ``lorvexAnimated``,
+  ``reduceMotionAnimation``, or ``lorvexAnimation``, directly or as a branch
+  of a ``?:``, declares an ``Animation`` with one, or builds one with
+  ``Animation.``, instead of naming a ``LorvexDesign.Motion`` token. The check
+  reads one line at a time, so a curve on the line after the helper's ``(``
+  passes it.
 
-``ALLOWED`` lists whole files that legitimately hold literals: the token
-definitions themselves, the hex-color helpers, the user-facing color picker, and
-the DEBUG snapshot renderers and debug seeds. A single line may opt out with the
+``ALLOWED`` lists whole files that legitimately hold color, size, glyph, or arc
+literals: the token definitions themselves, the hex-color helpers, the
+user-facing color picker, and the DEBUG snapshot renderers and debug seeds. The
+animation rule has its own list, ``MOTION_ALLOWED``, holding only the file that
+defines the motion tokens. A single line may opt out with the
 trailing comment ``// lorvex-design-token: allow`` when a glyph scales with its
 container or a hue is purely decorative; both lists are the complete inventory
 of intentional literals.
@@ -35,6 +45,7 @@ line is printed to stderr).
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 import sys
 from pathlib import Path
 
@@ -104,17 +115,89 @@ RULES = [
     ("hand-drawn progress arc", re.compile(r"\.trim\(\s*from\s*:")),
 ]
 
+# The animation rule applies to every scanned file except where the motion
+# tokens are defined; the color and glyph exemptions above do not carry over.
+MOTION_ALLOWED = {"Sources/LorvexCore/Support/LorvexDesign.swift"}
 
-def scan_file(path: Path, root: Path = ROOT) -> list[str]:
+CURVES = (
+    "snappy|smooth|bouncy|spring|interactiveSpring|interpolatingSpring"
+    "|easeIn|easeOut|easeInOut|linear|default|timingCurve"
+)
+HELPERS = "lorvexAnimated|reduceMotionAnimation|lorvexAnimation"
+
+MOTION_RULE = (
+    "literal animation curve (name a LorvexDesign.Motion token, DESIGN_SYSTEM.md section 9)",
+    re.compile(
+        rf"\b(?:{HELPERS})\(\s*\."
+        rf"|\b(?:{HELPERS})\([^{{]*[?:]\s*\.(?:{CURVES})\b"
+        rf"|:\s*Animation\??\s*=\s*\."
+        rf"|\bAnimation\s*\.\s*(?:{CURVES})\b"
+    ),
+)
+
+
+# Field menus show their current value in the row. The settings form and
+# deliberately compact pickers can keep the system pop-up treatment.
+POPUP_PICKER = ("default pop-up field (use a value menu)", re.compile(r"\.pickerStyle\(\s*\.menu\s*\)"))
+BARE_STEPPER = re.compile(
+    r"\bStepper\s*\([^{};]*?\)\s*\{\s*Text\(\s*"
+    r'(?:[\w.]+\s*,\s*format:\s*\.number|"\\\([\w.]+\)")\s*\)'
+)
+
+
+# Match the layout argument rather than every number on its line. In
+# ".padding(.top, lines > 1 ? 4 : 0)" the threshold is geometry, only 4 is
+# a nonzero inset. Preserve character offsets for multiline diagnostics.
+SPACING_ARGUMENT = re.compile(
+    r"\b(?:spacing|lineSpacing)\s*:\s*(?P<gap>[^(){};,]*?)(?=[,){])"
+    r"|\.(?:padding|lineSpacing)\s*\((?P<inset>[^(){};]*)\)"
+)
+SPACING_VALUE = re.compile(r"(?:^|[?:])\s*(?P<amount>-?\d+(?:\.\d+)?)(?=\s*(?:$|:))")
+
+
+def spacing_literals(source: str) -> Iterator[tuple[int, str]]:
+    masked = re.sub(r'"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|//[^\n]*|/\*[\s\S]*?\*/',
+                    lambda m: " " * len(m[0]), source)
+    lines = source.splitlines()
+    for argument in SPACING_ARGUMENT.finditer(masked):
+        value = argument[argument.lastgroup]
+        start = argument.start(argument.lastgroup)
+        if argument.lastgroup == "inset" and "," in value:
+            # Skip the edge argument, which can itself be an array or a conditional.
+            offset = value.rfind(",") + 1
+            start += offset
+            value = value[offset:]
+        for literal in SPACING_VALUE.finditer(value):
+            position = start + literal.start("amount")
+            number = source.count("\n", 0, position)
+            if float(literal["amount"]) != 0 and ALLOW_MARKER not in lines[number]:
+                yield number + 1, literal["amount"]
+
+
+def scan_file(path: Path, root: Path = ROOT, rules: list | None = None) -> list[str]:
+    """Returns a failure line for each line of `path` that a rule matches;
+    `rules` defaults to every rule."""
+    if rules is None:
+        rules = RULES + [MOTION_RULE]
     failures: list[str] = []
     rel = path.relative_to(root).as_posix()
-    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+    source = path.read_text(encoding="utf-8")
+    if "Settings" not in rel:
+        rules = [*rules, POPUP_PICKER]
+    code = "\n".join(
+        "" if line.lstrip().startswith("//") or ALLOW_MARKER in line else line
+        for line in source.splitlines()
+    )
+    for match in BARE_STEPPER.finditer(code):
+        number = code.count("\n", 0, match.start()) + 1
+        failures.append(f"{rel}:{number}: bare stepper value (show the count with its unit)")
+    for number, line in enumerate(source.splitlines(), start=1):
         stripped = line.strip()
         if stripped.startswith("//") or stripped.startswith("///"):
             continue
         if ALLOW_MARKER in line:
             continue
-        for name, rule in RULES:
+        for name, rule in rules:
             if rule.search(line):
                 failures.append(f"{rel}:{number}: {name}: {stripped}")
     return failures
@@ -127,9 +210,21 @@ def token_failures(root: Path = ROOT) -> list[str]:
         if not base.is_dir():
             continue
         for path in sorted(base.rglob("*.swift")):
-            if path.relative_to(root).as_posix() in ALLOWED:
-                continue
-            failures.extend(scan_file(path, root))
+            rel = path.relative_to(root).as_posix()
+            rules = ([] if rel in ALLOWED else RULES) + (
+                [] if rel in MOTION_ALLOWED else [MOTION_RULE])
+            if rules:
+                failures.extend(scan_file(path, root, rules))
+    # App extensions and the Markdown renderer also draw views. Check spacing
+    # throughout Sources without changing the scope of unrelated token rules.
+    for path in sorted((root / "Sources").rglob("*.swift")):
+        rel = path.relative_to(root).as_posix()
+        if rel in ALLOWED:
+            continue
+        source = path.read_text(encoding="utf-8")
+        if "import SwiftUI" in source:
+            for line, amount in spacing_literals(source):
+                failures.append(f"{rel}:{line}: numeric layout spacing {amount} (use LorvexDesign.Spacing)")
     return failures
 
 

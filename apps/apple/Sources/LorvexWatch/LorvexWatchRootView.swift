@@ -14,6 +14,12 @@ public struct LorvexWatchRootView: View {
   @Environment(\.scenePhase) private var scenePhase
   @State var store: LorvexWatchStore
   @State private var page: LorvexWatchPage
+  @State private var clockRevision = 0
+  @State private var expiredUndoID: String?
+  private struct DayWake: Equatable {
+    let end: Date?
+    let clockRevision: Int
+  }
   private let opensActions: Bool
   private let actionsTaskID: LorvexTask.ID?
 
@@ -31,19 +37,36 @@ public struct LorvexWatchRootView: View {
   }
 
   public var body: some View {
-    NavigationStack {
+    let dayEnd = scenePhase == .active ? store.snapshotDayInterval?.end : nil
+    return NavigationStack {
       content
+        .safeAreaInset(edge: .bottom, spacing: 0) { completionUndo }
         // Revalidate the materialized logical day every time the watch scene
         // becomes active. A long-lived view identity can otherwise retain
         // yesterday's task/habit state in memory even though the reader now
         // expires yesterday's on-disk snapshot.
         .task(id: scenePhase) {
           guard scenePhase == .active else { return }
-          await store.refresh()
-          if store.needsReplica {
-            await store.requestReplicaAndRefresh()
-          }
-          await store.drainPendingCommands()
+          async let drain: Void = store.drainPendingCommands()
+          await store.refreshTodayIfNeeded()
+          await drain
+        }
+        .task(id: DayWake(end: dayEnd, clockRevision: clockRevision)) {
+          if let dayEnd { await store.refreshAtDayEnd(dayEnd) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .lorvexWatchPhoneReachable)) { _ in
+          guard scenePhase == .active else { return }
+          Task { await store.refreshTodayIfNeeded(onReconnect: true) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemClockDidChange)
+          .merge(with: NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange))
+          .receive(on: RunLoop.main)) { _ in
+          guard scenePhase == .active else { return }
+          clockRevision &+= 1
+          Task { await store.refreshTodayIfNeeded() }
+        }
+        .onChange(of: store.habits.isEmpty) { _, empty in
+          if empty && page == .habits { page = .today }
         }
         .userActivity(
           LorvexActivityType.openTask,
@@ -52,6 +75,42 @@ public struct LorvexWatchRootView: View {
           guard let task = store.lead(at: Date()) else { return }
           configureOpenTaskActivity(activity, taskID: task.id, title: task.title)
         }
+    }
+  }
+
+  @ViewBuilder
+  private var completionUndo: some View {
+    if let offer = store.deliveryStatus.pendingCommands.last,
+      let deadline = offer.undoUntil, deadline > store.now(), expiredUndoID != offer.id
+    {
+      Button {
+        Task { await store.undoCompletion(id: offer.id) }
+      } label: {
+        Label {
+          Text(String(
+            localized: "watch.completion.undo", defaultValue: "Undo", table: "Localizable",
+            bundle: WatchL10n.bundle))
+        } icon: {
+          Image(systemName: "arrow.uturn.backward")
+        }
+        .frame(minWidth: 88, minHeight: 44)
+        .contentShape(Capsule())
+      }
+      .buttonStyle(.plain)
+      .background(LorvexDesign.Palette.accent, in: Capsule())
+      .foregroundStyle(.black)
+      .padding(.bottom, LorvexDesign.Spacing.xs)
+      .disabled(store.isLoading)
+      .accessibilityValue(Text(verbatim: store.subject(of: offer.mutation) ?? ""))
+      .accessibilityIdentifier("watch.completion.undo")
+      .task(id: offer.id) {
+        do {
+          try await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSince(store.now()))))
+          expiredUndoID = offer.id
+        } catch {
+          // A new offer replaced this one, or it was taken back.
+        }
+      }
     }
   }
 
@@ -76,15 +135,7 @@ public struct LorvexWatchRootView: View {
         List {
           LorvexWatchCaptureSection(store: store)
           LorvexWatchDeliveryStatusSection(store: store)
-          Section {
-            Label(store.snapshotStatusText, systemImage: "arrow.triangle.2.circlepath")
-              .font(LorvexDesign.Typography.tertiaryText)
-              .foregroundStyle(.secondary)
-              .accessibilityLabel(String(
-                localized: "watch.status.a11y", defaultValue: "Watch data status",
-                table: "Localizable", bundle: WatchL10n.bundle))
-              .accessibilityValue(store.snapshotStatusText)
-          }
+          Section { replicaStatus }
         }
         .tag(LorvexWatchPage.capture)
       }
@@ -93,4 +144,36 @@ public struct LorvexWatchRootView: View {
       #endif
     }
   }
+
+  @ViewBuilder
+  private var replicaStatus: some View {
+    if store.canRequestReplica {
+      Button {
+        Task { await store.requestReplicaAndRefresh() }
+      } label: {
+        VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xxs) {
+          Label(String(
+            localized: "watch.status.refresh", defaultValue: "Refresh",
+            table: "Localizable", bundle: WatchL10n.bundle), systemImage: "arrow.clockwise")
+          Text(store.snapshotStatusText)
+            .font(LorvexDesign.Typography.tertiaryText)
+            .foregroundStyle(.secondary)
+            .accessibilityHidden(true)
+        }
+      }
+      .disabled(store.isRequestingReplica)
+      .accessibilityValue(store.snapshotStatusText)
+      .accessibilityIdentifier("watch.status.refresh")
+    } else {
+      Text(store.snapshotStatusText)
+        .font(LorvexDesign.Typography.tertiaryText)
+        .foregroundStyle(.secondary)
+        .listRowBackground(Color.clear)
+        .accessibilityLabel(String(
+          localized: "watch.status.a11y", defaultValue: "Watch data status",
+          table: "Localizable", bundle: WatchL10n.bundle))
+        .accessibilityValue(store.snapshotStatusText)
+    }
+  }
+
 }

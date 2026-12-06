@@ -37,7 +37,14 @@ struct AppStoreCalendarDraftStorage {
   /// `calendarIdentifier`. Nil selects the dedicated Lorvex calendar (the
   /// picker's default). The calendar lives only in the EventKit mirror, so the
   /// edit form resolves it live from the coordinator on open.
-  var draftCalendarTargetCalendarID: String?
+  var draftCalendarTargetCalendarID: String? {
+    didSet { targetCalendarRevision &+= 1 }
+  }
+  /// Distinguishes explicitly selecting the Lorvex calendar from a nil picker
+  /// value while an existing event's calendar is still being resolved.
+  var targetCalendarWasEdited = false
+  /// Includes explicit reselection of the default (nil) and draft resets.
+  private(set) var targetCalendarRevision: UInt64 = 0
   /// A copy of the live event draft captured before the create sheet overwrites
   /// the shared draft fields, so an in-progress inline edit (which binds the same
   /// fields) can be restored when the create sheet dismisses. `nil` when nothing
@@ -58,6 +65,7 @@ struct AppStoreCalendarDraftStorage {
     var recurrenceBaseline: CalendarRecurrenceBaseline
     var editBaseline: CalendarEditBaseline?
     var targetCalendarID: String?
+    var targetCalendarWasEdited: Bool
   }
 
   enum CalendarRecurrenceBaseline: Equatable {

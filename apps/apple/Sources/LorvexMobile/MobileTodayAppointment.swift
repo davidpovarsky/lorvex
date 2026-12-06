@@ -11,11 +11,12 @@ struct MobileTodayAppointment: Equatable {
 
   static func firstGlance(in rows: [LorvexTodayTimelineItem]) -> Self? {
     var current: Self?
+    var continuing: Self?
     var daylong: Self?
     var reachedClock = false
     for row in rows {
       if case .now = row.kind {
-        if let current { return current }
+        if let active = current ?? continuing { return active }
         reachedClock = true
         continue
       }
@@ -24,12 +25,16 @@ struct MobileTodayAppointment: Equatable {
         if reachedClock { return Self(event: event, phase: .next) }
         // With overlapping meetings the most recently started one leads.
         current = Self(event: event, phase: .now)
-      } else if daylong == nil {
-        if event.allDay { daylong = Self(event: event, phase: .allDay) }
-        else if row.eventPart == .middleDay { daylong = Self(event: event, phase: .now) }
+      } else if !event.allDay, row.eventPart == .middleDay, continuing == nil {
+        // A timed event spanning this whole day has no clock row. A meeting
+        // that starts later today takes precedence only once it is under way.
+        continuing = Self(event: event, phase: .now)
+      } else if event.allDay, daylong == nil {
+        daylong = Self(event: event, phase: .allDay)
       }
     }
-    return daylong
+    // An agenda containing only untimed rows has no clock marker.
+    return continuing ?? daylong
   }
 
   var label: String {
@@ -45,6 +50,18 @@ struct MobileTodayAppointment: Equatable {
         table: "Localizable", bundle: MobileL10n.bundle)
     }
   }
+
+  /// The time until an event starts, in hours and minutes: "In 45 min", "In 2
+  /// hr 40 min". `style` `.spoken` spells the units out for VoiceOver.
+  static func countdown(
+    minutesAway: Int, style: LorvexDurationFormat.Style = .compact,
+    locale: Locale = LorvexClockFormat.displayLocale
+  ) -> String {
+    let duration = LorvexDurationFormat.hoursAndMinutes(minutesAway, style: style, locale: locale)
+    return String(
+      localized: "today.appointment.in_duration", defaultValue: "In \(duration)",
+      table: "Localizable", bundle: MobileL10n.bundle)
+  }
 }
 
 struct MobileTodayAppointmentRow: View {
@@ -55,9 +72,7 @@ struct MobileTodayAppointmentRow: View {
 
   private var timingLabel: String {
     guard let minutesAway else { return appointment.label }
-    let formatter = RelativeDateTimeFormatter()
-    formatter.formattingContext = .beginningOfSentence
-    return formatter.localizedString(from: DateComponents(minute: minutesAway))
+    return MobileTodayAppointment.countdown(minutesAway: minutesAway)
   }
 
   var body: some View {
@@ -70,6 +85,9 @@ struct MobileTodayAppointmentRow: View {
         VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xs) {
           Text(verbatim: timingLabel)
             .font(LorvexDesign.Typography.pageLabel).foregroundStyle(.secondary)
+            .accessibilityLabel(
+              minutesAway.map { MobileTodayAppointment.countdown(minutesAway: $0, style: .spoken) }
+                ?? timingLabel)
           Text(verbatim: appointment.event.title)
             .font(.headline)
           if let time = appointment.event.listTimeLabel(on: day, range: MobileTodayCalmCopy.timeRange)

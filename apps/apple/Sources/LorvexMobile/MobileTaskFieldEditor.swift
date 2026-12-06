@@ -144,6 +144,7 @@ struct MobileTaskFieldEditor: View {
   @ViewBuilder
   private func monthCalendar(has: Binding<Bool>, date: Binding<Date>, calendar: Calendar) -> some View {
     #if os(iOS)
+      // native-picker-editor: A second tap on the selected day clears the optional date.
       MultiDatePicker(
         selection: Binding(
           get: {
@@ -165,6 +166,7 @@ struct MobileTaskFieldEditor: View {
         Text(MobileTaskFieldCopy.title(field))
       }
     #else
+      // native-picker-editor: Month grid in the desktop-hosted mobile field editor.
       DatePicker(
         MobileTaskFieldCopy.title(field),
         selection: Binding(
@@ -249,13 +251,13 @@ struct MobileTaskTimeRows: View {
       }
       .accessibilityIdentifier("task.field.time.end")
       Button(MobileTaskFieldCopy.removeTime, role: .destructive) {
-        lorvexAnimated(.snappy) { time = nil }
+        lorvexAnimated(LorvexDesign.Motion.standard) { time = nil }
       }
       .mobileDestructiveRowStyle()
       .accessibilityIdentifier("task.field.time.remove")
     } else {
       Button {
-        lorvexAnimated(.snappy) {
+        lorvexAnimated(LorvexDesign.Motion.standard) {
           time = LorvexTaskFieldChoices.newTime(
             length: length, plannedDay: PlannedDayBridge.storageDate(forLocalInstant: day),
             timeZone: productTimeZone)
@@ -272,6 +274,7 @@ struct MobileTaskTimeRows: View {
     _ title: String, minutes: Int, onSet: @escaping (Int) -> Void
   ) -> some View {
     let midnight = calendar.startOfDay(for: day)
+    // native-picker-editor: Minute-precision clock inside the time-block editor.
     return DatePicker(
       title,
       selection: Binding(
@@ -321,7 +324,7 @@ struct MobileTaskLengthEditor: View {
             .padding(.horizontal, LorvexDesign.Spacing.m)
         }
         .frame(width: 112, height: 112)
-        .reduceMotionAnimation(.snappy(duration: 0.2), value: minutes)
+        .reduceMotionAnimation(LorvexDesign.Motion.quick, value: minutes)
         Button { set(Choices.length(minutes, steppedBy: Choices.lengthStep)) } label: { Image(systemName: "plus").frame(width: 32, height: 32) }
           .buttonStyle(.bordered).buttonBorderShape(.circle)
           .disabled(minutes >= Choices.lengthMax)

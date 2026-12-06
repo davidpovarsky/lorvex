@@ -39,9 +39,9 @@ enum SystemWidgetLayout {
 /// today. The briefing keeps up to three lines, whole where it fits them; the
 /// rows are as many as the height left holds, and the ones that give way (to
 /// the briefing or to a larger text size) are counted by the foot line's "N
-/// more today" instead of the foot line being clipped. Under its tasks, large
-/// lists the day's calendar events still ahead, which give way to the first
-/// two tasks but not to the ones after them.
+/// more today" instead of the foot line being clipped. Medium keeps one
+/// calendar event beside the most relevant tasks. Large lists the day's
+/// calendar events still ahead and prioritizes the first two task rows.
 struct SystemWidgetView: View {
   let model: WidgetRenderModel
   let layout: SystemWidgetLayout
@@ -57,10 +57,10 @@ struct SystemWidgetView: View {
 
   var body: some View {
     let metrics = LorvexWidgetViewMetrics.metrics(for: model.family)
-    VStack(alignment: .leading, spacing: 6) {
+    VStack(alignment: .leading, spacing: LorvexDesign.Spacing.sm) {
       if model.state == .fallback {
         unavailable
-      } else if model.lead != nil || model.remainingCount > 0 {
+      } else if model.remainingCount > 0 || !model.eventRows.isEmpty {
         leadContent(model.lead, briefing: metrics.showsBriefing ? model.briefing : nil)
       } else {
         allClear
@@ -79,9 +79,9 @@ struct SystemWidgetView: View {
   private func leadContent(_ lead: WidgetLeadRender?, briefing: String?) -> some View {
     // 4pt between the blocks on large, whose height decides whether its last
     // row fits; the rows' own height already sets them off the lead.
-    VStack(alignment: .leading, spacing: layout == .large ? 4 : 6) {
+    VStack(alignment: .leading, spacing: layout == .large ? LorvexDesign.Spacing.xs : LorvexDesign.Spacing.sm) {
       if layout == .large {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xxs) {
           label
           if let briefing {
             // The assistant's note on the day is the user's private content;
@@ -100,7 +100,7 @@ struct SystemWidgetView: View {
           lead: lead, label: layout == .large ? nil : model.headline,
           ringDiameter: layout.ringDiameter, titleFont: layout.titleFont,
           titleLines: layout.titleLines)
-      } else {
+      } else if layout == .medium || model.remainingCount > 0 {
         dayHeader
       }
       // The candidates, most rows first, are static, as the rows in each
@@ -110,7 +110,15 @@ struct SystemWidgetView: View {
       let rowCount = model.taskRows.count
       let events = model.eventRows.count
       ViewThatFits(in: .vertical) {
-        if events > 0 {
+        if events > 0, layout == .medium {
+          nextRowsAndFoot(showing: min(rowCount, 2), events: 1)
+          if rowCount > 1 {
+            nextRowsAndFoot(showing: 1, events: 1)
+          }
+          if rowCount > 0 {
+            nextRowsAndFoot(showing: 0, events: 1)
+          }
+        } else if events > 0 {
           // The day's events stay while two tasks fit above them: tasks past
           // the second give way first, counted by the foot line, since an
           // event is a fixed commitment and those tasks come later in
@@ -171,11 +179,14 @@ struct SystemWidgetView: View {
           eventRow(1, shownEventCount: events)
           eventRow(2, shownEventCount: events)
         }
-        .padding(.top, count > 0 ? 6 : 0)
+        .padding(.top, count > 0 ? LorvexDesign.Spacing.sm : 0)
       }
       Spacer(minLength: 0)
-      WidgetFootLine(model: model, showsDone: layout == .large, shownRowCount: count)
-        .padding(.top, 2)
+      WidgetFootLine(
+        model: model, showsDone: layout == .large || model.remainingCount == 0,
+        shownRowCount: count
+      )
+      .padding(.top, LorvexDesign.Spacing.xxs)
     }
   }
 
@@ -200,7 +211,7 @@ struct SystemWidgetView: View {
   /// The lead's place when no task leads: on medium the title, then what is
   /// left of the day (large shows its title above the briefing).
   private var dayHeader: some View {
-    VStack(alignment: .leading, spacing: 2) {
+    VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xxs) {
       if layout == .medium {
         label
       }
@@ -215,8 +226,8 @@ struct SystemWidgetView: View {
   }
 
   private var allClear: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      HStack(spacing: 6) {
+    VStack(alignment: .leading, spacing: LorvexDesign.Spacing.sm) {
+      HStack(spacing: LorvexDesign.Spacing.sm) {
         Image(systemName: "checkmark.seal.fill")
           .font(WidgetType.title)
           .foregroundStyle(LorvexDesign.Palette.done)
@@ -237,7 +248,7 @@ struct SystemWidgetView: View {
   }
 
   private var unavailable: some View {
-    VStack(alignment: .leading, spacing: 6) {
+    VStack(alignment: .leading, spacing: LorvexDesign.Spacing.sm) {
       Image(systemName: "exclamationmark.circle")
         .font(.title2)
         .foregroundStyle(Color.secondary)

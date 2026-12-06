@@ -21,18 +21,21 @@ feel native to their platforms.
 - **Language/UI:** Swift 6, SwiftUI, AppKit (macOS)
 - **Build system:** SwiftPM (Package.swift, no Xcode project required for core
   dev; XcodeGen generates the Xcode project for simulator/device builds)
-- **Toolchain:** release builds use Xcode 27.x (Swift 6.4). The Mac release
-  staging in `script/build_and_run.sh` passes `-const-gather-protocols-list`,
-  which earlier compilers reject, and Xcode 26.3's App Intents metadata
-  processor rejects the `bundle:` argument of an `AppShortcut`'s `shortTitle`,
-  so 26.x cannot archive or package. Development builds and the whole test
-  suite also run on Xcode 26.x; 26.3 (Swift 6.2.4) is the oldest verified
-  compiler, so source must still compile there. Pick a toolchain for a shell
+- **Toolchain:** Xcode 27.x (Swift 6.4) builds, tests, and releases the app.
+  Xcode 26.x compiles none of it: the Siri reminder actions use types the
+  version 27 SDKs declare, the Mac release staging in
+  `script/build_and_run.sh` passes `-const-gather-protocols-list`, which
+  earlier compilers reject, and Xcode 26.3's App Intents metadata processor
+  rejects the `bundle:` argument of an `AppShortcut`'s `shortTitle`. The
+  deployment targets are macOS 15, iOS/iPadOS 18, and watchOS 26. Pick a toolchain for a shell
   with `DEVELOPER_DIR=<Xcode>/Contents/Developer` instead of changing the
   system selection; `script/doctor.sh` checks the selection and the rest of the
   machine
-- **MCP host:** `LorvexMCPHost` executable using the official Swift SDK
-  (`modelcontextprotocol/swift-sdk`)
+- **MCP host:** `LorvexMCPHost` executable. It serves MCP over stdio with
+  its own JSON-RPC layer (`MCPServer`), speaking both the `initialize`
+  handshake protocol and MCP 2026-07-28, and uses the official Swift SDK
+  (`modelcontextprotocol/swift-sdk`) for the protocol's data types
+  (`../../docs/decisions/mcp-protocol-layer.md`)
 - **Markdown:** `swiftlang/swift-markdown` — never hand-write a parser
 - **Core:** `LorvexAppleCore` SwiftPM package (`core/`) — pure-Swift domain,
   SQLite storage (GRDB), workflow, and sync (`LorvexDomain`, `LorvexStore`,
@@ -136,10 +139,8 @@ device.
 10. **One concern per file.** `AppStore` is split across `AppStore*.swift` by
     domain (actions, state, derived state). Follow this pattern everywhere —
     split by *concern*, when a file starts doing two things, not by line count.
-    A 400-700 line single-concern file is entirely fine. `script/verify_hotspots.py`
-    enforces an 800-line hard cap on the app's source targets (test files exempt);
-    it is a god-file guardrail, not a fragmentation nudge — never split a cohesive
-    file or trim explanatory comments just to satisfy it.
+    Follow the [file-size policy](docs/CONTRIBUTING.md#file-size) for source,
+    scripts and tests. Keep explanatory comments and cohesive units intact.
 11. **`LorvexCoreServicing` is the write contract.** Every mutation goes through
     the protocol. UI never writes to SQLite directly.
 12. **UI/UX quality over code minimalism — the bar is very high.** The final
@@ -166,6 +167,9 @@ device.
       `reduceMotionAnimation`, `reduceMotionBounce`, `reduceMotionPop`) so it
       honors Reduce Motion on every platform; `verify_source_hygiene.py`
       rejects a raw `withAnimation(`, `.animation(`, or `.symbolEffect(.bounce`.
+      Its timing is a `LorvexDesign.Motion` token, picked by the table in
+      `docs/design/DESIGN_SYSTEM.md` section 9; `verify_design_tokens.py`
+      rejects a literal curve.
     - **Always visually QA headlessly** before considering a UI change done; the
       screenshot is the proof. iOS: `script/ios_sim_build.sh`, then
       `script/ios_sim_screenshots.sh <outdir> light today tasks …` boots the
@@ -198,7 +202,10 @@ device.
     GitHub, releasing the new iOS and macOS TestFlight builds, and confirming
     processing and tester availability. Local code and passing tests alone do
     not finish a batch. Follow `docs/release.md`; retain the signed source
-    commit, validation evidence and test notes. A narrower instruction from the
+    commit, validation evidence and test notes. A batch is a set of changes a
+    tester would notice: gather small fixes into the next batch rather than
+    cutting a build for each one, so a new build number means something
+    changed for the person installing it. A narrower instruction from the
     controlling session takes precedence.
 15. **The main app is the sole CloudSync owner on each device.** Only the
     macOS or iOS/iPadOS main app may construct or run
@@ -224,8 +231,8 @@ device.
   existing Combine surface.
 - No `force unwrap` (`!`) except in `#Preview` and test fixtures.
 - `guard let` / `if let` over optional chaining chains longer than two levels.
-- Use `@Observable` for view models. The deployment floor is the 26 SDKs on
-  every platform, so no older-API fallbacks are needed.
+- Use `@Observable` for view models. Guard APIs introduced after the relevant
+  platform's deployment target with an availability check.
 
 ### Naming
 
@@ -274,30 +281,34 @@ implementation or fetching another file.
 
 ## Development Workflow
 
-**止于至善 — Pursue perfection ceaselessly.**
-
 ### Principles
 
-1. **Be fully autonomous.** Analyze, decide, execute. Only pause for truly
-   irreversible high-risk decisions.
-2. **Think deeply before building.** Trace through every use case before
-   deciding.
-3. **Quality over velocity.** Getting the foundation right matters more than
-   shipping fast.
-4. **Never take shortcuts.** Always pursue the most comprehensive, thorough,
-   optimal solution. When fixing a bug, also clean up related dead code. When
-   refactoring, go all the way.
-5. **Self-review every implementation.** Two passes before finishing: (1)
-   bugs/typos/correctness, (2) dead code/stale comments/unused imports.
-6. **Search docs before implementing unfamiliar APIs.** Use `context7` MCP
-   tool. Apple docs for SwiftUI/AppKit, swift-sdk docs for MCP.
-7. **Eliminate redundancy.** Remove duplicate code paths, stale abstractions,
-   dead code.
+1. **Be autonomous.** Analyze, decide, execute. Pause only for a decision that
+   is hard to undo or that changes scope or direction.
+2. **Think before building.** Settle the design and its hard cases in writing
+   first, so reasoning decides the contract rather than trial and patch.
+3. **Effort in proportion.** Spend verification, review, and documentation
+   where they change an outcome. A change is done when it is correct, verified
+   once as a whole, and its docs match the code.
+4. **Finish what you touch.** A fix removes the dead code and stale comments it
+   leaves behind, and a refactor does not stop half-way. Unrelated cleanup is
+   its own change.
+5. **Self-review once before finishing:** correctness first, then leftovers
+   (dead code, stale comments, unused imports).
+6. **Read the documentation before using an unfamiliar API:** Apple's for
+   SwiftUI and AppKit, the MCP specification and the swift-sdk's for MCP.
+7. **Prefer a behavior test to a source pin.** `verify_source_hygiene.py`
+   holds literal lines of source that must or must not appear in a file. Add
+   one only for a rule about the source itself (a banned API, a required
+   modifier). Behavior belongs in a test that runs the code and survives a
+   refactor; a pinned line breaks on every reword. When a refactor meets a pin
+   that only restates the implementation, delete the pin instead of rewording
+   it.
 
 ### Before Starting Work
 
 1. Read recent git log: `git log --oneline -20`
-2. Check the root `ROADMAP.md` for lane status and open items
+2. Check the root `ROADMAP.md` for open work
 3. Do not run the test suite to establish a baseline; every commit on `main`
    was verified before it landed.
 4. On a Mac you have not built on before, run `script/doctor.sh` (add
@@ -326,10 +337,10 @@ stale is mistaken for current behavior.
    a new static gate added there is picked up by both scripts.
 2. Run `script/verify_swift.sh` from `apps/apple` once per batch: it builds
    every target and test target (all must build cleanly), compiles the string
-   catalogs, and runs the full suite. The compile step matters: the native
-   SwiftPM build system, Xcode 26.x's default, copies the catalogs raw, and a
-   plain `swift build && swift test` there fails about thirty localization
-   tests. While iterating on one area use
+   catalogs, and runs the full suite. The compile step matters under the
+   native SwiftPM build system (`--build-system native`), which copies the
+   catalogs raw: about thirty localization tests then fail. Swift Build, the
+   default in Xcode 27, compiles them itself. While iterating on one area use
    `script/verify_swift.sh --filter <SuiteName>`. Add `--core` for the
    `apps/apple/core` suite when `core/` changed. Tests use explicit injected
    fakes or temporary stores; product runtime environment variables must not
@@ -362,11 +373,16 @@ swift build -j 4 --product LorvexApple && script/ui_tour_macos.sh light /tmp/sho
 script/watch_sim_build.sh && script/watch_sim_screenshots.sh /tmp/shots today habits
 script/widget_gallery_macos.sh /tmp/widgets
 
+# XCTest's accessibility audit of the iPhone screens: findings to judge beside
+# each screenshot, then the measured contrast of the contrast findings
+script/ios_sim_accessibility_audit.sh /tmp/audit light
+uv run script/ax_audit_contrast.py /tmp/audit/findings-light.txt /tmp/audit/light
+
 # Every static gate, no build or launch (before each push and release build)
 script/verify_static_gates.sh
 
 # TestFlight: bump the build number (eight files) and commit, then archive,
-# validate, and upload both store channels, then poll
+# validate, save matched dSYMs beside the logs, and upload both channels, then poll
 script/bump_build.py
 script/release_testflight.sh upload /tmp/release
 script/release_testflight.sh poll <ios-delivery-id> <mac-delivery-id> /tmp/release
@@ -434,11 +450,12 @@ and every headless capture option.
   Default local builds use a no-op publisher to avoid repeated permission
   prompts.
 
-### Continuous Review Loop
+### When the listed work is done
 
-When all tasks seem done, cycle through: code reading, UX simplification,
-dead code scan, type consistency, MCP tool completeness, accessibility,
-documentation freshness, feature ideation.
+Look at the product, not the code. Capture the surfaces (rule 12), find the
+one that serves a person's day worst, and make the change with the largest
+effect there. Do not cycle through audit passes to fill time: a pass that
+finds nothing worth a tester's notice is a reason to stop.
 
 ---
 
@@ -447,6 +464,9 @@ documentation freshness, feature ideation.
 - **Shared contracts:** `../../schema/schema.sql`,
   `../../docs/design/SYNC_APPLY_SEMANTICS.md`, and current specs under
   `../../spec/`.
+- **MCP specification:** https://modelcontextprotocol.io/specification/2026-07-28
+  (the schema is `schema/2026-07-28/schema.ts` in
+  `github.com/modelcontextprotocol/modelcontextprotocol`)
 - **MCP Swift SDK:** https://github.com/modelcontextprotocol/swift-sdk
 - **swift-markdown:** https://github.com/swiftlang/swift-markdown
 - **Build/verify:** `script/verify_all.sh`, `script/build_and_run.sh`

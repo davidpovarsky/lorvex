@@ -21,7 +21,9 @@ extension MobileStore {
   /// No pass starts while a data import runs, except the import's own pass
   /// before it writes (`forDataImport`).
   @discardableResult
-  func runCloudSyncCycle(forDataImport: Bool = false) async -> MobileCloudSyncLifecycleResult {
+  func runCloudSyncCycle(
+    forDataImport: Bool = false, adoptingInbound: Bool = false
+  ) async -> MobileCloudSyncLifecycleResult {
     let outcome = await cloudSyncCycleFlight.run(body: {
       await runCloudSyncCycleBody(forDataImport: forDataImport)
     })
@@ -29,6 +31,9 @@ extension MobileStore {
     // thrown transport error) leaves the previous report standing.
     if let report = outcome.report {
       lastCloudSyncCycleReport = report
+    }
+    if adoptingInbound {
+      await reloadInboundSurfacesIfNeeded(after: outcome.lifecycle, report: outcome.report)
     }
     return outcome.lifecycle
   }
@@ -56,6 +61,9 @@ extension MobileStore {
         return MobileCloudSyncCycleOutcome(lifecycle: .noData, report: nil)
       }
       recordCompletedCloudSyncPass(report)
+      if report.failedPushCount > 0 && !Self.cloudSyncCycleMadeDataAvailable(report) {
+        await refreshSyncStatus()
+      }
       return MobileCloudSyncCycleOutcome(
         lifecycle: Self.cloudSyncCycleMadeDataAvailable(report) ? .newData : .noData,
         report: report)
@@ -67,18 +75,23 @@ extension MobileStore {
     }
   }
 
-  /// Adopts a pass the engine ran on its own. When a refresh is running beside
-  /// it, that refresh may already have read some surfaces from the pre-apply
-  /// state, so one trailing refresh pass re-reads everything instead.
+  /// Adopts the specific report delivered by the automatic engine.
   func handleEngineCloudSyncReport(_ report: CloudSyncCycleReport) async {
     recordCompletedCloudSyncPass(report)
     lastCloudSyncCycleReport = report
-    guard Self.cloudSyncCycleMadeDataAvailable(report) else { return }
-    if isRefreshing {
-      refreshFlight.requestRerun()
-    } else {
-      await reloadInboundSurfacesIfNeeded(after: .newData)
+    guard Self.cloudSyncCycleMadeDataAvailable(report) else {
+      if report.failedPushCount > 0 {
+        let access = DatabaseSuspension.backgroundAccess
+        await access?.begin()
+        await refreshSyncStatus()
+        await access?.end()
+      }
+      return
     }
+    let access = DatabaseSuspension.backgroundAccess
+    await access?.begin()
+    await reloadInboundSurfacesIfNeeded(after: .newData, report: report)
+    await access?.end()
   }
 
   /// Records a pass that completed: its time, and the one condition a
@@ -87,6 +100,7 @@ extension MobileStore {
     cloudKitAccountAvailability = .available
     cloudSyncPauseReason = nil
     lastCloudSyncRemoteChangeSucceededAt = now()
+    if report.pushedRecordCount > 0 { lastCloudUploadAt = lastCloudSyncRemoteChangeSucceededAt }
     lastCloudSyncRemoteChangeErrorMessage =
       report.iCloudStorageFull
       ? String(
@@ -122,6 +136,7 @@ extension MobileStore {
       || report.fetchedRecordCount > 0
       || report.inbound.applied > 0
       || report.inbound.deferred > 0
+      || report.inbound.deferredUnknownType > 0
       || report.inbound.remapped > 0
       || report.inbound.drainReplayed > 0
   }

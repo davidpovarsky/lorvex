@@ -51,22 +51,16 @@ public struct WidgetTimelineRefreshPolicy: Equatable, Sendable {
     return max(Self.minimumIntervalSeconds, interval)
   }
 
-  /// The next local-calendar midnight strictly after `date`.
+  /// The start of the next local-calendar day after `date`.
   ///
   /// The widget snapshot bakes day-relative stats (due-today / overdue /
   /// completed-today) at the host's publish instant, so those numbers silently
   /// go stale the moment the local day rolls over. Scheduling a reload at the day
   /// boundary lets the widget pick up a freshly republished snapshot promptly
   /// instead of drifting until the next age-based refresh. `calendar` carries the
-  /// user's time zone, so this is DST- and time-zone-correct (00:00 is resolved on
-  /// the wall clock, not by adding a fixed 86 400 s).
+  /// product time zone and supplies the boundary even when midnight is skipped.
   public func nextLocalMidnight(after date: Date, calendar: Calendar) -> Date {
-    calendar.nextDate(
-      after: date,
-      matching: DateComponents(hour: 0, minute: 0, second: 0),
-      matchingPolicy: .nextTime,
-      direction: .forward
-    ) ?? calendar.startOfDay(for: date.addingTimeInterval(24 * 60 * 60))
+    calendar.dateInterval(of: .day, for: date)?.end ?? date.addingTimeInterval(24 * 60 * 60)
   }
 
   /// When WidgetKit should be asked to reload: whichever comes first, the
@@ -87,6 +81,22 @@ public struct WidgetTimelineRefreshPolicy: Equatable, Sendable {
       )
     )
     return min(ageBased, nextLocalMidnight(after: date, calendar: calendar))
+  }
+
+  /// File protection can temporarily deny reads of an existing snapshot. The
+  /// host may stay suspended after unlock, so the timeline requests a retry.
+  func nextAccessRetry(after date: Date, calendar: Calendar) -> Date {
+    min(date.addingTimeInterval(15 * 60), nextRefreshDate(after: date, freshness: nil, calendar: calendar))
+  }
+
+  /// The app is often asleep at midnight. If the widget couldn't rebuild the
+  /// expired snapshot, retry during the first hour and then ease off while the
+  /// store remains inaccessible. The next day always gets its own reload.
+  func nextRolloverRetry(after date: Date, calendar: Calendar) -> Date {
+    let elapsed = date.timeIntervalSince(calendar.startOfDay(for: date))
+    let retryInterval: TimeInterval = elapsed < 3600 ? 15 * 60 : 60 * 60
+    let ordinaryReload = nextRefreshDate(after: date, freshness: nil, calendar: calendar)
+    return min(date.addingTimeInterval(retryInterval), ordinaryReload)
   }
 
   private static func secondsUntilNextMultiple(of unit: Int, after value: Int) -> Int {

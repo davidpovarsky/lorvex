@@ -5,8 +5,12 @@ extension DayPlanningToolCatalog {
     name: "propose_daily_schedule",
     title: "Propose Daily Schedule",
     description:
-      "Suggest times for a day's tasks without saving anything. Each task on the day's Today "
-      + "list, in its order (started tasks first, then by priority and due date), takes the "
+      "Suggest times for a day's tasks without saving anything. For today the tasks are the "
+      + "Today list; for another day they are the open tasks planned for that day or, with no "
+      + "planned date, due on it (a started task is on Today only), so move work to a day "
+      + "before asking for that day's suggestion. Each task, in order (started tasks first, "
+      + "then by priority and due date), "
+      + "takes the "
       + "earliest free working time around calendar events that holds it, so a short task can "
       + "fill a gap a longer one did not fit; a task without an estimate takes 30 minutes. A "
       + "ten-minute break follows each task when it fits. For today the suggestion "
@@ -14,17 +18,21 @@ extension DayPlanningToolCatalog {
       + "keeps it, work whose time passed unfinished is placed again, and tasks that no longer "
       + "fit come back in unscheduled. A day with no open tasks returns no placements and still "
       + "lists its events. Returns {date, working_hours: {start, end}, "
-      + "available_minutes, placements: [{task, start_time, end_time}], events: [{start_time, "
+      + "eventkit_cache, available_minutes, placements: [{task, start_time, end_time}], events: [{start_time, "
       + "end_time, title, event_id, source}], unscheduled}; a placement's start_time/end_time is "
       + "the suggested time, and an event's title is null when the calendar setting shares only "
-      + "busy time. Most people never time their day; offer this when the user asks for a "
-      + "timetable, then call save_daily_schedule with the times they accept.",
+      + "busy time. available_minutes is the working time the day's events leave free, counted "
+      + "from the current time for today: compare it with the day's estimated work to judge "
+      + "whether the day is realistic, whether or not the user wants times. Most people never "
+      + "time their day; offer the times when the user asks for a timetable, then call "
+      + "save_daily_schedule with the ones they accept."
+      + " eventkit_cache reports this device's cached coverage for its selected Apple calendars. Treat unobserved time as unknown when discussing availability.",
     inputSchema: .object([
       "type": .string("object"),
       "properties": .object([
         "date": .object([
           "type": .string("string"),
-          "description": .string("YYYY-MM-DD date to plan. Defaults to today."),
+          "description": .string("Today or a future YYYY-MM-DD date in the workspace's time zone. Defaults to today."),
         ]),
         "working_hours_start": .object([
           "type": .string("string"),
@@ -70,7 +78,7 @@ extension DayPlanningToolCatalog {
         IdempotencyKeySchema.propertyName: IdempotencyKeySchema.property,
         "date": .object([
           "type": .string("string"),
-          "description": .string("YYYY-MM-DD date the times are for."),
+          "description": .string("Today or a future YYYY-MM-DD date in the workspace's time zone."),
         ]),
         "times": .object([
           "type": .string("array"),

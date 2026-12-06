@@ -11,16 +11,21 @@ extension AppStore {
   /// user accepts or dismisses them. Nothing is stored.
   func suggestDayTimes() async {
     await perform {
+      // The core suggests the Today list only for the day it calls today, so
+      // the day comes from a snapshot read now, not one loaded before the
+      // product day changed.
+      today = try await core.loadToday()
       let date = logicalTodayDateString
       let timed = try await core.unfinishedTaskTimes(on: date)
       let proposal = try await core.proposeDayTimes(date: date)
+      guard date == logicalTodayDateString else { return }
       todayStorage.timesWhenDayTimesWereSuggested = timed
-      lorvexAnimated(.snappy(duration: 0.2)) { proposedDayTimes = proposal }
+      lorvexAnimated(LorvexDesign.Motion.quick) { proposedDayTimes = proposal }
     }
   }
 
   func dismissSuggestedDayTimes() {
-    lorvexAnimated(.snappy(duration: 0.2)) { proposedDayTimes = nil }
+    lorvexAnimated(LorvexDesign.Motion.quick) { proposedDayTimes = nil }
   }
 
   /// Defer the suggestion's tasks that did not fit to tomorrow, so a full
@@ -28,8 +33,14 @@ extension AppStore {
   /// suggestion stays under review; with nothing placed, it closes.
   func moveUnscheduledSuggestionToTomorrow() async {
     guard let proposal = proposedDayTimes, !proposal.unscheduled.isEmpty else { return }
+    do {
+      guard try await currentDay(for: proposal) != nil else { return }
+    } catch {
+      await presentUserFacingError(error)
+      return
+    }
     await moveTodayTasksToTomorrow(proposal.unscheduled.map(\.id))
-    lorvexAnimated(.snappy(duration: 0.2)) {
+    lorvexAnimated(LorvexDesign.Motion.quick) {
       if proposal.placements.isEmpty {
         proposedDayTimes = nil
       } else {
@@ -45,13 +56,9 @@ extension AppStore {
   /// A suggestion drawn for a day that has since ended is dropped.
   func acceptSuggestedDayTimes(undoManager: UndoManager?) async {
     guard let proposal = proposedDayTimes else { return }
-    guard proposal.date == logicalTodayDateString else {
-      dismissSuggestedDayTimes()
-      return
-    }
     let times: [LorvexTaskTime]
     do {
-      let current = try await core.loadToday()
+      guard let current = try await currentDay(for: proposal) else { return }
       times = proposal.timesToStore(
         timedWhenSuggested: todayStorage.timesWhenDayTimesWereSuggested,
         timedNow: try await core.unfinishedTaskTimes(on: proposal.date),
@@ -60,9 +67,23 @@ extension AppStore {
       await presentUserFacingError(error)
       return
     }
+    guard proposedDayTimes == proposal else { return }
     await replaceDayTimes(
       date: proposal.date, with: times, undoManager: undoManager,
       actionName: TodayCalmCopy.undoSuggestedTimes)
+  }
+
+  /// Check the day under review against a fresh workspace snapshot. A
+  /// suspended app can receive a tap before its midnight refresh runs.
+  private func currentDay(for proposal: DayTimesProposal) async throws -> TodaySnapshot? {
+    let updated = try await core.loadToday()
+    guard proposedDayTimes == proposal else { return nil }
+    guard updated.logicalDay == proposal.date else {
+      dismissSuggestedDayTimes()
+      today = updated
+      return nil
+    }
+    return updated
   }
 
   /// Take the times off today's unfinished tasks. The tasks stay on today.
@@ -85,7 +106,7 @@ extension AppStore {
         .compactMap { task in task.time(on: date).map { LorvexTaskTime(taskID: task.id, time: $0) } }
       _ = try await core.saveDayTimes(date: date, times: times)
       let updatedToday = try await core.loadToday()
-      lorvexAnimated(.snappy(duration: 0.2)) {
+      lorvexAnimated(LorvexDesign.Motion.quick) {
         proposedDayTimes = nil
         today = updatedToday
       }

@@ -35,21 +35,25 @@ extension SwiftLorvexCoreService {
     includeCalendarEvents: Bool?
   ) async throws -> DayTimesProposal {
     let day = try Self.canonicalDay(date)
-    let now = wallClock()
     return try read { db in
-      let anchorTimezone =
-        try WorkflowTimezone.activeTimezoneName(db) ?? TimeZone.current.identifier
+      let now = self.wallClock()
+      let (anchorTimezone, today) = try Self.planningContext(db, for: day, now: now)
       // The stored calendar access tier bounds what a suggestion says about
       // device calendar events, in the app and to the assistant alike. A
       // malformed tier fails the read instead of sharing more than it allows.
       let accessMode = try DeviceStateRepo.readCalendarAiAccessMode(db)
+      let includesEvents = includeCalendarEvents ?? true
       let proposal = try DayScheduleProposal.propose(
-        db, date: day, anchorTimezone: anchorTimezone, accessMode: accessMode,
+        db, date: day, today: today, anchorTimezone: anchorTimezone, accessMode: accessMode,
         workingHoursStart: workingHoursStart, workingHoursEnd: workingHoursEnd,
-        includeCalendarEvents: includeCalendarEvents ?? true,
+        includeCalendarEvents: includesEvents,
         notBefore: Self.proposalStartFloor(date: day, timezoneName: anchorTimezone, now: now))
-      return try Self.dayTimesProposal(
-        db, proposal, sharesEventDetails: accessMode.includesDetails)
+      var result = try Self.dayTimesProposal(db, proposal, sharesEventDetails: accessMode.includesDetails)
+      result.eventKitCache = includesEvents
+        ? try EventKitCacheObservations.coverage(
+          db, from: day, to: day, timezone: anchorTimezone, includesProvider: accessMode.includesProvider)
+        : EventKitCacheCoverage(status: .excluded)
+      return result
     }
   }
 
@@ -81,6 +85,9 @@ extension SwiftLorvexCoreService {
       }
     }
     return try withWrite { db, hlc, deviceId in
+      // A suggestion can have been drawn yesterday, even if the date was
+      // current when this caller first waited for the writer.
+      _ = try Self.planningContext(db, for: day, now: self.wallClock())
       let listedIDs = times.map(\.taskID)
       let unfinished = try Self.unfinishedTaskIDs(db, among: listedIDs)
       if let finished = listedIDs.first(where: { !unfinished.contains($0) }) {
@@ -283,6 +290,17 @@ extension SwiftLorvexCoreService {
   }
 
   // MARK: - Dates and times
+
+  private static func planningContext(_ db: Database, for day: String, now: Date) throws
+    -> (timezone: String, today: String)
+  {
+    let zone = try WorkflowTimezone.activeTimezoneName(db) ?? WorkflowTimezone.deviceTimezoneName
+    let today = Timezone.todayYmdForTimezoneName(now: now, timezoneName: zone, systemFallback: .current)
+    guard day >= today else {
+      throw LorvexCoreError.validation(field: "date", message: "Choose today or a future date to plan task times.")
+    }
+    return (zone, today)
+  }
 
   /// `date` as a canonical `YYYY-MM-DD` key; a malformed date is a validation
   /// error on `date`.

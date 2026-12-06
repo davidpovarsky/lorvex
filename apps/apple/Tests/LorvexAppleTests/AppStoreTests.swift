@@ -11,10 +11,13 @@ import LorvexCloudSync
 func appStoreLoadsPreviewToday() async throws {
   let indexer = RecordingTaskSearchIndexer()
   let publisher = RecordingWidgetSnapshotPublisher()
+  // Keep the fixed May 2026 event inside Spotlight's rolling calendar window.
+  let fixtureDay = try #require(LorvexDateFormatters.iso8601.date(from: "2026-05-22T16:00:00Z"))
   let store = AppStore(
-    core: try await makeSeededInMemoryCore(),
+    core: try await makeSeededInMemoryCore(wallClock: { fixtureDay }),
     taskSearchIndexer: indexer,
-    widgetSnapshotPublisher: publisher
+    widgetSnapshotPublisher: publisher,
+    now: { fixtureDay }
   )
 
   await store.refresh()
@@ -184,7 +187,7 @@ func appStoreEditsRecentDailyReviewWithinWindow() async throws {
   defer { defaults.removePersistentDomain(forName: suiteName) }
   let core = try await makeSeededInMemoryCore()
   let yesterday = try #require(
-    LorvexDateFormatters.ymdUTCAddingDays(AppStore.todayDateString(), days: -1))
+    LorvexDateFormatters.ymdUTCAddingDays(seedToday(), days: -1))
   _ = try await core.importDailyReview(
     date: yesterday, summary: "Yesterday's reflection", mood: 2, energyLevel: 2,
     wins: nil, blockers: nil, learnings: nil)
@@ -229,7 +232,7 @@ func appStoreWorkingHoursPreferenceRoundTripsAndValidates() async throws {
   #expect(loaded.end == "16:15")
 
   // Suggested times fill the saved window.
-  let proposal = try await core.proposeDayTimes(date: "2026-03-06")
+  let proposal = try await core.proposeDayTimes(date: seedToday(addingDays: 7))
   #expect(proposal.workingHours.lowerBound == 8 * 60 + 30)
 
   // An inverted window is rejected and never persisted.
@@ -249,9 +252,11 @@ func appStoreMirrorsWizardCompletionIntoCoreSetupState() async throws {
   let core = try await makeSeededInMemoryCore()
   let store = AppStore(core: core, defaults: defaults)
 
+  _ = try await core.setPreference(key: "timezone", value: "Pacific/Kiritimati")
   await store.markCoreSetupComplete()
   #expect(store.errorMessage == nil)
   #expect(try await core.getPreference(key: "setup_completed") == "true")
+  #expect(try await core.getPreference(key: "timezone") == #""Pacific/Kiritimati""#)
   // The seeded preview core already carries working hours; completion must
   // not overwrite an existing window.
   #expect(

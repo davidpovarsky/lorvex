@@ -228,7 +228,7 @@ struct MCPOnDiskCoreBridgeTests {
     _ = try await mcpRegistryCall(
       reopened.registry,
       tool: "defer_task",
-      arguments: ["id": .string(taskID), "until_date": .string("2026-06-01")])
+      arguments: ["id": .string(taskID), "until_date": .string("2099-06-01")])
     // Deferral keeps the task open (it pushes planned_date), so it stays in the
     // open list and is surfaced by the defer_count-based get_deferred_tasks.
     let deferredTasksPage = try await mcpRegistryCall(
@@ -379,8 +379,9 @@ struct MCPOnDiskCoreBridgeTests {
     #expect(searchObject["count"] == nil)
     #expect(searchObject["returned"] != nil)
     #expect(searchObject["next_cursor"] == .null)
-    #expect(searchObject["total_matching"] == .null)
     let searchedEvents = try #require(searchObject["events"]?.arrayValue)
+    #expect(searchObject["truncated"]?.boolValue == false)
+    #expect(searchObject["total_matching"]?.intValue == searchedEvents.count)
     let searchedEvent = try #require(
       searchedEvents.first { $0.objectValue?["id"]?.stringValue == eventID }?.objectValue)
     let searchedAttendees = try #require(searchedEvent["attendees"]?.arrayValue)

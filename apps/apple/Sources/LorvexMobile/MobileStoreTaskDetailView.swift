@@ -11,6 +11,7 @@ struct MobileStoreTaskDetailView: View {
   @State private var editingField: MobileTaskField?
   @Environment(\.mobileDetailPresentation) private var presentation
   @Environment(\.dismiss) private var dismiss
+  @Environment(\.colorScheme) private var colorScheme
 
   @Bindable var store: MobileStore
   let task: LorvexTask
@@ -97,7 +98,9 @@ struct MobileStoreTaskDetailView: View {
         // The status transition is the detail's one prominent control: a tinted
         // filled capsule at the trailing edge, split from More and Edit
         // so it reads as the primary action rather than one more icon.
-        ToolbarSpacer(.fixed, placement: .primaryAction)
+        if #available(iOS 26, macOS 26, *) {
+          ToolbarSpacer(.fixed, placement: .primaryAction)
+        }
         ToolbarItem(placement: .primaryAction) {
           primaryStatusButton
         }
@@ -126,10 +129,10 @@ struct MobileStoreTaskDetailView: View {
     .sheet(item: $editingField) { field in
       MobileTaskFieldEditor(
         field: field,
-        draft: MobileTaskEditDraft(task: task),
+        draft: store.taskEditDraft(for: task),
         lists: store.lists?.lists ?? [],
         currentListID: task.listID,
-        today: PlannedDayBridge.displayDate(forLogicalDay: store.logicalTodayString) ?? .now,
+        today: store.logicalTodayPickerDate,
         tagSuggestions: tagSuggestions,
         searchDependencyCandidates: searchDependencyCandidates,
         resolveDependencyTasks: resolveDependencyTasks,
@@ -151,7 +154,7 @@ struct MobileStoreTaskDetailView: View {
         // so they can be captured without a tap.
         if let field = MobileTaskDetailDebugState.takeInitialField() { edit(field) }
         if MobileSheetDebugState.take(.editTask) {
-          editPresentation = MobileTaskEditPresentation(initialDraft: MobileTaskEditDraft(task: task))
+          editPresentation = MobileTaskEditPresentation(initialDraft: store.taskEditDraft(for: task))
         }
       }
     #endif
@@ -186,7 +189,7 @@ struct MobileStoreTaskDetailView: View {
 
   private var editButton: some View {
     Button {
-      editPresentation = MobileTaskEditPresentation(initialDraft: MobileTaskEditDraft(task: task))
+      editPresentation = MobileTaskEditPresentation(initialDraft: store.taskEditDraft(for: task))
     } label: {
       Label(
         String(
@@ -209,7 +212,7 @@ struct MobileStoreTaskDetailView: View {
       Text(action.title)
     }
     .mobileProminentToolbarButtonStyle()
-    .tint(action.tint)
+    .tint(action.tint(labelIsDark: colorScheme == .dark))
     .disabled(isMutating)
     .accessibilityIdentifier(action.accessibilityIdentifier)
   }
@@ -224,7 +227,7 @@ struct MobileStoreTaskDetailView: View {
       Text(action.title)
     }
     .buttonStyle(.borderedProminent)
-    .tint(action.tint)
+    .tint(action.tint(labelIsDark: false))
     .disabled(isMutating)
     .accessibilityIdentifier(action.accessibilityIdentifier)
   }

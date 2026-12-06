@@ -46,7 +46,7 @@ live.
 
 | Tab | Root view | Route path | What it shows |
 |---|---|---|---|
-| Today | `MobileStoreTodayView` | `routePath` | The day: header + briefing, a schedule strip that opens the schedule sheet, the task list, Habits, and Done (below) |
+| Today | `MobileStoreTodayView` | `routePath` | The day: header, briefing, the Schedule button and current or next appointment, the task list, Habits, and Done (below) |
 | Calendar | `MobileStoreCalendarView` | `calendarRoutePath` | One time grid (`MobileCalendarDayView`) showing a day (Day) or seven days (Week), segmented in that view's toolbar, under a month row with a fixed-slot Today button; event search, which lists the events it finds on any date by day over the grid (`MobileCalendarSearchResults`). The case is `MobileTab.calendar` |
 | Tasks | `MobileStoreTasksHomeView` | `tasksRoutePath` | Search, 2×2 smart-collection grid, Lists, Completed / Cancelled, then Habits and Memory rows (below) |
 | Review | `MobileStoreReviewView` | `reviewRoutePath` | Day / Week picker; daily review form plus day evidence, or the weekly review plus this week's digest |
@@ -71,12 +71,9 @@ tab's ＋.
 │                                            │   shows; Capture is the tab bar's ＋
 │ Friday, September 18                      │ ← date line, MobileTodayCalmCopy.dateLine
 │ 7 tasks left · about 3 hr of work ·       │ ← facts line, LorvexFactsLine(
-│ 2 meetings                                │   MobileTodayCalmCopy.facts(page.facts))
+│ 2 meetings                   [Schedule]   │   MobileTodayCalmCopy.facts(page.facts))
 │ ✨ The intro comes first, it blocks       │ ← briefing card, only when the day has one;
 │    Friday's submission…      (Show more)  │   folds past four lines at the width
-├──────────────────────────────────────────┤
-│ Schedule ›                                │ ← stripRow, tap opens the schedule sheet;
-│  ▬▬▬▬░░░░▬▬░░░░░░░░░░░░░░░░░░░░░░░░░░     │   shown whenever the day holds tasks
 ├──────────────────────────────────────────┤
 │ About 6 hr of work, 4 hr free             │ ← overbookedWell, only when the day holds
 │ Moving "<task>" to tomorrow frees         │   more estimated work than free working
@@ -114,7 +111,7 @@ on screen and use pull-to-refresh.
 |---|---|---|---|
 | Toolbar | The gear pushes `MobileRoute.workspace(.settings)` onto Today's stack, at every size class. The principal slot holds a blank, accessibility-hidden label, so no title sits above the date line; the "Today" navigation title names the back button once another screen is pushed. Capture is the tab bar's round ＋ on every tab | `store.routePath` | `MobileTodayPageChrome` |
 | Header | The date line, the facts line built by `MobileTodayCalmCopy.facts(_:workIsStated:)` (tasks left, then "about N of work" and "N meetings" when either applies, or one sentence on an empty or all-done day; the estimate is left out while the overbooked well below states it), and, when the day has one, the assistant's briefing card (a briefing longer than four lines at the page's width and text size opens on four with a Show more/less toggle; a shorter one has no toggle) | `store.snapshot.today`, `page.facts` | `MobileTodayPage.header` |
-| Schedule strip | The day drawn to scale (calendar events and timed tasks); tapping it opens the schedule sheet. Shown whenever the day holds tasks, even before anything is timed | `store.todayStripSegments`, `store.todayStripRange` | `MobileTodayPage.stripRow` |
+| Schedule | A calendar button beside the day’s summary opens the schedule sheet when the day has tasks or events. It moves below the summary at accessibility text sizes. | `page.items`, `store.todayScheduleEvents` | `MobileTodayPage.scheduleButton` |
 | Overbooked well | "About X of work, Y free" (for example "About 6 hr of work, 4 hr free"), or "About X of work and no free time left", with a Move to Tomorrow action whose message names the least-urgent movable tasks by title ("Moving “X” to tomorrow frees about Y."). With no movable task it shows the same title and "Defer what can wait, or ask your assistant to plan the day." without the button. Present only when the day holds more estimated work than free working time | `page.overbooked` | `LorvexDecisionWell` |
 | Task list | Every unfinished task on the day, started tasks first, then by priority and due date, no section headers, and no disclosure chevron at a row's end (`MobileTaskRow` hides it); a row shows a Started badge, an overdue due date in red, or a timed task's time | `page.items` (`LorvexCalmToday`) | `MobileActionTaskRow` |
 | Empty state | A sun arc plus a bounded "No Open Tasks" capture invitation, with no button of its own (the tab bar's ＋ captures), shown only when both the task list and today's done tasks are empty | `page`, `store.doneTodayTasks` | `MobileStoreTaskEmptyState` |
@@ -191,12 +188,13 @@ on iOS) with a white spinner while saving.
   Pause; trailing swipe Complete (full swipe) and Defer to tomorrow; the
   long-press context menu offers Complete, Start or Pause, and a Defer submenu
   of days (`MobileTaskRowActions`).
-- Schedule strip tap → the schedule sheet (`MobileTodayScheduleSheet`); its
+- Schedule button → the schedule sheet (`MobileTodayScheduleSheet`); its
   header ⋯ menu offers Suggest Times (`suggestDayTimes`) and, once a task has
   a time today, Clear Times, which confirms through a dialog first. A
   suggestion under review offers Use These Times or Dismiss above its rows,
   and Move to Tomorrow under the tasks that did not fit.
   Tapping a task or event row opens it, dismissing the sheet first on iPhone.
+  Closing the sheet discards the proposal, including a result still being calculated.
 - Habit row (Today's strip or its accessibility-size list row): tap the ring
   to complete or reset today; the long-press context menu offers Open
   Details, which opens the edit sheet. The Habits section header pushes the

@@ -17,9 +17,16 @@ under its production cutover lock, runs the round-trip, and resets it again.
 It never moves, backs up, or restores the App Group directory.
 
 Flow:
-  build LorvexMCPHost -> resolve bin path -> isolate the store -> launch ->
-  initialize -> notifications/initialized -> tools/list (assert > 0 tools) ->
-  create_task (assert the ⟦user⟧ fence on the echoed title) ->
+  build LorvexMCPHost -> resolve bin path -> isolate the store ->
+  over Unix socket pairs, as Claude Code and Claude Desktop connect, in MCP
+  2026-07-28: server/discover, tools/list and get_overview (read-only) ->
+  over pipes, as Codex connects, with the initialize handshake: launch ->
+  initialize, declaring object-valued experimental capabilities as Codex
+  Desktop does (assert no error) -> notifications/initialized -> tools/list
+  (assert > 0 tools, get_overview among them) -> get_overview (assert a
+  result, not an error) ->
+  create_task with a title that is a whole data URL (assert the ⟦user⟧ fence
+  on the echoed title, which comes back as written) ->
   list_tasks (assert the created task is present AND the full 7-key pagination
   envelope) -> get_task with a missing id (assert the {code, message, tool}
   error envelope with isError) -> create_habit and create_list (assert each
@@ -47,13 +54,15 @@ import plistlib
 import select
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
 import time
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Iterator
+from types import SimpleNamespace
+from typing import Any, Iterator, Protocol
 
 from metadata_env import load_metadata
 
@@ -421,14 +430,21 @@ def run(command: list[str]) -> str:
     return result.stdout.strip()
 
 
-def send(process: subprocess.Popen[str], message: dict[str, Any]) -> None:
+class StdioChannel(Protocol):
+    """The helper's stdin and stdout as text streams: a `Popen` or a socket pair."""
+
+    stdin: Any
+    stdout: Any
+
+
+def send(process: StdioChannel, message: dict[str, Any]) -> None:
     assert process.stdin is not None
     process.stdin.write(json.dumps(message, separators=(",", ":")) + "\n")
     process.stdin.flush()
 
 
 def read_response(
-    process: subprocess.Popen[str], request_id: int, timeout: float = 10.0
+    process: StdioChannel, request_id: int, timeout: float = 10.0
 ) -> dict[str, Any]:
     assert process.stdout is not None
     deadline = time.monotonic() + timeout
@@ -452,6 +468,27 @@ def read_response(
 def require(condition: bool, message: str) -> None:
     if not condition:
         raise McpSmokeFailure(message)
+
+
+def require_text_carries_payload(result: dict[str, Any], label: str) -> None:
+    """Require the result's last text block to be its structured payload as JSON.
+
+    A client that forwards only text blocks to its model reads the data there.
+    """
+    texts = [
+        block.get("text", "")
+        for block in result.get("content", [])
+        if block.get("type") == "text"
+    ]
+    require(bool(texts), f"{label} returned no text block")
+    try:
+        carried = json.loads(texts[-1])
+    except json.JSONDecodeError as error:
+        raise McpSmokeFailure(f"{label}: the last text block is not JSON: {error}") from error
+    require(
+        carried == result.get("structuredContent"),
+        f"{label}: the last text block differs from structuredContent",
+    )
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -524,12 +561,137 @@ def main(argv: list[str] | None = None) -> int:
         return run_smoke(bin_path, marketing_version, db_path, env_overrides)
 
 
+def initialize_request(marketing_version: str) -> dict[str, Any]:
+    """The `initialize` request both checks send, with id 1."""
+    return {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": PROTOCOL_VERSION,
+            # Codex Desktop declares this experimental capability; the MCP
+            # schema allows any object here, and a second, unfamiliar one
+            # nests objects and arrays.
+            "capabilities": {
+                "experimental": {
+                    "codex/auth-change": {},
+                    "example.org/nested": {
+                        "version": 2,
+                        "options": {"mode": "full", "flags": ["a", "b"]},
+                    },
+                },
+            },
+            "clientInfo": {"name": "lorvex-smoke", "version": marketing_version},
+        },
+    }
+
+
+MODERN_PROTOCOL_VERSION = "2026-07-28"
+
+
+def modern_meta(marketing_version: str) -> dict[str, Any]:
+    """The `_meta` every MCP 2026-07-28 request carries."""
+    return {
+        "io.modelcontextprotocol/protocolVersion": MODERN_PROTOCOL_VERSION,
+        "io.modelcontextprotocol/clientCapabilities": {},
+        "io.modelcontextprotocol/clientInfo": {
+            "name": "lorvex-smoke",
+            "version": marketing_version,
+        },
+    }
+
+
+def run_socket_handshake(
+    bin_path: Path, marketing_version: str, env_overrides: dict[str, str]
+) -> None:
+    """Speak MCP 2026-07-28 to the helper over Unix socket pairs.
+
+    Claude Code and Claude Desktop give a stdio MCP server a Unix socket for
+    stdin and another for stdout, and Claude Code probes with
+    `server/discover` before choosing the 2026-07-28 protocol; Codex and
+    `run_smoke`'s main flow use pipes and `initialize`. This check covers the
+    socket form and the newer protocol. It writes nothing, so the main flow
+    still starts from an empty store.
+    """
+    child_in, parent_in = socket.socketpair()
+    child_out, parent_out = socket.socketpair()
+    process = subprocess.Popen(
+        [str(bin_path)],
+        cwd=ROOT,
+        stdin=child_in.fileno(),
+        stdout=child_out.fileno(),
+        stderr=subprocess.DEVNULL,
+        env={**os.environ, "NSUnbufferedIO": "YES", **env_overrides},
+    )
+    child_in.close()
+    child_out.close()
+    channel = SimpleNamespace(
+        stdin=parent_in.makefile("w", encoding="utf-8"),
+        stdout=parent_out.makefile("r", encoding="utf-8"),
+    )
+    meta = modern_meta(marketing_version)
+    try:
+        send(
+            channel,
+            {"jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": {"_meta": meta}},
+        )
+        discovered = read_response(channel, 1)["result"]
+        require(
+            MODERN_PROTOCOL_VERSION in discovered.get("supportedVersions", [])
+            and discovered.get("resultType") == "complete"
+            and "tools" in discovered.get("capabilities", {}),
+            f"server/discover did not advertise {MODERN_PROTOCOL_VERSION} tools: {discovered}",
+        )
+        send(
+            channel,
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {"_meta": meta}},
+        )
+        listed = read_response(channel, 2)["result"]
+        require(
+            isinstance(listed.get("ttlMs"), int)
+            and listed.get("cacheScope") in ("public", "private")
+            and any(tool.get("name") == "get_overview" for tool in listed.get("tools", [])),
+            "tools/list over sockets lacks get_overview or the 2026-07-28 cache fields",
+        )
+        send(
+            channel,
+            {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "tools/call",
+                "params": {"_meta": meta, "name": "get_overview", "arguments": {}},
+            },
+        )
+        overview = read_response(channel, 3)["result"]
+        require(
+            overview.get("resultType") == "complete"
+            and overview.get("isError") is not True
+            and isinstance(overview.get("structuredContent"), dict),
+            f"get_overview over sockets returned no overview: {overview}",
+        )
+        print(
+            f"PASS: server/discover, tools/list and get_overview over Unix socket pairs "
+            f"(MCP {MODERN_PROTOCOL_VERSION})"
+        )
+    finally:
+        process.terminate()
+        try:
+            process.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=2)
+        for stream in (channel.stdin, channel.stdout, parent_in, parent_out):
+            with contextlib.suppress(OSError):
+                stream.close()
+
+
 def run_smoke(
     bin_path: Path,
     marketing_version: str,
     db_path: Path,
     env_overrides: dict[str, str],
 ) -> int:
+    run_socket_handshake(bin_path, marketing_version, env_overrides)
     process = subprocess.Popen(
         [str(bin_path)],
         cwd=ROOT,
@@ -545,22 +707,10 @@ def run_smoke(
     )
 
     try:
-        send(
-            process,
-            {
-                "jsonrpc": "2.0",
-                "id": 1,
-                "method": "initialize",
-                "params": {
-                    "protocolVersion": PROTOCOL_VERSION,
-                    "capabilities": {},
-                    "clientInfo": {
-                        "name": "lorvex-smoke",
-                        "version": marketing_version,
-                    },
-                },
-            },
-        )
+        send(process, initialize_request(marketing_version))
+        # `read_response` raises on an error response, so reaching the next
+        # line means the initialize with object-valued experimental
+        # capabilities succeeded.
         initialize = read_response(process, 1)
         require(
             initialize["result"]["capabilities"].get("tools") is not None,
@@ -580,6 +730,27 @@ def run_smoke(
         # The Swift host advertises the full catalog; accept >0 so the
         # smoke stays robust if the catalog grows, while logging the exact count.
         print(f"PASS: tools/list returned {len(tools)} tools")
+        require(
+            any(tool.get("name") == "get_overview" for tool in tools),
+            "tools/list does not include get_overview",
+        )
+
+        send(
+            process,
+            {
+                "jsonrpc": "2.0",
+                "id": 5,
+                "method": "tools/call",
+                "params": {"name": "get_overview", "arguments": {}},
+            },
+        )
+        overview = read_response(process, 5)
+        require(
+            overview["result"].get("isError") is not True
+            and isinstance(overview["result"].get("structuredContent"), dict),
+            f"get_overview returned no overview: {overview['result']}",
+        )
+        print("PASS: get_overview returned an overview")
 
         send(
             process,
@@ -599,7 +770,8 @@ def run_smoke(
         )
         print("PASS: smoke database starts with no tasks")
 
-        created_title = "Smoke-test Swift MCP host"
+        # A whole-value data URL must reach the tool and come back as text.
+        created_title = "data:,Smoke-test Swift MCP host"
         fenced_created_title = f"⟦user⟧{created_title}⟦/user⟧"
         send(
             process,
@@ -618,6 +790,7 @@ def run_smoke(
         )
         created = read_response(process, 3)
         created_content = created["result"]["structuredContent"]
+        require_text_carries_payload(created["result"], "create_task")
         require(
             created_content["title"] == fenced_created_title,
             f"create_task returned wrong title: {created_content.get('title')!r}",
@@ -686,6 +859,7 @@ def run_smoke(
             "get_task with no id did not set isError on the result",
         )
         error_envelope = error_result["structuredContent"]
+        require_text_carries_payload(error_result, "get_task invalid-arg")
         missing_error_keys = sorted({"code", "message", "tool"} - error_envelope.keys())
         require(
             not missing_error_keys,

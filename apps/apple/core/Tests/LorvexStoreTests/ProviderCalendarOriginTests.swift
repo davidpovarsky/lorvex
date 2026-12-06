@@ -82,9 +82,9 @@ final class ProviderCalendarOriginTests: XCTestCase {
 
   func testUpgradeRebuildsOnlyTheDisposableMirrorAndRetainsTaskLinks() throws {
     let migrations = try TestSupport.loadSchemaMigrations()
-    let originMigration = try XCTUnwrap(migrations.first { $0.version == 6 })
+    let originMigration = try XCTUnwrap(migrations.first { $0.name == "provider_calendar_origin" })
     let store = try LorvexStore.openInMemory(
-      schemaSQL: TestSupport.loadSchemaSQL(), migrations: migrations.filter { $0.version < 6 })
+      schemaSQL: TestSupport.loadSchemaSQL(), migrations: migrations.filter { $0.version < originMigration.version })
     try store.writer.write { db in
       try insertLinkedTask(db)
       try db.execute(

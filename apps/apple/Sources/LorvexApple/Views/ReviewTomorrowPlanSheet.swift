@@ -11,14 +11,15 @@ struct ReviewTomorrowPlanSheet: View {
   let workday: Range<Int>?
   let todayRemaining: Int?
   let retry: () async -> Void
-  let move: ([ReviewTaskSummary]) -> Void
+  let move: ReviewTomorrowSubmission.Move
 
-  @State private var selectedIDs: Set<String>
+  @State private var selection: ReviewTomorrowSelection
+  @State private var submission = ReviewTomorrowSubmission()
   @State private var showAgenda = false
   @Environment(\.dismiss) private var dismiss
 
   init(dayKey: String, tasks: [ReviewTaskSummary], agenda: LorvexAgendaDay?, loading: Bool, workday: Range<Int>?,
-    todayRemaining: Int? = nil, suggestedIDs: Set<String>? = nil, retry: @escaping () async -> Void, move: @escaping ([ReviewTaskSummary]) -> Void) {
+    todayRemaining: Int? = nil, suggestedIDs: Set<String>? = nil, retry: @escaping () async -> Void, move: @escaping ReviewTomorrowSubmission.Move) {
     self.dayKey = dayKey
     self.tasks = tasks
     self.agenda = agenda
@@ -27,13 +28,18 @@ struct ReviewTomorrowPlanSheet: View {
     self.todayRemaining = todayRemaining
     self.retry = retry
     self.move = move
-    _selectedIDs = State(initialValue: suggestedIDs ?? Set(tasks.map(\.id)))
+    _selection = State(initialValue: ReviewTomorrowSelection(movingTo: dayKey, tasks: tasks, suggestedIDs: suggestedIDs))
   }
 
   static var title: String {
     String(localized: "review.plan.tomorrow", defaultValue: "Plan Tomorrow", table: "Localizable", bundle: LorvexL10n.bundle)
   }
-  private var selected: [ReviewTaskSummary] { tasks.filter { selectedIDs.contains($0.id) } }
+  private var selected: [ReviewTaskSummary] { tasks.filter { selection[$0] } }
+  private var moveTitle: String {
+    guard submission.needsRetry else { return ReviewCalmCopy.moveRow }
+    return String(localized: "common.try_again", defaultValue: "Try Again", table: "Localizable", bundle: LorvexL10n.bundle)
+  }
+
   private var noEstimate: String {
     String(localized: "task_detail.picker.no_length", defaultValue: "No Estimate", table: "Localizable", bundle: LorvexL10n.bundle)
   }
@@ -42,14 +48,15 @@ struct ReviewTomorrowPlanSheet: View {
   }
 
   var body: some View {
+    let today = LorvexDateFormatters.ymdUTCAddingDays(dayKey, days: -1) ?? dayKey
     VStack(alignment: .leading, spacing: 0) {
-      VStack(alignment: .leading, spacing: 6) {
+      VStack(alignment: .leading, spacing: LorvexDesign.Spacing.sm) {
         Text(ReviewCalmCopy.dayLabel(dayKey)).font(LorvexDesign.Typography.tertiaryText).foregroundStyle(.secondary)
         Text(Self.title, serifVoice: .pageSentence).accessibilityAddTraits(.isHeader)
       }
-      .padding([.horizontal, .top], 24)
+      .padding([.horizontal, .top], LorvexDesign.Spacing.l)
       ScrollView {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: LorvexDesign.Spacing.m) {
           if let agenda, let workday {
             forecast(agenda, window: workday)
           } else if loading {
@@ -64,17 +71,19 @@ struct ReviewTomorrowPlanSheet: View {
             }
           }
           Divider()
-          VStack(alignment: .leading, spacing: 8) {
+          VStack(alignment: .leading, spacing: LorvexDesign.Spacing.s) {
             LorvexPageLabel(ReviewCalmCopy.stillOpenLabel)
             ForEach(tasks) { task in
               Toggle(isOn: Binding(
-                get: { selectedIDs.contains(task.id) },
-                set: { on in
-                  if on { selectedIDs.insert(task.id) } else { selectedIDs.remove(task.id) }
-                }
+                get: { selection[task] }, set: { selection[task] = $0 }
               )) {
                 HStack(alignment: .firstTextBaseline) {
-                  Text(userContent: task.title).fixedSize(horizontal: false, vertical: true)
+                  VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xxs) {
+                    Text(userContent: task.title).fixedSize(horizontal: false, vertical: true)
+                    if let deadline = task.reviewDeadline(relativeTo: today) {
+                      Text(deadline).font(LorvexDesign.Typography.secondaryText).foregroundStyle(.secondary)
+                    }
+                  }
                   Spacer(minLength: 8)
                   Text(task.estimatedMinutes.map(duration) ?? noEstimate)
                     .font(LorvexDesign.Typography.secondaryText).foregroundStyle(.secondary)
@@ -86,7 +95,7 @@ struct ReviewTomorrowPlanSheet: View {
             }
           }
         }
-        .padding(.horizontal, 24).padding(.vertical, 18)
+        .padding(.horizontal, LorvexDesign.Spacing.l).padding(.vertical, LorvexDesign.Spacing.m)
         .frame(maxWidth: .infinity, alignment: .leading)
       }
       Divider()
@@ -94,15 +103,24 @@ struct ReviewTomorrowPlanSheet: View {
         Spacer()
         Button(String(localized: "common.cancel", defaultValue: "Cancel", table: "Localizable", bundle: LorvexL10n.bundle)) { dismiss() }
           .keyboardShortcut(.cancelAction)
-        Button(ReviewCalmCopy.moveRow) { move(selected) }
-          .disabled(selected.isEmpty || (todayRemaining != nil && (agenda == nil || workday == nil)))
-          .keyboardShortcut(.defaultAction)
-          .accessibilityIdentifier("reviews.plan.move")
+        Button { submission.submit(selected, move: move) { dismiss() } } label: {
+          HStack(spacing: LorvexDesign.Spacing.xs) {
+            if submission.isSaving { ProgressView().controlSize(.small) }
+            Text(moveTitle)
+            Text(selected.count, format: .number).monospacedDigit()
+              .padding(.horizontal, LorvexDesign.Spacing.xs).background(.quaternary, in: Capsule())
+          }
+        }
+        .disabled(selected.isEmpty || (todayRemaining != nil && (agenda == nil || workday == nil)))
+        .keyboardShortcut(.defaultAction)
+        .accessibilityIdentifier("reviews.plan.move")
       }
-      .padding(.horizontal, 24).padding(.vertical, 14)
+      .padding(.horizontal, LorvexDesign.Spacing.l).padding(.vertical, LorvexDesign.Spacing.m)
     }
     .frame(width: 500, height: todayRemaining == nil ? 500 : 550)
     .background(.background)
+    .disabled(submission.isSaving)
+    .interactiveDismissDisabled(submission.isSaving)
   }
 
   private func forecast(_ agenda: LorvexAgendaDay, window: Range<Int>) -> some View {
@@ -110,7 +128,7 @@ struct ReviewTomorrowPlanSheet: View {
     let caption = load.plannedMinutes > window.count
       ? CalendarWeekDayLoadCaption.over(minutes: load.plannedMinutes - window.count)
       : CalendarWeekDayLoadCaption.busy(minutes: load.plannedMinutes, freeMinutes: window.count - load.plannedMinutes)
-    return VStack(alignment: .leading, spacing: 9) {
+    return VStack(alignment: .leading, spacing: LorvexDesign.Spacing.s) {
       HStack {
         LorvexPageLabel(String(localized: "settings.working_hours.title", defaultValue: "Day Hours", table: "Localizable", bundle: LorvexL10n.bundle))
         Spacer()
@@ -170,7 +188,7 @@ struct ReviewTomorrowPlanSheet: View {
       .disclosureGroupStyle(AgendaDisclosure())
       .accessibilityIdentifier("reviews.plan.agenda")
     }
-    .padding(14)
+    .padding(LorvexDesign.Spacing.m)
     .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: LorvexDesign.Radius.m))
     .accessibilityIdentifier("reviews.plan.forecast")
   }
@@ -180,7 +198,7 @@ struct ReviewTomorrowPlanSheet: View {
     func makeBody(configuration: Configuration) -> some View {
       VStack(alignment: .leading, spacing: LorvexDesign.Spacing.s) {
         Button {
-          lorvexAnimated(.snappy) { configuration.isExpanded.toggle() }
+          lorvexAnimated(LorvexDesign.Motion.quick) { configuration.isExpanded.toggle() }
         } label: {
           HStack(spacing: LorvexDesign.Spacing.xs) {
             Image(systemName: configuration.isExpanded ? "chevron.down" : "chevron.forward")

@@ -131,8 +131,9 @@ struct LorvexHanlinAssistantView: View {
                     ProgressView("Opening conversation…")
                 }
                 #else
-                ContentUnavailableView("Hanlin AI", systemImage: "ipad",
-                    description: Text("Open the original Hanlin chat in the Lorvex iPad or iPhone app."))
+                MobileEmptyState(icon: "ipad", title: String(localized: "Hanlin AI"),
+                    message: String(localized: "Open the original Hanlin chat in the Lorvex iPad or iPhone app."))
+                    .detailPlaceholder()
                 #endif
             }
             .onAppear { if !panel.prepared { loadCredential(); panel.prepared = true } }

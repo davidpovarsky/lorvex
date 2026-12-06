@@ -1,3 +1,18 @@
+import Foundation
+
+/// A task projected for system search, with its deadline stored at UTC midnight.
+public struct TaskSearchIndexEntry: Equatable, Sendable {
+  public let id: LorvexTask.ID
+  public let title: String
+  public let dueDate: Date?
+
+  public init(id: LorvexTask.ID, title: String, dueDate: Date?) {
+    self.id = id
+    self.title = title
+    self.dueDate = dueDate
+  }
+}
+
 public struct TaskSearchResult: Equatable, Sendable {
   public var query: String
   public var tasks: [LorvexTask]
@@ -69,10 +84,10 @@ public struct TaskListQueryRequest: Equatable, Sendable {
   public var plannedTo: String?
   public var availableFromFrom: String?
   public var availableFromTo: String?
-  /// Defer-until visibility for the open lane: `visible` (hide not-yet-available
-  /// tasks unless overdue), `hidden` (only not-yet-available, non-overdue tasks),
-  /// or `all`/nil (no filter). Ignored for non-open status lanes.
+  /// For open and actionable lanes, `hidden` selects tasks waiting for their
+  /// hide-until day. Started and overdue tasks remain in the visible set.
   public var availability: String?
+  public var excludesDeferred = false
   public var requiresScheduledDate: Bool
   public var scheduledFrom: String?
   public var scheduledTo: String?

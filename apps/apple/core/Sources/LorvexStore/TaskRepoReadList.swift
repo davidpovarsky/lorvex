@@ -36,16 +36,10 @@ extension TaskRepo {
     }
   }
 
-  /// Defer-until (`available_from`) visibility selector for the OPEN lane of
-  /// ``TaskRepo/Read/listTasks(_:query:)``. Applied only when
-  /// `status == .open` and ``ListTasksQuery/today`` is set, so non-open lanes
-  /// (someday / completed / cancelled / all) and callers that leave `today`
-  /// nil are never silently truncated.
-  ///
-  /// - `all`: no `available_from` predicate — every matching row surfaces.
-  /// - `visible`: exclude hidden tasks (overdue-wins) — the default OPEN list lane.
-  /// - `hidden`: only tasks hidden by a future `available_from` and not overdue
-  ///   — the Scheduled section.
+  /// Visibility on the working day for open and actionable list queries.
+  /// With a reference day, `hidden` selects tasks waiting for a future
+  /// available-from day; started and overdue work stays visible. `all`
+  /// includes both sets. Other lanes and queries without a day ignore this filter.
   public enum TaskAvailabilityFilter: Sendable, Equatable {
     case all
     case visible
@@ -171,6 +165,7 @@ extension TaskRepo {
     /// Defer-until visibility. Effective only on the OPEN lane with ``today``
     /// set; otherwise no `available_from` visibility predicate is emitted.
     public var availability: TaskAvailabilityFilter
+    public var excludesDeferred = false
     /// Canonical `YYYY-MM-DD` reference for ``availability``. `nil` disables the
     /// visibility predicate (the lane is never silently truncated).
     public var today: String?
@@ -317,6 +312,9 @@ extension TaskRepo.Read {
       }
     }
 
+    if query.excludesDeferred {
+      out += " AND defer_count = 0"
+    }
     if let listId = query.listId {
       out += " AND list_id = ?"
       values.append(listId)

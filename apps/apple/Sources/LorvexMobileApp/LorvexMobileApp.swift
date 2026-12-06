@@ -229,6 +229,7 @@ struct LorvexMobileApp: App {
           store.debugApplyLaunchNavigationIfNeeded()
           #if os(iOS)
             await DebugListScroller.scrollIfRequested()
+            await DebugInteractionDriver.runIfRequested(store: store)
             await DebugAccessibilityDump.dumpIfRequested()
           #endif
         #endif
@@ -258,8 +259,7 @@ struct LorvexMobileApp: App {
         remoteBridge.startPolling()
         cloudAccount?.startPolling()
         Task {
-          await store.refresh()
-          store.applyPendingIntentHandoff()
+          await store.refreshOnActivation()
           if let typeID = LorvexShortcutHandoff.consume(),
             let action = LorvexQuickAction(typeIdentifier: typeID)
           {
@@ -272,6 +272,14 @@ struct LorvexMobileApp: App {
         cloudAccount?.stopPolling()
       }
       #if os(iOS)
+        if previousPhase == .active, phase == .inactive {
+          // Save the focused field as soon as editing is interrupted. iOS may
+          // grant no additional execution time once the app is in the background.
+          Task {
+            guard !DatabaseSuspension.isSuspended else { return }
+            await store.flushAutosaveDraftsBeforeSuspension()
+          }
+        }
         if phase == .background, previousPhase != .background {
           // Ask iOS for a periodic background wake to re-arm the rolling reminder
           // window while the app is suspended (see ``ReminderBackgroundRefresh``).

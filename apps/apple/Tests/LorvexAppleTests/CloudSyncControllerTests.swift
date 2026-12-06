@@ -1,6 +1,6 @@
 import CloudKit
 import Foundation
-import LorvexCore
+@testable import LorvexCore
 import LorvexDomain
 import LorvexSync
 import Testing
@@ -20,7 +20,9 @@ private struct Harness {
 
   init(
     storedAccount: String? = nil, currentAccount: String? = "account-a",
-    accountChecker: any CloudKitAccountStatusChecking = StubAccountStatusChecker()
+    recreateZone: @escaping @Sendable (CKRecordZone.ID) async throws -> Void = { _ in },
+    accountChecker: any CloudKitAccountStatusChecking = StubAccountStatusChecker(),
+    systemFieldsStore: (any CloudSyncRecordSystemFieldsStoring)? = nil
   ) async throws {
     core = try SwiftLorvexCoreService.inMemory()
     engines = FakeCloudSyncEngineBox()
@@ -35,8 +37,8 @@ private struct Harness {
       accountIdentifier: account,
       accountIdentityStore: identities,
       pauseStore: pause,
-      systemFieldsStore: fields,
-      makeEngine: engines.factory)
+      systemFieldsStore: systemFieldsStore ?? fields,
+      recreateZone: recreateZone, makeEngine: engines.factory)
   }
 
   var engine: FakeCloudSyncEngine {
@@ -51,6 +53,24 @@ private struct Harness {
   func batch() async -> [CKRecord] {
     await controller.nextBatch(scope: .all)
   }
+}
+
+private struct GatedOutboundSystemFields: CloudSyncRecordSystemFieldsStoring {
+  var read: ReviewGate?
+  var write: ReviewGate?
+
+  func systemFields(accountIdentifier: String, zoneName: String, recordName: String) async -> Data? {
+    await read?.hold()
+    return nil
+  }
+
+  func store(_ systemFields: Data, accountIdentifier: String, zoneName: String, recordName: String) async {
+    await write?.hold()
+  }
+
+  func remove(accountIdentifier: String, zoneName: String, recordName: String) async {}
+  func removeAll(accountIdentifier: String, zoneName: String) async {}
+  func removeAll() async {}
 }
 
 /// Captures a controller state reported from inside an engine callback.
@@ -268,6 +288,76 @@ private final class GatedAccountStatusChecker: CloudKitAccountStatusChecking, @u
     #expect(await h.controller.state == .running)
   }
 
+  @Test func sameAccountSignInRestoresPendingZoneAndOfflineTask() async throws {
+    let h = try await Harness()
+    let task = try await h.core.createTask(title: "Offline task", notes: "")
+    _ = await h.controller.start()
+    let engine = try h.engine
+    engine.simulateAccountReset()
+    await h.controller.handleEngineAccountChange(isSignIn: true)
+
+    #expect(engine.queuesZoneSave)
+    let batch = await h.batch()
+    let peer = try await Harness()
+    _ = await peer.controller.start()
+    await peer.controller.handleFetchedRecords(batch)
+    #expect(try await peer.core.loadTask(id: task.id).title == "Offline task")
+    await h.controller.handleSentRecords(saved: batch, failed: [])
+    #expect(try h.core.unsyncedOutboundRecordNames().isEmpty)
+    #expect(engine.fetchCount == 0)
+  }
+
+  @Test func backgroundCallbackHoldsDatabaseAccessAndSkipsRetiredEngine() async throws {
+    let h = try await Harness()
+    _ = await h.controller.start()
+    let engine = try h.engine
+    let state = DatabaseSuspension.State { _ in }
+    await DatabaseSuspension.$stateOverride.withValue(state) {
+      DatabaseSuspension.suspend()
+      let access = DatabaseSuspension.BackgroundAccess(
+        begin: { DatabaseSuspension.resume() }, end: { DatabaseSuspension.suspend() })
+      await DatabaseSuspension.$backgroundAccessOverride.withValue(access) {
+        await h.controller.withEngineDatabaseAccess(for: engine) { controller in
+          #expect(!DatabaseSuspension.isSuspended)
+          controller.handleStateUpdate(Data([12]))
+        }
+        #expect(DatabaseSuspension.isSuspended)
+      }
+      let retiring = DatabaseSuspension.BackgroundAccess(
+        begin: { await h.controller.stop() }, end: {})
+      await DatabaseSuspension.$backgroundAccessOverride.withValue(retiring) {
+        let delivered = await h.controller.withEngineDatabaseAccess(for: engine) { _ in true }
+        #expect(delivered == nil)
+      }
+    }
+    #expect(try h.core.cloudSyncEngineCheckpoint(.engineState) == Data([12]).base64EncodedString())
+  }
+
+  @Test func twoSilentPushesShareTheEngineFetchAndReportItsCommittedData() async throws {
+    let h = try await Harness()
+    let peer = try await Harness()
+    _ = try await peer.core.createTask(title: "From the Mac", notes: "")
+    _ = await peer.controller.start()
+    let records = await peer.batch()
+    #expect(await h.controller.scheduledFetchResult(within: .zero) == nil)
+    _ = await h.controller.start()
+    async let first = h.controller.scheduledFetchResult(within: .seconds(5))
+    async let second = h.controller.scheduledFetchResult(within: .seconds(5))
+    let deadline = ContinuousClock.now + .seconds(4)
+    while await h.controller.pushWaiters.count < 2 && ContinuousClock.now < deadline {
+      await Task.yield()
+    }
+    try #require(await h.controller.pushWaiters.count == 2)
+    await h.controller.handleFetchedRecords(records)
+    await h.controller.handleDidFetchChanges()
+    let outcomes = await [first, second]
+    #expect(outcomes == [.newData, .newData])
+    #expect(try h.engine.fetchCount == 0)
+    #expect(try h.engine.sendCount == 0)
+    #expect(await h.controller.scheduledFetchResult(within: .zero) == .noData)
+    #expect(await h.controller.pushWaiters.isEmpty)
+  }
+
   @Test func aSignInToAnotherAccountSetsTheEngineAside() async throws {
     let h = try await Harness()
     _ = await h.controller.start()
@@ -435,6 +525,85 @@ private final class GatedAccountStatusChecker: CloudKitAccountStatusChecking, @u
 // MARK: - Outbound
 
 @Suite struct CloudSyncControllerOutboundTests {
+  @Test func aFullBatchLeavesTheNextPageForTheNextRequest() async throws {
+    let h = try await Harness()
+    let batchSize = CloudSyncController.maxBatchRecords
+    for index in 0..<(batchSize + 3) {
+      _ = try await h.core.createTask(title: "Queued task \(index)", notes: "")
+    }
+    _ = await h.controller.start()
+    let pending = try h.core.pendingOutbound()
+    let tail = try #require(pending.last)
+    try h.core.withStoreCutoverImmediateTransaction { db in
+      try db.execute(
+        sql: "UPDATE sync_outbox SET entity_type = 'unknown_test_entity' WHERE id = ?",
+        arguments: [tail.outboxId])
+    }
+
+    let first = await h.batch()
+    #expect(first.count == batchSize)
+    #expect(try h.core.earliestOutboundRetry() == nil, "building the first batch never decodes its successor")
+    await h.controller.handleSentRecords(saved: first, failed: [])
+    try h.engine.remove(pendingRecordZoneChanges: first.map { .saveRecord($0.recordID) })
+
+    let followUp = await h.batch()
+    #expect(followUp.count == pending.count - batchSize - 1)
+    #expect(Set(followUp.map(\.recordID)).isDisjoint(with: first.map(\.recordID)))
+    #expect(try h.core.earliestOutboundRetry() != nil, "the next request parks the malformed row")
+    await h.controller.stop()
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func replacingTheEngineWhileBuildingABatchLeavesRowsPending() async throws {
+    let read = ReviewGate()
+    let h = try await Harness(systemFieldsStore: GatedOutboundSystemFields(read: read))
+    let task = try await h.core.createTask(title: "Pending after restart", notes: "")
+    let name = SyncRecordName.opaque(entityType: EntityName.task, entityId: task.id)
+    _ = await h.controller.start()
+    let retired = try h.engine
+
+    let building = Task { await h.batch() }
+    await read.waitUntilHeld()
+    await h.controller.stop()
+    _ = await h.controller.start()
+    await read.release()
+
+    #expect(try h.engine !== retired)
+    #expect(await building.value.isEmpty)
+    #expect(await h.controller.inFlight.isEmpty)
+    #expect(try h.core.unsyncedOutboundRecordNames().contains(name))
+    #expect(await h.batch().contains { $0.recordID.recordName == name })
+    await h.controller.stop()
+  }
+
+  @Test(.timeLimit(.minutes(1)))
+  func retiredEngineCannotPauseUploadsAfterFinishingItsCacheWrite() async throws {
+    let write = ReviewGate()
+    let h = try await Harness(systemFieldsStore: GatedOutboundSystemFields(write: write))
+    let task = try await h.core.createTask(title: "Retry after restart", notes: "")
+    let name = SyncRecordName.opaque(entityType: EntityName.task, entityId: task.id)
+    _ = await h.controller.start()
+    let retired = try h.engine
+    let batch = await h.batch()
+    let refused = try #require(batch.first { $0.recordID.recordName == name })
+    let saved = try #require(batch.first { $0.recordID != refused.recordID })
+
+    let completing = Task {
+      await h.controller.handleSentRecords(saved: [saved], failed: [(refused, CKError(.quotaExceeded))])
+    }
+    await write.waitUntilHeld()
+    await h.controller.stop()
+    _ = await h.controller.start()
+    await write.release()
+    await completing.value
+
+    #expect(try h.engine !== retired)
+    #expect(!(await h.controller.isHoldingSendsForFullStorage))
+    #expect(!(await h.controller.takePendingReport().iCloudStorageFull))
+    #expect(await h.batch().contains { $0.recordID == refused.recordID })
+    await h.controller.stop()
+  }
+
   @Test func aSavedBatchConfirmsItsOutboxRowsAndCachesSystemFields() async throws {
     let h = try await Harness()
     _ = try await h.core.createTask(title: "Send me", notes: "")
@@ -725,6 +894,52 @@ private final class GatedAccountStatusChecker: CloudKitAccountStatusChecking, @u
     #expect(!(await h.batch().isEmpty), "the save reset the hold to five minutes")
   }
 
+  @Test(.timeLimit(.minutes(1)), arguments: [false, true])
+  func parkedEditReturnsToTheEngineWithoutAnotherLocalWrite(restart: Bool) async throws {
+    let h = try await Harness()
+    let task = try await h.core.createTask(title: "Offline draft", notes: "")
+    _ = await h.controller.start()
+    let rows = try h.core.pendingOutbound()
+    let row = try #require(rows.first { $0.envelope.entityId == task.id })
+    let batch = await h.batch()
+    let sent = try #require(batch.first { (try? envelope(of: $0).entityId) == task.id })
+    for _ in 0..<2 {
+      try h.core.recordOutboundFailure(
+        outboxId: row.outboxId, error: CKError(.invalidArguments).localizedDescription, kind: .perRecord)
+    }
+
+    if !restart {
+      await h.controller.setClockForTesting { Date().addingTimeInterval(3599.9) }
+    }
+    let firstEngine = try h.engine
+    firstEngine.remove(pendingRecordZoneChanges: [.saveRecord(sent.recordID)])
+    let access = DatabaseSuspension.BackgroundAccess(begin: {}, end: {})
+    await DatabaseSuspension.$backgroundAccessOverride.withValue(access) {
+      await h.controller.handleSentRecords(
+        saved: batch.filter { $0.recordID != sent.recordID },
+        failed: [(sent, CKError(.invalidArguments))])
+    }
+
+    if restart {
+      #expect(await h.controller.outboundRetryDeadline != nil)
+      await h.controller.stop()
+      #expect(await h.controller.outboundRetryWake == nil)
+      let due = try #require(try h.core.earliestOutboundRetry())
+      await h.controller.setClockForTesting { due.addingTimeInterval(1) }
+      _ = await h.controller.start()
+    }
+
+    let current = try h.engine
+    // The wake may already have completed before this actor hop.
+    if let wake = await h.controller.outboundRetryWake { await wake.value }
+    #expect(current.pendingSaveNames.contains(sent.recordID.recordName))
+    #expect(try h.core.earliestOutboundRetry() == nil)
+    #expect(await h.batch().contains { $0.recordID == sent.recordID })
+    #expect(current.fetchCount == 0 && current.sendCount == 0)
+    if restart { #expect(!firstEngine.pendingSaveNames.contains(sent.recordID.recordName)) }
+    await h.controller.stop()
+  }
+
   @Test func namesWithoutOutboxWorkAreDroppedFromTheEngine() async throws {
     let h = try await Harness()
     _ = await h.controller.start()
@@ -972,7 +1187,8 @@ private final class GatedAccountStatusChecker: CloudKitAccountStatusChecking, @u
     #expect(!(try h.core.unsyncedOutboundRecordNames().contains(name)))
   }
 
-  @Test func aFetchedRecordThatIsTheQueuedWriteConfirmsItInsteadOfSendingIt() async throws {
+  @Test(arguments: [false, true])
+  func aFetchedRecordThatIsTheQueuedWriteConfirmsItInsteadOfSendingIt(waitingToRetry: Bool) async throws {
     let h = try await Harness()
     let task = try await h.core.createTask(title: "Already up", notes: "Notes")
     _ = await h.controller.start()
@@ -981,12 +1197,59 @@ private final class GatedAccountStatusChecker: CloudKitAccountStatusChecking, @u
       .recordID.recordName
     #expect(try h.core.unsyncedOutboundRecordNames().contains(name))
 
+    if waitingToRetry {
+      let pending = try #require(try h.core.pendingOutbound().first { $0.envelope.entityId == task.id })
+      for _ in 0..<3 {
+        try h.core.recordOutboundFailure(outboxId: pending.outboxId, error: "Record rejected", kind: .perRecord)
+      }
+      #expect(try h.core.pendingOutbound().allSatisfy { $0.outboxId != pending.outboxId })
+      #expect(try h.core.unsyncedOutboundRecordNames().contains(name))
+      await h.controller.noteLocalChanges()
+      let due = try #require(try h.core.earliestOutboundRetry())
+      #expect(await h.controller.outboundRetryDeadline == due)
+      #expect(await h.controller.outboundRetryWake != nil)
+    }
+
     // The save landed but its reply was lost, or a full re-upload queued what the zone has:
     // the next fetch brings back exactly the queued write.
     await h.controller.handleFetchedRecords(records)
 
     #expect(!(try h.core.unsyncedOutboundRecordNames().contains(name)))
+    #expect(await h.controller.outboundRetryWake == nil)
     #expect(await h.batch().allSatisfy { $0.recordID.recordName != name })
+  }
+
+  @Test(arguments: [false, true])
+  func aFetchedRecordWithTheQueuedClockButDamagedContentKeepsTheLocalEdit(onlyVersionField: Bool) async throws {
+    let h = try await Harness()
+    let task = try await h.core.createTask(title: "Keep my offline draft", notes: "Original")
+    _ = await h.controller.start()
+    let original = try #require(await h.batch().first { (try? envelope(of: $0).entityId) == task.id })
+    let queued = try envelope(of: original)
+    var damaged = queued
+    if onlyVersionField {
+      // Replay comparison normalizes this field. The wire contract still
+      // requires it to exist and match the envelope before it can be trusted.
+      var payload = try #require(JSONSerialization.jsonObject(with: Data(queued.payload.utf8)) as? [String: Any])
+      payload.removeValue(forKey: "version")
+      damaged.payload = String(decoding: try JSONSerialization.data(withJSONObject: payload), as: UTF8.self)
+    } else {
+      damaged.payload = "{}"
+    }
+    let server = CloudSyncEnvelopeRecord.makeRecord(damaged, zoneID: lorvexZone)
+    let name = original.recordID.recordName
+    await h.controller.handleFetchedRecords([server])
+
+    #expect(try await h.core.loadTask(id: task.id).title == "Keep my offline draft")
+    #expect(try h.core.unsyncedOutboundRecordNames().contains(name))
+    #expect(await h.fields.systemFields(
+      accountIdentifier: "account-a", zoneName: lorvexZone.zoneName, recordName: name) == nil)
+    let retry = try #require(await h.batch().first { $0.recordID.recordName == name })
+    await h.controller.handleSentRecords(saved: [], failed: [(retry, conflict(client: retry, server: server))])
+    let repaired = try #require(await h.batch().first { $0.recordID.recordName == name })
+    #expect(try envelope(of: repaired).version > queued.version)
+    await h.controller.handleSentRecords(saved: [repaired], failed: [])
+    #expect(!(try h.core.unsyncedOutboundRecordNames().contains(name)))
   }
 
   @Test func aFetchedOlderVersionLeavesTheNewerQueuedWriteToSend() async throws {
@@ -1072,6 +1335,41 @@ private final class GatedAccountStatusChecker: CloudKitAccountStatusChecking, @u
     #expect(await h.pause.loadPauseReason() == nil)
   }
 
+  @Test func failedRecreationLeavesDeletionPauseAndLocalTaskIntact() async throws {
+    let h = try await Harness(recreateZone: { zone in
+      #expect(zone == lorvexZone)
+      throw CKError(.networkUnavailable)
+    })
+    let task = try await h.core.createTask(title: "Offline draft", notes: "")
+    _ = await h.controller.start()
+    await h.controller.handleZoneGone(encryptedDataReset: false)
+    await #expect(throws: CKError.self) { _ = try await h.controller.reenableAfterCloudDeletion() }
+    #expect(await h.controller.currentPauseReason() == .userDeletedZone)
+    #expect(await h.controller.state == .paused(.userDeletedZone))
+    #expect(try await h.core.loadTask(id: task.id).title == "Offline draft")
+  }
+
+  @Test func stoppingWhileRecreatingDoesNotRestartSync() async throws {
+    let gate = GatedAccountStatusChecker()
+    let h = try await Harness(recreateZone: { _ in _ = try await gate.checkAccountStatus() })
+    _ = await h.controller.start()
+    await h.controller.handleZoneGone(encryptedDataReset: false)
+    let recovery = Task { try await h.controller.reenableAfterCloudDeletion() }
+    await gate.waitForLookup()
+    await h.controller.stop()
+    gate.open()
+    #expect(try await recovery.value == .stopped)
+    #expect(await h.controller.currentPauseReason() == .userDeletedZone)
+  }
+
+  @Test func recreationRequiresConsentForADifferentAccount() async throws {
+    let h = try await Harness(recreateZone: { _ in Issue.record("Recreated zone in a different account") })
+    _ = await h.controller.start()
+    await h.controller.handleZoneGone(encryptedDataReset: false)
+    await h.account.set("account-b")
+    #expect(try await h.controller.reenableAfterCloudDeletion() == .paused(.accountChanged))
+  }
+
   @Test func reenablingAfterDeletionStartsAFreshZone() async throws {
     let h = try await Harness()
     _ = await h.controller.start()
@@ -1149,6 +1447,74 @@ private final class GatedAccountStatusChecker: CloudKitAccountStatusChecking, @u
 // MARK: - Explicit sync
 
 @Suite struct CloudSyncControllerExplicitSyncTests {
+  @Test(arguments: [false, true])
+  func syncNowFinishesReconciledConflicts(serverAlreadyHasEdit: Bool) async throws {
+    let h = try await Harness()
+    let task = try await h.core.createTask(title: "Latest title", notes: "")
+    _ = await h.controller.start()
+    let records = await h.batch()
+    let sent = try #require(records.first { (try? envelope(of: $0).entityId) == task.id })
+    let server = serverAlreadyHasEdit ? sent : try serverRecord(
+      from: envelope(of: sent), title: "Previous title", offsetMs: -10)
+    let itemError = conflict(client: sent, server: server)
+    let firstSend = OnceFlag()
+    let engine = try h.engine
+    engine.onSend = { [weak engine] in
+      if firstSend.claim() {
+        await h.controller.handleSentRecords(
+          saved: records.filter { $0.recordID != sent.recordID }, failed: [(sent, itemError)])
+        engine?.remove(pendingRecordZoneChanges: [.saveRecord(sent.recordID)])
+        throw CKError(.partialFailure, userInfo: [CKPartialErrorsByItemIDKey: [sent.recordID: itemError]])
+      }
+      let retry = await h.batch()
+      #expect(retry.map(\.recordID) == [sent.recordID])
+      await h.controller.handleSentRecords(saved: retry, failed: [])
+    }
+
+    #expect(try await h.controller.syncNow() != nil)
+    #expect(try h.core.unsyncedOutboundRecordNames(includingHeld: true).isEmpty)
+    #expect(engine.sendCount == (serverAlreadyHasEdit ? 1 : 2))
+    #expect(engine.fetchCount == 1)
+  }
+
+  @Test(arguments: [CKError.Code.serverRecordChanged, .quotaExceeded, .batchRequestFailed])
+  func syncNowPropagatesUnsettledOrUnrelatedFailures(code: CKError.Code) async throws {
+    let h = try await Harness()
+    _ = try await h.core.createTask(title: "Keep queued", notes: "")
+    _ = await h.controller.start()
+    let sent = try #require(await h.batch().first)
+    let engine = try h.engine
+    let first = OnceFlag()
+    engine.onSend = {
+      if first.claim() {
+        throw CKError(.partialFailure, userInfo: [CKPartialErrorsByItemIDKey: [sent.recordID: CKError(code)]])
+      }
+      // The engine returns without a save acknowledgement.
+    }
+
+    await #expect(throws: CKError.self) { _ = try await h.controller.syncNow() }
+    #expect(try h.core.unsyncedOutboundRecordNames(includingHeld: true).contains(sent.recordID.recordName))
+    #expect(engine.sendCount == (code == .serverRecordChanged ? 2 : 1))
+  }
+
+  @Test func syncNowPreservesOtherFailuresInAConflictedBatch() async throws {
+    let h = try await Harness()
+    _ = try await h.core.createTask(title: "Keep local edit", notes: "")
+    _ = await h.controller.start()
+    let sent = try #require(await h.batch().first)
+    let sibling = CKRecord.ID(recordName: "another-record", zoneID: lorvexZone)
+    let engine = try h.engine
+    engine.onSend = {
+      throw CKError(.partialFailure, userInfo: [CKPartialErrorsByItemIDKey: [
+        sent.recordID: CKError(.serverRecordChanged), sibling: CKError(.quotaExceeded),
+      ]])
+    }
+
+    await #expect(throws: CKError.self) { _ = try await h.controller.syncNow() }
+    #expect(engine.sendCount == 1)
+    #expect(try h.core.unsyncedOutboundRecordNames().contains(sent.recordID.recordName))
+  }
+
   @Test func syncNowReturnsWhatItsFetchApplied() async throws {
     let source = try await Harness()
     _ = try await source.core.createTask(title: "Peer task", notes: "")

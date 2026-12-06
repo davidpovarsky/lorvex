@@ -35,6 +35,10 @@ extension StubCoreService {
     if let loadCalendarTimelineError { throw loadCalendarTimelineError }
     return try await preview.loadCalendarTimeline(from: from, to: to)
   }
+  func loadCalendarSearchIndex(from: String, to: String) async throws -> [CalendarSearchIndexEntry] {
+    loadCalendarSearchIndexCallCount += 1
+    return try await preview.loadCalendarSearchIndex(from: from, to: to)
+  }
   func getCalendarEvent(id: CalendarTimelineEvent.ID) async throws -> CalendarTimelineEvent? {
     try await preview.getCalendarEvent(id: id)
   }
@@ -65,8 +69,21 @@ extension StubCoreService {
     try await preview.restoreReviewTasks(changes, undo: undo)
   }
 
+  func loadWeekShape(endingOn day: String, timeZone: TimeZone) async throws -> LorvexWeekShape {
+    try await preview.loadWeekShape(endingOn: day, timeZone: timeZone)
+  }
+
+  func loadJournalFollowUpTasks(days: [String]) async throws -> [JournalFollowUpTask] {
+    try await preview.loadJournalFollowUpTasks(days: days)
+  }
+
+  func loadCompletedReviewTasks(in period: ReviewCompletedPeriod) async throws -> [ReviewTaskSummary] {
+    try await preview.loadCompletedReviewTasks(in: period)
+  }
+
   func loadDaySummary(date: String, completedLimit: Int) async throws -> DayReviewSummary {
-    try await preview.loadDaySummary(date: date, completedLimit: completedLimit)
+    await daySummaryReadGate?(date)
+    return try await preview.loadDaySummary(date: date, completedLimit: completedLimit)
   }
   func importDailyReview(
     date: String,
@@ -126,11 +143,13 @@ extension StubCoreService {
   {
     await upsertDailyReviewGate?()
     if let upsertDailyReviewError { throw upsertDailyReviewError }
-    return try await preview.saveDailyReviewEdits(date: date, base: base, draft: draft)
+    let saved = try await preview.saveDailyReviewEdits(date: date, base: base, draft: draft)
+    await dailyReviewSaveResultGate?()
+    return saved
   }
   func loadMemory() async throws -> MemorySnapshot {
     loadMemoryCallCount += 1
-    await loadMemoryGate?()
+    try await loadMemoryGate?()
     return try await preview.loadMemory()
   }
   func loadRuntimeDiagnostics() async throws -> RuntimeDiagnosticsSnapshot {
