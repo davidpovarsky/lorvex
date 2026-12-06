@@ -1,3 +1,4 @@
+import Foundation
 import LorvexCore
 import LorvexMobile
 
@@ -11,8 +12,12 @@ import LorvexMobile
       store: MobileStore, cloudAccount: LorvexCloudAccountState? = nil
     ) -> Task<Void, Never>? {
       BackgroundDatabaseWork.begin()
-      return Task { @MainActor in
-        defer { BackgroundDatabaseWork.end() }
+      let ownerID = UUID()
+      let worker = Task { @MainActor in
+        defer {
+          BackgroundDatabaseWork.unregisterExpirationHandler(ownerID)
+          BackgroundDatabaseWork.end()
+        }
         guard !DatabaseSuspension.isSuspended, !Task.isCancelled else { return }
         await store.flushAutosaveDraftsBeforeSuspension()
         guard !DatabaseSuspension.isSuspended, !Task.isCancelled else { return }
@@ -22,6 +27,8 @@ import LorvexMobile
         guard !DatabaseSuspension.isSuspended, !Task.isCancelled else { return }
         await store.flushCloudSyncBeforeSuspension()
       }
+      BackgroundDatabaseWork.registerExpirationHandler(ownerID) { worker.cancel() }
+      return worker
     }
   }
 #endif

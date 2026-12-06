@@ -97,6 +97,7 @@ struct UIBackgroundTaskIdentifier: Hashable, Sendable {
 }
 
 enum DatabaseSuspension {
+  @MainActor static var isSuspended: Bool { Probe.suspended }
   struct BackgroundAccess: Sendable {
     let begin: @Sendable () async -> Void
     let end: @Sendable () async -> Void
@@ -179,18 +180,24 @@ SCENARIOS = r"""
         guard let work = BackgroundSyncFlush.flushThenSuspend(store: store)
         else { throw ProbeFailure(description: "No owned flush worker") }
         await gate.waitForEntry()
-        UIApplication.shared.expire("Lorvex sync")
-        UIApplication.shared.expire("Lorvex sync") // Repeated expiry must be harmless.
-        try require(!Probe.suspended, "Expiry interrupted the other database owner")
+        UIApplication.shared.expire("Lorvex database")
+        UIApplication.shared.expire("Lorvex database") // Repeated expiry must be harmless.
+        try require(Probe.suspended, "Expired shared budget did not release database locks")
+        try require(UIApplication.shared.active.isEmpty, "Expired shared budget leaked a UIKit task")
+        BackgroundDatabaseWork.begin() // A new valid budget can resume other work.
+        try require(!Probe.suspended, "New shared budget failed to resume database")
         gate.open()
         await work.value
         try require(Probe.observedCancellation, "Expiry did not cancel its worker")
         try require(Probe.events.contains("saved"), "A completed autosave was discarded")
         try require(!Probe.events.contains("sync"), "Late autosave started sync after expiry")
         try require(!Probe.suspended, "Late worker completion released another owner")
-        try require(UIApplication.shared.ended["Lorvex sync"] == 1, "Flush ended more than once")
+        try require(UIApplication.shared.ended["Lorvex database"] == 1, "Flush ended more than once")
+        BackgroundDatabaseWork.end()
+        try require(!Probe.suspended, "Old holder released the new budget early")
         BackgroundDatabaseWork.end()
         try require(Probe.suspended, "Last owner did not restore suspension")
+        try require(UIApplication.shared.ended["Lorvex database"] == 2, "New budget did not end exactly once")
 
       case "flush-expiry-before-work":
         let store = MobileStore()
@@ -198,11 +205,11 @@ SCENARIOS = r"""
         store.sync = { Probe.events.append("sync") }
         guard let work = BackgroundSyncFlush.flushThenSuspend(store: store)
         else { throw ProbeFailure(description: "No owned flush worker") }
-        UIApplication.shared.expire("Lorvex sync")
+        UIApplication.shared.expire("Lorvex database")
         await work.value
         try require(!Probe.events.contains("autosave") && !Probe.events.contains("sync"),
                     "Expired queued work still started")
-        try require(UIApplication.shared.ended["Lorvex sync"] == 1, "Flush ended more than once")
+        try require(UIApplication.shared.ended["Lorvex database"] == 1, "Flush ended more than once")
 
       case "flush-success":
         let store = MobileStore()

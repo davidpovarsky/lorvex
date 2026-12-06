@@ -41,6 +41,18 @@ import LorvexCore
   enum BackgroundDatabaseWork {
     private static var activeUsers = 0
     private static var backgroundTask: UIBackgroundTaskIdentifier = .invalid
+    private static var budgetID: UUID?
+    private static var expirationHandlers: [UUID: @MainActor () -> Void] = [:]
+
+    /// Flush workers share the original database budget, but must not continue
+    /// from an expired save into a new network phase (even after foregrounding).
+    static func registerExpirationHandler(_ id: UUID, _ handler: @escaping @MainActor () -> Void) {
+      expirationHandlers[id] = handler
+    }
+
+    static func unregisterExpirationHandler(_ id: UUID) {
+      expirationHandlers.removeValue(forKey: id)
+    }
 
     /// ``begin()`` and ``end()`` as the calls
     /// `DatabaseSuspension.withBackgroundAccess` makes around such work.
@@ -59,9 +71,12 @@ import LorvexCore
     static func begin() {
       activeUsers += 1
       if backgroundTask == .invalid {
+        let id = UUID()
+        budgetID = id
         backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Lorvex database") {
-          expire()
+          expire(id)
         }
+        if backgroundTask == .invalid { budgetID = nil }
       }
       // A wake can arrive after iOS has exhausted the process's background
       // time. Do not reacquire a shared SQLite lock without execution time.
@@ -93,7 +108,11 @@ import LorvexCore
     /// database: release every lock before the system suspends the process.
     /// A late expiration after foregrounding must leave the live database resumed.
     /// The users still counted end later; the last one finds nothing to end.
-    private static func expire() {
+    private static func expire(_ id: UUID) {
+      guard budgetID == id, backgroundTask != .invalid else { return }
+      let handlers = Array(expirationHandlers.values)
+      expirationHandlers.removeAll()
+      for handler in handlers { handler() }
       if UIApplication.shared.applicationState != .active {
         DatabaseSuspension.suspend(waitingForOperations: lockReleaseWait)
       }
@@ -104,6 +123,7 @@ import LorvexCore
       guard backgroundTask != .invalid else { return }
       UIApplication.shared.endBackgroundTask(backgroundTask)
       backgroundTask = .invalid
+      budgetID = nil
     }
   }
 #endif
