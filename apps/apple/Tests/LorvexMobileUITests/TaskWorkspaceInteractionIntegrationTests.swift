@@ -545,7 +545,9 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
       let from = origin.withOffset(CGVector(
         dx: start.x - frames[0].minX, dy: start.y - frames[0].minY))
       let to = from.withOffset(CGVector(dx: 0, dy: dy))
-      from.press(forDuration: 0.05, thenDragTo: to)
+      // Hold after the measured drag so scroll momentum cannot skip over a fitting chart.
+      from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow,
+        thenHoldForDuration: 0.25)
       try await until("The physical Timeline scroll did not move the chart into view") {
         guard chart.exists else { return false }
         let current = chart.frame

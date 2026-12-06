@@ -640,6 +640,30 @@ final class RichContentIntegrationTests: XCTestCase {
         break
       }
       if item.exists && viewport.contains(item.frame) && item.isHittable { return }
+      if withinTaskContent, item.exists {
+        let frame = item.frame
+        let overlap = viewport.intersection(frame)
+        if !frame.isEmpty, !overlap.isNull, !overlap.isEmpty,
+          frame.minX >= viewport.minX, frame.maxX <= viewport.maxX,
+          frame.height < viewport.height, !viewport.contains(frame)
+        {
+          // The rendered table can consume a swipe through the center of the
+          // sheet. Begin this measured drag in the native collection gutter.
+          let padding = min(CGFloat(12), (viewport.height - frame.height) / 2)
+          let dy = frame.maxY > viewport.maxY
+            ? viewport.maxY - frame.maxY - padding
+            : viewport.minY - frame.minY + padding
+          let origin = app.coordinate(withNormalizedOffset: .zero)
+          let y = overlap.midY - app.frame.minY
+          let endY = min(viewport.maxY - 8, max(viewport.minY + 8, overlap.midY + dy))
+          let x = viewport.minX + 12 - app.frame.minX
+          let start = origin.withOffset(CGVector(dx: x, dy: y))
+          let end = origin.withOffset(CGVector(dx: x, dy: endY - app.frame.minY))
+          start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow,
+            thenHoldForDuration: 0.25)
+          continue
+        }
+      }
       let upperEdge = withinTaskContent ? viewport.minY : app.frame.minY + 100
       if item.exists && !item.frame.isEmpty && item.frame.minY < upperEdge {
         scrollTarget.swipeDown(velocity: .slow)
