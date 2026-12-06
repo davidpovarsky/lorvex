@@ -291,6 +291,23 @@ def dedicated_entity_redirect_coverage(
     return inbound, outbound_upsert
 
 
+def has_habit_completion_command_enqueue(
+    service_sources: dict[str, str], sync_sources: dict[str, str], action: str, operation: str
+) -> bool:
+    """Follow the native service's habit completion command to its outbox call."""
+    service = service_sources.get("SwiftLorvexCoreService+HabitCompletion.swift", "")
+    command = sync_sources.get("HabitCompletionCommand.swift", "")
+    return bool(
+        re.search(rf"try\s+HabitCompletionCommand\(action:\s*\.{action}\b", service)
+        and re.search(rf"try\s+Self\.enqueueHabitCompletion{operation}\(", command)
+        and re.search(
+            rf"try\s+OutboxEnqueue\.enqueuePayload{operation}\(\s*db,\s*"
+            r"entityType:\s*EntityKind\.habitCompletion\.asString\b",
+            command,
+        )
+    )
+
+
 def device_local_inbound_skipped(sync_sources: dict[str, str], case: str) -> bool:
     """Whether ``Apply.swift`` returns ``.skipped`` for every inbound envelope of
     ``case`` before any apply step runs."""
@@ -371,6 +388,10 @@ def cloudkit_entity_coverage_failures(
         applied_wires.update(handled.get(applier, set()))
 
     upsert_cases, delete_cases = outbox_enqueued_case_names(service_sources)
+    if has_habit_completion_command_enqueue(service_sources, sync_sources, "complete", "Upsert"):
+        upsert_cases.add("habitCompletion")
+    if has_habit_completion_command_enqueue(service_sources, sync_sources, "uncomplete", "Delete"):
+        delete_cases.add("habitCompletion")
     redirect_inbound, redirect_upsert = dedicated_entity_redirect_coverage(sync_sources)
 
     for case, wire in kinds:

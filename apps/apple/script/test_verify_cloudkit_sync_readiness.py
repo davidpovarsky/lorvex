@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import unittest
+from pathlib import Path
 
 from verify_cloudkit_sync_readiness import (
     SYNC_NAMING,
@@ -380,6 +381,27 @@ class VerifyCloudKitSyncReadinessTests(unittest.TestCase):
             failures,
             ["CloudKit entity coverage missing delete enqueue for task"],
         )
+
+    def test_live_habit_completion_requires_the_original_command_enqueue(self) -> None:
+        script = Path(__file__).with_name("verify_cloudkit_sync_readiness.py")
+        apple = script.parent.parent
+        sync = apple / "core" / "Sources" / "LorvexSync"
+        services = apple / "Sources" / "LorvexCore" / "Services"
+        sources = {p.name: p.read_text(encoding="utf-8") for p in sync.glob("*.swift")}
+        writers = {
+            p.name: p.read_text(encoding="utf-8")
+            for p in services.glob("SwiftLorvexCoreService+*.swift")
+        }
+        sources["HabitCompletionCommand.swift"] = sources["HabitCompletionCommand.swift"].replace(
+            "try Self.enqueueHabitCompletionUpsert(", "try Self.missingHabitCompletionUpsert("
+        )
+
+        failures = cloudkit_entity_coverage_failures(
+            SYNC_NAMING.read_text(encoding="utf-8"),
+            sources["ApplyDispatch.swift"], sources, writers,
+        )
+
+        self.assertIn("CloudKit entity coverage missing outbound enqueue for habit_completion", failures)
 
     def test_redirect_requires_dedicated_inbound_dispatch(self) -> None:
         sync_sources = dict(SYNC_APPLIER_SOURCES)
