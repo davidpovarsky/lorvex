@@ -8,6 +8,10 @@ func unsupportedStubCoreOperation() -> LorvexCoreError { .unsupportedOperation("
 
 extension StubCoreService {
   func loadTask(id: LorvexTask.ID) async throws -> LorvexTask {
+    if let error = loadTaskError {
+      await loadTaskGate?()
+      throw error
+    }
     if let task = loadTaskOverride {
       await loadTaskGate?()
       return task
@@ -448,6 +452,9 @@ extension StubCoreService {
   func getDependencyGraph(rootTaskID: LorvexTask.ID?, listID: LorvexList.ID?, includeInactive: Bool)
     async throws -> DependencyGraph
   {
+    if let dependencyGraphProvider {
+      return try await dependencyGraphProvider(rootTaskID, listID, includeInactive)
+    }
     throw unsupportedStubCoreOperation()
   }
   func getUpcomingTasks(daysAhead: Int, limit: Int) async throws -> [LorvexTask] {

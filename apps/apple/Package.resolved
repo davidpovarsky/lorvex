@@ -1,5 +1,5 @@
 {
-  "originHash" : "aa19e55008c94ad85fbfc146e6a1fed1e0a145f2b09ad48165eacf4079716fa0",
+  "originHash" : "06a4e81d0237d68ece63200e8f042a818d86443213bfdc94ebc70745d9498cfa",
   "pins" : [
     {
       "identity" : "advancedkanban",
@@ -197,7 +197,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/davidpovarsky/task-visualization-kit.git",
       "state" : {
-        "revision" : "e11b142e561158e9a8a6e7693eb0d128772560ac"
+        "revision" : "e30a1bc6eb6f1b82009d6f6f87a86ab9038ee082"
       }
     }
   ],

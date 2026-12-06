@@ -6,8 +6,10 @@ extension MobileStore {
   /// Include independent tasks as well as the scoped dependency neighbourhood.
   /// Inactive tasks stay visible so their existing records can be reopened.
   public func loadVisualTaskWorkspace(
-    rootTaskID: String? = nil, listID: String? = nil
+    rootTaskID: String? = nil, listID: String? = nil,
+    isCurrentScope: @MainActor () -> Bool = { true }
   ) async throws -> TaskWorkspaceSnapshot {
+    guard isCurrentScope() else { throw CancellationError() }
     let rootTitle: String?
     if let rootTaskID { rootTitle = try await core.loadTask(id: rootTaskID).title }
     else { rootTitle = nil }
@@ -16,6 +18,8 @@ extension MobileStore {
     let tasks = workspace.tasks
     let blocked = try await core.blockedTaskIDs(in: tasks)
     try Task.checkCancellation()
+    // A manual refresh may outlive its account even without caller cancellation.
+    guard isCurrentScope() else { throw CancellationError() }
     cacheTasks(tasks)
     let names = Dictionary((lists?.lists ?? []).map { ($0.id, $0.displayName) }, uniquingKeysWith: { first, _ in first })
     return MobileTaskWorkspaceProjection.snapshot(
@@ -29,7 +33,11 @@ extension MobileStore {
   /// widget/reminder/badge tail is queued without keeping the editor busy;
   /// overlapping writes coalesce into a latest-state pass. Never persist a
   /// canvas-local model.
-  public func performVisualTaskAction(_ action: TaskWorkspaceAction) async throws {
+  public func performVisualTaskAction(
+    _ action: TaskWorkspaceAction,
+    isCurrentScope: @MainActor () -> Bool = { true }
+  ) async throws {
+    guard isCurrentScope() else { throw CancellationError() }
     let success: Bool
     switch action {
     case .setCompleted(let id, let completed):
@@ -39,7 +47,22 @@ extension MobileStore {
     case .moveTask(let id, let laneID):
       switch laneID {
       case "open":
-        let task = try await core.loadTask(id: id)
+        let task: LorvexTask
+        do {
+          task = try await core.loadTask(id: id)
+        } catch {
+          if error is CancellationError { throw error }
+          guard isCurrentScope() else { throw CancellationError() }
+          let message = await userFacingBannerMessage(
+            for: error, source: "ios.task_workspace.action_failed")
+          // The diagnostic may suspend; an expired surface must not present
+          // its result in a replacement account or workspace.
+          guard isCurrentScope() else { throw CancellationError() }
+          throw MobileTaskWorkspaceActionError(message: message)
+        }
+        // This read can outlive the originating account or workspace. Recheck
+        // before entering the original Store mutation and its publication tail.
+        guard isCurrentScope() else { throw CancellationError() }
         success = task.status == .inProgress
           ? await pauseTask(id, publication: .deferred)
           : await reopenTask(id, publication: .deferred)
