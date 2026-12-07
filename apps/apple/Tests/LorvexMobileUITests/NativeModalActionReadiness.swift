@@ -35,6 +35,7 @@ extension XCTestCase {
     var freshSaveFinishedAt: TimeInterval?
     var expectedSaveFrame: CGRect?
     var freshSave: (any XCUIElementSnapshot)?
+    var inputSnapshot: (any XCUIElementSnapshot)?
     var returned: NativeModalActionGeometry?
     var observedAt: TimeInterval?
     var stableSinceAfter: TimeInterval?
@@ -81,6 +82,7 @@ extension XCTestCase {
     trace.stage = "uniqueControls"
     guard titles.count == 1, saves.count == 1 else { return nil }
     let field = titles[0]
+    trace.inputSnapshot = field.node
     let save = saves[0]
     trace.stage = "titleAndWindow"
     guard let windowPath = save.windowPath, let window = save.windowFrame,
@@ -235,7 +237,14 @@ extension XCTestCase {
       let fresh = record.freshSave.map { snapshot in
         "type=\(snapshot.elementType.rawValue) id=\(snapshot.identifier) enabled=\(snapshot.isEnabled) frame=\(snapshot.frame)"
       } ?? "nil"
+      let inputState = record.inputSnapshot.map { snapshot in
+        let children = snapshot.children.map {
+          "type=\($0.elementType.rawValue) id=\($0.identifier) label=\($0.label) value=\(String(describing: $0.value)) selected=\($0.isSelected)"
+        }.joined(separator: " | ")
+        return "type=\(snapshot.elementType.rawValue) id=\(snapshot.identifier) label=\(snapshot.label) value=\(String(describing: snapshot.value)) selected=\(snapshot.isSelected) children=[\(children)]"
+      } ?? "nil"
       return "round=\(record.round) stage=\(record.stage) outcome=\(outcome)"
+        + "\ninputSnapshot={\(inputState)}"
         + "\nappSnapshotStart=\(String(describing: record.appSnapshotStartedAt)) appSnapshotEnd=\(String(describing: record.appSnapshotFinishedAt)) hittabilityStart=\(String(describing: record.hittabilityStartedAt))"
         + "\nfreshSaveStart=\(String(describing: record.freshSaveStartedAt)) freshSaveEnd=\(String(describing: record.freshSaveFinishedAt)) observedAt=\(String(describing: record.observedAt))"
         + "\nexpectedSaveFrame=\(String(describing: record.expectedSaveFrame)) freshSave={\(fresh)}"
