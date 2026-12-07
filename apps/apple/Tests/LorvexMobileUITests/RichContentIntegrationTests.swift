@@ -303,6 +303,14 @@ final class RichContentIntegrationTests: XCTestCase {
       "-AppleLocale", language == .he ? "he_IL" : "en_US"
     ]
     app.launchEnvironment["LORVEX_CLOUD_SYNC"] = "off"
+    // Diagnostic branch only: pass the two explicitly admitted probe inputs.
+    let environment = ProcessInfo.processInfo.environment
+    if environment["LORVEX_UI_ANIMATION_IDLE_PROBE"] == "1",
+      let probeID = environment["LORVEX_UI_PROBE_ID"], UUID(uuidString: probeID) != nil
+    {
+      app.launchEnvironment["LORVEX_UI_ANIMATION_IDLE_PROBE"] = "1"
+      app.launchEnvironment["LORVEX_UI_PROBE_ID"] = probeID
+    }
     app.launch()
     return app
   }
