@@ -346,6 +346,11 @@ actor CloudAccountTestPeer {
   func send(_ request: URLRequest) async throws -> (Data, URLResponse) {
     let url = try #require(request.url)
     let path = url.path
+    if path.hasSuffix("/sync/changes") || path.hasSuffix("/sync/push") {
+      // Cover pulls, receipt retries, refresh retries and restart reconciliation
+      // through the existing real transport in every sync scenario.
+      #expect(request.value(forHTTPHeaderField: "X-Lorvex-Payload-Schema-Version") == "6")
+    }
     if path.hasSuffix("/auth/logout") { return try response([:], url: url) }
     if offline { throw URLError(.notConnectedToInternet) }
     if path.hasSuffix("/auth/login") || path.hasSuffix("/auth/refresh") {

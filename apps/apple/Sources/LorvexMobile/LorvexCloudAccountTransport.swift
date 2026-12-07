@@ -167,6 +167,12 @@ public actor LorvexCloudAccountTransport {
     outgoing.httpMethod = method
     outgoing.timeoutInterval = 25
     outgoing.setValue("application/json", forHTTPHeaderField: "Accept")
+    if path.hasPrefix("/v1/sync/") {
+      // Released clients omit this header and receive the compatible v5 view.
+      // Bind pull, push receipts and reconciliation to this core's real schema.
+      outgoing.setValue(String(LorvexVersion.payloadSchemaVersion),
+        forHTTPHeaderField: "X-Lorvex-Payload-Schema-Version")
+    }
     if let accessToken {
       outgoing.setValue("Bearer " + accessToken, forHTTPHeaderField: "Authorization")
     }

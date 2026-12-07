@@ -5,6 +5,7 @@ import path from 'node:path';
 import { CloudStore,CloudError,oauthScopes,normalEmail } from './store.mjs';
 import { CLOUD_TOOLS,invokeCloudTool } from './tools.mjs';
 import {oauthLabels,oauthLanguage,oauthDocument,oauthLoginBody,htmlEscape} from './oauth-page.mjs';
+import {syncPayloadCapability,projectSyncChanges,projectSyncPush,SYNC_SCHEMA_HEADER} from './sync-wire.mjs';
 
 const PREFIX='/cloud';
 const protocolVersion=offered=>['2025-03-26','2025-06-18','2025-11-25'].includes(offered)?offered:'2025-11-25';
@@ -242,12 +243,15 @@ export function createCloudServer({
       if(method==='GET'&&pathname===PREFIX+'/v1/sync/changes'){
         const cursor=Number(url.searchParams.get('cursor')??0);
         const limit=Number(url.searchParams.get('limit')??100);
-        return json(res,200,store.changes(accountId,cursor,limit));
+        const capability=syncPayloadCapability(req);
+        return json(res,200,projectSyncChanges(store.changes(accountId,cursor,limit),capability),{Vary:SYNC_SCHEMA_HEADER});
       }
       if(method==='POST'&&pathname===PREFIX+'/v1/sync/push'){
         store.authenticate(bearer(req),'lorvex.write');
+        const capability=syncPayloadCapability(req);
         const body=await parseBody(req);
-        return json(res,200,store.push(accountId,body.envelopes,body.request_id,body.expected_versions));
+        return json(res,200,projectSyncPush(
+          store.push(accountId,body.envelopes,body.request_id,body.expected_versions),capability),{Vary:SYNC_SCHEMA_HEADER});
       }
       if(method==='GET'&&pathname===PREFIX+'/v1/dashboard'){
         return json(res,200,store.summary(accountId));
