@@ -136,7 +136,7 @@ def main():
     parser.add_argument("--current-helper-sha256", required=True)
     parser.add_argument("--original-helper", type=Path, required=True)
     parser.add_argument("--evidence", type=Path, required=True)
-    parser.add_argument("--scope", choices=("all", "legacy", "projected-habits"), default="all")
+    parser.add_argument("--scope", choices=("all", "legacy", "projected-habits", "rolling-restore"), default="all")
     parser.add_argument("--preflight-only", action="store_true")
     args = parser.parse_args()
     repo = Path(__file__).resolve().parent.parent
@@ -155,6 +155,9 @@ def main():
     env = {key: value for key, value in os.environ.items() if not key.startswith("LORVEX_")}
     env.update({
         "LORVEX_CANONICAL_CORE_EXECUTABLE": str(helper),
+        "LORVEX_ROLLING_CURRENT_EXECUTABLE": str(helper),
+        "LORVEX_ROLLING_CURRENT_SHA256": current["sha256"],
+        "LORVEX_ROLLING_ORIGINAL_EXECUTABLE": str(original),
         "LORVEX_BRIEFING_TEST_EXECUTABLE": str(helper),
         "LORVEX_BRIEFING_OLD_EXECUTABLE": str(original),
         "LORVEX_PLANNED_TIME_NATIVE_EXECUTABLE": str(original),
@@ -169,6 +172,7 @@ def main():
         "LORVEX_HABIT_PROJECTION_BASELINE_CLOUD": baselines["habit-projection"]["path"],
     })
     for variable, directory in [
+        ("LORVEX_ROLLING_EVIDENCE", "rolling-restore"),
         ("LORVEX_BRIEFING_TEST_EVIDENCE", "briefing"),
         ("LORVEX_PLANNED_TIME_EVIDENCE", "planned-time"),
         ("LORVEX_HABIT_EVIDENCE", "habit-old"),
@@ -184,6 +188,8 @@ def main():
         command += ["cloud/" + name for name in LEGACY_FILES]
     elif args.scope == "projected-habits":
         command += ["--test-name-pattern=^actual native ", "cloud/habit-native-http.test.mjs"]
+    elif args.scope == "rolling-restore":
+        command += ["cloud/rolling-native-restore.test.mjs"]
     else:
         command += sorted(str(path.relative_to(repo)) for path in (repo / "cloud").glob("*.test.mjs"))
     before = snapshot(repo)
@@ -213,6 +219,8 @@ def main():
         accepted = accepted and len(selected) == len(LEGACY_CASES)
     elif args.scope == "projected-habits":
         accepted = accepted and totals.get("skipped") == 0 and totals.get("tests") == 9 and totals.get("pass") == 9
+    elif args.scope == "rolling-restore":
+        accepted = accepted and totals.get("skipped") == 0 and totals.get("tests") == 1 and totals.get("pass") == 1
     else:
         accepted = accepted and totals.get("skipped") == 0 and totals.get("tests", 0) > 0
     receipt.update({"finished_at": utc(), "exit": result.returncode, "accepted": accepted,

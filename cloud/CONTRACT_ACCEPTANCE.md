@@ -75,6 +75,11 @@ requires all nine exact case identities to pass. `--scope projected-habits`
 selects the original nine actual-native HTTP cases in projected mode. Both
 scopes remain focused checks, not claims that the entire suite ran.
 
+`--scope rolling-restore` runs the local HTTP/SQLite rolling-version probe with
+real outputs from both native generations. It requires exactly one passing case
+and no skips. It retains a populated compressed backup and helper input/output
+traces whenever an evidence directory is supplied.
+
 `--preflight-only` verifies artifact/source qualification and prepares fixtures
 without executing tests. Its output is explicitly marked PREFLIGHT_ONLY.
 
@@ -108,3 +113,37 @@ These checks use the real x86_64 Swift executable and synthetic local HTTP/SQLit
 accounts. They do not qualify an ARM64 production executable, deploy a service,
 migrate a production database, sign in a personal account or establish Apple
 device/TestFlight acceptance. Those gates remain separately owned.
+
+
+## Rolling v5/v6 and populated restore
+
+The rolling probe starts with an actual v5 HTTP task and rich document, retains
+that offline snapshot, and adds v6 recurrence release history on the server.
+The immutable original helper emits a v5 lifecycle outbox from the retained
+snapshot. Its delayed HTTP sync push must preserve the server's complete v6
+history and exact rich bytes. The current helper then consumes the actual
+v6 HTTP snapshot, emits a v6 pause operation, and both request receipts replay
+without duplicate writes or rewinding the newer state. Another account holds
+the same task ID throughout and must remain unchanged.
+
+The production backup script runs while the populated fixture WAL and connection
+are open. After decompressing into a separate database, the test compares every
+table's row count and the complete SQL logical digest, then starts a fresh HTTP
+server. Preserved sessions, both native sync receipts, the original create
+receipt, v6 history, rich bytes and account isolation are verified again.
+
+The immutable **server helper** has an explicit maximum-schema gate at historical
+`674b7e2c` in `NativeExecutor.execute`. It intentionally refuses a v6 snapshot.
+An initial probe wrongly assumed that adapter would execute v6 directly; its
+failed trace is preserved as `rolling-restore-c301f032-run1/`. The qualified
+scenario retains that real refusal as a zero-mutation assertion and uses a
+genuine pre-upgrade v5 outbox for the rolling write. It does not modify the
+original binary, remove unknown fields, lower an envelope's schema version or
+claim to test the old Apple app's forward-schema hydration. A current helper
+must be deployed before a server account can contain v6 data.
+
+The completed focused run is recorded in
+`cloud/validation/20261207-rolling-native-restore.json`: 1 passed, 0 failed,
+0 skipped. Its original v5 output and current v6 output are separate real helper
+transcripts. This adds one new case to the 380-case source-equivalent acceptance
+set; it is not represented as a newly executed full suite.
