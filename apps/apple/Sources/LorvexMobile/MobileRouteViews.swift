@@ -9,6 +9,7 @@ struct MobileStoreRouteView: View {
   let route: MobileRoute
   @Bindable var store: MobileStore
   var parentHandlesTaskDismissal = false
+  var assistantToolbar: (() -> AnyView)? = nil
   @State private var failedRouteTaskIDs: Set<LorvexTask.ID> = []
   @State private var failedRouteHabitIDs: Set<LorvexHabit.ID> = []
   @State private var editingHabit: LorvexHabit?
@@ -18,6 +19,7 @@ struct MobileStoreRouteView: View {
 
   var body: some View {
     routeContent
+      .toolbar { MobileAssistantToolbarContent(content: assistantToolbar) }
       .mobileReadableWidth()
       .environment(\.lorvexRichContentSaveCoordinator, store.richContentSaveCoordinator)
       .interactiveDismissDisabled(store.richContentSaveCoordinator.hasPendingChanges)

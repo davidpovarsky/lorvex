@@ -160,6 +160,7 @@ public struct LorvexMobileStoreRootView: View {
       tab(.today) {
         NavigationStack(path: $store.routePath) {
           MobileStoreTodayView(store: store)
+            .toolbar { assistantToolbarItem }
             // The page opens with its own date and sentence, so the bar keeps
             // "Today" only as the back-button name and draws no title.
             .navigationTitle(MobileTab.today.title)
@@ -177,10 +178,9 @@ public struct LorvexMobileStoreRootView: View {
               }
             }
             .navigationDestination(for: MobileRoute.self) { route in
-              MobileStoreRouteView(route: route, store: store)
+              MobileStoreRouteView(route: route, store: store, assistantToolbar: assistantToolbar)
             }
         }
-        .toolbar { assistantToolbarItem }
       }
 
       tab(.calendar) {
@@ -192,32 +192,32 @@ public struct LorvexMobileStoreRootView: View {
         // week agenda caps itself.
         NavigationStack(path: $store.calendarRoutePath) {
           MobileStoreCalendarView(store: store)
+            .toolbar { assistantToolbarItem }
             .navigationDestination(for: MobileRoute.self) { route in
-              MobileStoreRouteView(route: route, store: store)
+              MobileStoreRouteView(route: route, store: store, assistantToolbar: assistantToolbar)
             }
         }
-        .toolbar { assistantToolbarItem }
       }
 
       tab(.tasks) {
         // The Tasks home owns the stack's MobileRoute + MobileTasksScope
         // destinations; the scoped task list it pushes does not re-declare them.
         NavigationStack(path: $store.tasksRoutePath) {
-          MobileStoreTasksHomeView(store: store)
+          MobileStoreTasksHomeView(store: store, assistantToolbar: assistantToolbar)
+            .toolbar { assistantToolbarItem }
             .mobileReadableWidth(inlineTitleAtRegularWidth: true)
         }
-        .toolbar { assistantToolbarItem }
       }
 
       tab(.review) {
         NavigationStack(path: $store.reviewRoutePath) {
           MobileStoreReviewView(store: store)
+            .toolbar { assistantToolbarItem }
             .mobileReadableWidth(inlineTitleAtRegularWidth: true)
             .navigationDestination(for: MobileRoute.self) { route in
-              MobileStoreRouteView(route: route, store: store)
+              MobileStoreRouteView(route: route, store: store, assistantToolbar: assistantToolbar)
             }
         }
-        .toolbar { assistantToolbarItem }
       }
 
       Tab(value: MobileTabBarItem.capture, role: .search) {
@@ -234,9 +234,7 @@ public struct LorvexMobileStoreRootView: View {
 
   @ToolbarContentBuilder
   private var assistantToolbarItem: some ToolbarContent {
-    if let assistantToolbar {
-      ToolbarItem(placement: .primaryAction) { assistantToolbar() }
-    }
+    MobileAssistantToolbarContent(content: assistantToolbar)
   }
 
   private func tab<Content: View>(
@@ -245,6 +243,18 @@ public struct LorvexMobileStoreRootView: View {
   ) -> some TabContent<MobileTabBarItem> {
     Tab(tab.title, systemImage: tab.systemImage, value: MobileTabBarItem.tab(tab)) {
       content()
+    }
+  }
+}
+
+/// Hosts the injected original assistant item on the active navigation content.
+/// The same factory is used by tab roots and their explicitly owned destinations.
+struct MobileAssistantToolbarContent: ToolbarContent {
+  let content: (() -> AnyView)?
+
+  var body: some ToolbarContent {
+    if let content {
+      ToolbarItem(placement: .primaryAction) { content() }
     }
   }
 }

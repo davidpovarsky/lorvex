@@ -255,6 +255,72 @@ final class HanlinSDKIntegrationTests: XCTestCase {
     }
 
     @MainActor
+    func testOriginalToolbarLauncherSurvivesTaskNavigation() throws {
+        continueAfterFailure = false
+        let language = ProcessInfo.processInfo.environment["LORVEX_TEST_LANGUAGE"] ?? "en"
+        XCTAssertTrue(["en", "he"].contains(language))
+        let rightToLeft = language == "he"
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "-setupCompleted", "YES", "-AppleLanguages", "(\(language))",
+            "-AppleLocale", rightToLeft ? "he_IL" : "en_US",
+            "-lorvex.hanlin.launcherStyle", "toolbarCapsule"
+        ]
+        app.launchEnvironment["LORVEX_CLOUD_SYNC"] = "off"
+        app.launch()
+
+        for stage in ["today", "tasks", "workspace"] {
+            if stage == "tasks" {
+                let title = rightToLeft ? "משימות" : "Tasks"
+                let tab = app.tabBars.buttons[title].firstMatch
+                if tab.waitForExistence(timeout: 15) {
+                    XCTAssertTrue(tab.isHittable)
+                    tab.tap()
+                } else {
+                    let tab = app.buttons[title].firstMatch
+                    XCTAssertTrue(tab.waitForExistence(timeout: 5))
+                    XCTAssertTrue(tab.isHittable)
+                    tab.tap()
+                }
+            } else if stage == "workspace" {
+                let open = app.buttons["lorvex.visual.open"]
+                XCTAssertTrue(open.waitForExistence(timeout: 10))
+                XCTAssertTrue(open.isHittable)
+                open.tap()
+                XCTAssertTrue(app.buttons["task-workspace.create"].waitForExistence(timeout: 15))
+            }
+
+            let launcher = app.buttons["hanlin-launcher-toolbar"].firstMatch
+            XCTAssertTrue(launcher.waitForExistence(timeout: 20), stage)
+            XCTAssertEqual(app.buttons.matching(identifier: "hanlin-launcher-toolbar").count, 1, stage)
+            XCTAssertTrue(launcher.isHittable, stage)
+            XCTAssertTrue(app.frame.contains(launcher.frame), stage)
+            XCTAssertFalse(app.buttons["hanlin.model.cancel"].exists,
+                           "A closed toolbar must not mount model settings.")
+            attach(app, "Original Hanlin toolbar on " + stage + " " + language)
+        }
+
+        app.buttons["hanlin-launcher-toolbar"].tap()
+        let cancelModel = app.buttons["hanlin.model.cancel"]
+        if cancelModel.waitForExistence(timeout: 5) { cancelModel.tap() }
+        XCTAssertTrue(app.descendants(matching: .any)
+            .matching(identifier: "hanlin-native-sheet").firstMatch.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["hanlin.workspace.open"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)
+            .matching(identifier: "hanlin.dashboard").firstMatch.exists)
+        let close = app.buttons["hanlin-presentation-close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        close.tap()
+        let launcher = app.buttons["hanlin-launcher-toolbar"]
+        XCTAssertTrue(launcher.waitForExistence(timeout: 10))
+        XCTAssertTrue(launcher.isHittable)
+        XCTAssertEqual(app.buttons.matching(identifier: "hanlin-launcher-toolbar").count, 1)
+        XCTAssertTrue(app.buttons["task-workspace.create"].exists)
+        attach(app, "Original Hanlin toolbar returns to the same workspace " + language)
+        app.terminate()
+    }
+
+    @MainActor
     private func assertOriginalHeaderDirection(_ app: XCUIApplication, rightToLeft: Bool) {
         // The original SDK header is a semantic HStack, not the retired host
         // navigation bar. Verify both sides mirror, with visible native controls.

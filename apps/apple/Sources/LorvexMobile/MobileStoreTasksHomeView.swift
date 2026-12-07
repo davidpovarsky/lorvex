@@ -12,6 +12,7 @@ import SwiftUI
 @MainActor
 public struct MobileStoreTasksHomeView: View {
   @Bindable var store: MobileStore
+  private let assistantToolbar: (() -> AnyView)?
   @State private var searchQuery = ""
   @State private var searchResults = MobileTaskWorkspacePage.empty
   @State private var isSearching = false
@@ -27,8 +28,9 @@ public struct MobileStoreTasksHomeView: View {
   @State private var gridWidth: CGFloat = 0
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-  public init(store: MobileStore) {
+  public init(store: MobileStore, assistantToolbar: (() -> AnyView)? = nil) {
     self.store = store
+    self.assistantToolbar = assistantToolbar
   }
 
   /// What the result rows quote a match against: the search text without its
@@ -74,7 +76,7 @@ public struct MobileStoreTasksHomeView: View {
     // `tasksRoutePath` as task-detail routes; both resolve through the one
     // MobileRoute destination below.
     .navigationDestination(for: MobileRoute.self) { route in
-      MobileStoreRouteView(route: route, store: store)
+      MobileStoreRouteView(route: route, store: store, assistantToolbar: assistantToolbar)
     }
     .refreshable {
       await store.refresh()
@@ -152,6 +154,7 @@ public struct MobileStoreTasksHomeView: View {
       Section {
         NavigationLink {
           MobileTaskWorkspaceView(store: store)
+            .toolbar { MobileAssistantToolbarContent(content: assistantToolbar) }
         } label: {
           VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xs) {
             Label(MobileTaskWorkspaceCopy.title, systemImage: "point.3.connected.trianglepath.dotted")
