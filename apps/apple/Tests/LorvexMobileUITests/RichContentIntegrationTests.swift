@@ -292,6 +292,7 @@ final class RichContentIntegrationTests: XCTestCase {
       "-AppleLocale", language == .he ? "he_IL" : "en_US"
     ]
     app.launchEnvironment["LORVEX_CLOUD_SYNC"] = "off"
+    configureNativeOwnershipProbe(app)
     app.launch()
     return app
   }

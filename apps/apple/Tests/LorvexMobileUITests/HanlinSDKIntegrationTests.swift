@@ -138,6 +138,7 @@ final class HanlinSDKIntegrationTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-setupCompleted", "YES", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        configureNativeOwnershipProbe(app)
         app.launch()
         let open = app.buttons["hanlin-launcher-floating"]
         XCTAssertTrue(open.waitForExistence(timeout: 20))
@@ -327,6 +328,15 @@ final class HanlinSDKIntegrationTests: XCTestCase {
 // Diagnostic-only retention. The original deadline result is captured before
 // this hook and asserted afterwards, so inspection cannot turn a failure green.
 extension XCTestCase {
+    @MainActor
+    func configureNativeOwnershipProbe(_ app: XCUIApplication) {
+        let env = ProcessInfo.processInfo.environment
+        guard env["LORVEX_UI_INSPECTION"] == "1", let point = env["LORVEX_UI_HIT_POINT"],
+              let token = env["LORVEX_UI_PROBE_ID"] else { return }
+        app.launchEnvironment["LORVEX_UI_HIT_POINT"] = point
+        app.launchEnvironment["LORVEX_UI_PROBE_ID"] = token
+    }
+
     @MainActor
     func retainFailedUIForInspection(_ succeededWithinDeadline: Bool, name: String) {
         guard !succeededWithinDeadline,
