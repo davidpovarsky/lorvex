@@ -24,10 +24,12 @@ public struct MobileStoreSettingsView: View {
         MobileSettingsAppearanceSection()
         #if os(iOS)
         Section {
-          Picker("AI entry", selection: $launcherStyle) {
-            Text("Toolbar").tag(HanlinLauncherStyle.toolbarCapsule.rawValue)
-            Text("Floating capsule").tag(HanlinLauncherStyle.floatingCapsule.rawValue)
-            Text("Quick composer").tag(HanlinLauncherStyle.quickComposer.rawValue)
+          Picker(selection: $launcherStyle) {
+            Text("Toolbar", bundle: MobileL10n.bundle).tag(HanlinLauncherStyle.toolbarCapsule.rawValue)
+            Text("Floating capsule", bundle: MobileL10n.bundle).tag(HanlinLauncherStyle.floatingCapsule.rawValue)
+            Text("Quick composer", bundle: MobileL10n.bundle).tag(HanlinLauncherStyle.quickComposer.rawValue)
+          } label: {
+            Text("AI entry", bundle: MobileL10n.bundle)
           }
         } header: {
           Text("Hanlin AI")
