@@ -39,12 +39,14 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
     selectMode("graph", app: app)
     app.buttons["task-workspace.graph.arrange"].tap()
     app.buttons["task-workspace.graph.fit"].tap()
-    let flowCanvas = element("task-workspace.graph.canvas", app: app)
     let flowTask = app.buttons["task-workspace.open." + taskID]
     let flowBefore = try await stableFrames([("task-workspace.open." + taskID, .button)], app: app)[0]
     XCTAssertGreaterThan(flowBefore.width, 40)
     capture(app, "Lorvex Zoom \(language.rawValue) - Flow before real pinch")
-    flowCanvas.pinch(withScale: 0.75, velocity: -0.6)
+    // Keep both fingers on a visible original Flow card. A full-canvas pinch
+    // starts at the bottom corner occupied by the floating Hanlin launcher.
+    tapTargetIsVisible(flowTask, app: app)
+    flowTask.pinch(withScale: 0.75, velocity: -0.6)
     try await until("Flow must visibly zoom out after the actual pinch") {
       flowTask.frame.width < flowBefore.width * 0.92
     }

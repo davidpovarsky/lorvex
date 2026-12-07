@@ -43,6 +43,16 @@ final class HanlinSDKIntegrationTests: XCTestCase {
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
         XCTAssertTrue(editor.isHittable)
         attach(app, "Lorvex - reopened actual assistant")
+
+        menu.tap()
+        XCTAssertTrue(tools.waitForExistence(timeout: 5))
+        app.buttons["hanlin.composer.model"].tap()
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        settings.buttons["Cancel"].tap()
+        XCTAssertTrue(app.buttons["composer-toolbar-close"].waitForNonExistence(timeout: 5),
+                      "Model settings must return to the collapsed original composer.")
+        XCTAssertTrue((editor.value as? String)?.contains("Plan this week") == true)
+        attach(app, "Lorvex - model settings return preserves the original draft")
     }
 
     @MainActor
@@ -77,6 +87,8 @@ final class HanlinSDKIntegrationTests: XCTestCase {
         XCTAssertTrue(app.secureTextFields["lorvex.cloud.password"].exists)
         attach(app, "Lorvex - Hebrew RTL cloud account")
         app.buttons["סיום"].tap()
+        XCTAssertTrue(app.buttons["composer-toolbar-close"].waitForNonExistence(timeout: 5),
+                      "Cloud settings must return to the collapsed original composer.")
         app.buttons["hanlin.composer.model"].tap()
         XCTAssertTrue(app.navigationBars["הגדרות מודל Hanlin"].waitForExistence(timeout: 5))
         attach(app, "Lorvex - Hebrew provider settings")

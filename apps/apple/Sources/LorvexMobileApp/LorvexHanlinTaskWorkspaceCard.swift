@@ -30,7 +30,7 @@ struct LorvexHanlinTaskWorkspaceCard: View {
         store: store, presentationName: request.presentation, rootTaskID: request.rootTaskID,
         listID: request.listID, embedded: true)
     }
-    .frame(height: min(648, max(360, transcriptHeight - 16)))
+    .frame(height: min(648, max(0, transcriptHeight - 16)))
     .background(.background, in: RoundedRectangle(cornerRadius: 18))
     .overlay { RoundedRectangle(cornerRadius: 18).stroke(.quaternary) }
     .accessibilityElement(children: .contain)

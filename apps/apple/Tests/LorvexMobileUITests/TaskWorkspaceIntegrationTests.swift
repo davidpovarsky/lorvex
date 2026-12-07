@@ -27,9 +27,14 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
     let prerequisite = language.prerequisitePrefix + String(UUID().uuidString.prefix(8))
     createTask(app, title: title)
     createTask(app, title: prerequisite)
+    // Earlier acceptance paths can leave real tasks in this same store. Find the
+    // new canonical task through the original table instead of an offscreen node.
+    selectMode("table", app: app, language: language)
+    searchFor(prerequisite, app: app)
     let createdPrerequisite = findTaskButton(named: prerequisite, app: app)
     XCTAssertTrue(createdPrerequisite.waitForExistence(timeout: 10))
     let prerequisiteID = String(createdPrerequisite.identifier.dropFirst("task-workspace.open.".count))
+    clearSearch(app, language: language)
 
     app.buttons["task-workspace.options"].tap()
     app.buttons[language.editConnections].tap()

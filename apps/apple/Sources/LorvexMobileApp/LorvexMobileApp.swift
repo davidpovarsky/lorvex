@@ -164,6 +164,12 @@ struct LorvexMobileApp: App {
           assistant: hanlinAssistant, store: store, remoteBridge: remoteBridge,
           cloudAccount: cloudAccount, chatGPTAccount: chatGPTAccount, panel: hanlinPanel)
       }
+      .onChange(of: hanlinAssistant.messages.flatMap(\.workspaces).map(\.id)) { _, requests in
+        if !requests.isEmpty, hanlinPresentation.isPresented, hanlinPresentation.mode == .sheet {
+          // A real tool result needs room for its original interactive workspace.
+          hanlinPresentation.detent = .large
+        }
+      }
       .onChange(of: hanlinPresentation.isPresented) { _, presented in
         if !presented {
           hanlinPanel.close()

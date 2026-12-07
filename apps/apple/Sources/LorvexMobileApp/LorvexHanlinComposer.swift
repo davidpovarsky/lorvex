@@ -49,8 +49,8 @@ struct LorvexHanlinComposer: View {
                 VStack(alignment: .leading, spacing: LorvexDesign.Spacing.m) {
                     Button("Task tools", systemImage: "checklist") { activePage = .tools }
                         .accessibilityIdentifier("hanlin.composer.tools")
-                    Button("Model settings", systemImage: "gearshape", action: showModelSettings)
-                    Button("Connect to ChatGPT", systemImage: "network", action: showRemoteBridgeSettings)
+                    Button("Model settings", systemImage: "gearshape", action: openModelSettings)
+                    Button("Connect to ChatGPT", systemImage: "network", action: openRemoteBridgeSettings)
                         .accessibilityIdentifier("hanlin.composer.mcp")
                 }
                 .buttonStyle(.plain).font(HanlinTypography.body)
@@ -90,7 +90,7 @@ struct LorvexHanlinComposer: View {
                         .frame(height: layout.editorHeight)
                         .padding(.horizontal, HanlinMorphStyle.modelSourceHorizontalInset)
                     HStack(spacing: LorvexDesign.Spacing.s) {
-                        Button(action: showModelSettings) {
+                        Button(action: openModelSettings) {
                             Text(modelName.isEmpty ? String(localized: "Choose model") : modelName)
                                 .font(HanlinTypography.caption).lineLimit(1).foregroundStyle(.secondary)
                         }
@@ -120,8 +120,24 @@ struct LorvexHanlinComposer: View {
             }
     }
 
+    private func closeTools() {
+        isExpanded = false
+        activePage = nil
+    }
+
+    private func openModelSettings() {
+        closeTools()
+        showModelSettings()
+    }
+
+    private func openRemoteBridgeSettings() {
+        closeTools()
+        showRemoteBridgeSettings()
+    }
+
     private func submit() {
         guard !isRunning, !draft.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        closeTools()
         editorHandle.editor?.resignFirstResponder()
         send()
     }
