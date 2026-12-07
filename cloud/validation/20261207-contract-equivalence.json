@@ -1,0 +1,107 @@
+{
+  "at": "2026-12-07T13:41:32.293062+00:00",
+  "current_product_sha": "a90bee9edccbc9abbb6e43ff1ea2244a9edde1b8",
+  "prior_source_sha": "3757fbd30733339a82dfffdf67ba7e9b7a4150fc",
+  "changed_product_files": [
+    "apps/apple/Sources/LorvexMobile/MobileTaskWorkspaceView.swift",
+    "apps/apple/Sources/LorvexMobileApp/LorvexMobileApp.swift"
+  ],
+  "cloud_schema_native_core_changed_files": [],
+  "original_test_files_changed": false,
+  "native_manifest_inputs": 354,
+  "native_helper_sha256": "846d694b45758f5e5d95fa38828c6825b2d61b4fbd711e42b43f498e7ec8d00a",
+  "original_helper_sha256": "348ae15242aed935de43f4a9f5bc8f672bdc7a228984cfadecac17c51d3be0a8",
+  "historical_projection_closure": {
+    "cloud/canonical.mjs": {
+      "original": "5d2860fed9170af6aa83f82189d3dfc0a2529145599ba7df3aa0ffd915761fce",
+      "actual": "5d2860fed9170af6aa83f82189d3dfc0a2529145599ba7df3aa0ffd915761fce",
+      "matches": true
+    },
+    "cloud/payload.mjs": {
+      "original": "a4a5d1e89cddc9c26f37fa960b8f04462e5815d56f2f341029ab2212296f7d19",
+      "actual": "a4a5d1e89cddc9c26f37fa960b8f04462e5815d56f2f341029ab2212296f7d19",
+      "matches": true
+    },
+    "cloud/request-fingerprint.mjs": {
+      "original": "a4bf02e4243dcc03b188b37f395fd6c0afff20b044a7ba2e7665395cd3d8e9a7",
+      "actual": "a4bf02e4243dcc03b188b37f395fd6c0afff20b044a7ba2e7665395cd3d8e9a7",
+      "matches": true
+    },
+    "cloud/store.mjs": {
+      "original": "110b5e53cce363227ed937c302d29b00784942e0920fd9487480c6961e51bbc5",
+      "actual": "110b5e53cce363227ed937c302d29b00784942e0920fd9487480c6961e51bbc5",
+      "matches": true
+    },
+    "cloud/task-result.mjs": {
+      "original": "5ee6c56582d003cde063b51a99d18b19ddfe3337d916e329616cef9c69a24fe1",
+      "actual": "5ee6c56582d003cde063b51a99d18b19ddfe3337d916e329616cef9c69a24fe1",
+      "matches": true
+    }
+  },
+  "prior_js": {
+    "pass": 371,
+    "fail": 2,
+    "skip": 7,
+    "log_sha256": "7d1be8e55295e93e97808297d28a8a6d2a0ae1ce36a20eb168dd5d2348900bf6",
+    "retained_only_passing_results": true
+  },
+  "prior_native": {
+    "executed_zero_failure_counts": [
+      "5",
+      "9",
+      "7",
+      "13",
+      "15",
+      "4",
+      "4",
+      "12",
+      "8",
+      "6",
+      "6",
+      "5",
+      "7",
+      "101",
+      "101"
+    ],
+    "log_sha256": "9917efa19aec46595aad8dc96fb155e0e1d031e5a9807772d4e64978955ab9f6"
+  },
+  "new_legacy": {
+    "path": "/mnt/development/projects/gsd-lorvex-original-ui-20261206/lorvex-upstream-validation/legacy-contracts-c301f032-run2",
+    "totals": {
+      "tests": 9,
+      "pass": 9,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "log_sha256": "55cfd63b3b674bccb5637ce1effcd0a3bd6924d7f9a5507c711a0009ea4567f9",
+    "result_sha256": "416692d57b3b58f0a44ee7c124b81e323153661894f6f14e32a058267fbc0581"
+  },
+  "new_projected_habits": {
+    "path": "/mnt/development/projects/gsd-lorvex-original-ui-20261206/lorvex-upstream-validation/projected-habits-c301f032",
+    "totals": {
+      "tests": 9,
+      "pass": 9,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "log_sha256": "c3399b6d7dd5a298a2229f4cf7949d3c470d53b8be7e20e1aba43703a475f719",
+    "result_sha256": "6d9cd1152248e9356b0eb29fd3d6a8538df60d9039802a116addad00bc403b3b"
+  },
+  "combined_cloud_case_count": 380,
+  "is_one_new_full_suite": false,
+  "new_projected_mode_checks": 9,
+  "runner_preflight_only": {
+    "exit": 0,
+    "path": "/mnt/development/projects/gsd-lorvex-original-ui-20261206/lorvex-upstream-validation/qualified-runner-preflight-c301f032"
+  },
+  "mispair_guard": "/mnt/development/projects/gsd-lorvex-original-ui-20261206/lorvex-upstream-validation/mispair-rejection-c301f032.json",
+  "limitations": [
+    "No production deployment or database mutation",
+    "x86_64 helper acceptance only; ARM64 artifact must be separately qualified",
+    "Personal OAuth, physical-device sync and TestFlight are separate gates"
+  ]
+}

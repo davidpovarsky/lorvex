@@ -63,10 +63,14 @@ replacing the service bundle.
 
 ## Acceptance commands
 
-Run `node --test cloud/*.test.mjs` for the HTTP, OAuth, storage, account isolation,
-transaction, receipt and adapter regressions. Build and test the real canonical
-helper with `python3 cloud/native/build.py --jobs 3` (isolated scratch and cache
-paths are recommended on the shared runner). Then run
+Build and test the real canonical helper with `python3 cloud/native/build.py --jobs 3`
+(isolated scratch and cache paths are recommended on the shared runner). Run
+`python3 cloud/verify-contracts.py` with the accepted current helper, its SHA-256,
+the immutable original helper and a new evidence directory, as detailed in
+[Contract acceptance](CONTRACT_ACCEPTANCE.md). The runner executes all existing
+HTTP/OAuth/storage/account/receipt tests and rejects missing legacy fixtures and
+skipped cases. A bare `node --test cloud/*.test.mjs` does not supply the required
+multi-version artifacts. Then run
 `node cloud/live-acceptance.mjs /path/to/new-receipt.json` from the repository
 root. This last command uses a private temporary SQLite database, normal account
 OAuth/PKCE and the packaged Swift executable, including dependency tombstones,

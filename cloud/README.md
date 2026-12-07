@@ -97,6 +97,13 @@ get_today and omitted-date list_habits use the canonical timezone preference
 Reading the effective zone does not rewrite account settings. Habit completion
 writes require an explicit local civil date.
 
+## Cloud acceptance
+
+Use the qualified multi-version runner in [Contract acceptance](CONTRACT_ACCEPTANCE.md).
+It binds the current native artifact and the immutable original compatibility
+helper separately, restores exact historical fixtures, and requires zero skipped
+cases for the full cloud gate.
+
 ## Test limits
 
 All integrations and data models require native iPad tests against the real
