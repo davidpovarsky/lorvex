@@ -1,0 +1,82 @@
+{
+  "recorded_at": "2026-12-07T13:56:21.562283+00:00",
+  "base_revision": "cf57783265c918b50034bc79bda8869d396e390f",
+  "scope": "rolling-restore",
+  "job_id": "job_94a7222579d2",
+  "totals": {
+    "tests": 1,
+    "pass": 1,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0,
+    "todo": 0
+  },
+  "source_unchanged_during_run": true,
+  "test_sha256": "d90539bc0df0cc2649dae3cc49866305371c85b0ddfdd59ecbd596d1dc58c120",
+  "runner_sha256": "f132fdce9ac0c8df09d8b3e1eb60abd7f0424da33dd7de169b2be056b78fc852",
+  "tap_sha256": "e55c1471cd786239dcf86f238d4dc2c7df00a450d768ee20e2bea3e6ade28630",
+  "current_native_manifest_revision": "3757fbd30733339a82dfffdf67ba7e9b7a4150fc",
+  "current_native_source_inputs": 354,
+  "helper_runs": [
+    {
+      "label": "original-v6-refusal",
+      "helperSHA256": "348ae15242aed935de43f4a9f5bc8f672bdc7a228984cfadecac17c51d3be0a8",
+      "exit": 1,
+      "inputSHA256": "d002aacbdac1cb04054a3529ec3b94f12a20daa5043b6ac3fe0dcb932d4d5ac6",
+      "stderrSHA256": "47398086a7d2223456374a112d61a45c2b9c0cf02fbf4894ebfd4176ecdb938d"
+    },
+    {
+      "label": "original-v5-offline",
+      "helperSHA256": "348ae15242aed935de43f4a9f5bc8f672bdc7a228984cfadecac17c51d3be0a8",
+      "inputSHA256": "1f9bb2810d382b5255d720efb4bcaaab011a9de13cc36daa03d96855d86eb487",
+      "outputSHA256": "4af464c336a8bececf147fcfb5e1393a9c0c2abbc5e32ed8fcccbad7ceca0336",
+      "emittedSchemaVersions": [
+        5
+      ]
+    },
+    {
+      "label": "current",
+      "helperSHA256": "846d694b45758f5e5d95fa38828c6825b2d61b4fbd711e42b43f498e7ec8d00a",
+      "inputSHA256": "6547d6fd3b7781189109a9cf71590d04698a44d51447229599e5bb1a3b951272",
+      "outputSHA256": "8b6864493c85ce7ee2bf2e976941afddcef9ad8976e42f79e1e2fdca6adfb900",
+      "emittedSchemaVersions": [
+        6
+      ]
+    }
+  ],
+  "backup_restore": {
+    "restored": {
+      "integrity": "ok",
+      "counts": {
+        "accounts": 2,
+        "audit": 1,
+        "changes": 5,
+        "entities": 2,
+        "oauth_clients": 0,
+        "oauth_codes": 0,
+        "oauth_requests": 0,
+        "receipts": 5,
+        "sqlite_sequence": 2,
+        "tokens": 2
+      },
+      "logicalSHA256": "a3777f5af9980cfcdd0aaa41b1c0a603db37aeeb2909d9df21b86b397dfc2daa"
+    },
+    "archiveSHA256": "7d31a89526b538fe684d8802d3d7086408c3b0d7a8cf06604755149bdfd0166a",
+    "archiveSizeBytes": 101535,
+    "exactV6HistoryAndRichBytes": true,
+    "sourceConnectionOpenDuringBackup": true,
+    "restoredSessionsAndBothNativeReceiptsVerified": true
+  },
+  "evidence_directory": "/mnt/development/projects/gsd-lorvex-original-ui-20261206/lorvex-upstream-validation/rolling-restore-c301f032-final",
+  "preserved_initial_probe": {
+    "job_id": "job_a7ae297292d0",
+    "result": "failed",
+    "reason": "Original 674b7e2c server adapter explicitly refuses payload versions above 5; the initial probe incorrectly assumed direct v6 execution."
+  },
+  "scenario": "Actual pre-upgrade v5 HTTP snapshot -> immutable helper offline outbox -> delayed HTTP push after v6 history -> current v6 helper outbox -> HTTP replay -> populated online WAL backup -> fresh HTTP server restore.",
+  "limits": [
+    "Local synthetic database and real x86_64 helpers only",
+    "Does not execute a released Apple app forward-schema hydration path",
+    "No production or ARM64 qualification claimed"
+  ]
+}

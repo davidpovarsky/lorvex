@@ -1,0 +1,180 @@
+# Qualified cloud contract acceptance
+
+The cloud test suite deliberately uses two different native executables. The
+current source-built helper exercises the installed behavior. The immutable
+original task-only helper exercises older-client ingestion and genuine refusals
+of commands it does not implement. Substituting the current binary for both roles
+invalidates those compatibility checks.
+
+## Reproducible command
+
+Build and test the current helper with the existing `cloud/native/build.py`, or
+reuse its accepted artifact when the source manifest and dependency lock still
+match. Keep its Swift bundles adjacent. Then run:
+
+```sh
+python3 cloud/verify-contracts.py \
+  --current-helper /absolute/current-bundle/lorvex-cloud-native \
+  --current-helper-sha256 ACCEPTED_CURRENT_ARTIFACT_SHA256 \
+  --original-helper /absolute/original-bundle/lorvex-cloud-native \
+  --evidence /absolute/new-evidence-directory
+```
+
+The default scope runs every existing cloud test file. It rejects missing or
+mispaired artifacts before dispatch, reconstructs the historical Node fixtures
+from pinned Git objects, supplies every required helper/baseline variable, and
+requires zero failures, cancellations or skipped tests. Evidence directories must
+be new; earlier results are never overwritten.
+
+The historical binary must have SHA-256
+`348ae15242aed935de43f4a9f5bc8f672bdc7a228984cfadecac17c51d3be0a8`.
+Its original packaged copy is retained in the project evidence archive as
+`lorvex-cloud-combined-ffe07f-20261204/artifacts-combined/`. Restore that exact
+artifact and its bundles if unavailable; do not rebuild it and edit the expected
+hash to match the rebuilt binary. A newly compiled helper belongs only in the
+current-helper role, after its own acceptance.
+
+The runner verifies every input in the current native source manifest, requires
+the complete current input set and unchanged native package definition/lock,
+checks packaged schema resources, and records source, artifact and baseline
+hashes. It clears inherited `LORVEX_*` configuration before supplying the local
+test configuration. The existing 15-second native command limit and all test
+assertions remain unchanged.
+
+## Explicit roles and historical source
+
+| Test role | Artifact or source |
+| --- | --- |
+| Canonical task, habit, civil-date and briefing success | Accepted current helper |
+| Briefing unsupported-command refusal | Immutable original helper |
+| Planned-time historical payload ingestion | Immutable original helper |
+| Old task helper refusing both habit commands | Immutable original helper |
+| Original public habit receipt reader/writer | Git `2bede6eb1f33414a69faba7534f4d67f1d8cd04d` |
+| Original task snapshot selector | Exact five-module closure from Git `f885409e6002d260cbb2ae3f3036d4680a092148` |
+
+The projection baseline was originally recorded under local commit
+`55cd5ef078accf5415042692ef394010c4286f13`, which is not available in the current
+remote. The reachable integration parent `f885409e` has the exact same
+`canonical.mjs`, `store.mjs`, `payload.mjs`, `task-result.mjs` and
+`request-fingerprint.mjs` bytes as the preserved original acceptance receipt.
+Only this complete selector dependency closure is used. Its unrelated
+`tools.mjs` differs and is deliberately not represented as the original
+55cd source. The original selector SHA-256 remains
+`5d2860fed9170af6aa83f82189d3dfc0a2529145599ba7df3aa0ffd915761fce`.
+
+The current habit HTTP mode is explicitly `projected`. It runs the original
+assertions that the independent task alone is omitted, every retained wire row
+and ordered HLC clock remains exact, and protected account/task state survives.
+The tests retain their separate original full-snapshot mode for historical
+comparisons; the runner does not silently accept either shape.
+
+## Focused recovery and evidence reuse
+
+`--scope legacy` selects the nine existing historical compatibility cases. It
+requires all nine exact case identities to pass. `--scope projected-habits`
+selects the original nine actual-native HTTP cases in projected mode. Both
+scopes remain focused checks, not claims that the entire suite ran.
+
+`--scope rolling-restore` runs the local HTTP/SQLite rolling-version probe with
+real outputs from both native generations. It requires exactly one passing case
+and no skips. It retains a populated compressed backup and helper input/output
+traces whenever an evidence directory is supplied.
+
+`--preflight-only` verifies artifact/source qualification and prepares fixtures
+without executing tests. Its output is explicitly marked PREFLIGHT_ONLY.
+
+On 7 December 2026, the earlier source `3757fbd3` had 371 passing JavaScript
+cases, two setup failures and seven skipped historical cases. One failure used
+the current binary where the immutable original was required; the other omitted
+the old-briefing-helper path. The skipped cases lacked the original Node
+baseline or original helper. No product assertion or expected hash was changed.
+
+At integrated app source `a90bee9edccbc9abbb6e43ff1ea2244a9edde1b8`:
+
+- The nine missing/failed historical cases passed: 9 passed, 0 failed, 0 skipped.
+- The nine actual-native projected HTTP cases passed: 9 passed, 0 failed,
+  0 skipped, including durable reopen, concurrent requests, duplicate replay,
+  account isolation, metadata preservation and exact projected input.
+- All 354 current native manifest inputs and the dependency lock matched the
+  accepted `3757fbd3` helper. The only product differences between those source
+  commits were two mobile UI files, outside cloud/native/schema inputs.
+- The earlier 371 JavaScript passes and 101 native tests can therefore be
+  retained for those unchanged inputs. The 380-case cloud acceptance set is
+  covered by source-equivalent receipts, rather than represented as one new
+  380-case invocation.
+
+The raw focused results are retained under
+`lorvex-upstream-validation/legacy-contracts-c301f032-run2/` and
+`lorvex-upstream-validation/projected-habits-c301f032/`. The original failed
+run is preserved alongside them. The exact source/equivalence receipt records
+all relevant hashes and the distinct scopes.
+
+These checks use the real x86_64 Swift executable and synthetic local HTTP/SQLite
+accounts. They do not qualify an ARM64 production executable, deploy a service,
+migrate a production database, sign in a personal account or establish Apple
+device/TestFlight acceptance. Those gates remain separately owned.
+
+
+## Rolling v5/v6 and populated restore
+
+The rolling probe starts with an actual v5 HTTP task and rich document, retains
+that offline snapshot, and adds v6 recurrence release history on the server.
+The immutable original helper emits a v5 lifecycle outbox from the retained
+snapshot. Its delayed HTTP sync push must preserve the server's complete v6
+history and exact rich bytes. The current helper then consumes the actual
+v6 HTTP snapshot, emits a v6 pause operation, and both request receipts replay
+without duplicate writes or rewinding the newer state. Another account holds
+the same task ID throughout and must remain unchanged.
+
+The production backup script runs while the populated fixture WAL and connection
+are open. After decompressing into a separate database, the test compares every
+table's row count and the complete SQL logical digest, then starts a fresh HTTP
+server. Preserved sessions, both native sync receipts, the original create
+receipt, v6 history, rich bytes and account isolation are verified again.
+
+The immutable **server helper** has an explicit maximum-schema gate at historical
+`674b7e2c` in `NativeExecutor.execute`. It intentionally refuses a v6 snapshot.
+An initial probe wrongly assumed that adapter would execute v6 directly; its
+failed trace is preserved as `rolling-restore-c301f032-run1/`. The qualified
+scenario retains that real refusal as a zero-mutation assertion and uses a
+genuine pre-upgrade v5 outbox for the rolling write. It does not modify the
+original binary, remove unknown fields, lower an envelope's schema version or
+claim to test the old Apple app's forward-schema hydration. A current helper
+must be deployed before a server account can contain v6 data.
+
+The completed focused run is recorded in
+`cloud/validation/20261207-rolling-native-restore.json`: 1 passed, 0 failed,
+0 skipped. Its original v5 output and current v6 output are separate real helper
+transcripts. This adds one new case to the 380-case source-equivalent acceptance
+set; it is not represented as a newly executed full suite.
+
+
+## Populated native v8 to v10 migration
+
+`PopulatedMigrationUpgradeTests` uses the production `LorvexStore.open` path and
+GRDB's original SQLite backup API. It creates a database through released
+migration008, seeds a real immutable-helper v5 outbox plus task/reminder rich
+bytes and a sync checkpoint, and takes an online backup. It then reopens the
+same file with009/010 and requires no quarantine/reset, exact old data in every
+existing table/column, unchanged original migration identities and checksums,
+and the unchanged payload005 file. The restored v8 backup must upgrade to the
+same complete database state.
+
+The test adds recurrence release history and a local restore-progress receipt
+to the upgraded schema, takes a second online backup, and verifies both ordinary
+reopen and restore preserve every new and old row. Its focused invocation is:
+
+```sh
+LORVEX_MIGRATION_EVIDENCE=/absolute/new-evidence-directory \
+  swift test --package-path cloud/native -c release --jobs 1 \
+  --disable-testable-imports \
+  --filter PopulatedMigrationUpgradeTests/testPopulatedVersionEightUpgradeAndBothBackupRestoresPreserveAllRows
+```
+
+Use the existing cache's owner, or an isolated scratch path. Do not change
+permissions or delete another process's SwiftPM lock to reuse a cache. The
+initial uid mismatch stopped before compilation and is retained as a separate
+infrastructure result. The accepted x86_64 invocation ran one test with zero
+failures; the existing101-test product acceptance remains separate. Receipt:
+`cloud/validation/20261207-native-upgrade.json`. The released-byte audit is
+`cloud/validation/20261207-migration-freeze.json`.
