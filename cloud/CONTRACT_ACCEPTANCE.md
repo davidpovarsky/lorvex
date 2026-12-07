@@ -147,3 +147,34 @@ The completed focused run is recorded in
 0 skipped. Its original v5 output and current v6 output are separate real helper
 transcripts. This adds one new case to the 380-case source-equivalent acceptance
 set; it is not represented as a newly executed full suite.
+
+
+## Populated native v8 to v10 migration
+
+`PopulatedMigrationUpgradeTests` uses the production `LorvexStore.open` path and
+GRDB's original SQLite backup API. It creates a database through released
+migration008, seeds a real immutable-helper v5 outbox plus task/reminder rich
+bytes and a sync checkpoint, and takes an online backup. It then reopens the
+same file with009/010 and requires no quarantine/reset, exact old data in every
+existing table/column, unchanged original migration identities and checksums,
+and the unchanged payload005 file. The restored v8 backup must upgrade to the
+same complete database state.
+
+The test adds recurrence release history and a local restore-progress receipt
+to the upgraded schema, takes a second online backup, and verifies both ordinary
+reopen and restore preserve every new and old row. Its focused invocation is:
+
+```sh
+LORVEX_MIGRATION_EVIDENCE=/absolute/new-evidence-directory \
+  swift test --package-path cloud/native -c release --jobs 1 \
+  --disable-testable-imports \
+  --filter PopulatedMigrationUpgradeTests/testPopulatedVersionEightUpgradeAndBothBackupRestoresPreserveAllRows
+```
+
+Use the existing cache's owner, or an isolated scratch path. Do not change
+permissions or delete another process's SwiftPM lock to reuse a cache. The
+initial uid mismatch stopped before compilation and is retained as a separate
+infrastructure result. The accepted x86_64 invocation ran one test with zero
+failures; the existing101-test product acceptance remains separate. Receipt:
+`cloud/validation/20261207-native-upgrade.json`. The released-byte audit is
+`cloud/validation/20261207-migration-freeze.json`.

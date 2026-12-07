@@ -1,0 +1,156 @@
+{
+  "scope": "populated-native-v8-to-v10-upgrade-and-restore",
+  "asana_task": "1221236899243369",
+  "job_id": "job_514cf909ae17",
+  "base_revision": "c1835e51613f053b300c7e7d9cab99a1f099260d",
+  "test_files_sha256": {
+    "cloud/native/Tests/LorvexCloudNativeTests/PopulatedMigrationUpgradeTests.swift": "6a0500780848f45b571a2036def54c7cd08f7ac55711ae778e7b721510afb02e",
+    "cloud/native/test-fixtures/released-v5-native-envelope.json": "70338e09e23d076b85c6372d192b9eec81af96a6433cf122f497206dbbdbf850"
+  },
+  "executed": 1,
+  "failed": 0,
+  "duration_seconds": 1.26,
+  "log_sha256": "341405c33a6d4645b65d58829387da4c1398720ff023a5a67f01f563086a459e",
+  "source_unchanged_during_run": true,
+  "result": {
+    "allOriginalTableRowsPreserved": true,
+    "backupV8SHA256": "d7359e4852474b1e1916944acc2364e658c22e8ddbc143423f7cfa9219894ca8",
+    "backupV10SHA256": "b5f14722c1f44ad03572b34844b9a232fde35edf706966319ec67771a8a4d4bf",
+    "bothBackupRestoresEqual": true,
+    "currentTables": 64,
+    "fromVersion": 8,
+    "legacyEnvelopeSHA256": "70338e09e23d076b85c6372d192b9eec81af96a6433cf122f497206dbbdbf850",
+    "migrationRows": [
+      [
+        "1",
+        "schema",
+        "371702cd84d4054b7156448bc221550a95f1386939627cacf5584f9cefeb8f67"
+      ],
+      [
+        "2",
+        "retire_custom_sync_transport",
+        "d730e60c6da3837ee69015652eaa8ad8d76a0f84ada6274f98965ec1d5489b77"
+      ],
+      [
+        "3",
+        "habit_skips",
+        "76d49e9d3d8871f7dc40cad8ea2ff754639761181754e83a6e3477f39b261e00"
+      ],
+      [
+        "4",
+        "task_delegations",
+        "2bfd3e51c02be5d3d21f5ced58cc474c8bb41afa830a80c9ab324c13a059290e"
+      ],
+      [
+        "5",
+        "provider_occurrence_instants",
+        "d6f9c5f7b6cc24baac067f65cb9446700a5e77f1ba2542ef20241f7d9c5e876a"
+      ],
+      [
+        "6",
+        "provider_calendar_origin",
+        "323c7613fd0a075e2a8d7757d5fe9b2a32fec9f2a3dfbdb513e22df8e339c7bc"
+      ],
+      [
+        "7",
+        "rich_content",
+        "68d071ff57b5cd06fb5fd9798015664d9c10789136ba743bdd4c489b9affbf8f"
+      ],
+      [
+        "8",
+        "rich_content_search_index",
+        "54d428e1ddad715754178bc8d665da0e7d5f72e8a906f55e02383a0c8b2bd53d"
+      ],
+      [
+        "9",
+        "portable_task_restore_progress",
+        "4dc95c4d3d83edf56f09c69011afade33b37685d175a4b30fd832e05e7b3403c"
+      ],
+      [
+        "10",
+        "task_recurrence_releases",
+        "099e355ef80da61ec9055db84c75bb27b36832b9d36b8eb56c3b94de29910413"
+      ]
+    ],
+    "oldTables": 62,
+    "releasedChecksumsUnchanged": true,
+    "reopenIdempotent": true,
+    "rowCounts": {
+      "ai_changelog": 0,
+      "ai_changelog_entities": 0,
+      "calendar_events": 0,
+      "calendar_events_fts": 0,
+      "calendar_events_fts_config": 1,
+      "calendar_events_fts_data": 2,
+      "calendar_events_fts_docsize": 0,
+      "calendar_events_fts_idx": 0,
+      "calendar_series_cutovers": 0,
+      "daily_briefings": 0,
+      "daily_review_list_links": 0,
+      "daily_review_task_links": 0,
+      "daily_reviews": 0,
+      "device_state": 0,
+      "error_logs": 0,
+      "habit_completions": 0,
+      "habit_reminder_delivery_state": 0,
+      "habit_reminder_policies": 0,
+      "habit_skips": 0,
+      "habit_weekdays": 0,
+      "habits": 0,
+      "lists": 1,
+      "local_counters": 0,
+      "local_task_restore_progress": 1,
+      "local_watch_command_receipts": 0,
+      "local_watch_command_streams": 0,
+      "mcp_idempotency": 0,
+      "memories": 0,
+      "preferences": 1,
+      "provider_calendar_events": 0,
+      "provider_scope_runtime_state": 0,
+      "sqlite_sequence": 1,
+      "sqlite_stat1": 2,
+      "sync_checkpoints": 1,
+      "sync_conflict_log": 0,
+      "sync_entity_redirects": 0,
+      "sync_list_fallback_reemit_claims": 0,
+      "sync_outbox": 1,
+      "sync_payload_shadow": 0,
+      "sync_pending_inbox": 0,
+      "sync_quarantine_blocklist": 0,
+      "sync_tombstones": 0,
+      "tags": 0,
+      "task_calendar_event_links": 0,
+      "task_checklist_items": 0,
+      "task_delegations": 0,
+      "task_dependencies": 0,
+      "task_provider_event_links": 0,
+      "task_recurrence_exceptions": 0,
+      "task_reminder_delivery_state": 0,
+      "task_reminders": 1,
+      "task_tags": 0,
+      "tasks": 1,
+      "tasks_fts": 1,
+      "tasks_fts_config": 1,
+      "tasks_fts_content": 1,
+      "tasks_fts_data": 3,
+      "tasks_fts_docsize": 1,
+      "tasks_fts_idx": 1,
+      "tasks_fts_trigram": 1,
+      "tasks_fts_trigram_config": 1,
+      "tasks_fts_trigram_data": 3,
+      "tasks_fts_trigram_docsize": 1,
+      "tasks_fts_trigram_idx": 1
+    },
+    "toVersion": 10
+  },
+  "evidence_directory": "/mnt/development/projects/gsd-lorvex-original-ui-20261206/lorvex-upstream-validation/populated-native-migration-c301f032-run2",
+  "preserved_preflight_failure": {
+    "job_id": "job_3e7270b3fa68",
+    "tests_executed": 0,
+    "reason": "Sentinel uid999 could not open original uid1001 SwiftPM /tmp lock; scoped retry used cache owner d_povarsky, with no permission or lock changes."
+  },
+  "limits": [
+    "Local synthetic native database; no production DB modified",
+    "x86_64 execution; ARM incremental confirmation separately recorded"
+  ]
+}
