@@ -655,7 +655,7 @@ struct TaskSyncRow: Equatable {
   }
 
   private static func canonical(_ raw: String, field: String) throws -> Hlc {
-    do { return try Hlc.parseCanonical(raw) } catch {
+    do { return try Hlc.parseSyncVersion(raw) } catch {
       throw ApplyError.invalidPayload("task \(field) must be a canonical HLC")
     }
   }
