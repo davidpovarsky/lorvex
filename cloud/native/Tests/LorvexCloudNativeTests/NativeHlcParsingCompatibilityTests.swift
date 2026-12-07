@@ -29,6 +29,9 @@ final class NativeHlcParsingCompatibilityTests: XCTestCase {
       guard value.description == input else { throw HlcParseError.invalidFormat(input) }
       return value
     }, input, file: file, line: line)
+    // Exercise the package fast path directly without changing its original fallback.
+    XCTAssertEqual(outcome { try Hlc.parseSyncVersion(input) },
+      outcome { try Hlc.parseCanonical(input) }, input, file: file, line: line)
   }
 
   func testPriorHlcVectorsAndUnicodeFallbackKeepExactResultsAndErrors() {
