@@ -303,7 +303,7 @@ private struct MobileMatrixTaskFieldSheet: View {
     MobileTaskFieldEditor(
       field: field,
       draft: MobileTaskEditDraft(
-        task: task, defaultPlannedDate: PlannedDayBridge.displayDate(forLogicalDay: store.logicalTodayString) ?? .now),
+        task: task, defaultDay: store.logicalTodayPickerDate),
       lists: [], currentListID: task.listID,
       today: PlannedDayBridge.displayDate(forLogicalDay: store.logicalTodayString) ?? .now,
       tagSuggestions: [], searchDependencyCandidates: { _, _ in [] }, resolveDependencyTasks: { _ in [] },
