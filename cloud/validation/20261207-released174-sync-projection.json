@@ -1,0 +1,63 @@
+{
+  "base_revision": "05a4ade885ca3fc9e890b25b7a976388f97adf50",
+  "released_client_revision": "3d87d0a59c7666ed87c8b47d233fd918e961726e",
+  "asana_task": "1221239610677177",
+  "changed_input_sha256": {
+    "cloud/sync-wire.mjs": "ddac0d0f95c68750befeab696ee0e2a3c303ed573d9f4d3ed9373bcebbd8e445",
+    "cloud/server.mjs": "ff5fa490337add75502aabd05ea10b12d0f2c28fd0737b589b295b581638a297",
+    "cloud/sync-version-compatibility.test.mjs": "098a66ac782cc90b1a11b020da4f73d7819d156ee085fee8c09e3143783fd67a",
+    "cloud/test-support/acceptance-fixture.mjs": "62474acddc5eb64563c9db95b16e27fedde4745c4cae0d5e90e347e934beec2c",
+    "cloud/rolling-native-restore.test.mjs": "c2bf0472f508d57a5581aba4248b9d8787931390ae29b6c48642b58985283e99",
+    "apps/apple/Sources/LorvexMobile/LorvexCloudAccountTransport.swift": "9408771cd5c94d05c81fcb8d1e4d1bb836df17624c2cd8b5386597b5e2889eec",
+    "apps/apple/Tests/LorvexAppleTests/LorvexCloudAccountSyncTests.swift": "2dc5d222b6a2d241a4e0731db591519a7fa4826e631b0621d4944bb82707aadc"
+  },
+  "qualified_cloud_gate": {
+    "job": "job_119b6377a3b6",
+    "tests": 387,
+    "pass": 387,
+    "fail": 0,
+    "skipped": 0,
+    "log_sha256": "50280c5325b62b62decaa033c0770cb0ce30fa052f8b797b40eb527537ee6794",
+    "comment_only_delta_after_run": "sync-wire.mjs now cites the existing validateEnvelope ceiling104"
+  },
+  "released174_red": {
+    "returncode": 1,
+    "tests": 1,
+    "assertion_failures": 3,
+    "result": "schemaTooNew(6,5); visible status and HLC remain stale",
+    "log_sha256": "83f3e1d18b2a64025a41eac88239e4c1c9c39f2ad9f26691fca05fbe345660f3",
+    "test_sha256": "56bb89fe48b964538dd04e91a03b51f821d8019e4efc303d7d0448ecbb4f582f"
+  },
+  "released174_green": {
+    "at": "2026-12-07T15:09:27.661565+00:00",
+    "returncode": 0,
+    "executable_sha256_unchanged": {
+      "LorvexCloudNativeTests-test-runner": "c5b4c617b9b00748cbffebc37588ed1e5d0f332d608fc1f2e8523a60f07c8db9",
+      "LorvexCloudNativeTests.so": "3dee16c48831f606660f0c0e1f134123e101bb71d05c26e8644e962a457e79a4",
+      "lorvex-cloud-native": "663217473527398df46d324c3502fc94afb704334613c05e914d3334b945ce47"
+    },
+    "log_sha256": "42c9fb01ae3a699e6147d9b114e2d3c9e19d104688f9ed92cbc58aee11a51134",
+    "test_sha256": "56bb89fe48b964538dd04e91a03b51f821d8019e4efc303d7d0448ecbb4f582f",
+    "projected_sha256": "f63e35c8a2114c32e013a8432bda4018d676c6020ae5473e0b6066932c11fb38"
+  },
+  "product_native_sources_changed": false,
+  "released_migrations_and_payload005_changed": false,
+  "pending_gates": [
+    "Released174 durable read/edit/outbox retry and restart acceptance",
+    "Apple execution of the transport header assertions",
+    "Integrated ARM HTTP acceptance and production release review"
+  ],
+  "static_tier_attempt": {
+    "job": "job_908302cbf152",
+    "passed": false,
+    "tests_reported": 941,
+    "errors": 17,
+    "skipped": 1,
+    "causes": {
+      "Swift compiler absent from default shell PATH": 1,
+      "macOS xattr unavailable on Linux": 2,
+      "macOS ditto unavailable on Linux": 14
+    },
+    "log_sha256": "ef1342afb03175b9aa57b9474ad5dc2387be9c9a544f6b4a91b3d5740afd80c1"
+  }
+}

@@ -55,7 +55,8 @@ test('offline v5 native writes and current v6 writes retain history through HTTP
     assert.equal(created.value.isError, false);
     const taskID = JSON.parse(created.value.content[0].text).task.id;
     const read = async (acting = token, request = f.request) => {
-      const result = await request('/v1/sync/changes?cursor=0', null, {token: acting});
+      const result = await request('/v1/sync/changes?cursor=0', null,
+        {token: acting, headers: {'X-Lorvex-Payload-Schema-Version': '6'}});
       assert.equal(result.status, 200);
       const latest = new Map();
       for (const envelope of result.value.envelopes) latest.set(envelope.entity_type + ':' + envelope.entity_id, envelope);
@@ -67,7 +68,8 @@ test('offline v5 native writes and current v6 writes retain history through HTTP
       return row;
     };
     const push = async (body, acting = token, request = f.request) => {
-      const response = await request('/v1/sync/push', body, {token: acting});
+      const response = await request('/v1/sync/push', body,
+        {token: acting, headers: {'X-Lorvex-Payload-Schema-Version': '6'}});
       assert.equal(response.status, 200, JSON.stringify(response.value));
       assert.ok(response.value.results.every(row => row.status === 'accepted'), JSON.stringify(response.value));
       return response.value;
@@ -184,6 +186,7 @@ test('offline v5 native writes and current v6 writes retain history through HTTP
       const response = await fetch('http://127.0.0.1:' + recovered.server.address().port + '/cloud' + route, {
         method: body === null ? 'GET' : 'POST', signal: AbortSignal.timeout(5000),
         headers: {Origin: new URL(issuer).origin, Authorization: 'Bearer ' + acting,
+          'X-Lorvex-Payload-Schema-Version': '6',
           ...(body === null ? {} : {'Content-Type': 'application/json'})},
         body: body === null ? undefined : JSON.stringify(body),
       });
