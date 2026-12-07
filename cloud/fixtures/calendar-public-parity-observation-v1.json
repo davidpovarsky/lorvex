@@ -1,0 +1,410 @@
+{
+  "base_source" : "904b41f6a8a7776e500e9ef482a596ab7023844f",
+  "execution_scope" : "Original native Bootstrap\/registry\/Apply\/CalendarTimelineQueries executed; Apple host dispatch and field projection source-bound, not Apple runtime executed",
+  "fixtures" : [
+    {
+      "envelopes" : [
+        {
+          "device_id" : "calendar-parity-observation",
+          "entity_id" : "timezone",
+          "entity_type" : "preference",
+          "operation" : "upsert",
+          "payload" : "{\"key\":\"timezone\",\"updated_at\":\"2026-12-04T05:00:00.000Z\",\"value\":\"UTC\",\"version\":\"1796360390000_0999_1111111111111111\"}",
+          "payload_schema_version" : 6,
+          "version" : "1796360390000_0999_1111111111111111"
+        }
+      ],
+      "expected" : {
+        "events" : [
+
+        ],
+        "truncated" : false
+      },
+      "from" : "2026-12-04",
+      "name" : "empty_canonical_window",
+      "provider_scope" : "No device-local provider mirror is populated or claimed",
+      "timezone" : "UTC",
+      "to" : "2026-12-06"
+    },
+    {
+      "envelopes" : [
+        {
+          "device_id" : "calendar-parity-observation",
+          "entity_id" : "timezone",
+          "entity_type" : "preference",
+          "operation" : "upsert",
+          "payload" : "{\"key\":\"timezone\",\"updated_at\":\"2026-12-04T05:00:00.000Z\",\"value\":\"UTC\",\"version\":\"1796360390000_0999_1111111111111111\"}",
+          "payload_schema_version" : 6,
+          "version" : "1796360390000_0999_1111111111111111"
+        },
+        {
+          "device_id" : "calendar-parity-observation",
+          "entity_id" : "01966a3f-7c8b-7d4e-8f3a-000000000065",
+          "entity_type" : "calendar_event",
+          "operation" : "upsert",
+          "payload" : "{\"all_day\":false,\"attendees\":null,\"color\":null,\"content_version\":\"1796360390000_0101_1111111111111111\",\"created_at\":\"2026-12-04T05:00:00.000Z\",\"description\":\"Synthetic canonical calendar\",\"end_date\":\"2026-12-04\",\"end_time\":\"11:30\",\"event_type\":\"event\",\"id\":\"01966a3f-7c8b-7d4e-8f3a-000000000065\",\"location\":\"Synthetic location\",\"occurrence_state\":null,\"person_name\":null,\"recurrence\":null,\"recurrence_generation\":null,\"recurrence_instance_date\":null,\"recurrence_topology_version\":\"1796360390000_0101_1111111111111111\",\"series_cutover_id\":null,\"series_id\":null,\"start_date\":\"2026-12-04\",\"start_time\":\"11:00\",\"timezone\":\"UTC\",\"title\":\"Later\",\"updated_at\":\"2026-12-04T05:00:00.000Z\",\"url\":null,\"version\":\"1796360390000_0101_1111111111111111\"}",
+          "payload_schema_version" : 6,
+          "version" : "1796360390000_0101_1111111111111111"
+        },
+        {
+          "device_id" : "calendar-parity-observation",
+          "entity_id" : "01966a3f-7c8b-7d4e-8f3a-000000000066",
+          "entity_type" : "calendar_event",
+          "operation" : "upsert",
+          "payload" : "{\"all_day\":false,\"attendees\":null,\"color\":null,\"content_version\":\"1796360390000_0102_1111111111111111\",\"created_at\":\"2026-12-04T05:00:00.000Z\",\"description\":\"Synthetic canonical calendar\",\"end_date\":\"2026-12-04\",\"end_time\":\"09:30\",\"event_type\":\"event\",\"id\":\"01966a3f-7c8b-7d4e-8f3a-000000000066\",\"location\":\"Synthetic location\",\"occurrence_state\":null,\"person_name\":null,\"recurrence\":null,\"recurrence_generation\":null,\"recurrence_instance_date\":null,\"recurrence_topology_version\":\"1796360390000_0102_1111111111111111\",\"series_cutover_id\":null,\"series_id\":null,\"start_date\":\"2026-12-04\",\"start_time\":\"09:00\",\"timezone\":\"UTC\",\"title\":\"Earlier\",\"updated_at\":\"2026-12-04T05:00:00.000Z\",\"url\":null,\"version\":\"1796360390000_0102_1111111111111111\"}",
+          "payload_schema_version" : 6,
+          "version" : "1796360390000_0102_1111111111111111"
+        }
+      ],
+      "expected" : {
+        "events" : [
+          {
+            "allDay" : false,
+            "endDate" : null,
+            "endTime" : "09:30",
+            "id" : "01966a3f-7c8b-7d4e-8f3a-000000000066",
+            "location" : "Synthetic location",
+            "source" : "canonical",
+            "startDate" : "2026-12-04",
+            "startTime" : "09:00",
+            "title" : "Earlier"
+          },
+          {
+            "allDay" : false,
+            "endDate" : null,
+            "endTime" : "11:30",
+            "id" : "01966a3f-7c8b-7d4e-8f3a-000000000065",
+            "location" : "Synthetic location",
+            "source" : "canonical",
+            "startDate" : "2026-12-04",
+            "startTime" : "11:00",
+            "title" : "Later"
+          }
+        ],
+        "truncated" : false
+      },
+      "from" : "2026-12-04",
+      "name" : "plain_original_timeline_order",
+      "provider_scope" : "No device-local provider mirror is populated or claimed",
+      "timezone" : "UTC",
+      "to" : "2026-12-04"
+    },
+    {
+      "envelopes" : [
+        {
+          "device_id" : "calendar-parity-observation",
+          "entity_id" : "timezone",
+          "entity_type" : "preference",
+          "operation" : "upsert",
+          "payload" : "{\"key\":\"timezone\",\"updated_at\":\"2026-12-04T05:00:00.000Z\",\"value\":\"UTC\",\"version\":\"1796360390000_0999_1111111111111111\"}",
+          "payload_schema_version" : 6,
+          "version" : "1796360390000_0999_1111111111111111"
+        },
+        {
+          "device_id" : "calendar-parity-observation",
+          "entity_id" : "01966a3f-7c8b-7d4e-8f3a-00000000006e",
+          "entity_type" : "calendar_event",
+          "operation" : "upsert",
+          "payload" : "{\"all_day\":false,\"attendees\":null,\"color\":null,\"content_version\":\"1796360390000_0110_1111111111111111\",\"created_at\":\"2026-12-04T05:00:00.000Z\",\"description\":\"Synthetic canonical calendar\",\"end_date\":\"2026-12-01\",\"end_time\":\"09:30\",\"event_type\":\"event\",\"id\":\"01966a3f-7c8b-7d4e-8f3a-00000000006e\",\"location\":\"Synthetic location\",\"occurrence_state\":null,\"person_name\":null,\"recurrence\":\"{\\\"FREQ\\\":\\\"DAILY\\\",\\\"INTERVAL\\\":1}\",\"recurrence_generation\":\"1796360390000_0001_1111111111111111\",\"recurrence_instance_date\":null,\"recurrence_topology_version\":\"1796360390000_0110_1111111111111111\",\"series_cutover_id\":null,\"series_id\":null,\"start_date\":\"2026-12-01\",\"start_time\":\"09:00\",\"timezone\":\"UTC\",\"title\":\"Daily standup\",\"updated_at\":\"2026-12-04T05:00:00.000Z\",\"url\":null,\"version\":\"1796360390000_0110_1111111111111111\"}",
+          "payload_schema_version" : 6,
+          "version" : "1796360390000_0110_1111111111111111"
+        }
+      ],
+      "expected" : {
+        "events" : [
+          {
+            "allDay" : false,
+            "endDate" : null,
+            "endTime" : "09:30",
+            "id" : "b48750a8-c01b-861b-a6f8-a5b4ed32c193",
+            "location" : "Synthetic location",
+            "source" : "canonical",
+            "startDate" : "2026-12-04",
+            "startTime" : "09:00",
+            "title" : "Daily standup"
+          },
+          {
+            "allDay" : false,
+            "endDate" : null,
+            "endTime" : "09:30",
+            "id" : "2da4823a-818e-88c3-b411-7809f6d31978",
+            "location" : "Synthetic location",
+            "source" : "canonical",
+            "startDate" : "2026-12-05",
+            "startTime" : "09:00",
+            "title" : "Daily standup"
+          },
+          {
+            "allDay" : false,
+            "endDate" : null,
+            "endTime" : "09:30",
+            "id" : "fe8b59f9-242b-8d35-a810-54c71a6bd0ea",
+            "location" : "Synthetic location",
+            "source" : "canonical",
+            "startDate" : "2026-12-06",
+            "startTime" : "09:00",
+            "title" : "Daily standup"
+          }
+        ],
+        "truncated" : false
+      },
+      "from" : "2026-12-04",
+      "name" : "recurring_master_before_window",
+      "provider_scope" : "No device-local provider mirror is populated or claimed",
+      "timezone" : "UTC",
+      "to" : "2026-12-06"
+    },
+    {
+      "envelopes" : [
+        {
+          "device_id" : "calendar-parity-observation",
+          "entity_id" : "timezone",
+          "entity_type" : "preference",
+          "operation" : "upsert",
+          "payload" : "{\"key\":\"timezone\",\"updated_at\":\"2026-12-04T05:00:00.000Z\",\"value\":\"UTC\",\"version\":\"1796360390000_0999_1111111111111111\"}",
+          "payload_schema_version" : 6,
+          "version" : "1796360390000_0999_1111111111111111"
+        },
+        {
+          "device_id" : "calendar-parity-observation",
+          "entity_id" : "01966a3f-7c8b-7d4e-8f3a-000000000078",
+          "entity_type" : "calendar_event",
+          "operation" : "upsert",
+          "payload" : "{\"all_day\":false,\"attendees\":null,\"color\":null,\"content_version\":\"1796360390000_0120_1111111111111111\",\"created_at\":\"2026-12-04T05:00:00.000Z\",\"description\":\"Synthetic canonical calendar\",\"end_date\":\"2026-12-03\",\"end_time\":\"23:45\",\"event_type\":\"event\",\"id\":\"01966a3f-7c8b-7d4e-8f3a-000000000078\",\"location\":\"Synthetic location\",\"occurrence_state\":null,\"person_name\":null,\"recurrence\":null,\"recurrence_generation\":null,\"recurrence_instance_date\":null,\"recurrence_topology_version\":\"1796360390000_0120_1111111111111111\",\"series_cutover_id\":null,\"series_id\":null,\"start_date\":\"2026-12-03\",\"start_time\":\"23:30\",\"timezone\":\"America\\\/Los_Angeles\",\"title\":\"Pacific late event\",\"updated_at\":\"2026-12-04T05:00:00.000Z\",\"url\":null,\"version\":\"1796360390000_0120_1111111111111111\"}",
+          "payload_schema_version" : 6,
+          "version" : "1796360390000_0120_1111111111111111"
+        }
+      ],
+      "expected" : {
+        "events" : [
+          {
+            "allDay" : false,
+            "endDate" : null,
+            "endTime" : "07:45",
+            "id" : "01966a3f-7c8b-7d4e-8f3a-000000000078",
+            "location" : "Synthetic location",
+            "source" : "canonical",
+            "startDate" : "2026-12-04",
+            "startTime" : "07:30",
+            "title" : "Pacific late event"
+          }
+        ],
+        "truncated" : false
+      },
+      "from" : "2026-12-04",
+      "name" : "timezone_crosses_query_day",
+      "provider_scope" : "No device-local provider mirror is populated or claimed",
+      "timezone" : "UTC",
+      "to" : "2026-12-04"
+    },
+    {
+      "envelopes" : [
+        {
+          "device_id" : "calendar-parity-observation",
+          "entity_id" : "timezone",
+          "entity_type" : "preference",
+          "operation" : "upsert",
+          "payload" : "{\"key\":\"timezone\",\"updated_at\":\"2026-12-04T05:00:00.000Z\",\"value\":\"UTC\",\"version\":\"1796360390000_0999_1111111111111111\"}",
+          "payload_schema_version" : 6,
+          "version" : "1796360390000_0999_1111111111111111"
+        },
+        {
+          "device_id" : "calendar-parity-observation",
+          "entity_id" : "01966a3f-7c8b-7d4e-8f3a-000000000082",
+          "entity_type" : "calendar_event",
+          "operation" : "upsert",
+          "payload" : "{\"all_day\":false,\"attendees\":null,\"color\":null,\"content_version\":\"1796360390000_0130_1111111111111111\",\"created_at\":\"2026-12-04T05:00:00.000Z\",\"description\":\"Synthetic canonical calendar\",\"end_date\":\"2026-12-01\",\"end_time\":\"09:30\",\"event_type\":\"event\",\"id\":\"01966a3f-7c8b-7d4e-8f3a-000000000082\",\"location\":\"Synthetic location\",\"occurrence_state\":null,\"person_name\":null,\"recurrence\":\"{\\\"FREQ\\\":\\\"DAILY\\\",\\\"INTERVAL\\\":1}\",\"recurrence_generation\":\"1796360390000_0001_1111111111111111\",\"recurrence_instance_date\":null,\"recurrence_topology_version\":\"1796360390000_0130_1111111111111111\",\"series_cutover_id\":null,\"series_id\":null,\"start_date\":\"2026-12-01\",\"start_time\":\"09:00\",\"timezone\":\"UTC\",\"title\":\"Decision series\",\"updated_at\":\"2026-12-04T05:00:00.000Z\",\"url\":null,\"version\":\"1796360390000_0130_1111111111111111\"}",
+          "payload_schema_version" : 6,
+          "version" : "1796360390000_0130_1111111111111111"
+        },
+        {
+          "device_id" : "calendar-parity-observation",
+          "entity_id" : "4323a04e-32e3-8ff7-974b-d81df7456153",
+          "entity_type" : "calendar_event",
+          "operation" : "upsert",
+          "payload" : "{\"all_day\":false,\"attendees\":null,\"color\":null,\"content_version\":null,\"created_at\":\"2026-12-04T05:00:00.000Z\",\"description\":\"Synthetic canonical calendar\",\"end_date\":\"2026-12-04\",\"end_time\":\"10:30\",\"event_type\":\"event\",\"id\":\"4323a04e-32e3-8ff7-974b-d81df7456153\",\"location\":\"Synthetic location\",\"occurrence_state\":\"cancelled\",\"person_name\":null,\"recurrence\":null,\"recurrence_generation\":\"1796360390000_0001_1111111111111111\",\"recurrence_instance_date\":\"2026-12-04\",\"recurrence_topology_version\":null,\"series_cutover_id\":null,\"series_id\":\"01966a3f-7c8b-7d4e-8f3a-000000000082\",\"start_date\":\"2026-12-04\",\"start_time\":\"10:00\",\"timezone\":\"UTC\",\"title\":\"Hidden cancelled\",\"updated_at\":\"2026-12-04T05:00:00.000Z\",\"url\":null,\"version\":\"1796360390000_0131_1111111111111111\"}",
+          "payload_schema_version" : 6,
+          "version" : "1796360390000_0131_1111111111111111"
+        },
+        {
+          "device_id" : "calendar-parity-observation",
+          "entity_id" : "f2c4db26-6c90-8104-a7e4-acfb1a63ecef",
+          "entity_type" : "calendar_event",
+          "operation" : "upsert",
+          "payload" : "{\"all_day\":false,\"attendees\":null,\"color\":null,\"content_version\":null,\"created_at\":\"2026-12-04T05:00:00.000Z\",\"description\":\"Synthetic canonical calendar\",\"end_date\":\"2026-12-06\",\"end_time\":\"10:30\",\"event_type\":\"event\",\"id\":\"f2c4db26-6c90-8104-a7e4-acfb1a63ecef\",\"location\":\"Synthetic location\",\"occurrence_state\":\"replacement\",\"person_name\":null,\"recurrence\":null,\"recurrence_generation\":\"1796360390000_0001_1111111111111111\",\"recurrence_instance_date\":\"2026-12-05\",\"recurrence_topology_version\":null,\"series_cutover_id\":null,\"series_id\":\"01966a3f-7c8b-7d4e-8f3a-000000000082\",\"start_date\":\"2026-12-06\",\"start_time\":\"10:00\",\"timezone\":\"UTC\",\"title\":\"Moved occurrence\",\"updated_at\":\"2026-12-04T05:00:00.000Z\",\"url\":null,\"version\":\"1796360390000_0132_1111111111111111\"}",
+          "payload_schema_version" : 6,
+          "version" : "1796360390000_0132_1111111111111111"
+        },
+        {
+          "device_id" : "calendar-parity-observation",
+          "entity_id" : "8b585277-eb43-842b-9f74-657ec007a93b",
+          "entity_type" : "calendar_event",
+          "operation" : "upsert",
+          "payload" : "{\"all_day\":false,\"attendees\":null,\"color\":null,\"content_version\":null,\"created_at\":\"2026-12-04T05:00:00.000Z\",\"description\":\"Synthetic canonical calendar\",\"end_date\":\"2026-12-06\",\"end_time\":\"10:30\",\"event_type\":\"event\",\"id\":\"8b585277-eb43-842b-9f74-657ec007a93b\",\"location\":\"Synthetic location\",\"occurrence_state\":\"inherit\",\"person_name\":null,\"recurrence\":null,\"recurrence_generation\":\"1796360390000_0001_1111111111111111\",\"recurrence_instance_date\":\"2026-12-06\",\"recurrence_topology_version\":null,\"series_cutover_id\":null,\"series_id\":\"01966a3f-7c8b-7d4e-8f3a-000000000082\",\"start_date\":\"2026-12-06\",\"start_time\":\"10:00\",\"timezone\":\"UTC\",\"title\":\"Hidden inherit\",\"updated_at\":\"2026-12-04T05:00:00.000Z\",\"url\":null,\"version\":\"1796360390000_0133_1111111111111111\"}",
+          "payload_schema_version" : 6,
+          "version" : "1796360390000_0133_1111111111111111"
+        }
+      ],
+      "expected" : {
+        "events" : [
+          {
+            "allDay" : false,
+            "endDate" : null,
+            "endTime" : "09:30",
+            "id" : "8b585277-eb43-842b-9f74-657ec007a93b",
+            "location" : "Synthetic location",
+            "source" : "canonical",
+            "startDate" : "2026-12-06",
+            "startTime" : "09:00",
+            "title" : "Decision series"
+          },
+          {
+            "allDay" : false,
+            "endDate" : null,
+            "endTime" : "10:30",
+            "id" : "f2c4db26-6c90-8104-a7e4-acfb1a63ecef",
+            "location" : "Synthetic location",
+            "source" : "canonical",
+            "startDate" : "2026-12-06",
+            "startTime" : "10:00",
+            "title" : "Moved occurrence"
+          }
+        ],
+        "truncated" : false
+      },
+      "from" : "2026-12-04",
+      "name" : "cancel_replace_inherit_decisions",
+      "provider_scope" : "No device-local provider mirror is populated or claimed",
+      "timezone" : "UTC",
+      "to" : "2026-12-06"
+    },
+    {
+      "envelopes" : [
+        {
+          "device_id" : "calendar-parity-observation",
+          "entity_id" : "timezone",
+          "entity_type" : "preference",
+          "operation" : "upsert",
+          "payload" : "{\"key\":\"timezone\",\"updated_at\":\"2026-12-04T05:00:00.000Z\",\"value\":\"UTC\",\"version\":\"1796360390000_0999_1111111111111111\"}",
+          "payload_schema_version" : 6,
+          "version" : "1796360390000_0999_1111111111111111"
+        },
+        {
+          "device_id" : "calendar-parity-observation",
+          "entity_id" : "01966a3f-7c8b-7d4e-8f3a-00000000008c",
+          "entity_type" : "calendar_event",
+          "operation" : "upsert",
+          "payload" : "{\"all_day\":false,\"attendees\":null,\"color\":null,\"content_version\":\"1796360390000_0140_1111111111111111\",\"created_at\":\"2026-12-04T05:00:00.000Z\",\"description\":\"Synthetic canonical calendar\",\"end_date\":\"2026-12-01\",\"end_time\":\"09:30\",\"event_type\":\"event\",\"id\":\"01966a3f-7c8b-7d4e-8f3a-00000000008c\",\"location\":\"Synthetic location\",\"occurrence_state\":null,\"person_name\":null,\"recurrence\":\"{\\\"FREQ\\\":\\\"DAILY\\\",\\\"INTERVAL\\\":1}\",\"recurrence_generation\":\"1796360390000_0001_1111111111111111\",\"recurrence_instance_date\":null,\"recurrence_topology_version\":\"1796360390000_0140_1111111111111111\",\"series_cutover_id\":null,\"series_id\":null,\"start_date\":\"2026-12-01\",\"start_time\":\"09:00\",\"timezone\":\"UTC\",\"title\":\"Root\",\"updated_at\":\"2026-12-04T05:00:00.000Z\",\"url\":null,\"version\":\"1796360390000_0140_1111111111111111\"}",
+          "payload_schema_version" : 6,
+          "version" : "1796360390000_0140_1111111111111111"
+        },
+        {
+          "device_id" : "calendar-parity-observation",
+          "entity_id" : "bbc603ec-9293-8c5c-91e6-251395e881e8",
+          "entity_type" : "calendar_series_cutover",
+          "operation" : "upsert",
+          "payload" : "{\"created_at\":\"2026-12-04T05:00:00.000Z\",\"cutover_date\":\"2026-12-04\",\"id\":\"bbc603ec-9293-8c5c-91e6-251395e881e8\",\"lineage_root_id\":\"01966a3f-7c8b-7d4e-8f3a-00000000008c\",\"state\":\"active\",\"updated_at\":\"2026-12-04T05:00:00.000Z\",\"version\":\"1796360390000_0141_1111111111111111\"}",
+          "payload_schema_version" : 6,
+          "version" : "1796360390000_0141_1111111111111111"
+        },
+        {
+          "device_id" : "calendar-parity-observation",
+          "entity_id" : "bbc603ec-9293-8c5c-91e6-251395e881e8",
+          "entity_type" : "calendar_event",
+          "operation" : "upsert",
+          "payload" : "{\"all_day\":false,\"attendees\":null,\"color\":null,\"content_version\":\"1796360390000_0142_1111111111111111\",\"created_at\":\"2026-12-04T05:00:00.000Z\",\"description\":\"Synthetic canonical calendar\",\"end_date\":\"2026-12-04\",\"end_time\":\"09:30\",\"event_type\":\"event\",\"id\":\"bbc603ec-9293-8c5c-91e6-251395e881e8\",\"location\":\"Synthetic location\",\"occurrence_state\":null,\"person_name\":null,\"recurrence\":\"{\\\"FREQ\\\":\\\"DAILY\\\",\\\"INTERVAL\\\":1}\",\"recurrence_generation\":\"1796360390000_0001_1111111111111111\",\"recurrence_instance_date\":null,\"recurrence_topology_version\":\"1796360390000_0142_1111111111111111\",\"series_cutover_id\":\"bbc603ec-9293-8c5c-91e6-251395e881e8\",\"series_id\":null,\"start_date\":\"2026-12-04\",\"start_time\":\"09:00\",\"timezone\":\"UTC\",\"title\":\"Tail\",\"updated_at\":\"2026-12-04T05:00:00.000Z\",\"url\":null,\"version\":\"1796360390000_0142_1111111111111111\"}",
+          "payload_schema_version" : 6,
+          "version" : "1796360390000_0142_1111111111111111"
+        }
+      ],
+      "expected" : {
+        "events" : [
+          {
+            "allDay" : false,
+            "endDate" : null,
+            "endTime" : "09:30",
+            "id" : "e2af3844-60a7-84bf-ac2f-8274a340382a",
+            "location" : "Synthetic location",
+            "source" : "canonical",
+            "startDate" : "2026-12-03",
+            "startTime" : "09:00",
+            "title" : "Root"
+          },
+          {
+            "allDay" : false,
+            "endDate" : null,
+            "endTime" : "09:30",
+            "id" : "b7c7c51d-d76b-8f52-83bd-a5990b52e283",
+            "location" : "Synthetic location",
+            "source" : "canonical",
+            "startDate" : "2026-12-04",
+            "startTime" : "09:00",
+            "title" : "Tail"
+          },
+          {
+            "allDay" : false,
+            "endDate" : null,
+            "endTime" : "09:30",
+            "id" : "c65aff0d-d10e-890b-9d87-210cc95ee8fb",
+            "location" : "Synthetic location",
+            "source" : "canonical",
+            "startDate" : "2026-12-05",
+            "startTime" : "09:00",
+            "title" : "Tail"
+          }
+        ],
+        "truncated" : false
+      },
+      "from" : "2026-12-03",
+      "name" : "durable_cutover_partitions_lineage",
+      "provider_scope" : "No device-local provider mirror is populated or claimed",
+      "timezone" : "UTC",
+      "to" : "2026-12-05"
+    },
+    {
+      "envelopes" : [
+        {
+          "device_id" : "calendar-parity-observation",
+          "entity_id" : "timezone",
+          "entity_type" : "preference",
+          "operation" : "upsert",
+          "payload" : "{\"key\":\"timezone\",\"updated_at\":\"2026-12-04T05:00:00.000Z\",\"value\":\"UTC\",\"version\":\"1796360390000_0999_1111111111111111\"}",
+          "payload_schema_version" : 6,
+          "version" : "1796360390000_0999_1111111111111111"
+        },
+        {
+          "device_id" : "calendar-parity-observation",
+          "entity_id" : "01966a3f-7c8b-7d4e-8f3a-000000000096",
+          "entity_type" : "calendar_event",
+          "operation" : "upsert",
+          "payload" : "{\"all_day\":true,\"attendees\":null,\"color\":null,\"content_version\":\"1796360390000_0150_1111111111111111\",\"created_at\":\"2026-12-04T05:00:00.000Z\",\"description\":\"Synthetic canonical calendar\",\"end_date\":\"2026-12-04\",\"end_time\":null,\"event_type\":\"event\",\"id\":\"01966a3f-7c8b-7d4e-8f3a-000000000096\",\"location\":\"Synthetic location\",\"occurrence_state\":null,\"person_name\":null,\"recurrence\":null,\"recurrence_generation\":null,\"recurrence_instance_date\":null,\"recurrence_topology_version\":\"1796360390000_0150_1111111111111111\",\"series_cutover_id\":null,\"series_id\":null,\"start_date\":\"2026-12-03\",\"start_time\":null,\"timezone\":\"UTC\",\"title\":\"All day span\",\"updated_at\":\"2026-12-04T05:00:00.000Z\",\"url\":null,\"version\":\"1796360390000_0150_1111111111111111\"}",
+          "payload_schema_version" : 6,
+          "version" : "1796360390000_0150_1111111111111111"
+        }
+      ],
+      "expected" : {
+        "events" : [
+          {
+            "allDay" : true,
+            "endDate" : "2026-12-04",
+            "endTime" : null,
+            "id" : "01966a3f-7c8b-7d4e-8f3a-000000000096",
+            "location" : "Synthetic location",
+            "source" : "canonical",
+            "startDate" : "2026-12-03",
+            "startTime" : null,
+            "title" : "All day span"
+          }
+        ],
+        "truncated" : false
+      },
+      "from" : "2026-12-04",
+      "name" : "inclusive_multiday_all_day_control",
+      "provider_scope" : "No device-local provider mirror is populated or claimed",
+      "timezone" : "UTC",
+      "to" : "2026-12-04"
+    }
+  ],
+  "format" : "original_public_list_events_observation_v1",
+  "native_authority" : "LorvexHanlinHost.list_events -> loadCalendarTimeline -> CalendarTimelineQueries.getCalendarTimeline"
+}
