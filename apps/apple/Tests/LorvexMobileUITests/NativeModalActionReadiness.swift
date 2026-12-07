@@ -4,9 +4,42 @@ import XCTest
 /// One 5-second budget observes a full second of unchanged qualifying geometry;
 /// no input is synthesized here and post-action deadlines remain with callers.
 struct NativeModalReadinessInput {
+  private enum ExpectedContent {
+    case value(String)
+    case pickerSelection(label: String, selection: String)
+  }
+
   let identifier: String
   let type: XCUIElement.ElementType
-  let value: String
+  private let expectedContent: ExpectedContent
+
+  init(identifier: String, type: XCUIElement.ElementType, value: String) {
+    self.identifier = identifier
+    self.type = type
+    expectedContent = .value(value)
+  }
+
+  init(pickerIdentifier: String, label: String, selection: String) {
+    identifier = pickerIdentifier
+    type = .button
+    expectedContent = .pickerSelection(label: label, selection: selection)
+  }
+
+  func matchesContent(of snapshot: any XCUIElementSnapshot) -> Bool {
+    switch expectedContent {
+    case .value(let expected):
+      return snapshot.value as? String == expected
+    case .pickerSelection(let label, let selection):
+      // The original native menu Picker exposes its selected title in its
+      // combined Button label and sole StaticText child, with a nil AX value.
+      // This explicit control case never loosens typed text-value assertions.
+      let selections = snapshot.children.filter { $0.elementType == .staticText }
+      return snapshot.elementType == .button && snapshot.isEnabled
+        && snapshot.label == label + ", " + selection
+        && (snapshot.value == nil || snapshot.value as? String == selection)
+        && selections.count == 1 && selections[0].label == selection
+    }
+  }
 }
 
 extension XCTestCase {
@@ -87,7 +120,7 @@ extension XCTestCase {
     trace.stage = "titleAndWindow"
     guard let windowPath = save.windowPath, let window = save.windowFrame,
       field.windowPath == windowPath, field.windowFrame == window,
-      field.node.value as? String == input.value, save.node.isEnabled
+      input.matchesContent(of: field.node), save.node.isEnabled
     else { return nil }
     var scopePath: [Int] = []
     for (left, right) in zip(field.path, save.path) {
@@ -109,7 +142,7 @@ extension XCTestCase {
       }
       guard matches.count == 1, let control = matches.first,
         control.windowPath == windowPath, control.path.starts(with: scopePath),
-        control.node.value as? String == expected.value
+        expected.matchesContent(of: control.node)
       else { return nil }
       relatedControls.append(control.node.frame)
     }

@@ -443,8 +443,10 @@ final class RichContentIntegrationTests: XCTestCase {
       let text = app.staticTexts[title].firstMatch
       XCTAssertTrue(text.waitForExistence(timeout: 5)); text.tap()
     }
+    let pickerLabel = ProcessInfo.processInfo.environment["LORVEX_TEST_LANGUAGE"] == "he" ? "פעולה" : "Action"
     confirmInsertion(app,
-      input: .init(identifier: "hanlin-rich-insert-action", type: .any, value: title))
+      input: .init(pickerIdentifier: "hanlin-rich-insert-action",
+                   label: pickerLabel, selection: title))
   }
 
   @MainActor
