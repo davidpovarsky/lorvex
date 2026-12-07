@@ -1,0 +1,68 @@
+{
+  "observed_at": "2026-12-07T16:02:43.534750Z",
+  "status": "DEPLOYED_AND_VERIFIED",
+  "scope": "Lorvex Cloud production runtime and released-client compatibility; separate from app TestFlight acceptance",
+  "runtime_source": "0da060909e0fd7800faaf216bdc9d1f5eb54be77",
+  "integration_source": "837a6f3f17b0f05302aaac36d76bc1405449764b",
+  "compatibility_fix": "80d97c16a77afb43e8bbc2484322e83680c86861",
+  "arm_helper_sha256": "c4e66ca6966dc7e8cbd03c3557b4b139f8c44653bb5d1db84b87e8bedf6997b4",
+  "managed_service": "lorvex-cloud",
+  "started_at": "2026-12-07T16:02:40Z",
+  "verified_runtime_files": 17,
+  "verified_native_files": 24,
+  "verified_checks": [
+    "loopback health",
+    "public HTTPS health",
+    "OAuth protected-resource and authorization-server metadata",
+    "MCP initialize",
+    "unauthenticated sync/catalog refusal",
+    "original database integrity, every row and complete schema unchanged"
+  ],
+  "production_receipt": {
+    "path": "/mnt/development/projects/lorvex-production-c301f032/postcutover-verification.json",
+    "sha256": "822052c6f9e56ada4e2a3606b8ed7bcb470109a9c099000e4ae5c576de50b7ac"
+  },
+  "native_gate": {
+    "source": "1e151502035b423d12be0038fa6fa51bd38e6e2c",
+    "sdk": "53492f1a3bdc837e8d507968326e5e803566cf4b",
+    "job": "job_a635e429c3e7",
+    "receiptPath": "/Users/m1/builds/lorvex-original-hanlin-ui-20261206/.native-validation/final-c301f032/cloud-sync-native-1e151502/receipt.json",
+    "receiptSHA256": "cc80d48888744aba0f48e12d8a5aedfccd834b832863d045522344f6422b24e3",
+    "rawLogPath": "/Users/m1/builds/lorvex-original-hanlin-ui-20261206/.native-validation/final-c301f032/cloud-sync-native-1e151502/test.log",
+    "rawLogSHA256": "2c0f03a7ebae375a1f5e15f16426b44198db3b1d8e35adfe2c5e44510358b74a",
+    "tests": 21,
+    "suites": 2,
+    "status": "EXECUTED_PASS",
+    "durationSeconds": 3.386,
+    "rootReview": "Exact raw log rehashed, final SwiftTesting21/21 result and current original transport header6 assertion read independently. Raw evidence remains with native owner for its comprehensive archive; this file is a reference, not a copied raw log."
+  },
+  "previous_state_archive": {
+    "sha256": "4b4c07577ac84a87fd10b853d0606a51fc5d150ec89d1231368dae2c0a8d0406",
+    "remote": "dev_archive_crypt:backups/Lorvex/c301f032-precutover-0da0609/lorvex-production-before-0da0609-c301f032.tar.gz",
+    "verified": "encrypted put/get, all44 files and ordinary restored SQLite open twice, every row/schema unchanged"
+  },
+  "deployed_state_archive": {
+    "sha256": "69544c3b437349e67d6cfc649c5d02d17889db0f3c9c7c7bed2c048c65126d19",
+    "bytes": 3663268,
+    "remote": "dev_archive_crypt:evidence/Lorvex/c301f032-production-0da0609/lorvex-production-deployed-0da0609-c301f032.tar.gz",
+    "verified_files": 51,
+    "verified_at": "2026-12-07T16:14:44.461595+00:00",
+    "receipt": "/Users/m1/builds/gsd-lorvex-root-evidence-c301f032/production-deployed-archive-r2/result.json",
+    "status": "PASS_ENCRYPTED_PUT_GET_RESTORED_ALL_FILES"
+  },
+  "retained_previous_native": "/mnt/development/services/lorvex-cloud/native-before-c301f032-0da0609",
+  "rollback": "Use the existing managed service stop, preserved cutover controller rollback and managed start. Original database is not overwritten by code rollback.",
+  "excluded_claims": [
+    "New app TestFlight builds",
+    "Native UI28-case acceptance",
+    "Personal ChatGPT consent",
+    "Physical device acceptance",
+    "General x86 performance acceptance"
+  ],
+  "retained_failures": [
+    "Initial post-deployment archive put hit the existing Drive shared-project per-minute quota; bounded later retry succeeded without credentials or policy changes.",
+    "The original Linux platform-tool errors and two native test-adapter compilation failures are retained in their source-specific receipts."
+  ],
+  "owner": "/root",
+  "conversation": "conv-c301f03200624144b2dfbfffdd80bc58"
+}
