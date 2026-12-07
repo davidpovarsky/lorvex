@@ -24,9 +24,12 @@ HEAVY_COMMANDS = (
     "mcp_stdio_smoke",
 )
 
-# The localization-arguments gate runs an incremental macOS build, so the tier may name its file
-# (the py_compile list does) but must never run it.
-LOCALIZATION_ARGUMENTS_RUN = "./script/verify_localization_arguments.py"
+# Runtime verifiers may build or launch a real helper. The static tier may compile
+# their Python files, but execution belongs after the application build.
+RUNTIME_VERIFIER_RUNS = (
+    "./script/verify_localization_arguments.py",
+    "./script/verify_mcp_tool_manifest.py",
+)
 
 # Gates whose silent absence from the tier let a gate drift red unnoticed.
 REQUIRED_IN_TIER = (
@@ -66,10 +69,14 @@ class StaticTierTests(unittest.TestCase):
         for heavy in HEAVY_COMMANDS:
             self.assertNotIn(heavy, tier)
 
-    def test_tier_never_runs_the_localization_arguments_gate(self) -> None:
+    def test_tier_never_runs_runtime_verifiers(self) -> None:
         commands = [line.strip().rstrip("\\").strip() for line in static_tier_commands()]
+        full_gate = [line.strip() for line in VERIFY_ALL.read_text(encoding="utf-8").splitlines()]
 
-        self.assertNotIn(LOCALIZATION_ARGUMENTS_RUN, commands)
+        for verifier in RUNTIME_VERIFIER_RUNS:
+            self.assertNotIn(verifier, commands)
+            self.assertEqual(full_gate.count(verifier), 1)
+            self.assertGreater(full_gate.index(verifier), full_gate.index(END))
 
     def test_standalone_runner_is_executable_and_reads_the_same_markers(self) -> None:
         source = STATIC_RUNNER.read_text(encoding="utf-8")

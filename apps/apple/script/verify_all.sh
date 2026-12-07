@@ -150,7 +150,6 @@ python3 -m unittest discover -s script -p 'test_*.py'
 ./script/xcodegen_dependency_check.py --owner "$MOBILE_APP_NAME" --dependency "$WATCH_APP_NAME" --require-embed
 ./script/verify_cloudkit_sync_readiness.py
 ./script/verify_mcp_tool_catalog.py
-./script/verify_mcp_tool_manifest.py
 # The plugin's skills name only tools, arguments, and values that exist.
 ./script/verify_plugin_skills.py
 ./script/verify_localization_catalog.py
@@ -162,6 +161,10 @@ python3 ./script/verify_core_service_coverage.py
 ./script/verify_sqlite_portability.py
 ./script/verify_user_docs.py
 # --- static tier: end ---
+# This reads tools/list from the real, already-built helper in a temporary store.
+# It is a runtime contract gate and must never enter the standalone static tier.
+MCP_HOST_BINARY="$(swift build --show-bin-path)/$MCP_HOST_PRODUCT" \
+  ./script/verify_mcp_tool_manifest.py
 # Each localized string's interpolated arguments against its catalog text, read
 # from the compiler's own extraction (a separate, incremental macOS build).
 ./script/verify_localization_arguments.py
