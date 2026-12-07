@@ -202,8 +202,8 @@ PACKAGE_METADATA: dict[str, PackageLicense] = {
 # Reviewed original rich documents and input/save/hydration fixes. Licenses and
 # third-party notices are preserved; Catalyst-only package edges and upstream
 # platform guards use the reviewed canonical dependency revisions.
-# 16cc865 changes only HanlinChatPresentation child AX containment; no license/dependency changes.
-LOCAL_SDK_REVISION = "16cc865fb8b117c60846ad94eed20d0a881b2e77"
+# 53492f1a changes original presentation lifecycle and accessibility; licenses/dependencies are unchanged.
+LOCAL_SDK_REVISION = "53492f1a3bdc837e8d507968326e5e803566cf4b"
 LOCAL_SDK_LOCK_PATH = ROOT.parents[1] / "HanlinSDK.lock.json"
 LOCAL_SDK_REPOSITORY = "https://github.com/davidpovarsky/hanlin-ai"
 
