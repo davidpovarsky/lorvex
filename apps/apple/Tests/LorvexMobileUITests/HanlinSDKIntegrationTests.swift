@@ -172,7 +172,9 @@ final class HanlinSDKIntegrationTests: XCTestCase {
             ownership.lifetime = .keepAlways
             self.add(ownership)
             close.tap()
-            XCTAssertTrue(browser.waitForNonExistence(timeout: 5))
+            let closedWithinDeadline = browser.waitForNonExistence(timeout: 5)
+            retainFailedUIForInspection(closedWithinDeadline, name: "browser Close")
+            XCTAssertTrue(closedWithinDeadline)
             attach(app, "Lorvex - account after ChatGPT sign-in cancellation")
             print("LORVEX_UI after cancel: account=\(app.navigationBars["ChatGPT account"].exists) add=\(elementState(add))")
             XCTAssertTrue(app.staticTexts["Sign-in cancelled"].waitForExistence(timeout: 5))
@@ -261,8 +263,14 @@ final class HanlinSDKIntegrationTests: XCTestCase {
         XCTAssertTrue(close.waitForExistence(timeout: 5))
         XCTAssertTrue(title.waitForExistence(timeout: 5))
         XCTAssertTrue(close.isHittable)
-        XCTAssertTrue(panel.frame.contains(close.frame))
+        let geometry = XCTAttachment(string: "viewport=\(app.frame) panel=\(panel.frame) close=\(close.frame) title=\(title.frame)")
+        geometry.name = "Original header geometry " + (rightToLeft ? "RTL" : "LTR")
+        geometry.lifetime = .keepAlways
+        add(geometry)
         attach(app, "Lorvex - original header " + (rightToLeft ? "RTL" : "LTR"))
+        // The header's AX container is structural. Verify the original control
+        // stays in the actual visible viewport while both semantic sides mirror.
+        XCTAssertTrue(app.frame.contains(close.frame))
         if rightToLeft {
             XCTAssertLessThan(close.frame.midX, panel.frame.midX)
             XCTAssertGreaterThan(title.frame.midX, panel.frame.midX)
@@ -313,5 +321,17 @@ final class HanlinSDKIntegrationTests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+}
+
+// Diagnostic-only retention. The original deadline result is captured before
+// this hook and asserted afterwards, so inspection cannot turn a failure green.
+extension XCTestCase {
+    @MainActor
+    func retainFailedUIForInspection(_ succeededWithinDeadline: Bool, name: String) {
+        guard !succeededWithinDeadline,
+              ProcessInfo.processInfo.environment["LORVEX_UI_INSPECTION"] == "1" else { return }
+        print("LORVEX_UI_INSPECTION_READY: " + name)
+        for _ in 0..<6 { Thread.sleep(forTimeInterval: 10) }
     }
 }

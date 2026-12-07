@@ -433,7 +433,9 @@ final class RichContentIntegrationTests: XCTestCase {
   private func confirmInsertion(_ app: XCUIApplication) {
     let confirm = app.buttons["hanlin-rich-insert-confirm"]
     XCTAssertTrue(confirm.waitForExistence(timeout: 5)); confirm.tap()
-    XCTAssertTrue(confirm.waitForNonExistence(timeout: 10))
+    let insertedWithinDeadline = confirm.waitForNonExistence(timeout: 10)
+    retainFailedUIForInspection(insertedWithinDeadline, name: "rich insertion Add")
+    XCTAssertTrue(insertedWithinDeadline)
   }
 
   @MainActor
