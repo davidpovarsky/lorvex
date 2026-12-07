@@ -428,3 +428,20 @@ parser, formatter, comparator, task-row implementation or runtime setting was
 changed during this diagnosis. One profile does not establish a safe complete
 fix for the shared-host deadline margin. Exact counts and source provenance are
 in validation/20261207-upstream219-cpu-profile.json.
+
+
+### Encrypted retention of the upstream219 measurement and profile
+
+The frozen workload files, original observer/controller, all six x86 observations
+(including the original 15-second timeout), ARM result, exact raw-output
+comparison and own-child CPU profile are now sealed with the matching unstripped
+binary and exact source archive. Managed immutable encrypted put/get and actual
+extraction verified all 60 file hashes, sizes and modes on 7 December 2026 at
+16:21:00 UTC. A first bounded SCP transfer stopped before any upload; its partial
+file and failure receipt remain preserved. No source or original artifact was
+deleted, and no measurement deadline was changed.
+
+Archive identity and restore evidence are in
+`validation/20261207-upstream219-performance-archive.json`. The existing x86
+failure remains open. Any subsequent isolated optimization is a different
+candidate and needs its own functional parity and original-deadline observations.
