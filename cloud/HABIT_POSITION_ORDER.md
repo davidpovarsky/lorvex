@@ -1,5 +1,11 @@
 # Habit catalog manual-position order
 
+> Historical acceptance record for the distinct-position change. The later
+> original-store reader for supported ties is documented in
+> [HABIT_TIED_ORDER_READ.md](HABIT_TIED_ORDER_READ.md). The observations, limits
+> and retained failures below describe this earlier source; they do not claim
+> that tied positions remain unimplemented in the current reader.
+
 ## Scope and behavior
 
 The ordinary cloud list_habits reader now respects the original primary manual-position order for a conservative, fully represented subset of the retained catalog. The change is local to that read response. It adds no database query, persistent cache, native process or writer path.

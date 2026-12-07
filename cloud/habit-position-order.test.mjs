@@ -149,7 +149,7 @@ test('habit position order: foreign rows with identical IDs and opposite positio
   assert.deepEqual(await f.read({date:day},foreign),{date:day,habits:expectedRows(f,nativeOrderedIDs(other),new Set(),foreign)});
 });
 
-test('habit position order: ambiguous or opaque positions preserve the whole original catalog order',async t=>{
+test('habit position order: supported ties use original SQL while opaque positions preserve captured order',async t=>{
   const variants=[
     {label:'omitted',extra:{position:undefined}},
     {label:'null',extra:{position:null}},
@@ -165,7 +165,12 @@ test('habit position order: ambiguous or opaque positions preserve the whole ori
     await f.push([f.putHabit(a,3,{position:20}),f.putHabit(b,3,{position:10}),
       f.putHabit(c,3,variant.extra,variant.options),f.putCompletion(a,1)]);
     const stored=f.store.list(f.owner.id,'habit');
-    assert.deepEqual(await f.read(),{date:day,habits:stored.map(row=>({...row,completed:false}))},variant.label);
+    // Tied supported positions now have the original native name/id authority.
+    // Every opaque/future fixture still requires the exact captured sequence.
+    const expected=variant.label==='duplicate'
+      ?expectedRows(f,nativeOrderedIDs(stored))
+      :stored.map(row=>({...row,completed:false}));
+    assert.deepEqual(await f.read(),{date:day,habits:expected},variant.label);
   }
 });
 
@@ -176,7 +181,7 @@ test('habit position order: a real interleaved version change keeps captured ord
   const captured=f.store.list(f.owner.id,'habit'),originalAll=f.store.all;
   let changed=false,afterWrite;
   f.store.all=function(sql,...args){
-    if(!changed&&/SELECT entity_type,entity_id,version,payload FROM entities/.test(sql)){
+    if(!changed&&/SELECT entity_type,entity_id,version,payload(?:,payload_schema_version,device_id)? FROM entities/.test(sql)){
       changed=true;
       f.store.writeEntity(f.owner.id,'habit',a,{...captured.find(row=>row.id===a),position:30});
       afterWrite=f.snapshot();
