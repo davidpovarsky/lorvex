@@ -1,0 +1,55 @@
+{
+  "format": "lorvex-released174-compatibility-archive-v1",
+  "runtime_revision": "80d97c16a77afb43e8bbc2484322e83680c86861",
+  "archived_source_revision": "6ef0ab5596edb3ed0ee8c4b64f576b04e6703b31",
+  "released_client_revision": "3d87d0a59c7666ed87c8b47d233fd918e961726e",
+  "archive": {
+    "name": "lorvex-released174-compatibility-6ef0ab55-c301f032.tar.gz",
+    "bytes": 38051860,
+    "sha256": "d0c121b529c46f2037a9c11ddb2e641a76d9e26d1104fde77123356306c14482",
+    "manifest_sha256": "5c05a0e85715c756abdf8b6a26ef062b6c23c0c2c3070b62ebfe416103bf807f",
+    "verified_regular_files": 503,
+    "encrypted_immutable_put": true,
+    "encrypted_get": true,
+    "extracted_file_hashes_sizes_modes_verified": true,
+    "completed_utc": "2026-12-07T15:47:53.113969+00:00",
+    "seal_job": "job_d81a7f6700c8",
+    "restore_job": "job_e10e50ef2fe2",
+    "restore_receipt_sha256": "3d0ec8f720d2dff4bddfbbd4170a9229d3d2bcce28992c63c05b0ad8a743e0ef",
+    "first_attempt": {
+      "job": "job_e8cac551a239",
+      "status": "failed",
+      "reason": "Drive per-minute project rate limit",
+      "retained": true
+    },
+    "contents": [
+      "exact current and released Git source archives",
+      "immutable original and accepted current native helpers with manifests/resources",
+      "released174 compiled probes and runners",
+      "387-case qualified cloud suite",
+      "original released174 RED and identical-binary GREEN",
+      "durable old-client HTTP edit/retry/process restart proof",
+      "all retained earlier diagnostic failures and synthetic databases"
+    ],
+    "originals_deleted": false
+  },
+  "native_header_gate": {
+    "source_revision": "1e151502035b423d12be0038fa6fa51bd38e6e2c",
+    "job": "job_a635e429c3e7",
+    "passed": 21,
+    "failed": 0,
+    "suites": {
+      "CloudAccountSync": 11,
+      "IdempotencyRecovery": 10
+    },
+    "log_sha256": "2c0f03a7ebae375a1f5e15f16426b44198db3b1d8e35adfe2c5e44510358b74a",
+    "evidence_owner": "Lorvex native validation lane",
+    "in_this_archive": false,
+    "note": "Separate original Apple execution after current protocol forwarding in test adapters; all sync requests assert advertised capability6. Native owner and root retain its raw evidence."
+  },
+  "limits": [
+    "This archive does not establish production deployment or TestFlight delivery.",
+    "Native UI acceptance and personal OAuth/physical device gates remain separate.",
+    "Original x86 full-snapshot10k timeout remains open; ARM6/6 qualification is separate."
+  ]
+}

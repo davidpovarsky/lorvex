@@ -214,3 +214,28 @@ The additional original full-snapshot timing qualification is documented in
 observations, while the x86 10k deadline failure remains open. This does not
 close broad QL12, production deployment, personal OAuth or physical-device
 synchronization acceptance.
+
+
+## Released174 compatibility archive and native header gate
+
+The real released174 read/edit/outbox retry/process restart proof is documented
+in `SYNC_VERSION_COMPATIBILITY.md`. Its source/probes at `6ef0ab55`, all
+original RED/GREEN and durable receipts, exact original/current helpers and
+the full 387-case qualified output were sealed as one 503-file bundle. Managed
+encrypted immutable put/get and actual extraction verified every file's hash,
+size and mode on 7 December 2026 at 15:47:53 UTC. The first per-minute-quota
+failure remains recorded; the bounded retry succeeded. Original evidence and
+source files remain intact.
+
+The separate Apple validation owner subsequently completed 21 native methods:
+11 cloud-account sync cases and 10 idempotency recovery cases at
+`1e151502035b423d12be0038fa6fa51bd38e6e2c`. These execute the real transport's
+capability6 assertions and original SQLite retry/restart/account operations.
+Current-protocol forwarding was repaired only in existing test fault adapters.
+This Apple execution is a separate receipt, not part of the previously sealed
+503-file bundle. Archive and native result identities are recorded in
+`validation/20261207-released174-archive.json`.
+
+The server runtime remains byte-identical to `80d97c16` through these test and
+documentation changes. Deployment and final app acceptance remain with the
+integration owner; the archive is not a deployment or distribution claim.
