@@ -190,7 +190,13 @@ final class RichContentIntegrationTests: XCTestCase {
     app.textFields["hanlin-rich-insert-row-label-0"].typeText(language.tableItem)
     app.textFields["hanlin-rich-insert-row-value-0"].tap()
     app.textFields["hanlin-rich-insert-row-value-0"].typeText("2")
-    confirmInsertion(app)
+    confirmInsertion(app,
+      input: .init(identifier: "hanlin-rich-insert-row-value-0", type: .textField, value: "2"),
+      additionalInputs: [
+        .init(identifier: "hanlin-rich-insert-first-column", type: .textField, value: language.itemColumn),
+        .init(identifier: "hanlin-rich-insert-second-column", type: .textField, value: language.countColumn),
+        .init(identifier: "hanlin-rich-insert-row-label-0", type: .textField, value: language.tableItem)
+      ])
 
     chooseTemplate("chart", app: app)
     let chartTitle = app.textFields["hanlin-rich-insert-title"]
@@ -200,7 +206,12 @@ final class RichContentIntegrationTests: XCTestCase {
     app.textFields["hanlin-rich-insert-row-label-0"].typeText(language.chartCategory)
     app.textFields["hanlin-rich-insert-row-value-0"].tap()
     app.textFields["hanlin-rich-insert-row-value-0"].typeText("20")
-    confirmInsertion(app)
+    confirmInsertion(app,
+      input: .init(identifier: "hanlin-rich-insert-row-value-0", type: .textField, value: "20"),
+      additionalInputs: [
+        .init(identifier: "hanlin-rich-insert-title", type: .textField, value: language.chartTitle),
+        .init(identifier: "hanlin-rich-insert-row-label-0", type: .textField, value: language.chartCategory)
+      ])
     saveEditor(app)
 
     let table = app.webViews.containing(.staticText, identifier: language.tableItem).firstMatch
@@ -402,7 +413,8 @@ final class RichContentIntegrationTests: XCTestCase {
     let field = app.textViews["hanlin-rich-insert-content"]
     XCTAssertTrue(field.waitForExistence(timeout: 5))
     field.tap(); field.typeText(text)
-    confirmInsertion(app)
+    confirmInsertion(app,
+      input: .init(identifier: "hanlin-rich-insert-content", type: .textView, value: text))
   }
 
   @MainActor
@@ -413,7 +425,11 @@ final class RichContentIntegrationTests: XCTestCase {
     heading.tap(); heading.typeText(title)
     let row = app.textFields["hanlin-rich-insert-row-label-0"]
     row.tap(); row.typeText(label)
-    confirmInsertion(app)
+    confirmInsertion(app,
+      input: .init(identifier: "hanlin-rich-insert-row-label-0", type: .textField, value: label),
+      additionalInputs: [
+        .init(identifier: "hanlin-rich-insert-title", type: .textField, value: title)
+      ])
   }
 
   @MainActor
@@ -427,13 +443,23 @@ final class RichContentIntegrationTests: XCTestCase {
       let text = app.staticTexts[title].firstMatch
       XCTAssertTrue(text.waitForExistence(timeout: 5)); text.tap()
     }
-    confirmInsertion(app)
+    confirmInsertion(app,
+      input: .init(identifier: "hanlin-rich-insert-action", type: .any, value: title))
   }
 
   @MainActor
-  private func confirmInsertion(_ app: XCUIApplication) {
+  private func confirmInsertion(
+    _ app: XCUIApplication, input: NativeModalReadinessInput,
+    additionalInputs: [NativeModalReadinessInput] = []
+  ) {
     let confirm = app.buttons["hanlin-rich-insert-confirm"]
-    XCTAssertTrue(confirm.waitForExistence(timeout: 5)); confirm.tap()
+    XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+    let cancelLabel = ProcessInfo.processInfo.environment["LORVEX_TEST_LANGUAGE"] == "he" ? "ביטול" : "Cancel"
+    guard waitForNativeModalActionReadiness(
+      app, actionIdentifier: "hanlin-rich-insert-confirm", input: input,
+      additionalInputs: additionalInputs, cancelLabel: cancelLabel)
+    else { return }
+    confirm.tap()
     let insertedWithinDeadline = confirm.waitForNonExistence(timeout: 10)
     retainFailedUIForInspection(insertedWithinDeadline, name: "rich insertion Add")
     XCTAssertTrue(insertedWithinDeadline)
