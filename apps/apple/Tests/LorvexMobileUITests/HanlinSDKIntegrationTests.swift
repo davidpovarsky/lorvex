@@ -172,7 +172,10 @@ final class HanlinSDKIntegrationTests: XCTestCase {
             ownership.name = "ChatGPT Close control ownership (redacted)"
             ownership.lifetime = .keepAlways
             self.add(ownership)
-            close.tap()
+            // Safari's remote AX hit point selected the 10% corner of its
+            // rounded Close control. Touch the observed native control center.
+            XCTAssertTrue(app.frame.contains(close.frame))
+            close.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             let closedWithinDeadline = browser.waitForNonExistence(timeout: 5)
             retainFailedUIForInspection(closedWithinDeadline, name: "browser Close")
             XCTAssertTrue(closedWithinDeadline)
