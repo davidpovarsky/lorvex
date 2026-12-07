@@ -303,7 +303,6 @@ final class RichContentIntegrationTests: XCTestCase {
       "-AppleLocale", language == .he ? "he_IL" : "en_US"
     ]
     app.launchEnvironment["LORVEX_CLOUD_SYNC"] = "off"
-    configureNativeOwnershipProbe(app)
     app.launch()
     return app
   }
@@ -463,7 +462,6 @@ final class RichContentIntegrationTests: XCTestCase {
     else { return }
     confirm.tap()
     let insertedWithinDeadline = confirm.waitForNonExistence(timeout: 10)
-    retainFailedUIForInspection(insertedWithinDeadline, name: "rich insertion Add")
     XCTAssertTrue(insertedWithinDeadline)
   }
 

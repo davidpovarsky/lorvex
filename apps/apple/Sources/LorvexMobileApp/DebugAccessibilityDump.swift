@@ -23,7 +23,6 @@
     private static let settleSeconds = 12.0
 
     static func dumpIfRequested() async {
-      if await sampleNativeOwnershipIfRequested() { return }
       guard CommandLine.arguments.contains("-lorvexDumpAX") else { return }
       try? await Task.sleep(for: .seconds(settleSeconds))
       for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
@@ -35,90 +34,6 @@
       }
       print("AXDUMP done")
       fflush(stdout)
-    }
-
-
-    /// Opt-in diagnostic: observes UIKit ownership without sending input, changing
-    /// responder state, or recording user text, URLs, identifiers or account data.
-    private static func sampleNativeOwnershipIfRequested() async -> Bool {
-      let env = ProcessInfo.processInfo.environment
-      guard let rawPoint = env["LORVEX_UI_HIT_POINT"],
-            let token = env["LORVEX_UI_PROBE_ID"], UUID(uuidString: token) != nil else { return false }
-      let coordinates = rawPoint.split(separator: ",").compactMap { Double($0) }
-      guard coordinates.count == 2, coordinates.allSatisfy({ $0.isFinite && $0 >= 0 && $0 < 4096 }),
-            let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
-      else { return false }
-      let point = CGPoint(x: coordinates[0], y: coordinates[1])
-      let url = caches.appendingPathComponent("lorvex-native-ownership-" + token + ".jsonl")
-      if !FileManager.default.fileExists(atPath: url.path) {
-        FileManager.default.createFile(atPath: url.path, contents: nil)
-      }
-      guard let file = try? FileHandle(forWritingTo: url) else { return false }
-      defer { try? file.close() }
-      try? file.seekToEnd()
-      for index in 0..<90 {
-        if Task.isCancelled { break }
-        try? await Task.sleep(for: .seconds(2))
-        if Task.isCancelled { break }
-        var windows: [[String: Any]] = []
-        for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
-          for window in scene.windows {
-            var entry: [String: Any] = [
-              "key": window.isKeyWindow, "hidden": window.isHidden, "alpha": window.alpha,
-              "level": window.windowLevel.rawValue, "frame": NSCoder.string(for: window.frame),
-              "interaction": window.isUserInteractionEnabled
-            ]
-            var ancestors: [[String: Any]] = []
-            var current = window.hitTest(point, with: nil)
-            for depth in 0..<24 {
-              guard let view = current else { break }
-              var node: [String: Any] = [
-                "depth": depth, "class": String(describing: type(of: view)),
-                "frame": NSCoder.string(for: view.frame),
-                "windowFrame": NSCoder.string(for: view.convert(view.bounds, to: window)),
-                "interaction": view.isUserInteractionEnabled, "hidden": view.isHidden,
-                "alpha": view.alpha, "firstResponder": view.isFirstResponder,
-                "gestures": (view.gestureRecognizers ?? []).map {
-                  ["class": String(describing: type(of: $0)), "enabled": $0.isEnabled,
-                   "state": $0.state.rawValue, "cancelsTouches": $0.cancelsTouchesInView] as [String: Any]
-                }
-              ]
-              if let control = view as? UIControl { node["controlEnabled"] = control.isEnabled }
-              ancestors.append(node)
-              current = view.superview
-            }
-            entry["hitAncestors"] = ancestors
-            var controllers = window.rootViewController.map { [$0] } ?? []
-            var visited: Set<ObjectIdentifier> = []
-            var ownership: [[String: Any]] = []
-            while !controllers.isEmpty, ownership.count < 120 {
-              let controller = controllers.removeFirst()
-              guard visited.insert(ObjectIdentifier(controller)).inserted else { continue }
-              ownership.append([
-                "class": String(describing: type(of: controller)),
-                "parent": controller.parent.map { String(describing: type(of: $0)) } ?? "nil",
-                "presenter": controller.presentingViewController.map { String(describing: type(of: $0)) } ?? "nil",
-                "attached": controller.viewIfLoaded?.window != nil,
-                "presenting": controller.isBeingPresented, "dismissing": controller.isBeingDismissed,
-                "modalStyle": controller.modalPresentationStyle.rawValue
-              ])
-              controllers.append(contentsOf: controller.children)
-              if let presented = controller.presentedViewController { controllers.append(presented) }
-            }
-            entry["controllers"] = ownership
-            windows.append(entry)
-          }
-        }
-        let record: [String: Any] = [
-          "sample": index, "time": Date().timeIntervalSince1970,
-          "point": [point.x, point.y], "windows": windows
-        ]
-        if var bytes = try? JSONSerialization.data(withJSONObject: record, options: [.sortedKeys]) {
-          bytes.append(0x0a)
-          try? file.write(contentsOf: bytes)
-        }
-      }
-      return true
     }
 
     private static func visit(_ node: NSObject, depth: Int, into lines: inout [String]) {

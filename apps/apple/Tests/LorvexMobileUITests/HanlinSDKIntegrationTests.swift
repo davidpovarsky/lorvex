@@ -138,7 +138,6 @@ final class HanlinSDKIntegrationTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-setupCompleted", "YES", "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
-        configureNativeOwnershipProbe(app)
         app.launch()
         let open = app.buttons["hanlin-launcher-floating"]
         XCTAssertTrue(open.waitForExistence(timeout: 20))
@@ -177,7 +176,6 @@ final class HanlinSDKIntegrationTests: XCTestCase {
             XCTAssertTrue(app.frame.contains(close.frame))
             close.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             let closedWithinDeadline = browser.waitForNonExistence(timeout: 5)
-            retainFailedUIForInspection(closedWithinDeadline, name: "browser Close")
             XCTAssertTrue(closedWithinDeadline)
             attach(app, "Lorvex - account after ChatGPT sign-in cancellation")
             print("LORVEX_UI after cancel: account=\(app.navigationBars["ChatGPT account"].exists) add=\(elementState(add))")
@@ -325,30 +323,5 @@ final class HanlinSDKIntegrationTests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
-    }
-}
-
-// Diagnostic-only retention. The original deadline result is captured before
-// this hook and asserted afterwards, so inspection cannot turn a failure green.
-extension XCTestCase {
-    @MainActor
-    func configureNativeOwnershipProbe(_ app: XCUIApplication) {
-        let env = ProcessInfo.processInfo.environment
-        guard env["LORVEX_UI_INSPECTION"] == "1" else { return }
-        if let trace = env["HANLIN_RICH_INSERT_TRACE_ID"], UUID(uuidString: trace) != nil {
-            app.launchEnvironment["HANLIN_RICH_INSERT_TRACE_ID"] = trace
-        }
-        guard let point = env["LORVEX_UI_HIT_POINT"],
-              let token = env["LORVEX_UI_PROBE_ID"] else { return }
-        app.launchEnvironment["LORVEX_UI_HIT_POINT"] = point
-        app.launchEnvironment["LORVEX_UI_PROBE_ID"] = token
-    }
-
-    @MainActor
-    func retainFailedUIForInspection(_ succeededWithinDeadline: Bool, name: String) {
-        guard !succeededWithinDeadline,
-              ProcessInfo.processInfo.environment["LORVEX_UI_INSPECTION"] == "1" else { return }
-        print("LORVEX_UI_INSPECTION_READY: " + name)
-        for _ in 0..<6 { Thread.sleep(forTimeInterval: 10) }
     }
 }
