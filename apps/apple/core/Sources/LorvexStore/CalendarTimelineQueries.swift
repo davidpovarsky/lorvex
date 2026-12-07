@@ -263,16 +263,26 @@ public enum CalendarTimelineQueries {
     return items
   }
 
+  /// SQL compares canonical YYYY-MM-DD text. Foundation can shift into BCE
+  /// (whose year component aliases CE) or a year with more than four digits.
+  /// Keep the original bound unless the buffered date survives the original
+  /// parser's exact date round-trip; recurrence arithmetic remains unchanged.
+  private static func bufferedSQLDate(_ date: RDate, by days: Int64) -> String {
+    guard let shifted = date.addingDays(days),
+      let parsed = try? CalendarRecurrence.parseYmd(shifted.ymdString),
+      parsed == shifted
+    else { return date.ymdString }
+    return shifted.ymdString
+  }
+
   // -- canonical timeline -------------------------------------------------
 
   static func queryCanonicalTimeline(
     _ db: Database, _ fromDate: RDate, _ toDate: RDate, _ anchorTimezone: String
   ) throws -> [CalendarTimelineItem] {
-    // Widen the fetch window by a day for the timed-projection buffer; at the
-    // calendar's boundary the day-shift is unrepresentable, so fall back to the
-    // un-widened bound rather than trap.
-    let fromWide = (fromDate.addingDays(-1) ?? fromDate).ymdString
-    let toWide = (toDate.addingDays(1) ?? toDate).ymdString
+    // Widen by a day for timed projection only within representable ISO bounds.
+    let fromWide = bufferedSQLDate(fromDate, by: -1)
+    let toWide = bufferedSQLDate(toDate, by: 1)
     let exc =
       "(SELECT NULLIF(json_group_array(exception_date), '[]') "
       + "FROM (SELECT decision.recurrence_instance_date AS exception_date "
@@ -397,11 +407,9 @@ public enum CalendarTimelineQueries {
   static func queryProviderTimeline(
     _ db: Database, _ fromDate: RDate, _ toDate: RDate, _ anchorTimezone: String
   ) throws -> [CalendarTimelineItem] {
-    // Widen the fetch window by a day for the timed-projection buffer; at the
-    // calendar's boundary the day-shift is unrepresentable, so fall back to the
-    // un-widened bound rather than trap.
-    let fromWide = (fromDate.addingDays(-1) ?? fromDate).ymdString
-    let toWide = (toDate.addingDays(1) ?? toDate).ymdString
+    // Widen by a day for timed projection only within representable ISO bounds.
+    let fromWide = bufferedSQLDate(fromDate, by: -1)
+    let toWide = bufferedSQLDate(toDate, by: 1)
     let scopeExists = Self.providerScopeEnabledExistsClause
     let cols = Self.providerTimelineColumns
     let sql = """
@@ -458,8 +466,8 @@ public enum CalendarTimelineQueries {
     guard let fromDate = try? CalendarRecurrence.parseYmd(from),
       let toDate = try? CalendarRecurrence.parseYmd(to), from <= to
     else { return [] }
-    let fromWide = (fromDate.addingDays(-1) ?? fromDate).ymdString
-    let toWide = (toDate.addingDays(1) ?? toDate).ymdString
+    let fromWide = bufferedSQLDate(fromDate, by: -1)
+    let toWide = bufferedSQLDate(toDate, by: 1)
     let rows = try Row.fetchAll(
       db,
       sql: """

@@ -1,0 +1,148 @@
+{
+  "base_source": "904b41f6a8a7776e500e9ef482a596ab7023844f",
+  "task": "1221261155359507",
+  "fixture_sha256": "f08d9ecaf147867dcb1f45d94d47b583074e0be1330adb8346533898ff92ee86",
+  "native_receipt": {
+    "path": "/mnt/development/projects/gsd-lorvex-original-ui-20261206/lorvex-cloud-calendar-validation-c301f032/native-observation-r1/result.json",
+    "sha256": "fdf03a3089569f11f65a1a35527b9fed58b4faaa993eaab246f5d93198ea1cc6",
+    "tests": 1,
+    "scenarios": 7,
+    "pass": true
+  },
+  "http_receipt": {
+    "path": "/mnt/development/projects/gsd-lorvex-original-ui-20261206/lorvex-cloud-calendar-validation-c301f032/http-baseline-r1/result.json",
+    "sha256": "af532745ab44655689700cd854817a6da0dbbc80167811f29c6109fc4a846831",
+    "raw_log_sha256": "62bffd8b37d0fec8fb81b0d7ce2d98ea82990837154dd89d11a1f458dc4f726d"
+  },
+  "actual_reporter_classification": {
+    "format": "calendar_http_original_reporter_classification_v1",
+    "recorded_at": "2026-12-07T21:50:01.650207+00:00",
+    "original_receipt_sha256": "af532745ab44655689700cd854817a6da0dbbc80167811f29c6109fc4a846831",
+    "original_log_sha256": "62bffd8b37d0fec8fb81b0d7ce2d98ea82990837154dd89d11a1f458dc4f726d",
+    "note": "Original Node 24 default spec reporter emitted Unicode info summary lines, so the first strict TAP-only collector recorded empty counts. Raw result and collector receipt remain immutable; this addendum parses the actual retained reporter format, with no replay or assertion change.",
+    "counts": {
+      "tests": 7,
+      "pass": 2,
+      "fail": 5,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "native_scenarios": 7,
+    "http_actual_scenarios": 7,
+    "setup_and_no_write_assertions_reached_for_all": true,
+    "semantic_mismatches": [
+      "plain_original_timeline_order",
+      "recurring_master_before_window",
+      "timezone_crosses_query_day",
+      "cancel_replace_inherit_decisions",
+      "durable_cutover_partitions_lineage"
+    ]
+  },
+  "source_binding": {
+    "format": "calendar_public_contract_source_binding_v1",
+    "base_source": "904b41f6a8a7776e500e9ef482a596ab7023844f",
+    "created_at": "2026-12-07T21:39:13.946370+00:00",
+    "source_hashes": {
+      "apps/apple/Sources/LorvexHanlinAgent/LorvexHanlinHost.swift": "c6bd054c99eb42f16e87faa7e6c6d760bcd61c3bb38a6df0c061479f7bf9c232",
+      "apps/apple/Sources/LorvexCore/Services/SwiftLorvexCoreService+CalendarReads.swift": "1a8266b75949ed4d9fa896cfd3b2bff34e7672facf1e0099cbe9b69b38722814",
+      "apps/apple/Sources/LorvexCore/Services/SwiftLorvexCalendarDeserializers.swift": "eaaeb737ec84af9150bb11deecde7f0638db6940365f4b8862f1d4cd1973ef0c",
+      "apps/apple/core/Sources/LorvexStore/CalendarTimelineQueries.swift": "cd616ff4329cd3d95c637883043e125cfc1b466783c797b02cfba368486e68c7",
+      "apps/apple/core/Sources/LorvexStore/CalendarTimelineTypes.swift": "135145d98ed3f38420feb1ac41babd65d1e2e2f6394f7a45ceeec1947eb54cb7",
+      "apps/apple/core/Sources/LorvexStore/CalendarTimelineOrdering.swift": "64a881869cbce7f393570179b4ac8430f1a10b6f6dbd90cc7a09f4f301e720bc",
+      "apps/apple/core/Sources/LorvexStore/CalendarOccurrenceDecisionID.swift": "15dec61e9cb9c8a6e3ffa1e8c1a7e0d2ad577d7f3885cffce427721fed1c1d25",
+      "apps/apple/core/Sources/LorvexStore/CalendarSeriesCutoverID.swift": "58a5010cfbad7917034a9defad7a296bbdfd672b288fb12eab10b9a961b5a47b",
+      "apps/apple/core/Sources/LorvexWorkflow/WorkflowTimezone.swift": "9fad14dfab746da986ba0b54b8bf6f2a1f0dcf82367ad122eeb0266278d637f0",
+      "schema/sync_payload/006.json": "fea963d32508560ff7167f2c802db9ba2712d08613e51fd83b6aef49ca01a377",
+      "cloud/tools.mjs": "a557aeefd2f7a837cf7b69d8310db42badddae92b997333bd5718c66c7257b3e",
+      "cloud/store.mjs": "dd470f80bf6dfc2147b256a21996e0363f4a17bce80d2a5bb8c126b9b3d7c362",
+      "cloud/server.mjs": "ff5fa490337add75502aabd05ea10b12d0f2c28fd0737b589b295b581638a297",
+      "cloud/native/Tests/LorvexCloudNativeTests/CalendarToolParityObservationTests.swift": "a6b87205ecf66f4c0a5a7de1de0349cc647e90bdc7e9644a968dc45f7247741a",
+      "cloud/script/calendar-timeline-parity-observation.test.mjs": "7ca2e1486316104cc34ad9d15667a328002e7dc27dcf74479339daca2d9c47b8"
+    },
+    "authority_chain": [
+      {
+        "path": "apps/apple/Sources/LorvexHanlinAgent/LorvexHanlinHost.swift",
+        "symbols": [
+          "case list_events",
+          "eventData"
+        ],
+        "meaning": "Actual public handler validates inclusive dates and calls loadCalendarTimeline, projecting nine fields"
+      },
+      {
+        "path": "apps/apple/Sources/LorvexCore/Services/SwiftLorvexCoreService+CalendarReads.swift",
+        "symbols": [
+          "loadCalendarTimeline",
+          "calendarTimelineEvents"
+        ],
+        "meaning": "Original service uses synced timezone or device fallback and device-local provider policy"
+      },
+      {
+        "path": "apps/apple/Sources/LorvexCore/Services/SwiftLorvexCalendarDeserializers.swift",
+        "symbols": [
+          "event(CalendarTimelineItem)"
+        ],
+        "meaning": "Direct field mapping of original timeline occurrence, including projected date/time and deterministic identity"
+      },
+      {
+        "path": "apps/apple/core/Sources/LorvexStore/CalendarTimelineQueries.swift",
+        "symbols": [
+          "getCalendarTimeline",
+          "projectedWindow",
+          "queryCanonicalTimeline"
+        ],
+        "meaning": "Original recurrence, cutover, decision, timezone visibility and ordering authority executed by observation"
+      }
+    ],
+    "runtime_scope": "Linux native Bootstrap/registry/Apply/CalendarTimelineQueries actual execution; Apple public dispatch and mapping source-bound only, no Apple runtime execution",
+    "provider_scope": "Synthetic fixture has only synchronized canonical calendar_event/calendar_series_cutover and UTC preference; no device-local mirrors, no access tier change",
+    "cloud_comparison": "Existing cloud snake_case is mapped to the same nine public fields solely for semantic parity; canonical source is known from captured entity kind. No recurrence/order/time arithmetic or ID generation in JavaScript."
+  },
+  "contract_distinction": {
+    "format": "calendar_public_contract_distinction_v1",
+    "base_source": "904b41f6a8a7776e500e9ef482a596ab7023844f",
+    "recorded_at": "2026-12-07T21:40:31.831359+00:00",
+    "source_hashes": {
+      "apps/apple/Sources/LorvexHanlinAgent/LorvexHanlinToolCatalog.swift": "419b9ed25414ee48f3b89257bd2628e5302f44e7401df7380c575e8c15f53263",
+      "apps/apple/Sources/LorvexMCPHost/CalendarToolCatalog.swift": "bc362afa969739539974a95449471f6dd99c8d64d497b2eb17182eed6907e3a5",
+      "apps/apple/Sources/LorvexMCPHost/CalendarToolHandlers.swift": "2627ce5e723416121fed9539728be51f566eb8713afadf47c74aed88574116d5",
+      "apps/apple/Sources/LorvexMCPHost/CoreBridgeClientCalendar.swift": "642617070d0b555ab056c0aa050656928e4f04466ace8069cd8dff8aa14eaba9",
+      "apps/apple/Tests/LorvexAppleTests/MCPCalendarOccurrenceProjectionTests.swift": "56e6e14993ac9d8818a148e2f8e8e6ada4e4a58908534f02ad2f5951748acb71"
+    },
+    "same_contract": "LorvexHanlinToolCatalog.list_events(from,to), LorvexHanlinHost.list_events -> loadCalendarTimeline, nine eventData fields",
+    "distinct_original_mcp_contract": "get_calendar_timeline; same original service authority but additional paging, projection, provider/privacy/cache/address metadata. This is corroboration only, not an assertion that both wire contracts are identical.",
+    "provider_scope": "Synced canonical event and cutover payloads plus explicit UTC preference only; no provider/eventkit mirrors or local privacy-state replication."
+  },
+  "dedup": {
+    "format": "calendar_gap_dedup_v1",
+    "parent": {
+      "id": "1220831305729242",
+      "name": "Lorvex Cloud 05 — QA, Native TestFlight, Test & Asana acceptance",
+      "modified_at": "2026-12-07T19:21:00.523Z",
+      "subtasks": [
+        {
+          "gid": "1221255148690576",
+          "name": "Lorvex Cloud — original habit order when manual positions tie",
+          "resource_type": "task",
+          "resource_subtype": "default_task"
+        },
+        {
+          "gid": "1221187785291828",
+          "name": "מסירה ממוקדת — Lorvex8a59: סיכום פעיל ותדריך Native מאומת",
+          "resource_type": "task",
+          "resource_subtype": "default_task"
+        }
+      ],
+      "comments_read": 35
+    },
+    "crosslink": {
+      "id": "1221095796212956",
+      "name": "QL-12-FLOW — Lorvex Planner: Complete functional & integration scenarios",
+      "modified_at": "2026-12-04T17:33:55.181Z",
+      "subtasks": [],
+      "comments_read": 6
+    },
+    "dedup_result": "No dedicated list_events recurrence/timeline parity gap among current project census, Cloud05 children/notes/comments, or QL12-FLOW children/notes/comments. Calendar is included in broad QL12-FLOW acceptance. No gap created before actual source-bound RED.",
+    "recorded_at": "2026-12-07T21:42:13.943538+00:00"
+  }
+}

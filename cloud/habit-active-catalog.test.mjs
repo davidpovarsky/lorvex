@@ -184,7 +184,7 @@ test('active catalog: metadata from a later version cannot reinterpret an alread
   const captured=f.store.list(f.owner.id,'habit')[0],originalAll=f.store.all;
   let changed=false,afterWrite;
   f.store.all=function(sql,...args){
-    if(!changed&&/SELECT entity_type,entity_id,version,payload FROM entities/.test(sql)){
+    if(!changed&&/SELECT entity_type,entity_id,version,payload(?:,payload_schema_version,device_id)? FROM entities/.test(sql)){
       changed=true;
       f.store.writeEntity(f.owner.id,'habit',id,{...captured,archived:false});
       afterWrite=f.snapshot();

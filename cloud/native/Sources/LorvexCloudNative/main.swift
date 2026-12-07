@@ -20,7 +20,11 @@ do {
   let encoder = JSONEncoder()
   encoder.outputFormatting = [.sortedKeys]
   let output: Data
-  if request.action == NativeDailyBriefingRead.action {
+  if request.action == NativeCalendarTimelineRead.action {
+    output = try encoder.encode(NativeCalendarTimelineRead.execute(request))
+  } else if request.action == NativeHabitOrderRead.action {
+    output = try encoder.encode(NativeHabitOrderRead.execute(request))
+  } else if request.action == NativeDailyBriefingRead.action {
     output = try encoder.encode(NativeDailyBriefingRead.execute(request))
   } else if ["complete_habit", "uncomplete_habit"].contains(request.action) {
     output = try encoder.encode(NativeExecutor.executeHabit(request))
