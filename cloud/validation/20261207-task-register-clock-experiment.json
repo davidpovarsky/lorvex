@@ -193,5 +193,30 @@
     "Current and released-client HTTP gates were not rerun with this failed candidate helper. Any future adoption requires affected-boundary qualification.",
     "Existing accepted ARM helper and frozen production runtime remain unchanged.",
     "Existing101 plus added migration1 is the102-method suite; later4 strengthened executions do not create106 unique tests."
-  ]
+  ],
+  "encrypted_archive": {
+    "status": "VERIFIED_ENCRYPTED_ARCHIVE_AND_OFFLINE_SOURCE_RESTORE",
+    "source_commit": "cfcfd80cf5a38e6418ad89d18743b2669aa8d255",
+    "remote": "dev_archive_crypt:evidence/Lorvex/c301f032-task-clock-experiment/lorvex-task-clock-experiment-cfcfd80-c301f032.tar.gz",
+    "archive_bytes": 51520878,
+    "archive_sha256": "b822ef3f32d10c2c79602036782aa1cc21dfc1563587a1e1aa1d243d493614c7",
+    "manifest_sha256": "9ccf6d985415d9380b3e9b794387b872bd4bf5988c668888e5135f4961f1db6d",
+    "files_verified": 130,
+    "file_modes_verified": true,
+    "empty_git_directories_restored": true,
+    "genuine_git_fsck_pass": true,
+    "restored_product_inputs_verified": 354,
+    "network_job": "job_23c135370ae1",
+    "independent_restore_job": "job_1a1dbc569a6c",
+    "restore_receipt_path": "/Users/m1/builds/lorvex-cloud-archive-c301f032/clock-experiment-cfcfd80/archive-restore-attempt2/result.json",
+    "restore_receipt_sha256": "98a3892ebf83647f9e411ef7ba1483ed1843271f604b150f1bdc6c57842fa4f5",
+    "completed_utc": "2026-12-07T17:06:28.087712+00:00",
+    "originals_deleted": false,
+    "prior_failures_preserved": [
+      "Initial local safe-tar extraction changed writable file modes; original modes were restored inside the private extracted tree, preserving the archive and originals.",
+      "An initial private-directory admission check rejected inherited setgid despite 0700 access permissions; the corrected check preserved existing ownership and permissions.",
+      "The first Mac extractor omitted original empty Git directories. Encrypted put/get and all file hashes had passed; a corrected offline extraction restored those directories, then real Git fsck, checkout and all 354 product inputs passed. No second network upload or download was required."
+    ],
+    "performance_result_unchanged": "NOT_QUALIFIED_FOR_INTEGRATION"
+  }
 }

@@ -24,3 +24,13 @@ CPU pressure changed materially during the run. This is retained as a confounder
 The accepted production runtime and ARM helper are unchanged. Current and released-client HTTP gates have not been rerun with this failed candidate helper; any future adoption requires those affected boundaries to be qualified against the new helper.
 
 Exact source, helper, observer, fixture, test-log and result hashes are recorded in [the machine-readable receipt](20261207-task-register-clock-experiment.json). Raw logs, inputs, outputs, process observations and the packaged helper are retained together for immutable archival.
+
+## Verified encrypted archive
+
+The complete failed experiment is preserved at `dev_archive_crypt:evidence/Lorvex/c301f032-task-clock-experiment/lorvex-task-clock-experiment-cfcfd80-c301f032.tar.gz`. The immutable bundle is 51,520,878 bytes with SHA-256 `b822ef3f32d10c2c79602036782aa1cc21dfc1563587a1e1aa1d243d493614c7`. It includes the genuine Git repository at `cfcfd80cf5a38e6418ad89d18743b2669aa8d255`, the exact candidate helper and test executable, frozen fixtures and observer, all six raw observations, functional logs and source equivalence receipts.
+
+Encrypted upload and download succeeded. Independent offline restoration on a second host verified all 130 files, original file modes, genuine Git integrity and checkout, and all 354 product input hashes. Verification completed at 2026-12-07 17:06:28 UTC. The restore receipt has SHA-256 `98a3892ebf83647f9e411ef7ba1483ed1843271f604b150f1bdc6c57842fa4f5`.
+
+Earlier extraction failures are retained in the evidence: one local extractor changed writable file modes, a private-directory check rejected inherited setgid, and the first Mac extractor omitted empty Git directories. Corrections affected only disposable restoration and its admission checks; the sealed archive, original sources, original helpers and test results remained unchanged. The final independent restore required no repeated network transfer. No originals were deleted.
+
+Archival success does not change the failed performance qualification or authorize integration. The future paired baseline/candidate comparison remains subject to a real owner-coordinated resource window; no additional observations are implied by this receipt.
