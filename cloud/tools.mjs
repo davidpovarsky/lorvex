@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { CloudError, SCHEMA_VERSION } from './store.mjs';
 import {executeCanonicalTransition,executeCanonicalHabitCommand} from './canonical.mjs';
 import {readDailyBriefing} from './daily-briefing-read.mjs';
+import {readHabitOrder} from './habit-order-read.mjs';
 import {requestFingerprint} from './request-fingerprint.mjs';
 import {hydrateCloudTask,hydrateCloudTasks} from './task-result.mjs';
 import {richContentPatch,optionalRichContentPatch,taskRichSummary,richDocumentCatalog,richContentPlainText} from './rich-content.mjs';
@@ -340,11 +341,12 @@ function invokeValidatedTool(store,accountId,name,args) {
     const records=store.list(accountId,'habit_completion'),catalog=habits();
     // Keep the original read errors/order. One account-scoped metadata batch
     // admits only lossless encodings of this cloud's supported schema versions.
-    const supported=new Map(store.all(
-      'SELECT entity_type,entity_id,version,payload FROM entities WHERE account_id=? AND entity_type IN (?,?) AND operation=? AND payload_schema_version BETWEEN ? AND ?',
+    const metadata=new Map(store.all(
+      'SELECT entity_type,entity_id,version,payload,payload_schema_version,device_id FROM entities WHERE account_id=? AND entity_type IN (?,?) AND operation=? AND payload_schema_version BETWEEN ? AND ?',
       accountId,'habit','habit_completion','upsert',1,SCHEMA_VERSION
     ).filter(row=>row.payload===JSON.stringify(JSON.parse(row.payload)))
-      .map(row=>[row.entity_type+':'+row.entity_id,row.version]));
+      .map(row=>[row.entity_type+':'+row.entity_id,row]));
+    const supported=new Map([...metadata].map(([id,row])=>[id,row.version]));
     const comparable=(h,c)=>supported.get('habit:'+h.id)===h.version&&
       supported.get('habit_completion:'+c.id)===c.version&&
       Number.isSafeInteger(h.target_count)&&h.target_count>=1&&
@@ -354,12 +356,17 @@ function invokeValidatedTool(store,accountId,name,args) {
     // Opaque rows retain legacy presence semantics, without asserting native
     // acceptance or normalizing their stored values. Only represented counts compare.
     const activeCatalog=catalog.filter(h=>!(supported.get('habit:'+h.id)===h.version&&h.archived===true));
-    const distinctPositions=activeCatalog.every(h=>supported.get('habit:'+h.id)===h.version&&Number.isSafeInteger(h.position))&&
-      new Set(activeCatalog.map(h=>h.position)).size===activeCatalog.length;
-    const orderedCatalog=distinctPositions?[...activeCatalog].sort((a,b)=>a.position-b.position):activeCatalog;
-    answer={date:day,habits:orderedCatalog.map(h=>({...h,completed:records.some(c=>
+    const explicitPositions=activeCatalog.every(h=>supported.get('habit:'+h.id)===h.version&&Number.isSafeInteger(h.position));
+    const distinctPositions=explicitPositions&&new Set(activeCatalog.map(h=>h.position)).size===activeCatalog.length;
+    const habitAnswer=orderedCatalog=>({date:day,habits:orderedCatalog.map(h=>({...h,completed:records.some(c=>
       c.habit_id===h.id&&(c.completed_date??c.date)===day&&
-      (comparable(h,c)?c.value>=h.target_count:true))}))};
+      (comparable(h,c)?c.value>=h.target_count:true))}))});
+    if(explicitPositions&&!distinctPositions){
+      return readHabitOrder(day,activeCatalog,metadata).then(({catalog:orderedCatalog})=>({
+        content:[{type:'text',text:JSON.stringify(habitAnswer(orderedCatalog))}],isError:false
+      }));
+    }
+    answer=habitAnswer(distinctPositions?[...activeCatalog].sort((a,b)=>a.position-b.position):activeCatalog);
   } else if(name==='create_task'){
     const id=randomUUID(),date=now();
     if(!args.title.trim())throw new CloudError(422,'invalid_argument_title');
