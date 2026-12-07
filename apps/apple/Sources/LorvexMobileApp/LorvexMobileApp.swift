@@ -37,6 +37,9 @@ struct LorvexMobileApp: App {
   #endif
 
   init() {
+    #if DEBUG && os(iOS)
+      DebugAnimationIdleObservation.installIfRequested()
+    #endif
     #if canImport(UIKit)
       // The system runs App Intents in this process while it is in the
       // background, where the store's connections may still be suspended from
