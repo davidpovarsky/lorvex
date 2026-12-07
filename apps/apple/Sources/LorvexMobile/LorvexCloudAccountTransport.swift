@@ -557,7 +557,7 @@ public actor LorvexCloudAccountTransport {
     let now = formatter.string(from: Date())
     for _ in 0..<Self.maxSyncPages {
       try requireSession(revision, accountID: outcome.accountID)
-      let page = try core.pendingOutboundPage(afterOutboxId: after, now: now)
+      let page = try core.pendingOutboundPage(afterOutboxId: after, now: now, limit: Outbox.maxPendingFetch)
       let pending = page.envelopes.filter { $0.envelope.entityType != .aiChangelog }
       for start in stride(from: 0, to: pending.count, by: 50) {
         let batch = Array(pending[start..<min(start + 50, pending.count)])

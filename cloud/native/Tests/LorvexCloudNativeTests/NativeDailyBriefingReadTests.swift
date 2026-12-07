@@ -13,7 +13,7 @@ public final class NativeDailyBriefingReadTests: XCTestCase {
   private let version = "1796385600000_0001_0000000000000041"
 
   private func envelope(
-    text: String = "Original briefing", schema: UInt32 = 5,
+    text: String = "Original briefing", schema: UInt32 = LorvexVersion.payloadSchemaVersion,
     operation: SyncOperation = .upsert, version suppliedVersion: String? = nil,
     extra: [String: Any] = [:]
   ) throws -> SyncEnvelope {
@@ -95,7 +95,7 @@ public final class NativeDailyBriefingReadTests: XCTestCase {
   public func testOriginalForwardCompatibleSchemaUsesKnownBriefingFields() throws {
     let store = try Bootstrap.store()
     let checkpoints = try checkpointRows(store)
-    let incoming = try envelope(text: "Forward text", schema: 6, extra: ["future_note": "Opaque"])
+    let incoming = try envelope(text: "Forward text", schema: LorvexVersion.payloadSchemaVersion + 1, extra: ["future_note": "Opaque"])
     let result = try NativeDailyBriefingRead.materialize(incoming, in: store)
     XCTAssertEqual(result.result.status, .materialized)
     XCTAssertEqual(result.result.briefing, "Forward text")
@@ -104,12 +104,12 @@ public final class NativeDailyBriefingReadTests: XCTestCase {
   }
 
   public func testPayloadValidationPrecedesOriginalFutureSchemaDeferral() throws {
-    let valid = try envelope(text: "Later text", schema: 7)
+    let valid = try envelope(text: "Later text", schema: LorvexVersion.payloadSchemaVersion + 2)
     let deferred = try NativeDailyBriefingRead.execute(request([valid]))
     XCTAssertEqual(deferred.result.status, .deferred)
     XCTAssertEqual(deferred.result.reason, .schemaTooNew)
     XCTAssertNil(deferred.result.briefing)
-    let invalid = try envelope(schema: 7, extra: ["briefing": 42])
+    let invalid = try envelope(schema: LorvexVersion.payloadSchemaVersion + 2, extra: ["briefing": 42])
     let refused = try NativeDailyBriefingRead.execute(request([invalid]))
     XCTAssertEqual(refused.result.status, .refused)
     XCTAssertEqual(refused.result.reason, .invalidPayload)
@@ -216,7 +216,7 @@ public final class NativeDailyBriefingReadTests: XCTestCase {
 
   public func testFreshInvocationsDoNotInventPriorHistoryBehindFutureOrAbsentRows() throws {
     XCTAssertEqual(try NativeDailyBriefingRead.execute(request([envelope(text: "First")])).result.briefing, "First")
-    XCTAssertEqual(try NativeDailyBriefingRead.execute(request([envelope(schema: 7)])).result.status, .deferred)
+    XCTAssertEqual(try NativeDailyBriefingRead.execute(request([envelope(schema: LorvexVersion.payloadSchemaVersion + 2)])).result.status, .deferred)
     XCTAssertNil(try NativeDailyBriefingRead.execute(request([])).result.briefing)
     XCTAssertEqual(try NativeDailyBriefingRead.execute(request([envelope(text: "Second")])).result.briefing, "Second")
   }

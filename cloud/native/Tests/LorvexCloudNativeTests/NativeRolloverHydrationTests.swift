@@ -78,6 +78,8 @@ public final class NativeRolloverHydrationTests: XCTestCase {
     let next = try clock(after: parent, milliseconds: milliseconds)
     return try changing(parent, version: next, fields: [
       "lifecycle_version": .string(next.description),
+      "schedule_version": .string(next.description),
+      "recurrence": .null,
       "recurrence_rollover_state": .string("ended"),
       "recurrence_successor_id": .null,
     ])
@@ -158,6 +160,26 @@ public final class NativeRolloverHydrationTests: XCTestCase {
       XCTAssertEqual(try field(db, "status", id: values.child.entityId), "cancelled")
       XCTAssertEqual(try field(db, "spawned_from", id: values.child.entityId), parentId)
       XCTAssertEqual(try field(db, "recurrence_rollover_state", id: parentId), "ended")
+    }
+  }
+
+  public func testParentReleaseDoesNotInventCancellationForDetachedSuccessor() throws {
+    let values = try completed()
+    let next = try clock(after: values.parent, milliseconds: 10)
+    let releasedParent = try changing(values.parent, version: next, fields: [
+      "lifecycle_version": .string(next.description),
+      "recurrence_rollover_state": .string("ended"),
+      "recurrence_successor_id": .null,
+    ])
+    let store = try Bootstrap.store()
+    try store.writer.write { db in
+      XCTAssertEqual(try apply(db, values.initial), .applied)
+      XCTAssertEqual(try apply(db, values.parent), .applied)
+      XCTAssertEqual(try apply(db, values.child), .applied)
+      XCTAssertEqual(try apply(db, releasedParent), .applied)
+      XCTAssertEqual(try field(db, "status", id: values.child.entityId), "open")
+      XCTAssertEqual(try field(db, "recurrence_rollover_state", id: parentId), "ended")
+      XCTAssertNil(try field(db, "recurrence_successor_id", id: parentId))
     }
   }
 
