@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {CloudStore,SCHEMA_VERSION} from './store.mjs';
-import {projectServerPayload} from './payload.mjs';
+import {projectServerPayload,SERVER_WRITE_SCHEMA_VERSION} from './payload.mjs';
 import {invokeCloudTool} from './tools.mjs';
 import {canonicalSnapshot,executeCanonicalTransition,runCanonicalProcess} from './canonical.mjs';
 
@@ -13,7 +13,7 @@ const version='1796363000000_0001_fffffffffffffffe';
 function task(id,fields={},rowFields={}){
  const payload=projectServerPayload('task',{id,title:'משימה '+id,status:'open',list_id:'inbox',
    defer_count:0,created_at:now,...fields},id,version);
- return {entity_type:'task',entity_id:id,operation:'upsert',version,payload_schema_version:SCHEMA_VERSION,
+ return {entity_type:'task',entity_id:id,operation:'upsert',version,payload_schema_version:SERVER_WRITE_SCHEMA_VERSION,
    device_id:'projection-test',payload:JSON.stringify(payload),...rowFields};
 }
 function child(kind,taskId){
@@ -21,7 +21,7 @@ function child(kind,taskId){
  const fields=kind==='task_reminder'
   ? {task_id:taskId,reminder_at:'2026-12-10T06:00:00.000Z',created_at:now}
   : {task_id:taskId,text:'בדיקה',position:0,created_at:now};
- return {entity_type:kind,entity_id:id,operation:'upsert',version,payload_schema_version:SCHEMA_VERSION,
+ return {entity_type:kind,entity_id:id,operation:'upsert',version,payload_schema_version:SERVER_WRITE_SCHEMA_VERSION,
    device_id:'projection-test',payload:JSON.stringify(projectServerPayload(kind,fields,id,version))};
 }
 const replace=(row,patch)=>({...row,payload:JSON.stringify({...JSON.parse(row.payload),...patch})});

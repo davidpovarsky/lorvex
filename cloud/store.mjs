@@ -2,10 +2,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { randomUUID, randomBytes, createHash, scryptSync, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import {entityKinds,projectServerPayload} from './payload.mjs';
+import {entityKinds,projectServerPayload,payloadContract,SERVER_WRITE_SCHEMA_VERSION,RECURRENCE_RELEASE_SCHEMA_VERSION,joinRecurrenceReleaseHistory} from './payload.mjs';
 import {requestFingerprint} from './request-fingerprint.mjs';
 
-export const SCHEMA_VERSION=5;
+export const SCHEMA_VERSION=payloadContract.payload_schema_version;
 const ENTITY_KINDS=entityKinds;
 export const randomToken=()=>randomBytes(32).toString('base64url');
 const hash=x=>createHash('sha256').update(String(x)).digest('hex');
@@ -31,16 +31,36 @@ function validateRichContentBudget(kind,payload) {
       escaped(payload.body)+escaped(payload.ai_notes)+escaped(payload.rich_content)>200000))
     throw new CloudError(422,'rich_content_budget_exceeded');
 }
-function preserveRichContent(e,previous) {
+function preserveCompatibleTaskFields(e,previous) {
   if (e.operation!=='upsert' || e.payload_schema_version>SCHEMA_VERSION || !['task','task_reminder'].includes(e.entity_type)) return e;
   const payload=JSON.parse(e.payload);
-  if (!('rich_content' in payload) && previous?.operation==='upsert') {
-    const old=JSON.parse(previous.payload);
-    if ('rich_content' in old) {
-      payload.rich_content=old.rich_content;
-      e={...e,payload:JSON.stringify(payload),payload_schema_version:SCHEMA_VERSION};
+  // Return stale writes with the canonical winner instead of injecting later clocks.
+  const old=previous?.operation==='upsert'&&previous.version<=e.version&&
+    previous.payload_schema_version<=SCHEMA_VERSION?JSON.parse(previous.payload):null;
+  let schema=e.payload_schema_version,changed=false;
+  if(!Object.hasOwn(payload,'rich_content')&&old&&Object.hasOwn(old,'rich_content')){
+    payload.rich_content=old.rich_content;
+    schema=Math.max(schema,SERVER_WRITE_SCHEMA_VERSION);
+    changed=true;
+  }
+  if(e.entity_type==='task'&&(Object.hasOwn(payload,'recurrence_release_versions')||
+      (old&&Object.hasOwn(old,'recurrence_release_versions')))){
+    if(Object.hasOwn(payload,'recurrence_release_versions')&&schema<RECURRENCE_RELEASE_SCHEMA_VERSION)
+      throw new CloudError(422,'invalid_recurrence_release_schema');
+    let releases;
+    try{releases=joinRecurrenceReleaseHistory(old?.recurrence_release_versions,
+      payload.recurrence_release_versions,e.version,previous?.version??e.version);}
+    catch{throw new CloudError(422,'invalid_recurrence_release_history');}
+    if(releases.length){
+      if(JSON.stringify(payload.recurrence_release_versions)!==JSON.stringify(releases)){
+        payload.recurrence_release_versions=releases;changed=true;
+      }
+      schema=Math.max(schema,RECURRENCE_RELEASE_SCHEMA_VERSION);
+    }else if(Object.hasOwn(payload,'recurrence_release_versions')){
+      delete payload.recurrence_release_versions;changed=true;
     }
   }
+  if(changed||schema!==e.payload_schema_version)e={...e,payload:JSON.stringify(payload),payload_schema_version:schema};
   validateRichContentBudget(e.entity_type,payload);
   validateEnvelope(e);
   return e;
@@ -192,7 +212,7 @@ export class CloudStore {
   receive(accountId,e){
     validateEnvelope(e);
     const old=this.get('SELECT * FROM entities WHERE account_id=? AND entity_type=? AND entity_id=?',accountId,e.entity_type,e.entity_id);
-    e=preserveRichContent(e,old);
+    e=preserveCompatibleTaskFields(e,old);
     if(old && old.version>=e.version){
       if(old.version===e.version&&old.payload===e.payload&&old.operation===e.operation&&old.payload_schema_version===e.payload_schema_version)return {status:'duplicate'};
       return {status:'stale',winner:this.wire(old)};
@@ -233,7 +253,7 @@ export class CloudStore {
       const results=items.map(e=>{
         if(expectedVersions!==undefined){
           const current=this.get('SELECT * FROM entities WHERE account_id=? AND entity_type=? AND entity_id=?',accountId,e.entity_type,e.entity_id);
-          e=preserveRichContent(e,current);
+          e=preserveCompatibleTaskFields(e,current);
           if(current&&current.version===e.version&&current.payload===e.payload&&current.operation===e.operation&&current.payload_schema_version===e.payload_schema_version)return {status:'duplicate'};
           const expected=expectedVersions[e.entity_type+':'+e.entity_id]??null;
           if((current?.version??null)!==expected){
@@ -275,7 +295,9 @@ export class CloudStore {
     const version=this.nextHlc(accountId);
     const previous=this.entity(accountId,kind,id);
     const entity=projectServerPayload(kind,payload,id,version,previous,operation);
-    const wire={entity_type:kind,entity_id:id,operation,version,payload_schema_version:SCHEMA_VERSION,payload:JSON.stringify(entity),device_id:'lorvex-cloud-server'};
+    const schema=kind==='task'&&entity.recurrence_release_versions?.length
+      ?RECURRENCE_RELEASE_SCHEMA_VERSION:SERVER_WRITE_SCHEMA_VERSION;
+    const wire={entity_type:kind,entity_id:id,operation,version,payload_schema_version:schema,payload:JSON.stringify(entity),device_id:'lorvex-cloud-server'};
     return this.tx(()=>{
       const status=this.receive(accountId,wire);
       const answer={id,entity,version,...status};

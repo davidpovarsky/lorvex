@@ -31,8 +31,8 @@ Oracle server. The old bridge continues to serve legacy clients unchanged.
 ## Deploy
 
 Run `node --test cloud/*.test.mjs` before rollout.
-Copy the canonical `schema/sync_payload/005.json` byte-for-byte beside the deployed
-`payload.mjs` as `sync-payload-005.json` (or point
+Copy the canonical `schema/sync_payload/006.json` byte-for-byte beside the deployed
+`payload.mjs` as `sync-payload-006.json` (or point
 `LORVEX_CLOUD_CONTRACT_PATH` at that exact version). The Swift helper's bundled
 copy alone does not satisfy the Node service's contract lookup.
 

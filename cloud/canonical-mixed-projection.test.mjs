@@ -1,3 +1,4 @@
+import {SCHEMA_VERSION} from './store.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {canonicalSnapshot,runCanonicalProcess} from './canonical.mjs';
@@ -43,7 +44,7 @@ test('recurrence lineage retains otherwise plain endpoints and ambiguous metadat
 test('unknown, future and missing-reference states retain the original full snapshot',()=>{
  const {rows,t}=canonicalMixedFixture();
  const cases=[
-  rows.map(row=>row.entity_id===t[11]?{...row,payload_schema_version:6}:row),
+  rows.map(row=>row.entity_id===t[11]?{...row,payload_schema_version:SCHEMA_VERSION+1}:row),
   [...rows,{...rows[0],entity_type:'entity_redirect'}],
   [...rows,{...rows[0],entity_type:'future_entity'}],
   rows.filter(row=>row.entity_id!==t[1]),

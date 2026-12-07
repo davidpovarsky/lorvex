@@ -150,7 +150,7 @@ test('sorting preserves active membership account isolation counters rich bytes 
 
 test('future and non-lossless JSON catalog rows retain the whole existing order and authored bytes',async t=>{
   const cases=[
-    {label:'schema6',schema:6,encode:value=>JSON.stringify(value)},
+    {label:'next-schema',schema:SCHEMA_VERSION+1,encode:value=>JSON.stringify(value)},
     {label:'schema104',schema:104,encode:value=>JSON.stringify(value)},
     {label:'float token',encode:value=>JSON.stringify({...value,position:1}).replace('"position":1','"position":1.0')},
     {label:'exponent token',encode:value=>JSON.stringify({...value,position:1}).replace('"position":1','"position":1e0')},

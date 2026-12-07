@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
-import {CloudStore} from './store.mjs';
+import {CloudStore,SCHEMA_VERSION} from './store.mjs';
 import {invokeCloudTool} from './tools.mjs';
 import {canonicalSnapshot,executeCanonicalTransition,runCanonicalProcess} from './canonical.mjs';
 import {canonicalMixedFixture,mixedEnvelope,mixedTask,mixedId,mixedNow,mixedVersion,
@@ -131,7 +131,7 @@ test('missing/deleted owners, ownerless child deletes, future schema and payload
   if(kind==='missing')rows=rows.filter(r=>r!==f.tasks[5]);
   if(kind==='deleted')rows=rows.map(r=>r===f.tasks[5]?{...r,operation:'delete',payload:JSON.stringify({version:mixedVersion})}:r);
   if(kind==='child_delete')rows=rows.map(r=>r===f.children[5]?{...r,operation:'delete',payload:JSON.stringify({version:mixedVersion})}:r);
-  if(kind==='future')rows=rows.map(r=>r===f.children[5]?{...r,payload_schema_version:6}:r);
+  if(kind==='future')rows=rows.map(r=>r===f.children[5]?{...r,payload_schema_version:SCHEMA_VERSION+1}:r);
   if(kind==='payload_clock')rows=rows.map(r=>r===f.children[5]?replaceMixedPayload(r,{version:'1796363000000_0002_fffffffffffffffe'}):r);
   candidates.push({rows,id:f.ids[0],kind});
  }

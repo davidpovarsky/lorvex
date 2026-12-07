@@ -3,11 +3,14 @@ import {readFileSync,existsSync} from 'node:fs';
 // The sole schema authority is Lorvex's existing versioned payload contract.
 // Deployment copies this exact file beside the service, never a hand-written schema.
 const candidates=[process.env.LORVEX_CLOUD_CONTRACT_PATH,
-  new URL('../schema/sync_payload/005.json',import.meta.url),
-  new URL('./sync-payload-005.json',import.meta.url)].filter(Boolean);
+  new URL('../schema/sync_payload/006.json',import.meta.url),
+  new URL('./sync-payload-006.json',import.meta.url)].filter(Boolean);
 const contractPath=candidates.find(p=>existsSync(p));
-if(!contractPath)throw new Error('Missing canonical Lorvex sync payload contract 005');
+if(!contractPath)throw new Error('Missing canonical Lorvex sync payload contract 006');
 export const payloadContract=JSON.parse(readFileSync(contractPath,'utf8'));
+if(payloadContract.payload_schema_version!==6)throw new Error('Lorvex cloud requires canonical payload contract 006');
+export const SERVER_WRITE_SCHEMA_VERSION=5;
+export const RECURRENCE_RELEASE_SCHEMA_VERSION=6;
 export const entityKinds=new Set(Object.keys(payloadContract.entities).filter(k=>k!=='ai_changelog'));
 
 export const taskGroups={
@@ -17,6 +20,28 @@ export const taskGroups={
  archive_version:['archived_at']
 };
 
+// Transport-only preservation of the original Swift grow-only release map.
+// All recurrence decisions remain in the canonical native core.
+export function joinRecurrenceReleaseHistory(previous,incoming,version,previousVersion=version){
+  const entries=new Map();
+  const hlc=/^\d{13}_\d{4}_[0-9a-f]{16}$/;
+  const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  for(const [values,through] of [[previous,previousVersion],[incoming,version]]){
+    if(values===undefined)continue;
+    if(!Array.isArray(values))throw new TypeError('invalid_recurrence_release_history');
+    for(const entry of values){
+      if(!entry||typeof entry!=='object'||Array.isArray(entry)||Object.keys(entry).length!==2||
+         typeof entry.successor_id!=='string'||!uuid.test(entry.successor_id)||
+         typeof entry.authorized_through!=='string'||!hlc.test(entry.authorized_through)||
+         entry.authorized_through>through)throw new TypeError('invalid_recurrence_release_history');
+      const prior=entries.get(entry.successor_id);
+      if(prior===undefined||entry.authorized_through>prior)entries.set(entry.successor_id,entry.authorized_through);
+    }
+  }
+  return [...entries.entries()].sort(([a],[b])=>a<b?-1:a>b?1:0)
+    .map(([successor_id,authorized_through])=>({authorized_through,successor_id}));
+}
+
 export function projectServerPayload(kind,input,id,version,previous=null,operation='upsert'){
   if(operation==='delete')return {version};
   const spec=payloadContract.entities[kind];
@@ -24,6 +49,12 @@ export function projectServerPayload(kind,input,id,version,previous=null,operati
   const value={...input,version};
   if ((kind==='task'||kind==='task_reminder') && !('rich_content' in value) && previous && 'rich_content' in previous)
     value.rich_content=previous.rich_content;
+  if(kind==='task'&&(Object.hasOwn(value,'recurrence_release_versions')||Object.hasOwn(previous??{},'recurrence_release_versions'))){
+    const releases=joinRecurrenceReleaseHistory(previous?.recurrence_release_versions,
+      value.recurrence_release_versions,version,previous?.version??version);
+    if(releases.length)value.recurrence_release_versions=releases;
+    else delete value.recurrence_release_versions;
+  }
   if('id' in spec.fields)value.id=id;
   if('updated_at' in spec.fields)value.updated_at=new Date().toISOString();
   for(const key of spec.operations.upsert.required_keys){

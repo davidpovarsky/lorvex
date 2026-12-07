@@ -1,3 +1,4 @@
+import {SCHEMA_VERSION} from './store.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -86,7 +87,7 @@ test('selection: unknown, future, unresolved and raw-wire ambiguity remain with 
  const f=fixture(),base=f.rows;
  const fullCases=[
   [...base,{...f.tasks[0],entity_type:'future_entity'}],
-  base.map(r=>r===f.tasks[0]?{...r,payload_schema_version:6}:r),
+  base.map(r=>r===f.tasks[0]?{...r,payload_schema_version:SCHEMA_VERSION+1}:r),
   base.map(r=>r===f.tasks[0]?{...r,payload:'{'}:r),
   [...base,mixedEnvelope('task_reminder',mixedId(900),{task_id:mixedId(999),reminder_at:mixedNow})],
   [...base,{...mixedEnvelope('task_dependency',mixedId(1)+':'+mixedId(2),
@@ -258,7 +259,7 @@ test('native: retained raw-wire and schema ambiguity preserve validation and con
   ['lone-surrogate',r=>replace(r,{body:'\ud800'}),1],
   ['pretty-valid',r=>({...r,payload:JSON.stringify(JSON.parse(r.payload),null,2)}),0],
   ['historical',r=>({...r,payload_schema_version:4}),null],
-  ['future',r=>({...r,payload_schema_version:6}),null]
+  ['future',r=>({...r,payload_schema_version:SCHEMA_VERSION+1}),null]
  ];
  for(const [label,change,status] of variants){
   const f=fixture(),bad=change(f.tasks[0]),rows=f.rows.map(r=>r===f.tasks[0]?bad:r);

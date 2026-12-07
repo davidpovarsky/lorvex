@@ -162,8 +162,8 @@ test('read projection preserves authored text, catalog order and unrelated rich 
 test('opaque newer or unsupported progress fields preserve legacy presence without numeric coercion',async t=>{
   const f=await fixture(t),entries=[];
   const cases=[
-    {label:'schema6 habit',habitSchema:6},
-    {label:'schema7 completion',completionSchema:7},
+    {label:'next-schema habit',habitSchema:SCHEMA_VERSION+1},
+    {label:'further-schema completion',completionSchema:SCHEMA_VERSION+2},
     {label:'string target',target:'3'},
     {label:'string value',value:'1'},
     {label:'fraction value',value:1.5},
@@ -193,7 +193,7 @@ test('opaque newer or unsupported progress fields preserve legacy presence witho
 
 test('schema support metadata is account scoped and opaque rows retain their original output',async t=>{
   const f=await fixture(t),foreign=f.addAccount('habit-schema-other@example.invalid'),id=idFor(150);
-  await f.push([f.putHabit(id,3,{}, {schema:6}),f.putCompletion(id,1,day,{}, {schema:6})]);
+  await f.push([f.putHabit(id,3,{}, {schema:SCHEMA_VERSION+1}),f.putCompletion(id,1,day,{}, {schema:SCHEMA_VERSION+1})]);
   await f.push([f.putHabit(id,3),f.putCompletion(id,1)],foreign);
   const opaque=await f.read(),known=await f.read({date:day},foreign);
   assert.equal(opaque.habits[0].completed,true,'Future owner rows retain legacy presence');

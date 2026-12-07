@@ -2,7 +2,7 @@ import {spawn} from 'node:child_process';
 import {CloudError,validateEnvelope,SCHEMA_VERSION} from './store.mjs';
 import {requestFingerprint} from './request-fingerprint.mjs';
 import {hydrateCloudTask} from './task-result.mjs';
-import {payloadContract} from './payload.mjs';
+import {payloadContract,SERVER_WRITE_SCHEMA_VERSION,RECURRENCE_RELEASE_SCHEMA_VERSION} from './payload.mjs';
 
 const MAX_BYTES=32*1024*1024;
 const MAX_ENTITIES=50000;
@@ -12,7 +12,7 @@ const MAX_ENTITIES=50000;
 // independent plain task roots. This inventory is pinned to payload schema 005.
 const SNAPSHOT_SCOPE='independent_tasks_v2';
 const HABIT_SNAPSHOT_SCOPE='independent_tasks_for_habits_v1';
-const PROJECTION_SCHEMA_VERSION=5;
+const PROJECTION_SCHEMA_VERSION=SERVER_WRITE_SCHEMA_VERSION;
 const PROJECTABLE_KINDS=new Set(['task','list','preference','tag','task_tag',
   'task_dependency','task_calendar_event_link','task_delegation','task_reminder',
   'task_checklist_item','habit','habit_completion','habit_skip','habit_reminder_policy',
@@ -159,7 +159,7 @@ export function canonicalHabitSnapshot(rows,action,id){
 
 function selectCanonicalSnapshot(rows,action,id,habit){
   const full={envelopes:rows};
-  if(!(habit?HABIT_ACTIONS:LIFECYCLE_ACTIONS).has(action)||SCHEMA_VERSION!==PROJECTION_SCHEMA_VERSION)return full;
+  if(!(habit?HABIT_ACTIONS:LIFECYCLE_ACTIONS).has(action)||SCHEMA_VERSION!==RECURRENCE_RELEASE_SCHEMA_VERSION)return full;
   // The original shared habit command reads only the retained habit graph.
   // An equal textual task ID is not a relationship to the habit being changed.
   // Keep the same original Apply/recurrence/repair closure and omission guards.
@@ -173,6 +173,9 @@ function selectCanonicalSnapshot(rows,action,id,habit){
       parsed.set(row,payload);
       if(row.entity_type==='list')lists.set(row.entity_id,lists.has(row.entity_id)?null:row);
       if(row.entity_type==='task'){
+        // Release history may reference a detached successor. Never omit it or
+        // project a newer schema through the audited v5 optimization.
+        if(Object.hasOwn(payload,'recurrence_release_versions'))return full;
         // Keep every death barrier and its original recurrence/child closure.
         // Only an independent live plain task can ever be omitted below.
         taskIds.add(row.entity_id);

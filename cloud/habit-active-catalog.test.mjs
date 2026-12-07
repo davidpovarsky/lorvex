@@ -161,7 +161,7 @@ test('active catalog: identical foreign IDs with opposite archive flags cannot a
 test('active catalog: opaque future and noncanonical rows retain legacy inclusion without reinterpreting data',async t=>{
   const f=await fixture(t),entries=[],keep=[];
   for(const [index,options] of [
-    {schema:6},{schema:7},
+    {schema:SCHEMA_VERSION+1},{schema:SCHEMA_VERSION+2},
     {encode:p=>' '+JSON.stringify(p)+'\n'},
     {encode:p=>JSON.stringify(p).replace('"target_count":3','"target_count":3.0')},
     {encode:p=>JSON.stringify(p).replace('"archived":true','"archived":false,"archived":true')}

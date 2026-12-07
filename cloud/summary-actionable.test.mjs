@@ -136,10 +136,11 @@ test('Summary actionable: all five current states preserve every other aggregate
   }
   await f.push(entries);
   const answer=await f.both();
-  assert.equal(originalOpenCount(entries.map(row=>row.payload)),10);
-  assert.deepEqual(answer,{totalMatching:25,sampleSize:25,partial:false,open:10,completed:5,
-    byStatus:{open:5,in_progress:5,someday:5,completed:5,cancelled:5},
-    byPriority:{'1':5,'2':10,'3':5}});
+  assert.equal(originalOpenCount(entries.map(row=>row.payload)),2*SCHEMA_VERSION);
+  assert.deepEqual(answer,{totalMatching:5*SCHEMA_VERSION,sampleSize:5*SCHEMA_VERSION,partial:false,
+    open:2*SCHEMA_VERSION,completed:SCHEMA_VERSION,
+    byStatus:{open:SCHEMA_VERSION,in_progress:SCHEMA_VERSION,someday:SCHEMA_VERSION,completed:SCHEMA_VERSION,cancelled:SCHEMA_VERSION},
+    byPriority:{'1':SCHEMA_VERSION,'2':2*SCHEMA_VERSION,'3':SCHEMA_VERSION}});
 });
 
 test('Summary actionable: archived deleted foreign and rich rows retain read isolation',async t=>{
@@ -166,10 +167,10 @@ test('Summary actionable: archived deleted foreign and rich rows retain read iso
 test('Summary actionable: future and unknown status rows preserve legacy compatibility',async t=>{
   const f=await fixture(t);
   await f.push([
-    {payload:task(301,'someday'),schema:6},{payload:task(302,'someday'),schema:7},
+    {payload:task(301,'someday'),schema:SCHEMA_VERSION+1},{payload:task(302,'someday'),schema:SCHEMA_VERSION+2},
     {payload:task(303,'unknown_future_status')},{payload:task(304,undefined,{status:undefined})},
-    {payload:task(305,'someday')},{payload:task(306,'completed'),schema:7},
-    {payload:task(307,'cancelled')},{payload:task(308,'open'),schema:6},
+    {payload:task(305,'someday')},{payload:task(306,'completed'),schema:SCHEMA_VERSION+2},
+    {payload:task(307,'cancelled')},{payload:task(308,'open'),schema:SCHEMA_VERSION+1},
   ]);
   // Only the represented current-schema someday changes. These opaque controls
   // preserve cloud compatibility; they do not claim native acceptance.
@@ -185,7 +186,7 @@ test('Summary actionable: a real intervening update retains captured-version com
   f.store.list=function(accountId,kind){
     const rows=originalList.call(this,accountId,kind);
     if(!fired&&accountId===f.owner.id&&kind==='task'){
-      fired=true;f.receive({payload,schema:6});afterWrite=f.snapshot();
+      fired=true;f.receive({payload,schema:SCHEMA_VERSION+1});afterWrite=f.snapshot();
     }
     return rows;
   };
@@ -202,7 +203,7 @@ test('Summary actionable: a real intervening update retains captured-version com
 test('Summary actionable: schema metadata is account scoped even for identical IDs and versions',async t=>{
   const f=await fixture(t),foreign=f.account('summary-shared-id@example.invalid');
   const payload=task(501,'someday'),version=String(clock-10000)+'_0001_2222222222222222';
-  await f.push([{payload,schema:6,version}]);
+  await f.push([{payload,schema:SCHEMA_VERSION+1,version}]);
   await f.push([{payload,schema:SCHEMA_VERSION,version}],foreign);
   assert.equal((await f.both()).open,1,'Foreign current schema must not reinterpret owner opaque data');
   assert.equal((await f.both(foreign)).open,0);

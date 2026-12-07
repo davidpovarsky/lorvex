@@ -1,5 +1,4 @@
-import {projectServerPayload} from './payload.mjs';
-import {SCHEMA_VERSION} from './store.mjs';
+import {projectServerPayload,SERVER_WRITE_SCHEMA_VERSION} from './payload.mjs';
 
 // Synthetic, deterministic references for the original canonical native engine.
 export const mixedNow='2026-12-04T06:00:00.000Z';
@@ -9,7 +8,7 @@ export function mixedEnvelope(kind,id,fields={},rowFields={}){
  const payload=projectServerPayload(kind,{created_at:mixedNow,...fields},id,mixedVersion);
  if('updated_at' in payload)payload.updated_at=mixedNow;
  return {entity_type:kind,entity_id:id,operation:'upsert',version:mixedVersion,
-  payload_schema_version:SCHEMA_VERSION,device_id:'mixed-projection-test',
+  payload_schema_version:SERVER_WRITE_SCHEMA_VERSION,device_id:'mixed-projection-test',
   payload:JSON.stringify(payload),...rowFields};
 }
 export function mixedTask(id,fields={}){

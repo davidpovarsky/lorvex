@@ -156,8 +156,8 @@ test('habit position order: ambiguous or opaque positions preserve the whole ori
     {label:'string',extra:{position:'7'}},
     {label:'outside-safe-subset',extra:{position:9007199254740992}},
     {label:'duplicate',extra:{position:20}},
-    {label:'schema-six',extra:{position:5},options:{schema:6}},
-    {label:'schema-seven',extra:{position:5},options:{schema:7}},
+    {label:'next-schema',extra:{position:5},options:{schema:SCHEMA_VERSION+1}},
+    {label:'further-schema',extra:{position:5},options:{schema:SCHEMA_VERSION+2}},
     {label:'noncanonical-encoding',extra:{position:5},options:{encode:payload=>JSON.stringify(payload,null,2)}}
   ];
   for(let i=0;i<variants.length;i++){

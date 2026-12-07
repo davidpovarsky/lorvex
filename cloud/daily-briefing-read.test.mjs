@@ -6,6 +6,7 @@ import os from 'node:os';
 import childProcess from 'node:child_process';
 import {syncBuiltinESMExports} from 'node:module';
 import {createCloudServer} from './server.mjs';
+import {SCHEMA_VERSION} from './store.mjs';
 import {invokeCloudTool} from './tools.mjs';
 import {richContentPatch} from './rich-content.mjs';
 
@@ -213,9 +214,9 @@ test('Briefing actual: next-call refresh and a preserved tombstone use current w
 });
 
 test('Briefing actual: valid next schema materializes and further future schema stays explicitly deferred',async t=>{
-  const f=await fixture(t),forward=await f.push('Forward known text',{schema:6,patch:{future_note:'Opaque untouched'}});
+  const f=await fixture(t),forward=await f.push('Forward known text',{schema:SCHEMA_VERSION+1,patch:{future_note:'Opaque untouched'}});
   const read=await f.today();assert.equal(read.answer.briefing,'Forward known text');f.assertInput(read,forward);
-  const later=await f.push('Further future',{schema:7}),deferred=await f.today();
+  const later=await f.push('Further future',{schema:SCHEMA_VERSION+2}),deferred=await f.today();
   assert.equal(deferred.answer.briefing,null);
   assert.deepEqual(f.assertInput(deferred,later),{date:day,status:'deferred',briefing:null,reason:'schema_too_new'});
 });

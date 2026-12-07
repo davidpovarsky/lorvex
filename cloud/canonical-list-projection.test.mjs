@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
-import {CloudStore} from './store.mjs';
+import {CloudStore,SCHEMA_VERSION} from './store.mjs';
 import {invokeCloudTool} from './tools.mjs';
 import {canonicalSnapshot,executeCanonicalTransition,runCanonicalProcess} from './canonical.mjs';
 import {mixedEnvelope,mixedTask,mixedId,mixedNow,mixedVersion,replaceMixedPayload}
@@ -107,7 +107,7 @@ test('original list repair duplicate and missing-parent outcomes remain exact',n
   if(kind==='duplicate_delete')rows=[...rows,{...original,operation:'delete',payload:JSON.stringify({version:mixedVersion})}];
   if(kind==='identity')replacement=replaceMixedPayload(original,{id:mixedId(699)});
   if(kind==='version')replacement=replaceMixedPayload(original,{version:'1796363000000_0002_fffffffffffffffe'});
-  if(kind==='future')replacement={...original,payload_schema_version:6};
+  if(kind==='future')replacement={...original,payload_schema_version:SCHEMA_VERSION+1};
   if(replacement!==original)rows=rows.map(r=>r===original?replacement:r);
   const result=compare(rows,'start_task',f.ids[0]);
   if(kind==='deleted'){
