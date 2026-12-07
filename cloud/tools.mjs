@@ -3,6 +3,7 @@ import { CloudError, SCHEMA_VERSION } from './store.mjs';
 import {executeCanonicalTransition,executeCanonicalHabitCommand} from './canonical.mjs';
 import {readDailyBriefing} from './daily-briefing-read.mjs';
 import {readHabitOrder} from './habit-order-read.mjs';
+import {readCalendarTimeline} from './calendar-timeline-read.mjs';
 import {requestFingerprint} from './request-fingerprint.mjs';
 import {hydrateCloudTask,hydrateCloudTasks} from './task-result.mjs';
 import {richContentPatch,optionalRichContentPatch,taskRichSummary,richDocumentCatalog,richContentPlainText} from './rich-content.mjs';
@@ -331,7 +332,8 @@ function invokeValidatedTool(store,accountId,name,args) {
   } else if(name==='list_events'){
     const from=validDay(args.from),to=validDay(args.to);
     if(from>to)throw new CloudError(422,'invalid_date_range');
-    answer={events:events().filter(e=>e.start_date<=to&&(e.end_date??e.start_date)>=from),truncated:false};
+    return readCalendarTimeline(store,accountId,from,to).then(answer=>({
+      content:[{type:'text',text:JSON.stringify(answer)}],isError:false}));
   } else if(name==='get_event'){
     const event=store.entity(accountId,'calendar_event',args.id);
     if(!event)throw new CloudError(404,'event_not_found');

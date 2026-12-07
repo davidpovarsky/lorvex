@@ -136,7 +136,7 @@ def main():
     parser.add_argument("--current-helper-sha256", required=True)
     parser.add_argument("--original-helper", type=Path, required=True)
     parser.add_argument("--evidence", type=Path, required=True)
-    parser.add_argument("--scope", choices=("all", "legacy", "projected-habits", "rolling-restore"), default="all")
+    parser.add_argument("--scope", choices=("all", "legacy", "projected-habits", "rolling-restore", "calendar"), default="all")
     parser.add_argument("--preflight-only", action="store_true")
     args = parser.parse_args()
     repo = Path(__file__).resolve().parent.parent
@@ -163,6 +163,9 @@ def main():
         "LORVEX_PLANNED_TIME_NATIVE_EXECUTABLE": str(original),
         "LORVEX_CIVIL_DATE_NATIVE_EXECUTABLE": str(helper),
         "LORVEX_HABIT_OLD_NATIVE_EXECUTABLE": str(original),
+        "LORVEX_CALENDAR_OLD_NATIVE_EXECUTABLE": str(original),
+        "LORVEX_CALENDAR_PARITY_FIXTURE": str(repo / "cloud/fixtures/calendar-public-parity-observation-v1.json"),
+        "LORVEX_CALENDAR_PARITY_FIXTURE_SHA256": "f08d9ecaf147867dcb1f45d94d47b583074e0be1330adb8346533898ff92ee86",
         "LORVEX_HABIT_NATIVE_EXECUTABLE": str(helper),
         "LORVEX_HABIT_NATIVE_SHA256": current["sha256"],
         "LORVEX_HABIT_NATIVE_SNAPSHOT_MODE": "projected",
@@ -190,8 +193,14 @@ def main():
         command += ["--test-name-pattern=^actual native ", "cloud/habit-native-http.test.mjs"]
     elif args.scope == "rolling-restore":
         command += ["cloud/rolling-native-restore.test.mjs"]
+    elif args.scope == "calendar":
+        command += ["cloud/" + name for name in [
+            "calendar-create-title.test.mjs", "calendar-temporal-contract.test.mjs",
+            "civil-date-contract.test.mjs", "calendar-timeline-read-contract.test.mjs",
+            "script/calendar-timeline-parity-observation.test.mjs"]]
     else:
         command += sorted(str(path.relative_to(repo)) for path in (repo / "cloud").glob("*.test.mjs"))
+        command += ["cloud/script/calendar-timeline-parity-observation.test.mjs"]
     before = snapshot(repo)
     receipt = {"started_at": utc(), "source_revision": git(repo, "rev-parse", "HEAD").decode().strip(),
                "runner_sha256": sha(Path(__file__)), "scope": args.scope, "command": command,
@@ -223,6 +232,14 @@ def main():
         accepted = accepted and totals.get("skipped") == 0 and totals.get("tests") == 1 and totals.get("pass") == 1
     else:
         accepted = accepted and totals.get("skipped") == 0 and totals.get("tests", 0) > 0
+    if args.scope in ("calendar", "all"):
+        fixture = json.loads((repo / "cloud/fixtures/calendar-public-parity-observation-v1.json").read_text())
+        required_calendar = ["original public list_events parity: " + row["name"] for row in fixture["fixtures"]]
+        required_calendar += [
+            "calendar timeline read: the exact immutable original helper performs its real control then refuses the new command",
+            "calendar timeline read: original one-generation forward compatibility remains authoritative"]
+        accepted = accepted and all(re.search(r"^ok \d+ - " + re.escape(name) + r"$", tap, re.M)
+                                    for name in required_calendar)
     receipt.update({"finished_at": utc(), "exit": result.returncode, "accepted": accepted,
                     "totals": totals, "selected_legacy_cases_passed": selected,
                     "source_and_helpers_unchanged": unchanged, "log_sha256": sha(log_path)})
