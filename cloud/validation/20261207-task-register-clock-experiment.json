@@ -1,0 +1,197 @@
+{
+  "status": "NOT_QUALIFIED_FOR_INTEGRATION",
+  "reason": "One of three frozen10000-record observations reached the unchanged15000ms deadline; no causal speedup established on the shared host.",
+  "asana_task": "1221238627934157",
+  "accepted_runtime_source": "0da060909e0fd7800faaf216bdc9d1f5eb54be77",
+  "candidate_product_source": "534a6e033e6792f664ddbb8611ea45ca8c1e7f93",
+  "strengthened_test_source": "cd1813efdb8d60f03c79b3d8c41e52c51702c056",
+  "product_change": {
+    "path": "apps/apple/core/Sources/LorvexSync/TaskSyncRow.swift",
+    "before": "Hlc.parseCanonical(raw)",
+    "after": "Hlc.parseSyncVersion(raw)",
+    "existing_parser_implementation_unchanged": true,
+    "original_fallback_and_outer_error_mapping_unchanged": true,
+    "changed_inputs": 1,
+    "total_product_inputs": 354,
+    "equivalence_receipt_sha256": "90bc853c81a16bb46d9cf50f29e381e71cf3504b25979ec048d820cc24735a3f"
+  },
+  "original_helper_sha256": "846d694b45758f5e5d95fa38828c6825b2d61b4fbd711e42b43f498e7ec8d00a",
+  "candidate_helper_sha256": "90f9351176ac15c9cf61d08ca7bac6933fb9dc56195516f3eabaef1f35583081",
+  "candidate_helper_bytes": 9450336,
+  "candidate_source_manifest_sha256": "e9586b44a879368e5695d61f68563b367450d09b2c76456ae062e13a5d93c6b4",
+  "original_build": {
+    "job": "job_85d3e80634e7",
+    "source": "534a6e033e6792f664ddbb8611ea45ca8c1e7f93",
+    "tests_passed": 102,
+    "tests_failed": 0,
+    "original_101_source": "3757fbd30733339a82dfffdf67ba7e9b7a4150fc",
+    "added_case_source": "05a4ade885ca3fc9e890b25b7a976388f97adf50",
+    "added_case": "PopulatedMigrationUpgradeTests.testPopulatedVersionEightUpgradeAndBothBackupRestoresPreserveAllRows",
+    "log_sha256": "ea0d6327836c1414b272ccbe437229254e9ae9fc3d369ac847278eeebfe3baec",
+    "inventory_receipt_sha256": "c716dd86136e3558f95d88cf01da418e0aeeb4dffdb0a02e5030759acda1f78b"
+  },
+  "direct_parser_parity": {
+    "job": "job_3558ca37742c",
+    "source": "cd1813efdb8d60f03c79b3d8c41e52c51702c056",
+    "existing_methods_strengthened": 4,
+    "new_unique_methods": 0,
+    "input_comparisons": 46753,
+    "outcomes": "Typed Hlc values, canonical UTF8 bytes, typed HlcParseError, and error UTF8 bytes",
+    "original_assertions_retained": true,
+    "log_sha256": "b3008dc37fc3405a70e655a5e77eb5e757154cbae8990a4f1735c4b492b4ba00"
+  },
+  "performance": {
+    "job": "job_44639b02cd11",
+    "source": "cd1813efdb8d60f03c79b3d8c41e52c51702c056",
+    "started_utc": "2026-12-07T16:46:21.026286+00:00",
+    "finished_utc": "2026-12-07T16:47:31.843883+00:00",
+    "original_timeout_ms": 15000,
+    "original_sample_order": [
+      5000,
+      10000,
+      5000,
+      10000,
+      5000,
+      10000
+    ],
+    "observer_sha256": "1937954bee9a00f5a590b1989a3742962017063ca35acbb41204211ee6dd4f86",
+    "controller_sha256": "375599b545bf72b732267a7570c4f7c7a4f4a3a32b386e644298eaf206cfbfa5",
+    "controller_metadata_only_change": true,
+    "controller_equivalence_receipt_sha256": "211243fba3d95b6535253772b7aa407878711403926a7580f199d32079194b45",
+    "canonical_transport_sha256": "49aa51f9f3fa99dca6a2ec98489995f7134d68d5973709f3685ab2af65da0e98",
+    "result_sha256": "11c8bbe6fbd7a36733c00ed01b190e6b6e1bfb7a79f7f528067b74ccd423e615",
+    "wrapper_receipt_sha256": "56fc2fda1b112c4bc43f0ae8f96eebc53c2cc6b9e30f60919906a76201f5896a",
+    "log_sha256": "32f24f76b4798829ca6117a583774ea4ddad596ab9dd03a2c67654a881fe58a6",
+    "samples": [
+      {
+        "index": 1,
+        "size": 5000,
+        "status": "RECORDED_SUCCESS",
+        "wall_ms": 11077.894685000001,
+        "actual_stdin_sha256": "b050d15e8e6f268bfcb54e9392967d36fc69c57ad6b519a5893d88c3a156c542",
+        "stdout_sha256": "8558b80f23aeb06471506215454370586d5cee44572dd881020fda97363deacd",
+        "stdout_bytes": 2606,
+        "helper_exit": 0,
+        "helper_signal": null,
+        "sampled_rss_max": 73822208,
+        "receipt_sha256": "6f5459e3ec2a9780c3b19f58759fe29119b9be5e59b7714e37dfb77ce407d069"
+      },
+      {
+        "index": 2,
+        "size": 10000,
+        "status": "RECORDED_ORIGINAL_15S_TIMEOUT",
+        "wall_ms": 15370.192398000001,
+        "actual_stdin_sha256": "10b4e4b29cc65012c05c86581b0e4c8b3057b5f13e4ee2d95578471be51a5236",
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "stdout_bytes": 0,
+        "helper_exit": null,
+        "helper_signal": "SIGKILL",
+        "sampled_rss_max": 104222720,
+        "receipt_sha256": "a26d1c0622131e331b2a1fca5a338c4e94a18ab96f19e105efba54b67b135ea8"
+      },
+      {
+        "index": 3,
+        "size": 5000,
+        "status": "RECORDED_SUCCESS",
+        "wall_ms": 7235.766536,
+        "actual_stdin_sha256": "b050d15e8e6f268bfcb54e9392967d36fc69c57ad6b519a5893d88c3a156c542",
+        "stdout_sha256": "8558b80f23aeb06471506215454370586d5cee44572dd881020fda97363deacd",
+        "stdout_bytes": 2606,
+        "helper_exit": 0,
+        "helper_signal": null,
+        "sampled_rss_max": 73756672,
+        "receipt_sha256": "c702ad102a942e0adff71039baf546a6e18892fa1c2d62758703c9ae8051cda4"
+      },
+      {
+        "index": 4,
+        "size": 10000,
+        "status": "RECORDED_SUCCESS",
+        "wall_ms": 11818.595185,
+        "actual_stdin_sha256": "10b4e4b29cc65012c05c86581b0e4c8b3057b5f13e4ee2d95578471be51a5236",
+        "stdout_sha256": "9ee828b1364afc8bbd8310aa626339873ad5ac9f0228d2138e65e7933ea181fc",
+        "stdout_bytes": 2608,
+        "helper_exit": 0,
+        "helper_signal": null,
+        "sampled_rss_max": 110030848,
+        "receipt_sha256": "2342d2304e73913241f561df618d0434fe314c71913c5c46d01edcefcce96063"
+      },
+      {
+        "index": 5,
+        "size": 5000,
+        "status": "RECORDED_SUCCESS",
+        "wall_ms": 5453.383638,
+        "actual_stdin_sha256": "b050d15e8e6f268bfcb54e9392967d36fc69c57ad6b519a5893d88c3a156c542",
+        "stdout_sha256": "8558b80f23aeb06471506215454370586d5cee44572dd881020fda97363deacd",
+        "stdout_bytes": 2606,
+        "helper_exit": 0,
+        "helper_signal": null,
+        "sampled_rss_max": 73146368,
+        "receipt_sha256": "9b1e14c1a9b827a2e9a92fbf7451ecae95426414ab654b5815903f0a6fed1504"
+      },
+      {
+        "index": 6,
+        "size": 10000,
+        "status": "RECORDED_SUCCESS",
+        "wall_ms": 12721.357289,
+        "actual_stdin_sha256": "10b4e4b29cc65012c05c86581b0e4c8b3057b5f13e4ee2d95578471be51a5236",
+        "stdout_sha256": "9ee828b1364afc8bbd8310aa626339873ad5ac9f0228d2138e65e7933ea181fc",
+        "stdout_bytes": 2608,
+        "helper_exit": 0,
+        "helper_signal": null,
+        "sampled_rss_max": 110063616,
+        "receipt_sha256": "30586c1deaaa6a54c456da0cc20195adde73190d96bedf061cbc0431e0dbba6b"
+      }
+    ],
+    "successful_count": 5,
+    "timed_out_count": 1,
+    "all_five_successful_outputs_match_accepted_current": true,
+    "current_output_parity": [
+      {
+        "index": 1,
+        "size": 5000,
+        "expected_current_stdout_sha256": "8558b80f23aeb06471506215454370586d5cee44572dd881020fda97363deacd",
+        "actual_stdout_sha256": "8558b80f23aeb06471506215454370586d5cee44572dd881020fda97363deacd",
+        "equal": true
+      },
+      {
+        "index": 3,
+        "size": 5000,
+        "expected_current_stdout_sha256": "8558b80f23aeb06471506215454370586d5cee44572dd881020fda97363deacd",
+        "actual_stdout_sha256": "8558b80f23aeb06471506215454370586d5cee44572dd881020fda97363deacd",
+        "equal": true
+      },
+      {
+        "index": 4,
+        "size": 10000,
+        "expected_current_stdout_sha256": "9ee828b1364afc8bbd8310aa626339873ad5ac9f0228d2138e65e7933ea181fc",
+        "actual_stdout_sha256": "9ee828b1364afc8bbd8310aa626339873ad5ac9f0228d2138e65e7933ea181fc",
+        "equal": true
+      },
+      {
+        "index": 5,
+        "size": 5000,
+        "expected_current_stdout_sha256": "8558b80f23aeb06471506215454370586d5cee44572dd881020fda97363deacd",
+        "actual_stdout_sha256": "8558b80f23aeb06471506215454370586d5cee44572dd881020fda97363deacd",
+        "equal": true
+      },
+      {
+        "index": 6,
+        "size": 10000,
+        "expected_current_stdout_sha256": "9ee828b1364afc8bbd8310aa626339873ad5ac9f0228d2138e65e7933ea181fc",
+        "actual_stdout_sha256": "9ee828b1364afc8bbd8310aa626339873ad5ac9f0228d2138e65e7933ea181fc",
+        "equal": true
+      }
+    ],
+    "all_six_processes_closed": true,
+    "process_receipt_sha256": "43647263dc9a06c3c1058e1753e4754149dbdd999fd0c16ee0cd286e0d3c4785",
+    "below12000ms_margin_for_all10000_samples": false,
+    "historical_baseline_rerun": false,
+    "failed_samples_removed_or_retried": false
+  },
+  "acceptance_limits": [
+    "No integration, app dependency pin, ARM rebuild, or production deployment of this candidate.",
+    "Current and released-client HTTP gates were not rerun with this failed candidate helper. Any future adoption requires affected-boundary qualification.",
+    "Existing accepted ARM helper and frozen production runtime remain unchanged.",
+    "Existing101 plus added migration1 is the102-method suite; later4 strengthened executions do not create106 unique tests."
+  ]
+}
