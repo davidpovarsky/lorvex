@@ -65,7 +65,7 @@
           for window in scene.windows {
             var entry: [String: Any] = [
               "key": window.isKeyWindow, "hidden": window.isHidden, "alpha": window.alpha,
-              "level": window.windowLevel.rawValue, "frame": NSStringFromCGRect(window.frame),
+              "level": window.windowLevel.rawValue, "frame": NSCoder.string(for: window.frame),
               "interaction": window.isUserInteractionEnabled
             ]
             var ancestors: [[String: Any]] = []
@@ -74,8 +74,8 @@
               guard let view = current else { break }
               var node: [String: Any] = [
                 "depth": depth, "class": String(describing: type(of: view)),
-                "frame": NSStringFromCGRect(view.frame),
-                "windowFrame": NSStringFromCGRect(view.convert(view.bounds, to: window)),
+                "frame": NSCoder.string(for: view.frame),
+                "windowFrame": NSCoder.string(for: view.convert(view.bounds, to: window)),
                 "interaction": view.isUserInteractionEnabled, "hidden": view.isHidden,
                 "alpha": view.alpha, "firstResponder": view.isFirstResponder,
                 "gestures": (view.gestureRecognizers ?? []).map {
