@@ -63,3 +63,13 @@ Why the repository is shaped the way it is:
 - [`../apps/apple/docs/development/ENGINEERING_TRAPS.md`](../apps/apple/docs/development/ENGINEERING_TRAPS.md) — platform traps and data-flow facts, each with its rule.
 - [`../apps/apple/docs/development/VERIFICATION.md`](../apps/apple/docs/development/VERIFICATION.md) — test quirks, probe suites, oracles, and headless capture recipes.
 - [`../apps/apple/docs/release.md`](../apps/apple/docs/release.md) — schema freeze, TestFlight, Mac App Store, and DMG releases.
+
+## Integrated iTorah distribution and acceptance
+
+- [CLOUD_AUTH_BACKUP_ACCEPTANCE_20261124.md](CLOUD_AUTH_BACKUP_ACCEPTANCE_20261124.md) — integration or acceptance record.
+- [CLOUD_OPERATIONS_ACCEPTANCE_20261124.md](CLOUD_OPERATIONS_ACCEPTANCE_20261124.md) — integration or acceptance record.
+- [MOBILE_MUTATION_ADMISSION.md](MOBILE_MUTATION_ADMISSION.md) — integration or acceptance record.
+- [cloud/CLOUD_MCP_AUTH_ACCEPTANCE_20261124.md](cloud/CLOUD_MCP_AUTH_ACCEPTANCE_20261124.md) — integration or acceptance record.
+- [hanlin-ipad/HANDOFF.md](hanlin-ipad/HANDOFF.md) — integration or acceptance record.
+- [hanlin-ipad/SIDELOAD_INSTALL_FIX_20261123.md](hanlin-ipad/SIDELOAD_INSTALL_FIX_20261123.md) — integration or acceptance record.
+- [testing/hanlin-dashboard-native-persistence-2026-12-04.md](testing/hanlin-dashboard-native-persistence-2026-12-04.md) — integration or acceptance record.
