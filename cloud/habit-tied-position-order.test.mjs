@@ -120,9 +120,9 @@ test('habit tied order: native-canonical names from every supported script follo
 
 test('habit tied order: a canonical rename changes tie ordering without changing authored content or completion state',async t=>{
   const f=await fixture(t),rows=[
-    habit(idFor(12020),3,{name:'Zebra',position:0,cue:'Keep exact\n  authored note'}),
-    habit(idFor(12021),3,{name:'日本語',position:0}),
-    habit(idFor(12022),3,{name:'Alpha',position:-5})
+    habit(idFor(12020),3,{name:'Zebra',position:5,cue:'Keep exact\n  authored note'}),
+    habit(idFor(12021),3,{name:'日本語',position:5}),
+    habit(idFor(12022),3,{name:'Alpha',position:0})
   ];
   await f.push([...rows.map(row=>f.putHabit(row.id,3,row)),f.putCompletion(rows[0].id,3),
     f.putCompletion(rows[1].id,3,previousDay)]);

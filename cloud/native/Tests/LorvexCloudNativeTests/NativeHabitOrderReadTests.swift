@@ -21,6 +21,7 @@ public final class NativeHabitOrderReadTests: XCTestCase {
     let version = rawVersion ?? "1796360390000_" + String(format: "%04d", n) + "_1111111111111111"
     var payload: [String: Any] = [
       "id": id(n), "version": version, "name": name, "icon": "💧",
+      "color": NSNull(), "cue": NSNull(), "day_of_month": NSNull(), "milestone_target": NSNull(),
       "frequency_type": "daily", "weekdays": [], "per_period_target": 1,
       "target_count": 3, "archived": false, "position": position,
       "created_at": stamp, "updated_at": stamp,
