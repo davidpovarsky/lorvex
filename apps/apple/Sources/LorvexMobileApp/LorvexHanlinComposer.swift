@@ -93,6 +93,9 @@ struct LorvexHanlinComposer: View {
                         Button(action: openModelSettings) {
                             Text(modelName.isEmpty ? String(localized: "Choose model") : modelName)
                                 .font(HanlinTypography.caption).lineLimit(1).foregroundStyle(.secondary)
+                                .frame(minWidth: HanlinMorphStyle.inputControlHitSize,
+                                       minHeight: HanlinMorphStyle.inputControlHitSize)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("hanlin.composer.model")
