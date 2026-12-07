@@ -446,8 +446,14 @@ private final class CloudAccountBackfillFaultStore: CloudSyncEngineStore, @unche
   init(core: any CloudSyncEngineStore) { self.core = core }
   func allowBackfill() { lock.withLock { shouldFail = false } }
 
-  func unsyncedOutboundRecordNames() throws -> Set<String> {
-    try core.unsyncedOutboundRecordNames()
+  func unsyncedOutboundRecordNames(_ rows: CloudSyncOutboundRows) throws -> Set<String> {
+    try core.unsyncedOutboundRecordNames(rows)
+  }
+  func earliestOutboundRetry() throws -> Date? {
+    try core.earliestOutboundRetry()
+  }
+  func rearmDueOutboundRetries(at date: Date) throws {
+    try core.rearmDueOutboundRetries(at: date)
   }
   func newestUnsyncedOutboundVersions() throws -> [String: Hlc] {
     try core.newestUnsyncedOutboundVersions()
@@ -455,8 +461,10 @@ private final class CloudAccountBackfillFaultStore: CloudSyncEngineStore, @unche
   func unsyncedOutboxIdsHeldByServer(_ envelopes: [SyncEnvelope]) throws -> [Int64] {
     try core.unsyncedOutboxIdsHeldByServer(envelopes)
   }
-  func pendingOutboundPage(afterOutboxId: Int64?, now: String) throws -> PendingOutboundPage {
-    try core.pendingOutboundPage(afterOutboxId: afterOutboxId, now: now)
+  func pendingOutboundPage(
+    afterOutboxId: Int64?, now: String, limit: Int64
+  ) throws -> PendingOutboundPage {
+    try core.pendingOutboundPage(afterOutboxId: afterOutboxId, now: now, limit: limit)
   }
   func applyFetchedRecords(
     _ envelopes: [SyncEnvelope], parking raws: [RawEnvelopeFields], undecodable: Int

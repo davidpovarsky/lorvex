@@ -368,3 +368,63 @@ passed these4 plus lifecycle9, operations/dependencies7 and cached-statements4:
 Original Linux packaging and repeated whole-workload measurements for this delta
 remain pending at publication. Prior accepted 24-hour evidence remains attached
 to its original source. These core controls do not establish UI or release acceptance.
+
+## Upstream219 qualification on current x86 and ARM products (7 December 2026)
+
+Upstream219 changes the original Apply, recurrence, row loading and clock paths.
+Therefore the earlier e7f5737 timing acceptance cannot establish the performance
+of the new product by source equivalence. The earlier accepted measurements and
+all their failures remain attached to their exact source.
+
+The same frozen complete 5k and 10k fixtures were recovered and verified against
+the preserved e7f5737 acceptance archive. They contain 5,001 and 10,001 envelopes,
+respectively (tasks plus one tag). The original observer is unchanged and calls
+the current original `runCanonicalProcess` with its default 15,000 ms deadline.
+It records actual serialized stdin, raw stdout/stderr, child termination and
+the host conditions. No old baseline or 24-hour soak was repeated.
+
+| Current product / host | 5,000 tasks, three calls | 10,000 tasks, three calls |
+| --- | --- | --- |
+| x86_64 helper 846d694b, shared GCP development host | 6.103 / 7.061 / 6.481 s, all completed | 14.629 / 14.606 s completed; third original-deadline timeout |
+| ARM64 helper c4e66ca6, isolated user staging on Oracle | 4.254 / 4.188 / 4.120 s, all completed | 8.618 / 8.636 / 8.554 s, all completed |
+
+The ARM native product is qualified for this scoped workload with margin below
+12 seconds. This is userspace execution in an isolated account; no production
+service, database, credentials or configuration was written. The current ARM
+and x86 product manifests bind the same 354 source inputs and dependency lock,
+also equivalent to integrated 4a5c437.
+
+The x86 result remains **unaccepted for repeated deadline margin**. Its third
+10k call reached the original transport timeout, produced no output and received
+the original SIGKILL. The 15.209 s transport wall includes the original transport
+overhead. CPU pressure avg10 rose from 1.71 to 23.80 during that call, with about
+13.65 s of sampled helper CPU. This observed contention does not prove that the
+entire difference is environmental, or erase the preceding 14.6 s completed
+calls. Broader shared-host margin remains tracked in Asana 1221238627934157.
+
+All successful current outputs are byte-identical across x86 and ARM for each
+workload. Comparison with the historical completed output finds exactly one
+additional response field, `result.task.recurrence_release_versions: []`.
+The actual emitted envelope, its payload bytes and clocks are unchanged.
+Raw historical output equality is correctly false; no normalization hides it.
+
+Exact fixture, observer, transport, helper, receipt hashes, all six attempts per
+architecture, and the scoped limitations are recorded in
+`validation/20261207-upstream219-full-snapshot.json`. This is not a new general
+speedup claim, SLA, dense-graph coverage, gateway benchmark or whole QL12 pass.
+
+A bounded child-only userspace CPU profile subsequently captured 822 samples with
+zero lost samples. The stripped accepted helper and original unstripped symbols
+share build ID 0ce6f4a74ec44c5405ed1e21e6b1148ac9e51a85. Hydration accounts
+for 67.40% inclusive samples; contract validation 21.17%, JSON parse-session
+parsing 15.21% and task insert 14.96% are overlapping descendants. These values
+are not additive elapsed timings and the profiled call is not an acceptance
+measurement. Actual output matched the frozen completed 5k output.
+
+The original upstream TaskSyncRow.canonical path accounts for 4.26% inclusive
+samples. The existing local HlcSyncFastPath adapter came from 936ca37e and is not
+in upstream 428223e; it must not be described as an upstream implementation. No
+parser, formatter, comparator, task-row implementation or runtime setting was
+changed during this diagnosis. One profile does not establish a safe complete
+fix for the shared-host deadline margin. Exact counts and source provenance are
+in validation/20261207-upstream219-cpu-profile.json.

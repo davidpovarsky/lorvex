@@ -1,0 +1,42 @@
+{
+  "status": "DIAGNOSTIC_ONLY_NO_RUNTIME_CHANGE",
+  "source": "05a4ade885ca3fc9e890b25b7a976388f97adf50",
+  "job": "job_0f924e0b5787",
+  "helper_sha256": "846d694b45758f5e5d95fa38828c6825b2d61b4fbd711e42b43f498e7ec8d00a",
+  "frozen_input_sha256": "b050d15e8e6f268bfcb54e9392967d36fc69c57ad6b519a5893d88c3a156c542",
+  "actual_output_sha256": "8558b80f23aeb06471506215454370586d5cee44572dd881020fda97363deacd",
+  "event": "child-only userspace cpu-clock",
+  "sample_frequency_hz": 99,
+  "samples": 822,
+  "lost_samples": 0,
+  "diagnostic_ceiling_seconds": 15,
+  "timeout": false,
+  "kernel_settings_changed": false,
+  "foreign_process_attached": false,
+  "unstripped_original_build_id": "0ce6f4a74ec44c5405ed1e21e6b1148ac9e51a85",
+  "inclusive_sample_percent": {
+    "NativeExecutor.hydrate": 67.4,
+    "Apply.applyEnvelope": 66.18,
+    "ApplyTask.applyTaskUpsert": 35.04,
+    "SyncPayloadContractRegistry.violations": 21.17,
+    "JSONParseSession.parse": 15.21,
+    "ApplyTask.executeTaskInsert": 14.96,
+    "JSONParser.parseString": 11.56,
+    "TaskSyncRow.canonical": 4.26,
+    "Hlc.description": 4.01,
+    "Hlc.parseCanonical": 3.65,
+    "Hlc.parseSyncVersion": 0.73
+  },
+  "percentages_overlap_and_must_not_be_summed": true,
+  "profile_receipt_sha256": "dc61ace8d114adfa33cd77edd6181332ba4b849035d1cd5505487538fe9df8fd",
+  "perf_data_sha256": "bbc9a3f732aea22c8eec4586e09406ead71dbe90d907d2d297b3b52172c6a2de",
+  "symbolized_self_sha256": "744b8c920a503e9cc42bc6ae28eba79ad5d264ec3c99dc59054de5751ec2c000",
+  "symbolized_inclusive_sha256": "26c59d5b584bf41ad7b6e01434c6fc3fcd9e8bbb0b58745dfb7eb25abc3eb300",
+  "local_fast_path_provenance": {
+    "commit": "936ca37eeebaab3a6a1fbb65b282d01d6dd07351",
+    "path": "apps/apple/core/Sources/LorvexDomain/HlcSyncFastPath.swift",
+    "present_in_original_upstream428223e": false
+  },
+  "inference": "Hydration is broad; this one sample does not establish one safe optimization that resolves the entire x86 deadline margin. Keep original upstream HLC and JSON session behavior pending an explicit scoped change and parity proof.",
+  "open_task": "1221238627934157"
+}

@@ -178,3 +178,83 @@ infrastructure result. The accepted x86_64 invocation ran one test with zero
 failures; the existing101-test product acceptance remains separate. Receipt:
 `cloud/validation/20261207-native-upgrade.json`. The released-byte audit is
 `cloud/validation/20261207-migration-freeze.json`.
+
+## Accepted ARM package and immutable evidence (7 December 2026)
+
+The scoped cloud branch at `05a4ade885ca3fc9e890b25b7a976388f97adf50`
+is integrated into `4a5c43776dbc2ce9b1a76c7a1cf3a4879b3cbd64`.
+The 354 native product inputs, package manifest and lock are identical.
+Only generated Hanlin source revision metadata differs; shipped SDK asset bytes
+are identical. This qualification does not rename the original test executions.
+
+The original ARM packaging program completed 101 XCTest methods with zero
+failures. The added populated v8-to-v10 upgrade/restore case subsequently passed
+once on x86 and once on ARM, using original LorvexStore.open and original
+SQLite backup. These are separate runs, not one new 102-method gate. The ARM
+real-helper HTTP projection mode passed 9/9; the same actual HTTP v6 request
+produced byte-identical x86 and ARM output.
+
+Managed encrypted immutable put/get, independent extraction, per-file hashes
+and mode checks completed at 2026-12-07 14:36:51 UTC. The preserved cloud bundle
+contains the exact original and current x86 helpers, fixture provenance,
+sources, focused acceptance and upgrade/restore backups. The ARM bundle
+contains exact source, its original 101-method packaging run, HTTP9, the
+additional upgrade1, parity, native products and synthetic backups.
+
+The two archive identities and the combined restore receipt are recorded in
+`validation/20261207-archive-and-arm-acceptance.json`. The first upload attempt
+failed because the Drive project exceeded its per-minute quota; that failure
+is retained. The bounded later attempt succeeded with the existing configured
+archive route. No credentials, archive configuration or source permissions were
+changed, and no original artifacts were deleted.
+
+The additional original full-snapshot timing qualification is documented in
+`JSON_PARSE_PERFORMANCE.md` and
+`validation/20261207-upstream219-full-snapshot.json`. ARM passed all six scoped
+observations, while the x86 10k deadline failure remains open. This does not
+close broad QL12, production deployment, personal OAuth or physical-device
+synchronization acceptance.
+
+
+## Released174 compatibility archive and native header gate
+
+The real released174 read/edit/outbox retry/process restart proof is documented
+in `SYNC_VERSION_COMPATIBILITY.md`. Its source/probes at `6ef0ab55`, all
+original RED/GREEN and durable receipts, exact original/current helpers and
+the full 387-case qualified output were sealed as one 503-file bundle. Managed
+encrypted immutable put/get and actual extraction verified every file's hash,
+size and mode on 7 December 2026 at 15:47:53 UTC. The first per-minute-quota
+failure remains recorded; the bounded retry succeeded. Original evidence and
+source files remain intact.
+
+The separate Apple validation owner subsequently completed 21 native methods:
+11 cloud-account sync cases and 10 idempotency recovery cases at
+`1e151502035b423d12be0038fa6fa51bd38e6e2c`. These execute the real transport's
+capability6 assertions and original SQLite retry/restart/account operations.
+Current-protocol forwarding was repaired only in existing test fault adapters.
+This Apple execution is a separate receipt, not part of the previously sealed
+503-file bundle. Archive and native result identities are recorded in
+`validation/20261207-released174-archive.json`.
+
+The server runtime remains byte-identical to `80d97c16` through these test and
+documentation changes. Deployment and final app acceptance remain with the
+integration owner; the archive is not a deployment or distribution claim.
+
+
+## Original macOS static cases
+
+The native owner retained an actual full 950-method static execution with no
+failures or skips at `ceeb112f43043ef05be526e2f2f8be8bf519f278`. This resolves
+the platform-only remainder of the recorded Linux attempt: two quarantine
+cases need xattr, fourteen notarization cases need ditto, and the original
+installer identity case needs xar. The nine lifecycle methods whose Linux
+setup lacked Swift on PATH had already passed separately with the installed
+toolchain. The original failing Linux transcript is retained unchanged.
+
+For these 17 macOS cases, every test and script input is byte-identical to
+accepted runtime `0da060909e0fd7800faaf216bdc9d1f5eb54be77`. An independent Git
+tree manifest confirms the entire script directory is unchanged except an
+SDK attribution revision outside these inputs. Exact execution and equivalence
+identities are in `validation/20261207-mac-static-equivalence.json`. No new
+950-method execution is manufactured by combining runs, and this reuse makes
+no claim about native UI behavior across SDK or host changes.
