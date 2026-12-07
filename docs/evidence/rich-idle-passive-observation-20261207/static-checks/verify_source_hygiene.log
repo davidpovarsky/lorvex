@@ -1,0 +1,2 @@
+Apple source hygiene verification failed:
+- Sources/LorvexMobileApp/DebugAnimationIdleObservation.swift: forbidden fragment present '.animation('

@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "base_commit": "c4645569afec4bf416c5ee3dacc0dfffa6ffeaac",
+  "classification": "DIAGNOSTIC_ONLY_NOT_SHIPPING_NOT_CLEAN_ACCEPTANCE",
+  "source_file": "apps/apple/Sources/LorvexMobileApp/DebugAnimationIdleObservation.swift",
+  "source_sha256": "2b834005463c3d08705d848d6a027e8573a2b1b84ebd25f3167e8e8052024245",
+  "source_lines": 352,
+  "hook": {
+    "artifact": "app-init-review.json (unified_diff field restores exact reviewed patch bytes)",
+    "sha256": "16809c395c9b4104520be677e4fdc5b138c0cf4b3503a6c9288c6dff85acb8ae",
+    "applied": false,
+    "apply_check": "PASS against exact base; original App file untouched"
+  },
+  "purpose": "Identify native keyboard, first responder, CALayer and controller transition state at the first missing animation-idle reply after actual restart and ordinary Table search Return.",
+  "evidence_binding": {
+    "retained_review_sha256": "4ee99c65700a5d21f0a0ca939cb0cdccfb16d2c143dd2da964d34d095952ed1e",
+    "clean_task_stdout_sha256": "d8bcf0e53ca0d7e81ea70a5616fe85e6f4c4d111fde5d5fe37710ee846b965bf",
+    "clean_control_stdout_sha256": "44318f4a65bded2e004d9ef57532c6688cf7ee50699ca77fe72a2931e06a29ca",
+    "interpretation": "All five processes emit the same four unmatched-stop warnings; four reply to all requests and one loses15 replies. Warning presence alone is not causal."
+  },
+  "activation": {
+    "compile_condition": "DEBUG && os(iOS)",
+    "environment": {
+      "LORVEX_UI_ANIMATION_IDLE_PROBE": "1",
+      "LORVEX_UI_PROBE_ID": "caller-supplied valid UUID"
+    },
+    "output": "Application Caches/lorvex-animation-idle-<UUID>.jsonl; append across real process restarts",
+    "native_launch_requirement": "Original XCUIApplication does not inherit arbitrary runner environment. Native owner must explicitly forward these two variables only in the isolated diagnostic branch."
+  },
+  "limits": {
+    "events_per_process": 16,
+    "samples_per_event": 3,
+    "phases": [
+      "notification",
+      "nextMainTurn",
+      "afterOneSecond"
+    ],
+    "windows": 8,
+    "views": 2048,
+    "layers": 4096,
+    "controllers": 128,
+    "animated_layers": 64,
+    "animations": 128,
+    "view_layer_depth": 64,
+    "keys_per_layer": 16,
+    "animation_group_depth": 3,
+    "animation_group_children": 8,
+    "record_bytes": 524288,
+    "process_bytes": 8388608
+  },
+  "safeguards": [
+    "No repeating timer, app/test wait, private API, KVC, swizzle, focus request, forced layout or animation mutation.",
+    "No field text, accessibility labels/values, account data, URLs, keyframe values, fromValue or toValue.",
+    "Read-only returned animation metadata; actual first responder and public transitionCoordinator only.",
+    "PID, wall epoch and system uptime bind records; scanMilliseconds excludes subsequent JSON encoding/write cost.",
+    "Truncated or capped inventories cannot establish that all animations are absent; event/sample completeness must be checked."
+  ],
+  "static_checks": [
+    {
+      "command": [
+        "python3",
+        "script/verify_source_hygiene.py"
+      ],
+      "exit_code": 1,
+      "artifact": "static-checks/verify_source_hygiene.log",
+      "sha256": "1b4d98b83415dd59005511f8abcdf31f5c013632d863775016639706ce499af6",
+      "output": "Apple source hygiene verification failed:\n- Sources/LorvexMobileApp/DebugAnimationIdleObservation.swift: forbidden fragment present '.animation('\n"
+    },
+    {
+      "command": [
+        "python3",
+        "script/verify_hotspots.py"
+      ],
+      "exit_code": 0,
+      "artifact": "static-checks/verify_hotspots.log",
+      "sha256": "9a6b1b3316a5d338480d05eae846bac17c9085ac361e6a9d3eb077c4fcc81139",
+      "output": "Hotspot verification passed: sources and scripts <= 800 lines, tests <= 1600, with 15 named ceilings.\n"
+    },
+    {
+      "command": [
+        "python3",
+        "script/verify_public_safety.py"
+      ],
+      "exit_code": 0,
+      "artifact": "static-checks/verify_public_safety.log",
+      "sha256": "41d44e1d21941cb7e590011f738bb5a3bfc329d48d9e33c8d2e4c08810dec1b2",
+      "output": "verify_public_safety: no email address, machine path, key or credential file in tracked files\n"
+    },
+    {
+      "command": [
+        "python3",
+        "script/verify_design_tokens.py"
+      ],
+      "exit_code": 0,
+      "artifact": "static-checks/verify_design_tokens.log",
+      "sha256": "a6981c8fc0350735fa956051a271db9ec09efed2f2092e088ad57d296cebb53a",
+      "output": "Design token verification passed: UI targets compose from LorvexDesign tokens\n"
+    }
+  ],
+  "hygiene_disposition": {
+    "result": "FAIL_RETAINED",
+    "reason": "Generic forbidden fragment '.animation(' matches required public CALayer.animation(forKey:) READ; no SwiftUI animation modifier or runtime mutation occurs.",
+    "decision": "Root and native owner reviewed complete source and root explicitly classified this diagnostic-only false positive. Required API call and original checker are unchanged; no aliasing/obfuscation or fake PASS."
+  },
+  "review": {
+    "root": "No blocking semantic/API finding; authorized this isolated new-file/evidence publication.",
+    "native_owner": "No blocking semantic finding; identified mandatory explicit test-only environment forwarding.",
+    "apple_compilation": "NOT_RUN",
+    "native_runtime": "NOT_RUN",
+    "next": "Root/native owner control a single original1200s diagnostic observation after existing geometry queue; any functional PASS remains diagnostic-source evidence. Remove observer/hook/forwarding and requalify clean acceptance."
+  },
+  "public_api_references": [
+    "https://developer.apple.com/documentation/uikit/uiresponder/keyboarddidhidenotification",
+    "https://developer.apple.com/documentation/quartzcore/calayer/animationkeys()",
+    "https://developer.apple.com/documentation/quartzcore/calayer/animation(forkey:)",
+    "https://developer.apple.com/documentation/uikit/uiviewcontroller/transitioncoordinator"
+  ]
+}
