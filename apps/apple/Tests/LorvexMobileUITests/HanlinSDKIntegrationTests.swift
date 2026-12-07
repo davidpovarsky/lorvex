@@ -334,7 +334,11 @@ extension XCTestCase {
     @MainActor
     func configureNativeOwnershipProbe(_ app: XCUIApplication) {
         let env = ProcessInfo.processInfo.environment
-        guard env["LORVEX_UI_INSPECTION"] == "1", let point = env["LORVEX_UI_HIT_POINT"],
+        guard env["LORVEX_UI_INSPECTION"] == "1" else { return }
+        if let trace = env["HANLIN_RICH_INSERT_TRACE_ID"], UUID(uuidString: trace) != nil {
+            app.launchEnvironment["HANLIN_RICH_INSERT_TRACE_ID"] = trace
+        }
+        guard let point = env["LORVEX_UI_HIT_POINT"],
               let token = env["LORVEX_UI_PROBE_ID"] else { return }
         app.launchEnvironment["LORVEX_UI_HIT_POINT"] = point
         app.launchEnvironment["LORVEX_UI_PROBE_ID"] = token
