@@ -4,6 +4,9 @@ import HanlinChatCore
 import LorvexHanlinAgent
 import Network
 import Observation
+#if DEBUG
+import OSLog
+#endif
 import SafariServices
 import Security
 import SwiftUI
@@ -573,6 +576,31 @@ struct LorvexChatGPTPlanBrowser: UIViewControllerRepresentable {
     private var observingNativeClose = false
     private var invalidated = false
     private var onFinish: (@MainActor (URL) -> Void)?
+    #if DEBUG
+    private static let lifecycleLog = Logger(subsystem: "com.itorah.lorvex", category: "ChatGPTBrowser")
+    private var diagnosticEventCount = 0
+    #endif
+
+    /// Bounded lifecycle evidence contains no URL, registration, account or token.
+    private func traceLifecycle(_ event: StaticString) {
+      #if DEBUG
+      guard diagnosticEventCount < 96 else { return }
+      diagnosticEventCount += 1
+      let phase: String
+      switch dismissal {
+      case .native?: phase = "native"
+      case .programmatic?: phase = "programmatic"
+      case nil: phase = "none"
+      }
+      let requested = requestedURL != nil
+      let active = browser != nil
+      let presented = browser?.presentingViewController != nil
+      let presenting = browser?.isBeingPresented ?? false
+      let dismissing = browser?.isBeingDismissed ?? false
+      let attached = isViewLoaded && view.window != nil
+      Self.lifecycleLog.notice("event=\(String(describing: event), privacy: .public) requested=\(requested) active=\(active) presented=\(presented) presenting=\(presenting) dismissing=\(dismissing) attached=\(attached) phase=\(phase, privacy: .public)")
+      #endif
+    }
 
     override func loadView() {
       view = UIView(frame: .zero)
@@ -582,16 +610,19 @@ struct LorvexChatGPTPlanBrowser: UIViewControllerRepresentable {
 
     override func viewDidAppear(_ animated: Bool) {
       super.viewDidAppear(animated)
+      traceLifecycle("viewDidAppear")
       reconcile()
     }
 
     func configure(url: URL?, onFinish: @escaping @MainActor (URL) -> Void) {
       requestedURL = url
       self.onFinish = onFinish
+      traceLifecycle("configure")
       reconcile()
     }
 
     private func reconcile() {
+      traceLifecycle("reconcile")
       guard !invalidated else { return }
       if let browser {
         // Reconcile a completed native dismissal before testing its closing flag.
@@ -621,23 +652,28 @@ struct LorvexChatGPTPlanBrowser: UIViewControllerRepresentable {
       browser.view.accessibilityIdentifier = "chatgpt.authorization.browser"
       self.browser = browser
       displayedURL = requestedURL
+      traceLifecycle("present.begin")
       present(browser, animated: true) { [weak self, weak browser] in
         guard let self, let browser, self.browser === browser else { return }
+        self.traceLifecycle("present.complete")
         self.reconcile()
       }
       browser.presentationController?.delegate = self
     }
 
     func safariViewControllerDidFinish(_ controller: SFSafariViewController) {
+      traceLifecycle("native.finish")
       guard browser === controller, let displayedURL else { return }
       // UIKit dismisses Safari after this callback. Fence the attempt now, but
       // never initiate a second dismissal of Safari or its settings presenter.
       if case .programmatic? = dismissal { return }
       dismissal = .native
       onFinish?(displayedURL)
+      traceLifecycle("native.finish.afterOwner")
     }
 
     func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+      traceLifecycle("presentation.didDismiss")
       guard let browser, presentationController.presentedViewController === browser else { return }
       if let displayedURL { onFinish?(displayedURL) }
       retire(browser)
@@ -659,6 +695,7 @@ struct LorvexChatGPTPlanBrowser: UIViewControllerRepresentable {
     }
 
     private func retire(_ controller: SFSafariViewController) {
+      traceLifecycle("retire")
       guard browser === controller else { return }
       let finishedURL = displayedURL
       browser = nil
@@ -676,6 +713,7 @@ struct LorvexChatGPTPlanBrowser: UIViewControllerRepresentable {
     }
 
     func invalidate() {
+      traceLifecycle("invalidate")
       invalidated = true
       requestedURL = nil
       guard let browser else { return }

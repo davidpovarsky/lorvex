@@ -18,6 +18,7 @@ final class HanlinSDKIntegrationTests: XCTestCase {
         let editor = app.textViews["hanlin-chat-input"]
         XCTAssertTrue(editor.waitForExistence(timeout: 10))
         XCTAssertTrue(editor.isHittable)
+        assertOriginalHeaderDirection(app, rightToLeft: false)
         attach(app, "Lorvex - original Hanlin Composer")
 
         editor.tap()
@@ -69,9 +70,7 @@ final class HanlinSDKIntegrationTests: XCTestCase {
         let close = app.buttons["hanlin-presentation-close"]
         XCTAssertTrue(close.waitForExistence(timeout: 10))
         XCTAssertEqual(close.label, "סגירה")
-        let panel = app.descendants(matching: .any).matching(identifier: "hanlin-native-sheet").firstMatch
-        XCTAssertTrue(panel.waitForExistence(timeout: 5))
-        XCTAssertGreaterThan(close.frame.midX, panel.frame.midX, "Hebrew cancellation control must follow RTL navigation")
+        assertOriginalHeaderDirection(app, rightToLeft: true)
         attach(app, "Lorvex - Hebrew RTL assistant")
         let menu = app.buttons["hanlin-composer-general-menu"]
         XCTAssertTrue(menu.waitForExistence(timeout: 5))
@@ -185,33 +184,38 @@ final class HanlinSDKIntegrationTests: XCTestCase {
     @MainActor
     func testOriginalHanlinLauncherModesAndDraftHandoff() throws {
         continueAfterFailure = false
+        let language = ProcessInfo.processInfo.environment["LORVEX_TEST_LANGUAGE"] ?? "en"
+        XCTAssertTrue(["en", "he"].contains(language))
+        let rightToLeft = language == "he"
         for (style, identifier) in [
             ("toolbarCapsule", "hanlin-launcher-toolbar"),
             ("floatingCapsule", "hanlin-launcher-floating"),
             ("quickComposer", "hanlin-launcher-quick")
         ] {
             let app = XCUIApplication()
-            app.launchArguments = ["-setupCompleted", "YES", "-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-lorvex.hanlin.launcherStyle", style]
+            app.launchArguments = ["-setupCompleted", "YES", "-AppleLanguages", "(\(language))",
+                                   "-AppleLocale", rightToLeft ? "he_IL" : "en_US",
+                                   "-lorvex.hanlin.launcherStyle", style]
             app.launchEnvironment["LORVEX_CLOUD_SYNC"] = "off"
             app.launch()
             let launch = app.buttons[identifier].firstMatch
             XCTAssertTrue(launch.waitForExistence(timeout: 20), style)
             XCTAssertTrue(launch.isHittable)
             XCTAssertEqual(app.buttons.matching(identifier: identifier).count, 1)
+            XCTAssertFalse(app.buttons["hanlin.model.cancel"].exists,
+                           "A closed original launcher must not mount model settings.")
             launch.tap()
             if style == "quickComposer" {
                 let quick = app.textFields["hanlin-quick-field"]
                 XCTAssertTrue(quick.waitForExistence(timeout: 5))
                 XCTAssertTrue(app.buttons["hanlin-quick-send"].exists)
                 // Open the chat from the actual SDK quick field; never send to a paid provider.
-                let ask = app.buttons["Ask Hanlin"].firstMatch
+                let ask = app.buttons[rightToLeft ? "שאל את Hanlin" : "Ask Hanlin"].firstMatch
                 XCTAssertTrue(ask.isHittable)
                 ask.tap()
             }
-            let settings = app.navigationBars["Hanlin model settings"]
-            if settings.waitForExistence(timeout: 5) {
-                app.buttons["Cancel"].firstMatch.tap()
-            }
+            let cancelModel = app.buttons["hanlin.model.cancel"]
+            if cancelModel.waitForExistence(timeout: 5) { cancelModel.tap() }
             let close = app.buttons["hanlin-presentation-close"]
             XCTAssertTrue(close.waitForExistence(timeout: 10))
             XCTAssertFalse(app.buttons["hanlin.workspace.open"].exists)
@@ -219,29 +223,52 @@ final class HanlinSDKIntegrationTests: XCTestCase {
             let draft = app.descendants(matching: .any).matching(identifier: "hanlin-chat-input").firstMatch
             XCTAssertTrue(draft.waitForExistence(timeout: 10))
             draft.tap()
-            draft.typeText("Draft preserved 123")
-            XCTAssertTrue((draft.value as? String)?.contains("Draft preserved 123") == true)
+            let draftText = rightToLeft ? "טיוטה נשמרת 123" : "Draft preserved 123"
+            draft.typeText(draftText)
+            XCTAssertTrue((draft.value as? String)?.contains(draftText) == true)
             let switcher = app.buttons["hanlin-presentation-switch"]
             if UIDevice.current.userInterfaceIdiom == .pad {
                 XCTAssertTrue(switcher.waitForExistence(timeout: 5), "Regular iPad must offer the original inspector switch")
                 switcher.tap()
                 let inspector = app.descendants(matching: .any).matching(identifier: "hanlin-native-inspector").firstMatch
                 XCTAssertTrue(inspector.waitForExistence(timeout: 10))
-                XCTAssertTrue((draft.value as? String)?.contains("Draft preserved 123") == true)
+                XCTAssertTrue((draft.value as? String)?.contains(draftText) == true)
                 XCTAssertTrue(switcher.waitForExistence(timeout: 5))
                 switcher.tap()
                 XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "hanlin-native-sheet").firstMatch.waitForExistence(timeout: 10))
-                XCTAssertTrue((draft.value as? String)?.contains("Draft preserved 123") == true)
+                XCTAssertTrue((draft.value as? String)?.contains(draftText) == true)
             } else {
                 XCTAssertFalse(switcher.exists, "Compact phone must remain in the native sheet")
             }
             let evidence = XCTAttachment(screenshot: app.screenshot())
-            evidence.name = "Original Hanlin " + style
+            evidence.name = "Original Hanlin " + style + " " + language
             evidence.lifetime = .keepAlways
             add(evidence)
             close.tap()
             XCTAssertTrue(launch.waitForExistence(timeout: 10))
             app.terminate()
+        }
+    }
+
+    @MainActor
+    private func assertOriginalHeaderDirection(_ app: XCUIApplication, rightToLeft: Bool) {
+        // The original SDK header is a semantic HStack, not the retired host
+        // navigation bar. Verify both sides mirror, with visible native controls.
+        let panel = app.descendants(matching: .any).matching(identifier: "hanlin-native-sheet").firstMatch
+        XCTAssertTrue(panel.waitForExistence(timeout: 5))
+        let close = panel.buttons["hanlin-presentation-close"]
+        let title = panel.staticTexts["Hanlin"].firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertTrue(close.isHittable)
+        XCTAssertTrue(panel.frame.contains(close.frame))
+        attach(app, "Lorvex - original header " + (rightToLeft ? "RTL" : "LTR"))
+        if rightToLeft {
+            XCTAssertLessThan(close.frame.midX, panel.frame.midX)
+            XCTAssertGreaterThan(title.frame.midX, panel.frame.midX)
+        } else {
+            XCTAssertGreaterThan(close.frame.midX, panel.frame.midX)
+            XCTAssertLessThan(title.frame.midX, panel.frame.midX)
         }
     }
 
