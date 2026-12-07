@@ -239,3 +239,22 @@ This Apple execution is a separate receipt, not part of the previously sealed
 The server runtime remains byte-identical to `80d97c16` through these test and
 documentation changes. Deployment and final app acceptance remain with the
 integration owner; the archive is not a deployment or distribution claim.
+
+
+## Original macOS static cases
+
+The native owner retained an actual full 950-method static execution with no
+failures or skips at `ceeb112f43043ef05be526e2f2f8be8bf519f278`. This resolves
+the platform-only remainder of the recorded Linux attempt: two quarantine
+cases need xattr, fourteen notarization cases need ditto, and the original
+installer identity case needs xar. The nine lifecycle methods whose Linux
+setup lacked Swift on PATH had already passed separately with the installed
+toolchain. The original failing Linux transcript is retained unchanged.
+
+For these 17 macOS cases, every test and script input is byte-identical to
+accepted runtime `0da060909e0fd7800faaf216bdc9d1f5eb54be77`. An independent Git
+tree manifest confirms the entire script directory is unchanged except an
+SDK attribution revision outside these inputs. Exact execution and equivalence
+identities are in `validation/20261207-mac-static-equivalence.json`. No new
+950-method execution is manufactured by combining runs, and this reuse makes
+no claim about native UI behavior across SDK or host changes.
