@@ -258,14 +258,7 @@ struct LorvexMobileApp: App {
         DatabaseSuspension.resume()
         remoteBridge.startPolling()
         cloudAccount?.startPolling()
-        Task {
-          await store.refreshOnActivation()
-          if let typeID = LorvexShortcutHandoff.consume(),
-            let action = LorvexQuickAction(typeIdentifier: typeID)
-          {
-            store.performQuickAction(action)
-          }
-        }
+        Task { await store.refreshOnActivation() }
       }
       if phase != .active {
         remoteBridge.stopPolling()
