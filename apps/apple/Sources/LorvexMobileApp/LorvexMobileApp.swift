@@ -152,13 +152,13 @@ struct LorvexMobileApp: App {
     #if os(iOS)
     LorvexMobileStoreRootView(store: store, assistantToolbar:
       launcherStyle == .toolbarCapsule ? { AnyView(hanlinLauncher) } : nil)
-      .overlay(alignment: .bottomTrailing) {
-        if launcherStyle != .toolbarCapsule {
-          hanlinLauncher
-            .padding(.horizontal, LorvexDesign.Spacing.hanlinLauncherHorizontalInset)
-            .padding(.bottom, horizontalSizeClass == .compact ? LorvexDesign.Spacing.hanlinLauncherCompactBottomClearance : LorvexDesign.Spacing.hanlinLauncherRegularBottomClearance)
-        }
-      }
+      .modifier(LorvexHanlinLauncherOverlay(
+        usesOverlay: launcherStyle != .toolbarCapsule,
+        launcherIsVisible: hanlinPresentation.showsLauncher,
+        bottomClearance: horizontalSizeClass == .compact
+          ? LorvexDesign.Spacing.hanlinLauncherCompactBottomClearance
+          : LorvexDesign.Spacing.hanlinLauncherRegularBottomClearance,
+        launcher: hanlinLauncher))
       .hanlinChatPresentation(controller: hanlinPresentation, labels: hanlinLabels) { _ in
         LorvexHanlinAssistantView(
           assistant: hanlinAssistant, store: store, remoteBridge: remoteBridge,
@@ -387,6 +387,47 @@ private extension Scene {
       } else {
         button
       }
+    }
+  }
+#endif
+
+#if os(iOS)
+  /// Measures the original launcher in each window without reserving canvas
+  /// space. The shared Flow component decides which original overlay intersects.
+  @MainActor
+  private struct LorvexHanlinLauncherOverlay<Launcher: View>: ViewModifier {
+    let usesOverlay: Bool
+    let launcherIsVisible: Bool
+    let bottomClearance: CGFloat
+    let launcher: Launcher
+    @State private var launcherFrame: CGRect?
+
+    init(usesOverlay: Bool, launcherIsVisible: Bool, bottomClearance: CGFloat, launcher: Launcher) {
+      self.usesOverlay = usesOverlay
+      self.launcherIsVisible = launcherIsVisible
+      self.bottomClearance = bottomClearance
+      self.launcher = launcher
+    }
+
+    func body(content: Content) -> some View {
+      content
+        .environment(\.lorvexTaskWorkspaceGraphOverlayExclusionFrame,
+          usesOverlay && launcherIsVisible ? launcherFrame : nil)
+        .overlay(alignment: .bottomTrailing) {
+          if usesOverlay {
+            launcher
+              .onGeometryChange(for: CGRect.self) { geometry in
+                geometry.frame(in: .global)
+              } action: { frame in
+                launcherFrame = frame
+              }
+              .padding(.horizontal, LorvexDesign.Spacing.hanlinLauncherHorizontalInset)
+              .padding(.bottom, bottomClearance)
+          }
+        }
+        .onChange(of: usesOverlay) { _, overlay in
+          if !overlay { launcherFrame = nil }
+        }
     }
   }
 #endif

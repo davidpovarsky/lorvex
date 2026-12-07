@@ -275,7 +275,18 @@ private struct MobileTaskWorkspaceAccountIDKey: EnvironmentKey {
   static let defaultValue: String? = nil
 }
 
+private struct MobileTaskWorkspaceGraphOverlayExclusionFrameKey: EnvironmentKey {
+  static let defaultValue: CGRect? = nil
+}
+
 public extension EnvironmentValues {
+  /// Actual visible host overlay bounds in global coordinates, local to a window.
+  /// This transient geometry never changes stored workspace preferences or tasks.
+  var lorvexTaskWorkspaceGraphOverlayExclusionFrame: CGRect? {
+    get { self[MobileTaskWorkspaceGraphOverlayExclusionFrameKey.self] }
+    set { self[MobileTaskWorkspaceGraphOverlayExclusionFrameKey.self] = newValue }
+  }
+
   /// Lorvex cloud identity; nil is an explicitly separate local scope.
   var lorvexTaskWorkspaceAccountID: String? {
     get { self[MobileTaskWorkspaceAccountIDKey.self] }

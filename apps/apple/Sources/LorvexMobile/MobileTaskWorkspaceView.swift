@@ -12,6 +12,7 @@ public struct MobileTaskWorkspaceView: View {
   private let listID: String?
   private let embedded: Bool
   @Environment(\.lorvexTaskWorkspaceAccountID) private var accountID
+  @Environment(\.lorvexTaskWorkspaceGraphOverlayExclusionFrame) private var graphOverlayExclusionFrame
   @State private var loadState = MobileTaskWorkspaceLoadState()
   @State private var sheet: WorkspaceSheet?
   @State private var undoFailure: String?
@@ -109,6 +110,7 @@ public struct MobileTaskWorkspaceView: View {
             TaskWorkspaceView(
               snapshot: snapshot, initialPresentation: initialPresentation,
               presentationState: presentationStateBinding(for: snapshot),
+              graphBottomOverlayExclusionFrame: graphOverlayExclusionFrame,
               onAction: { action in try await perform(action, scope: scope) })
               .opacity(showsMatrix ? 0 : 1)
               .allowsHitTesting(!showsMatrix)

@@ -386,6 +386,162 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
   }
 
   @MainActor
+  func testOriginalFlowOverlaysRespectHanlinLauncherBounds() async throws {
+    continueAfterFailure = false
+    let language = try XCTUnwrap(Language(rawValue:
+      ProcessInfo.processInfo.environment["LORVEX_TEST_LANGUAGE"] ?? "en"))
+    let app = XCUIApplication()
+    app.launchEnvironment["LORVEX_CLOUD_SYNC"] = "off"
+    defer { app.terminate() }
+    let prefix = language.prefix + String(UUID().uuidString.prefix(8))
+    let title = prefix + language.delivery
+    let prerequisiteTitle = prefix + language.preparation
+    var taskID: String?
+    var baseline: [CGRect]?
+    let targets: [(identifier: String, type: XCUIElement.ElementType)] = [
+      ("task-workspace.graph.canvas", .any),
+      ("task-workspace.graph.minimap", .any),
+      ("task-workspace.graph.controls", .any)
+    ]
+
+    for (style, launcherID) in [
+      ("toolbarCapsule", "hanlin-launcher-toolbar"),
+      ("floatingCapsule", "hanlin-launcher-floating"),
+      ("quickComposer", "hanlin-launcher-quick")
+    ] {
+      app.launchArguments = [
+        "-setupCompleted", "YES", "-AppleLanguages", "(\(language.rawValue))",
+        "-AppleLocale", language.locale, "-lorvex.hanlin.launcherStyle", style
+      ]
+      app.launch()
+      openWorkspace(app, language: language)
+      selectMode("table", app: app)
+      if taskID == nil {
+        createTask(app, title: title)
+        setSearch(title, app: app, language: language)
+        taskID = try identifier(for: title, app: app)
+        createTask(app, title: prerequisiteTitle)
+        setSearch(prerequisiteTitle, app: app, language: language)
+        XCTAssertNotEqual(try identifier(for: prerequisiteTitle, app: app), taskID)
+      }
+      let canonicalID = try XCTUnwrap(taskID)
+      setSearch(prefix, app: app, language: language)
+      selectMode("graph", app: app)
+      tapVisible(app.buttons["task-workspace.graph.arrange"], app: app)
+      let fit = app.buttons["task-workspace.graph.fit"]
+      tapVisible(fit, app: app)
+      let launcher = app.buttons[launcherID]
+      XCTAssertTrue(launcher.waitForExistence(timeout: 10))
+      XCTAssertTrue(launcher.isHittable)
+      XCTAssertFalse(app.buttons["hanlin.model.cancel"].exists,
+        "An inactive original host must not mount setup.")
+      let observed = try await stableFrames(targets + [(launcherID, .button)], app: app)
+      let graph = Array(observed.prefix(3))
+      if let baseline {
+        assertSameFrame(graph[0], baseline[0], accuracy: 2)
+        assertFlowOverlayPlacement(graph, baseline: baseline, exclusion: observed[3])
+      } else {
+        baseline = graph
+        assertFlowOverlayPlacement(graph, baseline: graph, exclusion: nil)
+      }
+      XCTAssertFalse(graph[1].intersects(observed[3]),
+        "The original MiniMap must remain clear of the visible original launcher.")
+      XCTAssertFalse(graph[2].intersects(observed[3]),
+        "The original bottom Controls must remain clear of the visible original launcher.")
+      capture(app, "Original Flow overlays \(style) \(language.rawValue)")
+
+      // These coordinates land on the original SwiftFlow MiniMap. Its readonly
+      // accessibility rectangle has no action and cannot simulate camera state.
+      let nodeID = "task-workspace.open." + canonicalID
+      let node = app.buttons[nodeID]
+      let nodeBefore = try await stableFrames([(nodeID, .button)], app: app)[0]
+      let zoomBefore = try XCTUnwrap(fit.value as? String)
+      let map = element("task-workspace.graph.minimap", app: app)
+      map.coordinate(withNormalizedOffset: CGVector(dx: 0.36, dy: 0.5))
+        .press(forDuration: 0.05, thenDragTo:
+          map.coordinate(withNormalizedOffset: CGVector(dx: 0.40, dy: 0.5)),
+          withVelocity: .slow, thenHoldForDuration: 0.1)
+      try await until("Dragging the original MiniMap must pan the actual canonical node") {
+        node.exists && !node.frame.isEmpty && distance(node.frame, nodeBefore) > 5
+      }
+      XCTAssertEqual(fit.value as? String, zoomBefore,
+        "The MiniMap pan must preserve the actual Flow zoom.")
+      let panProof = XCTAttachment(string:
+        "style=\(style) canonicalID=\(canonicalID) before=\(nodeBefore) after=\(node.frame) zoom=\(zoomBefore)")
+      panProof.name = "Original MiniMap physical pan proof"
+      panProof.lifetime = .keepAlways
+      add(panProof)
+      tapVisible(fit, app: app)
+      _ = try await stableFrames([(nodeID, .button)], app: app)
+      tapTargetIsVisible(node, app: app)
+      node.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+      assertDetail(title, app: app)
+      closeDetail(app)
+
+      if style == "floatingCapsule", UIDevice.current.userInterfaceIdiom == .pad {
+        // The original inspector keeps the workspace visible while its original
+        // controller hides the launcher. Both bottom overlays must return to
+        // their original corners inside the actual resized canvas.
+        launcher.tap()
+        let cancelModel = app.buttons["hanlin.model.cancel"]
+        if cancelModel.waitForExistence(timeout: 5) { cancelModel.tap() }
+        let switcher = app.buttons["hanlin-presentation-switch"]
+        XCTAssertTrue(switcher.waitForExistence(timeout: 10))
+        switcher.tap()
+        XCTAssertTrue(element("hanlin-native-inspector", app: app).waitForExistence(timeout: 10))
+        XCTAssertFalse(launcher.isHittable)
+        let hidden = try await stableFrames(targets, app: app)
+        assertFlowOverlayPlacement(hidden, baseline: try XCTUnwrap(baseline), exclusion: nil)
+        capture(app, "Original Flow overlays restored in native inspector \(language.rawValue)")
+        let close = app.buttons["hanlin-presentation-close"]
+        tapVisible(close, app: app)
+        XCTAssertTrue(launcher.waitForExistence(timeout: 10))
+        let restored = try await stableFrames(targets + [(launcherID, .button)], app: app)
+        assertSameFrame(restored[0], graph[0], accuracy: 2)
+        assertFlowOverlayPlacement(Array(restored.prefix(3)),
+          baseline: try XCTUnwrap(baseline), exclusion: restored[3])
+      }
+      app.terminate()
+    }
+  }
+
+  private func assertFlowOverlayPlacement(
+    _ actual: [CGRect], baseline: [CGRect], exclusion: CGRect?
+  ) {
+    XCTAssertEqual(actual.count, 3)
+    XCTAssertEqual(baseline.count, 3)
+    guard actual.count == 3, baseline.count == 3 else { return }
+    let canvas = actual[0]
+    for index in 1...2 {
+      let original = baseline[index]
+      let isRightCorner = index == 1
+      let horizontalInset = isRightCorner
+        ? baseline[0].maxX - original.maxX
+        : original.minX - baseline[0].minX
+      let bottomInset = baseline[0].maxY - original.maxY
+      let expected = CGRect(
+        x: isRightCorner
+          ? canvas.maxX - horizontalInset - original.width
+          : canvas.minX + horizontalInset,
+        y: canvas.maxY - bottomInset - original.height,
+        width: original.width, height: original.height)
+      let frame = actual[index]
+      XCTAssertTrue(canvas.contains(frame),
+        "The complete original bottom overlay must fit inside the actual full canvas.")
+      XCTAssertEqual(frame.width, original.width, accuracy: 2)
+      XCTAssertEqual(frame.height, original.height, accuracy: 2)
+      XCTAssertEqual(frame.minX, expected.minX, accuracy: 2)
+      if let exclusion, expected.intersects(exclusion) {
+        XCTAssertFalse(frame.intersects(exclusion))
+        XCTAssertLessThan(frame.minY, expected.minY)
+        XCTAssertLessThanOrEqual(frame.maxY, exclusion.minY + 1)
+      } else {
+        assertSameFrame(frame, expected, accuracy: 2)
+      }
+    }
+  }
+
+  @MainActor
   private func until(_ message: String, timeout: TimeInterval = 10,
                      _ predicate: @MainActor () throws -> Bool) async throws {
     let deadline = ProcessInfo.processInfo.systemUptime + timeout
