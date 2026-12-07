@@ -1,0 +1,6 @@
+{
+  "unified_diff": "--- a/apps/apple/Sources/LorvexMobileApp/LorvexMobileApp.swift\n+++ b/apps/apple/Sources/LorvexMobileApp/LorvexMobileApp.swift\n@@ -37,6 +37,9 @@\n   #endif\n \n   init() {\n+    #if DEBUG && os(iOS)\n+      DebugAnimationIdleObservation.installIfRequested()\n+    #endif\n     #if canImport(UIKit)\n       // The system runs App Intents in this process while it is in the\n       // background, where the store's connections may still be suspended from\n",
+  "sha256": "16809c395c9b4104520be677e4fdc5b138c0cf4b3503a6c9288c6dff85acb8ae",
+  "applied": false,
+  "reason_for_json_container": "Preserve literal unified-diff blank context bytes without committing a trailing-whitespace line."
+}
