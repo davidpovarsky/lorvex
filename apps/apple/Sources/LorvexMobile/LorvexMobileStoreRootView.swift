@@ -160,7 +160,6 @@ public struct LorvexMobileStoreRootView: View {
       tab(.today) {
         NavigationStack(path: $store.routePath) {
           MobileStoreTodayView(store: store)
-            .toolbar { assistantToolbarItem }
             // The page opens with its own date and sentence, so the bar keeps
             // "Today" only as the back-button name and draws no title.
             .navigationTitle(MobileTab.today.title)
@@ -181,6 +180,7 @@ public struct LorvexMobileStoreRootView: View {
               MobileStoreRouteView(route: route, store: store)
             }
         }
+        .toolbar { assistantToolbarItem }
       }
 
       tab(.calendar) {
@@ -192,11 +192,11 @@ public struct LorvexMobileStoreRootView: View {
         // week agenda caps itself.
         NavigationStack(path: $store.calendarRoutePath) {
           MobileStoreCalendarView(store: store)
-            .toolbar { assistantToolbarItem }
             .navigationDestination(for: MobileRoute.self) { route in
               MobileStoreRouteView(route: route, store: store)
             }
         }
+        .toolbar { assistantToolbarItem }
       }
 
       tab(.tasks) {
@@ -204,20 +204,20 @@ public struct LorvexMobileStoreRootView: View {
         // destinations; the scoped task list it pushes does not re-declare them.
         NavigationStack(path: $store.tasksRoutePath) {
           MobileStoreTasksHomeView(store: store)
-            .toolbar { assistantToolbarItem }
             .mobileReadableWidth(inlineTitleAtRegularWidth: true)
         }
+        .toolbar { assistantToolbarItem }
       }
 
       tab(.review) {
         NavigationStack(path: $store.reviewRoutePath) {
           MobileStoreReviewView(store: store)
-            .toolbar { assistantToolbarItem }
             .mobileReadableWidth(inlineTitleAtRegularWidth: true)
             .navigationDestination(for: MobileRoute.self) { route in
               MobileStoreRouteView(route: route, store: store)
             }
         }
+        .toolbar { assistantToolbarItem }
       }
 
       Tab(value: MobileTabBarItem.capture, role: .search) {
