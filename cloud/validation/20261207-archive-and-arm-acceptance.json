@@ -1,0 +1,30 @@
+{
+  "status": "PASS_ENCRYPTED_PUT_GET_AND_RESTORE",
+  "finished_at": "2026-12-07T14:36:51.290892+00:00",
+  "job": "job_3b3164bc706c",
+  "receipt_sha256": "c5a20abea46be912f79334c95aecff783fd6e642ef3d1ccc9276dad186817256",
+  "archives": [
+    {
+      "remote": "dev_archive_crypt:evidence/Lorvex/c301f032-cloud-05a4ade/lorvex-cloud-acceptance-05a4ade-c301f032.tar.gz",
+      "bytes": 13247867,
+      "sha256": "9727f1ee2674807eb5e5ad0228d179ce82bf61810a09f9ac938f420fed1af657",
+      "restored_regular_files": 498
+    },
+    {
+      "remote": "dev_archive_crypt:evidence/Lorvex/c301f032-cloud-05a4ade/lorvex-arm64-acceptance-05a4ade-c301f032.tar.gz",
+      "bytes": 5012117,
+      "sha256": "513fad993596a239776eda8196bea42243793d72da64938a32f02f03af1a45f2",
+      "restored_regular_files": 95
+    }
+  ],
+  "originals_deleted": false,
+  "accepted_source": "05a4ade885ca3fc9e890b25b7a976388f97adf50",
+  "integrated_source_product_equivalent": "4a5c43776dbc2ce9b1a76c7a1cf3a4879b3cbd64",
+  "native_product_inputs": 354,
+  "arm_helper_sha256": "c4e66ca6966dc7e8cbd03c3557b4b139f8c44653bb5d1db84b87e8bedf6997b4",
+  "original_arm_native_methods": 101,
+  "arm_projected_http_methods": 9,
+  "populated_upgrade_x86_methods": 1,
+  "populated_upgrade_arm_methods": 1,
+  "scope": "Separate accepted executions, not one102-method run or live production upgrade"
+}

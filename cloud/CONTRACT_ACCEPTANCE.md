@@ -178,3 +178,39 @@ infrastructure result. The accepted x86_64 invocation ran one test with zero
 failures; the existing101-test product acceptance remains separate. Receipt:
 `cloud/validation/20261207-native-upgrade.json`. The released-byte audit is
 `cloud/validation/20261207-migration-freeze.json`.
+
+## Accepted ARM package and immutable evidence (7 December 2026)
+
+The scoped cloud branch at `05a4ade885ca3fc9e890b25b7a976388f97adf50`
+is integrated into `4a5c43776dbc2ce9b1a76c7a1cf3a4879b3cbd64`.
+The 354 native product inputs, package manifest and lock are identical.
+Only generated Hanlin source revision metadata differs; shipped SDK asset bytes
+are identical. This qualification does not rename the original test executions.
+
+The original ARM packaging program completed 101 XCTest methods with zero
+failures. The added populated v8-to-v10 upgrade/restore case subsequently passed
+once on x86 and once on ARM, using original LorvexStore.open and original
+SQLite backup. These are separate runs, not one new 102-method gate. The ARM
+real-helper HTTP projection mode passed 9/9; the same actual HTTP v6 request
+produced byte-identical x86 and ARM output.
+
+Managed encrypted immutable put/get, independent extraction, per-file hashes
+and mode checks completed at 2026-12-07 14:36:51 UTC. The preserved cloud bundle
+contains the exact original and current x86 helpers, fixture provenance,
+sources, focused acceptance and upgrade/restore backups. The ARM bundle
+contains exact source, its original 101-method packaging run, HTTP9, the
+additional upgrade1, parity, native products and synthetic backups.
+
+The two archive identities and the combined restore receipt are recorded in
+`validation/20261207-archive-and-arm-acceptance.json`. The first upload attempt
+failed because the Drive project exceeded its per-minute quota; that failure
+is retained. The bounded later attempt succeeded with the existing configured
+archive route. No credentials, archive configuration or source permissions were
+changed, and no original artifacts were deleted.
+
+The additional original full-snapshot timing qualification is documented in
+`JSON_PARSE_PERFORMANCE.md` and
+`validation/20261207-upstream219-full-snapshot.json`. ARM passed all six scoped
+observations, while the x86 10k deadline failure remains open. This does not
+close broad QL12, production deployment, personal OAuth or physical-device
+synchronization acceptance.
