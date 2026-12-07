@@ -1,10 +1,9 @@
 # Cloud task operations and retry contract
 
-The cloud MCP catalog contains 26 tools. The existing 22 tools retain their
-names and parameters. The new tools are `list_dependencies`, `add_dependency`,
-`remove_dependency`, and `delete_task`. Task responses add `depends_on`, an
-array of prerequisite task IDs. The native app's 120-tool host catalog is
-unchanged.
+The cloud MCP catalog contains 28 tools, including `list_dependencies`,
+`add_dependency`, `remove_dependency`, and `delete_task`. Task responses include
+`depends_on`, an array of prerequisite task IDs. The original native host catalog
+contains 124 unique tools. These catalogs serve their existing respective surfaces.
 
 Dependency mutations run the existing Swift `TaskUpdate` preparation, mutation
 and cycle validation. The helper emits the canonical task and edge outbox
@@ -57,22 +56,30 @@ helper's `ai_changelog` is device local and never enters the sync stream.
 The helper package links the existing native core sources and schema. They are
 not modified. Deployment must ship the verified helper binary and its matching
 resource bundles together with `tools.mjs`, `store.mjs`, `canonical.mjs`,
-`request-fingerprint.mjs`, and `task-result.mjs`. Existing OAuth and old device
+`request-fingerprint.mjs`, `sync-wire.mjs`, and `task-result.mjs`. Existing OAuth and old device
 bridge URLs remain active. Back up and verify the cloud SQLite database before
 replacing the service bundle.
 
 ## Acceptance commands
 
-Run `node --test cloud/*.test.mjs` for the HTTP, OAuth, storage, account isolation,
-transaction, receipt and adapter regressions. Build and test the real canonical
-helper with `python3 cloud/native/build.py --jobs 3` (isolated scratch and cache
-paths are recommended on the shared runner). Then run
+Build and test the real canonical helper with `python3 cloud/native/build.py --jobs 3`
+(isolated scratch and cache paths are recommended on the shared runner). Run
+`python3 cloud/verify-contracts.py` with the accepted current helper, its SHA-256,
+the immutable original helper and a new evidence directory, as detailed in
+[Contract acceptance](CONTRACT_ACCEPTANCE.md). The runner executes all existing
+HTTP/OAuth/storage/account/receipt tests and rejects missing legacy fixtures and
+skipped cases. A bare `node --test cloud/*.test.mjs` does not supply the required
+multi-version artifacts. Then run
 `node cloud/live-acceptance.mjs /path/to/new-receipt.json` from the repository
 root. This last command uses a private temporary SQLite database, normal account
 OAuth/PKCE and the packaged Swift executable, including dependency tombstones,
 recoverable deletion, refresh/revocation and restart replay. It cleans up its
 database and synthetic accounts. Receipts include source and binary hashes.
 
-These cloud checks do not replace native app regression 902, MCP host 120,
+These cloud checks do not replace the native app regression suite, 124-tool MCP host acceptance,
 physical-device synchronization or a live ChatGPT conversation. Their final
 app-source evidence is owned by the native application lane.
+
+Sync response capability negotiation and released174 compatibility are specified
+in [Sync payload compatibility](SYNC_VERSION_COMPATIBILITY.md). Canonical storage
+and cached receipts retain v6; projection is performed separately for each caller.

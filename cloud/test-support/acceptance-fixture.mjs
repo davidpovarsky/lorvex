@@ -24,7 +24,7 @@ export async function acceptanceFixture(t, options = {}) {
     await app.close();
     rmSync(folder, {recursive: true, force: true});
   });
-  const request = async (route, body = null, {form = false, token} = {}) => {
+  const request = async (route, body = null, {form = false, token, headers = {}} = {}) => {
     const response = await fetch(address + '/cloud' + route, {
       method: body === null ? 'GET' : 'POST',
       redirect: 'manual',
@@ -34,6 +34,7 @@ export async function acceptanceFixture(t, options = {}) {
         ...(body === null ? {} : {'Content-Type': form
           ? 'application/x-www-form-urlencoded' : 'application/json'}),
         ...(token ? {Authorization: 'Bearer ' + token} : {}),
+        ...headers,
       },
       body: body === null ? undefined
         : form ? new URLSearchParams(body) : JSON.stringify(body),

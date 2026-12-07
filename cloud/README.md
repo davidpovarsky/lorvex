@@ -14,14 +14,16 @@ Oracle server. The old bridge continues to serve legacy clients unchanged.
   stored only as hashes and refresh tokens rotate on use.
 - REST endpoints: /cloud/v1/auth/register, login, refresh, logout;
   /cloud/v1/account/me, /cloud/v1/sync/changes and /cloud/v1/sync/push.
-- Streamable HTTP MCP: /cloud/mcp with 22 tools, server-side execution even
+- Streamable HTTP MCP: /cloud/mcp with 28 tools, server-side execution even
   while the iPad is off. Normal writes are consented to via the OAuth scope,
   not each individual iPad confirmation. Destructive decisions can still be
   governed by ChatGPT's own authorization.
 - SyncEnvelope wire format is shared with LorvexSync: entity_type,
   entity_id, operation, HLC version, payload_schema_version, payload JSON
   string, and device_id. Native output retains its declared canonical schema
-  (current task lifecycle output uses v3; server-created payloads use v4).
+  (ordinary task writes use v5; recurrence release history uses v6).
+  Released clients receive the compatible view described in
+  [Sync payload compatibility](SYNC_VERSION_COMPATIBILITY.md).
   The client reconciles server winners using the
   native Lorvex sync engine (not an alternate task engine).
 - First account use requires an explicit local data migration/sync on iPad;
@@ -30,7 +32,9 @@ Oracle server. The old bridge continues to serve legacy clients unchanged.
 
 ## Deploy
 
-Run `node --test cloud/*.test.mjs` before rollout.
+Run the qualified multi-version commands in
+[Contract acceptance](CONTRACT_ACCEPTANCE.md) before rollout; a bare Node test
+invocation does not provide the pinned historical helpers.
 Copy the canonical `schema/sync_payload/006.json` byte-for-byte beside the deployed
 `payload.mjs` as `sync-payload-006.json` (or point
 `LORVEX_CLOUD_CONTRACT_PATH` at that exact version). The Swift helper's bundled
@@ -38,7 +42,7 @@ copy alone does not satisfy the Node service's contract lookup.
 
 The existing Node service's `WorkingDirectory` is the deployment target. Deploy
 `canonical.mjs`, `payload.mjs`, `store.mjs`, `tools.mjs`, `oauth-page.mjs`,
-`server.mjs`, `request-fingerprint.mjs`, `task-result.mjs`, `rich-content.mjs`,
+`server.mjs`, `sync-wire.mjs`, `request-fingerprint.mjs`, `task-result.mjs`, `rich-content.mjs`,
 and the complete original `hanlin-sdk/` portable assets together. Keep the
 canonical Swift executable and its resource bundles together under
 `/mnt/development/services/lorvex-cloud/native`; retain the existing service
@@ -96,6 +100,13 @@ get_today and omitted-date list_habits use the canonical timezone preference
 (entity type preference, id/key timezone), with accounts.timezone as the fallback.
 Reading the effective zone does not rewrite account settings. Habit completion
 writes require an explicit local civil date.
+
+## Cloud acceptance
+
+Use the qualified multi-version runner in [Contract acceptance](CONTRACT_ACCEPTANCE.md).
+It binds the current native artifact and the immutable original compatibility
+helper separately, restores exact historical fixtures, and requires zero skipped
+cases for the full cloud gate.
 
 ## Test limits
 
