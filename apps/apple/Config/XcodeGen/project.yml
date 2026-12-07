@@ -196,8 +196,9 @@ targets:
         product: HanlinPersistenceAdapters
       - package: HanlinSDK
         product: HanlinPlatformContracts
-      - package: HanlinSDK
-        product: HanlinChatCore
+      # HanlinAgentCore already links the original HanlinChatCore target.
+      # Keep one implementation in this framework instead of linking its
+      # separate package product into the same process as well.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.itorah.lorvex.hanlinagent
@@ -226,8 +227,8 @@ targets:
         product: HanlinChatPresentation
       - package: HanlinStreamingMarkdown
         product: SwiftStreamingMarkdown
-      - package: HanlinSDK
-        product: HanlinChatCore
+      # The existing LorvexHanlinAgent framework exports the same original
+      # HanlinChatCore implementation used by its agent adapter.
       - package: HanlinSDK
         product: HanlinPresentationKit
       - package: HanlinSDK
