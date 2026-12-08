@@ -48,7 +48,7 @@ let package = Package(
         // Original shared components; app adapters keep task storage in Lorvex.
         .package(url: "https://github.com/davidpovarsky/task-visualization-kit.git",
                  revision: "3059eb394d5c24594a203bd8fd09d61d34796fcf"),
-        .package(url: "https://github.com/davidpovarsky/Zmanim-iOS.git", revision: "b62e16d8e0220aadaec070d0af345103cb32a3a3"),
+        .package(url: "https://github.com/davidpovarsky/Zmanim-iOS.git", revision: "ffcee4a1a916377ac2639afe03d17ee439d8870d"),
         .package(path: "../../Vendor/HanlinSDK"),
         // Public HanlinMarkdownView defaults reference this original iOS product.
         .package(url: "https://github.com/davidpovarsky/hanlin-streaming-markdown",

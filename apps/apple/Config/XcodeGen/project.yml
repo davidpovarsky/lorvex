@@ -26,7 +26,7 @@ settings:
 packages:
   ZmanimTodayEnvironment:
     url: https://github.com/davidpovarsky/Zmanim-iOS.git
-    revision: b62e16d8e0220aadaec070d0af345103cb32a3a3
+    revision: ffcee4a1a916377ac2639afe03d17ee439d8870d
   # The pure-Swift core, consumed as a local SwiftPM package (mirrors the
   # .package(path: "core") in Package.swift). LorvexCore links its five
   # products; downstream targets link LorvexCore.
