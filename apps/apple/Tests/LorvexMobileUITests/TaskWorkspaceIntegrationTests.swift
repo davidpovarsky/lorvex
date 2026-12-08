@@ -30,6 +30,11 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
     // Earlier acceptance paths can leave real tasks in this same store. Find the
     // new canonical task through the original table instead of an offscreen node.
     selectMode("table", app: app, language: language)
+    searchFor(title, app: app)
+    let createdDependent = findTaskButton(named: title, app: app)
+    XCTAssertTrue(createdDependent.waitForExistence(timeout: 10))
+    let dependentID = String(createdDependent.identifier.dropFirst("task-workspace.open.".count))
+    clearSearch(app, language: language)
     searchFor(prerequisite, app: app)
     let createdPrerequisite = findTaskButton(named: prerequisite, app: app)
     XCTAssertTrue(createdPrerequisite.waitForExistence(timeout: 10))
@@ -44,18 +49,31 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
     selectConnectionChoice(prerequisite, app: app)
     app.buttons["task-workspace.connection.dependent"].tap()
     selectConnectionChoice(title, app: app)
+    // Bind this test's exact canonical edge. A localized firstMatch can select a
+    // retained edge and then rebind to another row after the original is removed.
+    let connectionIdentifier =
+      "task-workspace.connection.remove." + prerequisiteID + "." + dependentID
+    let remove = app.buttons[connectionIdentifier]
+    XCTAssertNotEqual(prerequisiteID, dependentID)
+    XCTAssertFalse(remove.exists)
+    let retainedConnectionIDs = Set(app.buttons.matching(
+      NSPredicate(format: "identifier BEGINSWITH %@", "task-workspace.connection.remove.")
+    ).allElementsBoundByIndex.map(\.identifier))
     let connect = app.buttons["task-workspace.connection.add"]
     XCTAssertTrue(connect.isEnabled)
     connect.tap()
     XCTAssertTrue(
-      app.buttons[language.removeConnection].firstMatch.waitForExistence(timeout: 10),
+      remove.waitForExistence(timeout: 10),
       "The real saved dependency must appear in the connection editor.")
-    let remove = app.buttons[language.removeConnection].firstMatch
+    XCTAssertEqual(remove.label, language.removeConnection)
     expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: remove)
     waitForExpectations(timeout: 10)
     XCTAssertTrue(remove.isHittable)
     remove.tap()
     XCTAssertTrue(remove.waitForNonExistence(timeout: 10))
+    for retainedID in retainedConnectionIDs {
+      XCTAssertTrue(app.buttons[retainedID].exists, "Removing this edge must retain unrelated edges.")
+    }
     expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: connect)
     waitForExpectations(timeout: 10)
     connect.tap()
@@ -70,6 +88,7 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
     let taskButton = findTaskButton(named: title, app: app)
     XCTAssertTrue(taskButton.waitForExistence(timeout: 10))
     let taskID = String(taskButton.identifier.dropFirst("task-workspace.open.".count))
+    XCTAssertEqual(taskID, dependentID)
 
     let hanlinTaskID = verifyHanlinToolWorkspace(app, title: hanlinTitle, language: language)
     XCTAssertNotEqual(hanlinTaskID, taskID)
