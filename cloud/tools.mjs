@@ -4,6 +4,7 @@ import {executeCanonicalTransition,executeCanonicalHabitCommand} from './canonic
 import {readDailyBriefing} from './daily-briefing-read.mjs';
 import {readHabitOrder} from './habit-order-read.mjs';
 import {readCalendarTimeline} from './calendar-timeline-read.mjs';
+import {readCalendarEvent} from './calendar-event-read.mjs';
 import {requestFingerprint} from './request-fingerprint.mjs';
 import {hydrateCloudTask,hydrateCloudTasks} from './task-result.mjs';
 import {richContentPatch,optionalRichContentPatch,taskRichSummary,richDocumentCatalog,richContentPlainText} from './rich-content.mjs';
@@ -335,9 +336,9 @@ function invokeValidatedTool(store,accountId,name,args) {
     return readCalendarTimeline(store,accountId,from,to).then(answer=>({
       content:[{type:'text',text:JSON.stringify(answer)}],isError:false}));
   } else if(name==='get_event'){
-    const event=store.entity(accountId,'calendar_event',args.id);
-    if(!event)throw new CloudError(404,'event_not_found');
-    answer={event};
+    return readCalendarEvent(store,accountId,args.id).then(answer=>({
+      content:[{type:'text',text:JSON.stringify(answer)}],isError:false
+    }));
   } else if(name==='list_habits'){
     const day=validDay(args.date??accountDay(store,accountId));
     const records=store.list(accountId,'habit_completion'),catalog=habits();

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createCloudServer} from './server.mjs';
+import {assertOriginalCreatedEvent} from './script/calendar-created-getter-assertions.mjs';
 
 async function fixture(t){
   const app=createCloudServer({dbFile:':memory:',publicOrigin:'https://calendar.example.invalid/cloud',
@@ -87,8 +88,10 @@ test('all-day input follows original native MCP normalization and never publishe
     assert.equal(event.all_day,true);
     assert.equal(event.start_time,null);
     assert.equal(event.end_time,null);
+    const beforeRead=f.snapshot();
     const saved=(await f.call('get_event',{id:event.id})).event;
-    assert.deepEqual(saved,event);
+    assertOriginalCreatedEvent(saved,event,args,'all-day-'+index);
+    assert.equal(f.snapshot(),beforeRead,'Original public getter must not rewrite authored data');
     assert.deepEqual((await f.call('create_event',args)).event,event);
   }
 });
@@ -113,7 +116,10 @@ test('public MCP preserves every valid native timing form, equal endpoints and o
     assert.equal(event.location,args.location);assert.equal(event.all_day,timing.all_day??false);
     assert.equal(event.start_date,date);assert.equal(event.end_date,timing.end_date??date);
     assert.equal(event.start_time,timing.start_time??null);assert.equal(event.end_time,timing.end_time??null);
-    assert.deepEqual((await f.call('get_event',{id:event.id})).event,event);
+    const beforeRead=f.snapshot();
+    const saved=(await f.call('get_event',{id:event.id})).event;
+    assertOriginalCreatedEvent(saved,event,args,'timing-'+index);
+    assert.equal(f.snapshot(),beforeRead,'Original public getter must not rewrite authored data');
   }
   assert.equal((await f.call('list_events',{from:date,to:'2026-12-06'})).events.length,valid.length);
 });

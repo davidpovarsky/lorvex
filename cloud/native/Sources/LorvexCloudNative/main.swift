@@ -20,7 +20,9 @@ do {
   let encoder = JSONEncoder()
   encoder.outputFormatting = [.sortedKeys]
   let output: Data
-  if request.action == NativeCalendarTimelineRead.action {
+  if request.action == NativeCalendarEventRead.action {
+    output = try encoder.encode(NativeCalendarEventRead.execute(request))
+  } else if request.action == NativeCalendarTimelineRead.action {
     output = try encoder.encode(NativeCalendarTimelineRead.execute(request))
   } else if request.action == NativeHabitOrderRead.action {
     output = try encoder.encode(NativeHabitOrderRead.execute(request))

@@ -1,0 +1,985 @@
+{
+  "format": "actual-cloud-created-calendar-getter-inputs-v1",
+  "source": "2cdd786a3d78540a174f24b923ccc3f0a3fd2a9b",
+  "originalTestSources": {
+    "cloud/calendar-create-title.test.mjs": "7df25b4c8375f464f0465423a63958e64a3ffe677fb95562d387df37bc73038a",
+    "cloud/calendar-temporal-contract.test.mjs": "aed9dcd19e51b10836c63d0197798a4fd00756fe29dc4a1777382f9dfd534408"
+  },
+  "inputExtraction": "Only actual original literal arrays/arguments evaluated in an empty VM context; no test assertion changed or mocked.",
+  "operation": "Nineteen actual authenticated original MCP create_event calls in one synthetic in-memory account. No get_event or native helper was substituted.",
+  "fixtures": [
+    {
+      "name": "unicode-0",
+      "arguments": {
+        "title": "פגישה עם נִקּוּד",
+        "notes": "",
+        "location": "",
+        "start_date": "2026-12-04",
+        "all_day": true,
+        "request_id": "visible-event-0"
+      },
+      "lookup_id": "274cfd92-6eb7-4032-8900-9cc3a36fb2ff",
+      "created": {
+        "id": "274cfd92-6eb7-4032-8900-9cc3a36fb2ff",
+        "title": "פגישה עם נִקּוּד",
+        "start_date": "2026-12-04",
+        "end_date": "2026-12-04",
+        "start_time": null,
+        "end_time": null,
+        "all_day": true,
+        "location": "",
+        "description": "",
+        "event_type": "event",
+        "recurrence": null,
+        "created_at": "2026-12-08T00:30:38.000Z",
+        "updated_at": "2026-12-08T00:30:38.421Z",
+        "version": "1796364000000_0000_fffffffffffffffe",
+        "attendees": null,
+        "color": null,
+        "content_version": "1796364000000_0000_fffffffffffffffe",
+        "occurrence_state": null,
+        "person_name": null,
+        "recurrence_generation": null,
+        "recurrence_instance_date": null,
+        "recurrence_topology_version": "1796364000000_0000_fffffffffffffffe",
+        "series_cutover_id": null,
+        "series_id": null,
+        "timezone": null,
+        "url": null
+      },
+      "envelopes": [
+        {
+          "entity_type": "calendar_event",
+          "entity_id": "274cfd92-6eb7-4032-8900-9cc3a36fb2ff",
+          "operation": "upsert",
+          "version": "1796364000000_0000_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"id\":\"274cfd92-6eb7-4032-8900-9cc3a36fb2ff\",\"title\":\"פגישה עם נִקּוּד\",\"start_date\":\"2026-12-04\",\"end_date\":\"2026-12-04\",\"start_time\":null,\"end_time\":null,\"all_day\":true,\"location\":\"\",\"description\":\"\",\"event_type\":\"event\",\"recurrence\":null,\"created_at\":\"2026-12-08T00:30:38.000Z\",\"updated_at\":\"2026-12-08T00:30:38.421Z\",\"version\":\"1796364000000_0000_fffffffffffffffe\",\"attendees\":null,\"color\":null,\"content_version\":\"1796364000000_0000_fffffffffffffffe\",\"occurrence_state\":null,\"person_name\":null,\"recurrence_generation\":null,\"recurrence_instance_date\":null,\"recurrence_topology_version\":\"1796364000000_0000_fffffffffffffffe\",\"series_cutover_id\":null,\"series_id\":null,\"timezone\":null,\"url\":null}",
+          "device_id": "lorvex-cloud-server"
+        }
+      ]
+    },
+    {
+      "name": "unicode-1",
+      "arguments": {
+        "title": "العربية 中文",
+        "notes": "\t\n ",
+        "location": "​",
+        "start_date": "2026-12-04",
+        "all_day": true,
+        "request_id": "visible-event-1"
+      },
+      "lookup_id": "a88af344-184e-480a-b1a1-fc5ad7d94f2b",
+      "created": {
+        "id": "a88af344-184e-480a-b1a1-fc5ad7d94f2b",
+        "title": "العربية 中文",
+        "start_date": "2026-12-04",
+        "end_date": "2026-12-04",
+        "start_time": null,
+        "end_time": null,
+        "all_day": true,
+        "location": "​",
+        "description": "\t\n ",
+        "event_type": "event",
+        "recurrence": null,
+        "created_at": "2026-12-08T00:30:38.000Z",
+        "updated_at": "2026-12-08T00:30:38.441Z",
+        "version": "1796364000000_0001_fffffffffffffffe",
+        "attendees": null,
+        "color": null,
+        "content_version": "1796364000000_0001_fffffffffffffffe",
+        "occurrence_state": null,
+        "person_name": null,
+        "recurrence_generation": null,
+        "recurrence_instance_date": null,
+        "recurrence_topology_version": "1796364000000_0001_fffffffffffffffe",
+        "series_cutover_id": null,
+        "series_id": null,
+        "timezone": null,
+        "url": null
+      },
+      "envelopes": [
+        {
+          "entity_type": "calendar_event",
+          "entity_id": "a88af344-184e-480a-b1a1-fc5ad7d94f2b",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"id\":\"a88af344-184e-480a-b1a1-fc5ad7d94f2b\",\"title\":\"العربية 中文\",\"start_date\":\"2026-12-04\",\"end_date\":\"2026-12-04\",\"start_time\":null,\"end_time\":null,\"all_day\":true,\"location\":\"​\",\"description\":\"\\t\\n \",\"event_type\":\"event\",\"recurrence\":null,\"created_at\":\"2026-12-08T00:30:38.000Z\",\"updated_at\":\"2026-12-08T00:30:38.441Z\",\"version\":\"1796364000000_0001_fffffffffffffffe\",\"attendees\":null,\"color\":null,\"content_version\":\"1796364000000_0001_fffffffffffffffe\",\"occurrence_state\":null,\"person_name\":null,\"recurrence_generation\":null,\"recurrence_instance_date\":null,\"recurrence_topology_version\":\"1796364000000_0001_fffffffffffffffe\",\"series_cutover_id\":null,\"series_id\":null,\"timezone\":null,\"url\":null}",
+          "device_id": "lorvex-cloud-server"
+        }
+      ]
+    },
+    {
+      "name": "unicode-2",
+      "arguments": {
+        "title": "👩‍💻 תזכורת",
+        "notes": "",
+        "location": "",
+        "start_date": "2026-12-04",
+        "all_day": true,
+        "request_id": "visible-event-2"
+      },
+      "lookup_id": "fb9b5dff-05b5-4419-8b3d-d6d5d8a71c0a",
+      "created": {
+        "id": "fb9b5dff-05b5-4419-8b3d-d6d5d8a71c0a",
+        "title": "👩‍💻 תזכורת",
+        "start_date": "2026-12-04",
+        "end_date": "2026-12-04",
+        "start_time": null,
+        "end_time": null,
+        "all_day": true,
+        "location": "",
+        "description": "",
+        "event_type": "event",
+        "recurrence": null,
+        "created_at": "2026-12-08T00:30:38.000Z",
+        "updated_at": "2026-12-08T00:30:38.449Z",
+        "version": "1796364000000_0002_fffffffffffffffe",
+        "attendees": null,
+        "color": null,
+        "content_version": "1796364000000_0002_fffffffffffffffe",
+        "occurrence_state": null,
+        "person_name": null,
+        "recurrence_generation": null,
+        "recurrence_instance_date": null,
+        "recurrence_topology_version": "1796364000000_0002_fffffffffffffffe",
+        "series_cutover_id": null,
+        "series_id": null,
+        "timezone": null,
+        "url": null
+      },
+      "envelopes": [
+        {
+          "entity_type": "calendar_event",
+          "entity_id": "fb9b5dff-05b5-4419-8b3d-d6d5d8a71c0a",
+          "operation": "upsert",
+          "version": "1796364000000_0002_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"id\":\"fb9b5dff-05b5-4419-8b3d-d6d5d8a71c0a\",\"title\":\"👩‍💻 תזכורת\",\"start_date\":\"2026-12-04\",\"end_date\":\"2026-12-04\",\"start_time\":null,\"end_time\":null,\"all_day\":true,\"location\":\"\",\"description\":\"\",\"event_type\":\"event\",\"recurrence\":null,\"created_at\":\"2026-12-08T00:30:38.000Z\",\"updated_at\":\"2026-12-08T00:30:38.449Z\",\"version\":\"1796364000000_0002_fffffffffffffffe\",\"attendees\":null,\"color\":null,\"content_version\":\"1796364000000_0002_fffffffffffffffe\",\"occurrence_state\":null,\"person_name\":null,\"recurrence_generation\":null,\"recurrence_instance_date\":null,\"recurrence_topology_version\":\"1796364000000_0002_fffffffffffffffe\",\"series_cutover_id\":null,\"series_id\":null,\"timezone\":null,\"url\":null}",
+          "device_id": "lorvex-cloud-server"
+        }
+      ]
+    },
+    {
+      "name": "unicode-3",
+      "arguments": {
+        "title": "Café",
+        "notes": "\t\n ",
+        "location": "​",
+        "start_date": "2026-12-04",
+        "all_day": true,
+        "request_id": "visible-event-3"
+      },
+      "lookup_id": "017a3e87-9c8f-4af5-aecf-be178f92c96b",
+      "created": {
+        "id": "017a3e87-9c8f-4af5-aecf-be178f92c96b",
+        "title": "Café",
+        "start_date": "2026-12-04",
+        "end_date": "2026-12-04",
+        "start_time": null,
+        "end_time": null,
+        "all_day": true,
+        "location": "​",
+        "description": "\t\n ",
+        "event_type": "event",
+        "recurrence": null,
+        "created_at": "2026-12-08T00:30:38.000Z",
+        "updated_at": "2026-12-08T00:30:38.455Z",
+        "version": "1796364000000_0003_fffffffffffffffe",
+        "attendees": null,
+        "color": null,
+        "content_version": "1796364000000_0003_fffffffffffffffe",
+        "occurrence_state": null,
+        "person_name": null,
+        "recurrence_generation": null,
+        "recurrence_instance_date": null,
+        "recurrence_topology_version": "1796364000000_0003_fffffffffffffffe",
+        "series_cutover_id": null,
+        "series_id": null,
+        "timezone": null,
+        "url": null
+      },
+      "envelopes": [
+        {
+          "entity_type": "calendar_event",
+          "entity_id": "017a3e87-9c8f-4af5-aecf-be178f92c96b",
+          "operation": "upsert",
+          "version": "1796364000000_0003_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"id\":\"017a3e87-9c8f-4af5-aecf-be178f92c96b\",\"title\":\"Café\",\"start_date\":\"2026-12-04\",\"end_date\":\"2026-12-04\",\"start_time\":null,\"end_time\":null,\"all_day\":true,\"location\":\"​\",\"description\":\"\\t\\n \",\"event_type\":\"event\",\"recurrence\":null,\"created_at\":\"2026-12-08T00:30:38.000Z\",\"updated_at\":\"2026-12-08T00:30:38.455Z\",\"version\":\"1796364000000_0003_fffffffffffffffe\",\"attendees\":null,\"color\":null,\"content_version\":\"1796364000000_0003_fffffffffffffffe\",\"occurrence_state\":null,\"person_name\":null,\"recurrence_generation\":null,\"recurrence_instance_date\":null,\"recurrence_topology_version\":\"1796364000000_0003_fffffffffffffffe\",\"series_cutover_id\":null,\"series_id\":null,\"timezone\":null,\"url\":null}",
+          "device_id": "lorvex-cloud-server"
+        }
+      ]
+    },
+    {
+      "name": "unicode-4",
+      "arguments": {
+        "title": "‏עברית‏",
+        "notes": "",
+        "location": "",
+        "start_date": "2026-12-04",
+        "all_day": true,
+        "request_id": "visible-event-4"
+      },
+      "lookup_id": "54a8afd4-7718-464a-9455-d0d322ad3354",
+      "created": {
+        "id": "54a8afd4-7718-464a-9455-d0d322ad3354",
+        "title": "‏עברית‏",
+        "start_date": "2026-12-04",
+        "end_date": "2026-12-04",
+        "start_time": null,
+        "end_time": null,
+        "all_day": true,
+        "location": "",
+        "description": "",
+        "event_type": "event",
+        "recurrence": null,
+        "created_at": "2026-12-08T00:30:38.000Z",
+        "updated_at": "2026-12-08T00:30:38.462Z",
+        "version": "1796364000000_0004_fffffffffffffffe",
+        "attendees": null,
+        "color": null,
+        "content_version": "1796364000000_0004_fffffffffffffffe",
+        "occurrence_state": null,
+        "person_name": null,
+        "recurrence_generation": null,
+        "recurrence_instance_date": null,
+        "recurrence_topology_version": "1796364000000_0004_fffffffffffffffe",
+        "series_cutover_id": null,
+        "series_id": null,
+        "timezone": null,
+        "url": null
+      },
+      "envelopes": [
+        {
+          "entity_type": "calendar_event",
+          "entity_id": "54a8afd4-7718-464a-9455-d0d322ad3354",
+          "operation": "upsert",
+          "version": "1796364000000_0004_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"id\":\"54a8afd4-7718-464a-9455-d0d322ad3354\",\"title\":\"‏עברית‏\",\"start_date\":\"2026-12-04\",\"end_date\":\"2026-12-04\",\"start_time\":null,\"end_time\":null,\"all_day\":true,\"location\":\"\",\"description\":\"\",\"event_type\":\"event\",\"recurrence\":null,\"created_at\":\"2026-12-08T00:30:38.000Z\",\"updated_at\":\"2026-12-08T00:30:38.462Z\",\"version\":\"1796364000000_0004_fffffffffffffffe\",\"attendees\":null,\"color\":null,\"content_version\":\"1796364000000_0004_fffffffffffffffe\",\"occurrence_state\":null,\"person_name\":null,\"recurrence_generation\":null,\"recurrence_instance_date\":null,\"recurrence_topology_version\":\"1796364000000_0004_fffffffffffffffe\",\"series_cutover_id\":null,\"series_id\":null,\"timezone\":null,\"url\":null}",
+          "device_id": "lorvex-cloud-server"
+        }
+      ]
+    },
+    {
+      "name": "unicode-5",
+      "arguments": {
+        "title": "  Visible text  ",
+        "notes": "\t\n ",
+        "location": "​",
+        "start_date": "2026-12-04",
+        "all_day": true,
+        "request_id": "visible-event-5"
+      },
+      "lookup_id": "54742714-2f0e-4bf8-ac7d-59a2c7f03db9",
+      "created": {
+        "id": "54742714-2f0e-4bf8-ac7d-59a2c7f03db9",
+        "title": "  Visible text  ",
+        "start_date": "2026-12-04",
+        "end_date": "2026-12-04",
+        "start_time": null,
+        "end_time": null,
+        "all_day": true,
+        "location": "​",
+        "description": "\t\n ",
+        "event_type": "event",
+        "recurrence": null,
+        "created_at": "2026-12-08T00:30:38.000Z",
+        "updated_at": "2026-12-08T00:30:38.468Z",
+        "version": "1796364000000_0005_fffffffffffffffe",
+        "attendees": null,
+        "color": null,
+        "content_version": "1796364000000_0005_fffffffffffffffe",
+        "occurrence_state": null,
+        "person_name": null,
+        "recurrence_generation": null,
+        "recurrence_instance_date": null,
+        "recurrence_topology_version": "1796364000000_0005_fffffffffffffffe",
+        "series_cutover_id": null,
+        "series_id": null,
+        "timezone": null,
+        "url": null
+      },
+      "envelopes": [
+        {
+          "entity_type": "calendar_event",
+          "entity_id": "54742714-2f0e-4bf8-ac7d-59a2c7f03db9",
+          "operation": "upsert",
+          "version": "1796364000000_0005_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"id\":\"54742714-2f0e-4bf8-ac7d-59a2c7f03db9\",\"title\":\"  Visible text  \",\"start_date\":\"2026-12-04\",\"end_date\":\"2026-12-04\",\"start_time\":null,\"end_time\":null,\"all_day\":true,\"location\":\"​\",\"description\":\"\\t\\n \",\"event_type\":\"event\",\"recurrence\":null,\"created_at\":\"2026-12-08T00:30:38.000Z\",\"updated_at\":\"2026-12-08T00:30:38.468Z\",\"version\":\"1796364000000_0005_fffffffffffffffe\",\"attendees\":null,\"color\":null,\"content_version\":\"1796364000000_0005_fffffffffffffffe\",\"occurrence_state\":null,\"person_name\":null,\"recurrence_generation\":null,\"recurrence_instance_date\":null,\"recurrence_topology_version\":\"1796364000000_0005_fffffffffffffffe\",\"series_cutover_id\":null,\"series_id\":null,\"timezone\":null,\"url\":null}",
+          "device_id": "lorvex-cloud-server"
+        }
+      ]
+    },
+    {
+      "name": "unicode-6",
+      "arguments": {
+        "title": "line one\nline two",
+        "notes": "",
+        "location": "",
+        "start_date": "2026-12-04",
+        "all_day": true,
+        "request_id": "visible-event-6"
+      },
+      "lookup_id": "5c353bec-9d5f-4df0-a49f-b45214c46f9d",
+      "created": {
+        "id": "5c353bec-9d5f-4df0-a49f-b45214c46f9d",
+        "title": "line one\nline two",
+        "start_date": "2026-12-04",
+        "end_date": "2026-12-04",
+        "start_time": null,
+        "end_time": null,
+        "all_day": true,
+        "location": "",
+        "description": "",
+        "event_type": "event",
+        "recurrence": null,
+        "created_at": "2026-12-08T00:30:38.000Z",
+        "updated_at": "2026-12-08T00:30:38.475Z",
+        "version": "1796364000000_0006_fffffffffffffffe",
+        "attendees": null,
+        "color": null,
+        "content_version": "1796364000000_0006_fffffffffffffffe",
+        "occurrence_state": null,
+        "person_name": null,
+        "recurrence_generation": null,
+        "recurrence_instance_date": null,
+        "recurrence_topology_version": "1796364000000_0006_fffffffffffffffe",
+        "series_cutover_id": null,
+        "series_id": null,
+        "timezone": null,
+        "url": null
+      },
+      "envelopes": [
+        {
+          "entity_type": "calendar_event",
+          "entity_id": "5c353bec-9d5f-4df0-a49f-b45214c46f9d",
+          "operation": "upsert",
+          "version": "1796364000000_0006_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"id\":\"5c353bec-9d5f-4df0-a49f-b45214c46f9d\",\"title\":\"line one\\nline two\",\"start_date\":\"2026-12-04\",\"end_date\":\"2026-12-04\",\"start_time\":null,\"end_time\":null,\"all_day\":true,\"location\":\"\",\"description\":\"\",\"event_type\":\"event\",\"recurrence\":null,\"created_at\":\"2026-12-08T00:30:38.000Z\",\"updated_at\":\"2026-12-08T00:30:38.475Z\",\"version\":\"1796364000000_0006_fffffffffffffffe\",\"attendees\":null,\"color\":null,\"content_version\":\"1796364000000_0006_fffffffffffffffe\",\"occurrence_state\":null,\"person_name\":null,\"recurrence_generation\":null,\"recurrence_instance_date\":null,\"recurrence_topology_version\":\"1796364000000_0006_fffffffffffffffe\",\"series_cutover_id\":null,\"series_id\":null,\"timezone\":null,\"url\":null}",
+          "device_id": "lorvex-cloud-server"
+        }
+      ]
+    },
+    {
+      "name": "all-day-0",
+      "arguments": {
+        "title": "יום מלא עברית العربية",
+        "start_date": "2026-12-04",
+        "all_day": true,
+        "request_id": "all-day-0"
+      },
+      "lookup_id": "936532b7-b0eb-440e-9d05-8f966bda331d",
+      "created": {
+        "id": "936532b7-b0eb-440e-9d05-8f966bda331d",
+        "title": "יום מלא עברית العربية",
+        "start_date": "2026-12-04",
+        "end_date": "2026-12-04",
+        "start_time": null,
+        "end_time": null,
+        "all_day": true,
+        "location": null,
+        "description": null,
+        "event_type": "event",
+        "recurrence": null,
+        "created_at": "2026-12-08T00:30:38.000Z",
+        "updated_at": "2026-12-08T00:30:38.481Z",
+        "version": "1796364000000_0007_fffffffffffffffe",
+        "attendees": null,
+        "color": null,
+        "content_version": "1796364000000_0007_fffffffffffffffe",
+        "occurrence_state": null,
+        "person_name": null,
+        "recurrence_generation": null,
+        "recurrence_instance_date": null,
+        "recurrence_topology_version": "1796364000000_0007_fffffffffffffffe",
+        "series_cutover_id": null,
+        "series_id": null,
+        "timezone": null,
+        "url": null
+      },
+      "envelopes": [
+        {
+          "entity_type": "calendar_event",
+          "entity_id": "936532b7-b0eb-440e-9d05-8f966bda331d",
+          "operation": "upsert",
+          "version": "1796364000000_0007_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"id\":\"936532b7-b0eb-440e-9d05-8f966bda331d\",\"title\":\"יום מלא עברית العربية\",\"start_date\":\"2026-12-04\",\"end_date\":\"2026-12-04\",\"start_time\":null,\"end_time\":null,\"all_day\":true,\"location\":null,\"description\":null,\"event_type\":\"event\",\"recurrence\":null,\"created_at\":\"2026-12-08T00:30:38.000Z\",\"updated_at\":\"2026-12-08T00:30:38.481Z\",\"version\":\"1796364000000_0007_fffffffffffffffe\",\"attendees\":null,\"color\":null,\"content_version\":\"1796364000000_0007_fffffffffffffffe\",\"occurrence_state\":null,\"person_name\":null,\"recurrence_generation\":null,\"recurrence_instance_date\":null,\"recurrence_topology_version\":\"1796364000000_0007_fffffffffffffffe\",\"series_cutover_id\":null,\"series_id\":null,\"timezone\":null,\"url\":null}",
+          "device_id": "lorvex-cloud-server"
+        }
+      ]
+    },
+    {
+      "name": "all-day-1",
+      "arguments": {
+        "title": "יום מלא עברית العربية",
+        "start_date": "2026-12-04",
+        "all_day": true,
+        "start_time": "10:00",
+        "request_id": "all-day-1"
+      },
+      "lookup_id": "9688ff07-9e09-4360-a8f2-763db11efa05",
+      "created": {
+        "id": "9688ff07-9e09-4360-a8f2-763db11efa05",
+        "title": "יום מלא עברית العربية",
+        "start_date": "2026-12-04",
+        "end_date": "2026-12-04",
+        "start_time": null,
+        "end_time": null,
+        "all_day": true,
+        "location": null,
+        "description": null,
+        "event_type": "event",
+        "recurrence": null,
+        "created_at": "2026-12-08T00:30:38.000Z",
+        "updated_at": "2026-12-08T00:30:38.486Z",
+        "version": "1796364000000_0008_fffffffffffffffe",
+        "attendees": null,
+        "color": null,
+        "content_version": "1796364000000_0008_fffffffffffffffe",
+        "occurrence_state": null,
+        "person_name": null,
+        "recurrence_generation": null,
+        "recurrence_instance_date": null,
+        "recurrence_topology_version": "1796364000000_0008_fffffffffffffffe",
+        "series_cutover_id": null,
+        "series_id": null,
+        "timezone": null,
+        "url": null
+      },
+      "envelopes": [
+        {
+          "entity_type": "calendar_event",
+          "entity_id": "9688ff07-9e09-4360-a8f2-763db11efa05",
+          "operation": "upsert",
+          "version": "1796364000000_0008_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"id\":\"9688ff07-9e09-4360-a8f2-763db11efa05\",\"title\":\"יום מלא עברית العربية\",\"start_date\":\"2026-12-04\",\"end_date\":\"2026-12-04\",\"start_time\":null,\"end_time\":null,\"all_day\":true,\"location\":null,\"description\":null,\"event_type\":\"event\",\"recurrence\":null,\"created_at\":\"2026-12-08T00:30:38.000Z\",\"updated_at\":\"2026-12-08T00:30:38.486Z\",\"version\":\"1796364000000_0008_fffffffffffffffe\",\"attendees\":null,\"color\":null,\"content_version\":\"1796364000000_0008_fffffffffffffffe\",\"occurrence_state\":null,\"person_name\":null,\"recurrence_generation\":null,\"recurrence_instance_date\":null,\"recurrence_topology_version\":\"1796364000000_0008_fffffffffffffffe\",\"series_cutover_id\":null,\"series_id\":null,\"timezone\":null,\"url\":null}",
+          "device_id": "lorvex-cloud-server"
+        }
+      ]
+    },
+    {
+      "name": "all-day-2",
+      "arguments": {
+        "title": "יום מלא עברית العربية",
+        "start_date": "2026-12-04",
+        "all_day": true,
+        "end_time": "11:00",
+        "request_id": "all-day-2"
+      },
+      "lookup_id": "f4308239-0131-4391-b6b3-8304102616df",
+      "created": {
+        "id": "f4308239-0131-4391-b6b3-8304102616df",
+        "title": "יום מלא עברית العربية",
+        "start_date": "2026-12-04",
+        "end_date": "2026-12-04",
+        "start_time": null,
+        "end_time": null,
+        "all_day": true,
+        "location": null,
+        "description": null,
+        "event_type": "event",
+        "recurrence": null,
+        "created_at": "2026-12-08T00:30:38.000Z",
+        "updated_at": "2026-12-08T00:30:38.490Z",
+        "version": "1796364000000_0009_fffffffffffffffe",
+        "attendees": null,
+        "color": null,
+        "content_version": "1796364000000_0009_fffffffffffffffe",
+        "occurrence_state": null,
+        "person_name": null,
+        "recurrence_generation": null,
+        "recurrence_instance_date": null,
+        "recurrence_topology_version": "1796364000000_0009_fffffffffffffffe",
+        "series_cutover_id": null,
+        "series_id": null,
+        "timezone": null,
+        "url": null
+      },
+      "envelopes": [
+        {
+          "entity_type": "calendar_event",
+          "entity_id": "f4308239-0131-4391-b6b3-8304102616df",
+          "operation": "upsert",
+          "version": "1796364000000_0009_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"id\":\"f4308239-0131-4391-b6b3-8304102616df\",\"title\":\"יום מלא עברית العربية\",\"start_date\":\"2026-12-04\",\"end_date\":\"2026-12-04\",\"start_time\":null,\"end_time\":null,\"all_day\":true,\"location\":null,\"description\":null,\"event_type\":\"event\",\"recurrence\":null,\"created_at\":\"2026-12-08T00:30:38.000Z\",\"updated_at\":\"2026-12-08T00:30:38.490Z\",\"version\":\"1796364000000_0009_fffffffffffffffe\",\"attendees\":null,\"color\":null,\"content_version\":\"1796364000000_0009_fffffffffffffffe\",\"occurrence_state\":null,\"person_name\":null,\"recurrence_generation\":null,\"recurrence_instance_date\":null,\"recurrence_topology_version\":\"1796364000000_0009_fffffffffffffffe\",\"series_cutover_id\":null,\"series_id\":null,\"timezone\":null,\"url\":null}",
+          "device_id": "lorvex-cloud-server"
+        }
+      ]
+    },
+    {
+      "name": "all-day-3",
+      "arguments": {
+        "title": "יום מלא עברית العربية",
+        "start_date": "2026-12-04",
+        "all_day": true,
+        "start_time": "10:00",
+        "end_time": "09:00",
+        "request_id": "all-day-3"
+      },
+      "lookup_id": "99e6e129-af35-4c41-ab9a-a8fbc1c85f41",
+      "created": {
+        "id": "99e6e129-af35-4c41-ab9a-a8fbc1c85f41",
+        "title": "יום מלא עברית العربية",
+        "start_date": "2026-12-04",
+        "end_date": "2026-12-04",
+        "start_time": null,
+        "end_time": null,
+        "all_day": true,
+        "location": null,
+        "description": null,
+        "event_type": "event",
+        "recurrence": null,
+        "created_at": "2026-12-08T00:30:38.000Z",
+        "updated_at": "2026-12-08T00:30:38.494Z",
+        "version": "1796364000000_0010_fffffffffffffffe",
+        "attendees": null,
+        "color": null,
+        "content_version": "1796364000000_0010_fffffffffffffffe",
+        "occurrence_state": null,
+        "person_name": null,
+        "recurrence_generation": null,
+        "recurrence_instance_date": null,
+        "recurrence_topology_version": "1796364000000_0010_fffffffffffffffe",
+        "series_cutover_id": null,
+        "series_id": null,
+        "timezone": null,
+        "url": null
+      },
+      "envelopes": [
+        {
+          "entity_type": "calendar_event",
+          "entity_id": "99e6e129-af35-4c41-ab9a-a8fbc1c85f41",
+          "operation": "upsert",
+          "version": "1796364000000_0010_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"id\":\"99e6e129-af35-4c41-ab9a-a8fbc1c85f41\",\"title\":\"יום מלא עברית العربية\",\"start_date\":\"2026-12-04\",\"end_date\":\"2026-12-04\",\"start_time\":null,\"end_time\":null,\"all_day\":true,\"location\":null,\"description\":null,\"event_type\":\"event\",\"recurrence\":null,\"created_at\":\"2026-12-08T00:30:38.000Z\",\"updated_at\":\"2026-12-08T00:30:38.494Z\",\"version\":\"1796364000000_0010_fffffffffffffffe\",\"attendees\":null,\"color\":null,\"content_version\":\"1796364000000_0010_fffffffffffffffe\",\"occurrence_state\":null,\"person_name\":null,\"recurrence_generation\":null,\"recurrence_instance_date\":null,\"recurrence_topology_version\":\"1796364000000_0010_fffffffffffffffe\",\"series_cutover_id\":null,\"series_id\":null,\"timezone\":null,\"url\":null}",
+          "device_id": "lorvex-cloud-server"
+        }
+      ]
+    },
+    {
+      "name": "timing-0",
+      "arguments": {
+        "title": "תזכורת 👩‍💻 العربية",
+        "notes": "שורות\n保留原文",
+        "location": "ירושלים",
+        "start_date": "2026-12-04",
+        "all_day": true,
+        "request_id": "valid-calendar-0"
+      },
+      "lookup_id": "99d8b136-b2b2-4bed-aa7d-c61345062365",
+      "created": {
+        "id": "99d8b136-b2b2-4bed-aa7d-c61345062365",
+        "title": "תזכורת 👩‍💻 العربية",
+        "start_date": "2026-12-04",
+        "end_date": "2026-12-04",
+        "start_time": null,
+        "end_time": null,
+        "all_day": true,
+        "location": "ירושלים",
+        "description": "שורות\n保留原文",
+        "event_type": "event",
+        "recurrence": null,
+        "created_at": "2026-12-08T00:30:38.000Z",
+        "updated_at": "2026-12-08T00:30:38.498Z",
+        "version": "1796364000000_0011_fffffffffffffffe",
+        "attendees": null,
+        "color": null,
+        "content_version": "1796364000000_0011_fffffffffffffffe",
+        "occurrence_state": null,
+        "person_name": null,
+        "recurrence_generation": null,
+        "recurrence_instance_date": null,
+        "recurrence_topology_version": "1796364000000_0011_fffffffffffffffe",
+        "series_cutover_id": null,
+        "series_id": null,
+        "timezone": null,
+        "url": null
+      },
+      "envelopes": [
+        {
+          "entity_type": "calendar_event",
+          "entity_id": "99d8b136-b2b2-4bed-aa7d-c61345062365",
+          "operation": "upsert",
+          "version": "1796364000000_0011_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"id\":\"99d8b136-b2b2-4bed-aa7d-c61345062365\",\"title\":\"תזכורת 👩‍💻 العربية\",\"start_date\":\"2026-12-04\",\"end_date\":\"2026-12-04\",\"start_time\":null,\"end_time\":null,\"all_day\":true,\"location\":\"ירושלים\",\"description\":\"שורות\\n保留原文\",\"event_type\":\"event\",\"recurrence\":null,\"created_at\":\"2026-12-08T00:30:38.000Z\",\"updated_at\":\"2026-12-08T00:30:38.498Z\",\"version\":\"1796364000000_0011_fffffffffffffffe\",\"attendees\":null,\"color\":null,\"content_version\":\"1796364000000_0011_fffffffffffffffe\",\"occurrence_state\":null,\"person_name\":null,\"recurrence_generation\":null,\"recurrence_instance_date\":null,\"recurrence_topology_version\":\"1796364000000_0011_fffffffffffffffe\",\"series_cutover_id\":null,\"series_id\":null,\"timezone\":null,\"url\":null}",
+          "device_id": "lorvex-cloud-server"
+        }
+      ]
+    },
+    {
+      "name": "timing-1",
+      "arguments": {
+        "title": "תזכורת 👩‍💻 العربية",
+        "notes": "שורות\n保留原文",
+        "location": "ירושלים",
+        "start_date": "2026-12-04",
+        "all_day": true,
+        "end_date": "2026-12-06",
+        "request_id": "valid-calendar-1"
+      },
+      "lookup_id": "f496868b-d467-4f66-a7fc-48d1b95f6461",
+      "created": {
+        "id": "f496868b-d467-4f66-a7fc-48d1b95f6461",
+        "title": "תזכורת 👩‍💻 العربية",
+        "start_date": "2026-12-04",
+        "end_date": "2026-12-06",
+        "start_time": null,
+        "end_time": null,
+        "all_day": true,
+        "location": "ירושלים",
+        "description": "שורות\n保留原文",
+        "event_type": "event",
+        "recurrence": null,
+        "created_at": "2026-12-08T00:30:38.000Z",
+        "updated_at": "2026-12-08T00:30:38.501Z",
+        "version": "1796364000000_0012_fffffffffffffffe",
+        "attendees": null,
+        "color": null,
+        "content_version": "1796364000000_0012_fffffffffffffffe",
+        "occurrence_state": null,
+        "person_name": null,
+        "recurrence_generation": null,
+        "recurrence_instance_date": null,
+        "recurrence_topology_version": "1796364000000_0012_fffffffffffffffe",
+        "series_cutover_id": null,
+        "series_id": null,
+        "timezone": null,
+        "url": null
+      },
+      "envelopes": [
+        {
+          "entity_type": "calendar_event",
+          "entity_id": "f496868b-d467-4f66-a7fc-48d1b95f6461",
+          "operation": "upsert",
+          "version": "1796364000000_0012_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"id\":\"f496868b-d467-4f66-a7fc-48d1b95f6461\",\"title\":\"תזכורת 👩‍💻 العربية\",\"start_date\":\"2026-12-04\",\"end_date\":\"2026-12-06\",\"start_time\":null,\"end_time\":null,\"all_day\":true,\"location\":\"ירושלים\",\"description\":\"שורות\\n保留原文\",\"event_type\":\"event\",\"recurrence\":null,\"created_at\":\"2026-12-08T00:30:38.000Z\",\"updated_at\":\"2026-12-08T00:30:38.501Z\",\"version\":\"1796364000000_0012_fffffffffffffffe\",\"attendees\":null,\"color\":null,\"content_version\":\"1796364000000_0012_fffffffffffffffe\",\"occurrence_state\":null,\"person_name\":null,\"recurrence_generation\":null,\"recurrence_instance_date\":null,\"recurrence_topology_version\":\"1796364000000_0012_fffffffffffffffe\",\"series_cutover_id\":null,\"series_id\":null,\"timezone\":null,\"url\":null}",
+          "device_id": "lorvex-cloud-server"
+        }
+      ]
+    },
+    {
+      "name": "timing-2",
+      "arguments": {
+        "title": "תזכורת 👩‍💻 العربية",
+        "notes": "שורות\n保留原文",
+        "location": "ירושלים",
+        "start_date": "2026-12-04",
+        "start_time": "00:00",
+        "request_id": "valid-calendar-2"
+      },
+      "lookup_id": "85a39774-c00b-4994-8ccc-5ba532a1daea",
+      "created": {
+        "id": "85a39774-c00b-4994-8ccc-5ba532a1daea",
+        "title": "תזכורת 👩‍💻 العربية",
+        "start_date": "2026-12-04",
+        "end_date": "2026-12-04",
+        "start_time": "00:00",
+        "end_time": null,
+        "all_day": false,
+        "location": "ירושלים",
+        "description": "שורות\n保留原文",
+        "event_type": "event",
+        "recurrence": null,
+        "created_at": "2026-12-08T00:30:38.000Z",
+        "updated_at": "2026-12-08T00:30:38.504Z",
+        "version": "1796364000000_0013_fffffffffffffffe",
+        "attendees": null,
+        "color": null,
+        "content_version": "1796364000000_0013_fffffffffffffffe",
+        "occurrence_state": null,
+        "person_name": null,
+        "recurrence_generation": null,
+        "recurrence_instance_date": null,
+        "recurrence_topology_version": "1796364000000_0013_fffffffffffffffe",
+        "series_cutover_id": null,
+        "series_id": null,
+        "timezone": null,
+        "url": null
+      },
+      "envelopes": [
+        {
+          "entity_type": "calendar_event",
+          "entity_id": "85a39774-c00b-4994-8ccc-5ba532a1daea",
+          "operation": "upsert",
+          "version": "1796364000000_0013_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"id\":\"85a39774-c00b-4994-8ccc-5ba532a1daea\",\"title\":\"תזכורת 👩‍💻 العربية\",\"start_date\":\"2026-12-04\",\"end_date\":\"2026-12-04\",\"start_time\":\"00:00\",\"end_time\":null,\"all_day\":false,\"location\":\"ירושלים\",\"description\":\"שורות\\n保留原文\",\"event_type\":\"event\",\"recurrence\":null,\"created_at\":\"2026-12-08T00:30:38.000Z\",\"updated_at\":\"2026-12-08T00:30:38.504Z\",\"version\":\"1796364000000_0013_fffffffffffffffe\",\"attendees\":null,\"color\":null,\"content_version\":\"1796364000000_0013_fffffffffffffffe\",\"occurrence_state\":null,\"person_name\":null,\"recurrence_generation\":null,\"recurrence_instance_date\":null,\"recurrence_topology_version\":\"1796364000000_0013_fffffffffffffffe\",\"series_cutover_id\":null,\"series_id\":null,\"timezone\":null,\"url\":null}",
+          "device_id": "lorvex-cloud-server"
+        }
+      ]
+    },
+    {
+      "name": "timing-3",
+      "arguments": {
+        "title": "תזכורת 👩‍💻 العربية",
+        "notes": "שורות\n保留原文",
+        "location": "ירושלים",
+        "start_date": "2026-12-04",
+        "start_time": "23:59",
+        "request_id": "valid-calendar-3"
+      },
+      "lookup_id": "fcb1d76f-3cad-47f9-adc7-115fb3a86e76",
+      "created": {
+        "id": "fcb1d76f-3cad-47f9-adc7-115fb3a86e76",
+        "title": "תזכורת 👩‍💻 العربية",
+        "start_date": "2026-12-04",
+        "end_date": "2026-12-04",
+        "start_time": "23:59",
+        "end_time": null,
+        "all_day": false,
+        "location": "ירושלים",
+        "description": "שורות\n保留原文",
+        "event_type": "event",
+        "recurrence": null,
+        "created_at": "2026-12-08T00:30:38.000Z",
+        "updated_at": "2026-12-08T00:30:38.507Z",
+        "version": "1796364000000_0014_fffffffffffffffe",
+        "attendees": null,
+        "color": null,
+        "content_version": "1796364000000_0014_fffffffffffffffe",
+        "occurrence_state": null,
+        "person_name": null,
+        "recurrence_generation": null,
+        "recurrence_instance_date": null,
+        "recurrence_topology_version": "1796364000000_0014_fffffffffffffffe",
+        "series_cutover_id": null,
+        "series_id": null,
+        "timezone": null,
+        "url": null
+      },
+      "envelopes": [
+        {
+          "entity_type": "calendar_event",
+          "entity_id": "fcb1d76f-3cad-47f9-adc7-115fb3a86e76",
+          "operation": "upsert",
+          "version": "1796364000000_0014_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"id\":\"fcb1d76f-3cad-47f9-adc7-115fb3a86e76\",\"title\":\"תזכורת 👩‍💻 العربية\",\"start_date\":\"2026-12-04\",\"end_date\":\"2026-12-04\",\"start_time\":\"23:59\",\"end_time\":null,\"all_day\":false,\"location\":\"ירושלים\",\"description\":\"שורות\\n保留原文\",\"event_type\":\"event\",\"recurrence\":null,\"created_at\":\"2026-12-08T00:30:38.000Z\",\"updated_at\":\"2026-12-08T00:30:38.507Z\",\"version\":\"1796364000000_0014_fffffffffffffffe\",\"attendees\":null,\"color\":null,\"content_version\":\"1796364000000_0014_fffffffffffffffe\",\"occurrence_state\":null,\"person_name\":null,\"recurrence_generation\":null,\"recurrence_instance_date\":null,\"recurrence_topology_version\":\"1796364000000_0014_fffffffffffffffe\",\"series_cutover_id\":null,\"series_id\":null,\"timezone\":null,\"url\":null}",
+          "device_id": "lorvex-cloud-server"
+        }
+      ]
+    },
+    {
+      "name": "timing-4",
+      "arguments": {
+        "title": "תזכורת 👩‍💻 العربية",
+        "notes": "שורות\n保留原文",
+        "location": "ירושלים",
+        "start_date": "2026-12-04",
+        "start_time": "10:00",
+        "end_time": "10:00",
+        "request_id": "valid-calendar-4"
+      },
+      "lookup_id": "994d7f9b-9266-48b8-b9ba-bcc825dc3d27",
+      "created": {
+        "id": "994d7f9b-9266-48b8-b9ba-bcc825dc3d27",
+        "title": "תזכורת 👩‍💻 العربية",
+        "start_date": "2026-12-04",
+        "end_date": "2026-12-04",
+        "start_time": "10:00",
+        "end_time": "10:00",
+        "all_day": false,
+        "location": "ירושלים",
+        "description": "שורות\n保留原文",
+        "event_type": "event",
+        "recurrence": null,
+        "created_at": "2026-12-08T00:30:38.000Z",
+        "updated_at": "2026-12-08T00:30:38.510Z",
+        "version": "1796364000000_0015_fffffffffffffffe",
+        "attendees": null,
+        "color": null,
+        "content_version": "1796364000000_0015_fffffffffffffffe",
+        "occurrence_state": null,
+        "person_name": null,
+        "recurrence_generation": null,
+        "recurrence_instance_date": null,
+        "recurrence_topology_version": "1796364000000_0015_fffffffffffffffe",
+        "series_cutover_id": null,
+        "series_id": null,
+        "timezone": null,
+        "url": null
+      },
+      "envelopes": [
+        {
+          "entity_type": "calendar_event",
+          "entity_id": "994d7f9b-9266-48b8-b9ba-bcc825dc3d27",
+          "operation": "upsert",
+          "version": "1796364000000_0015_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"id\":\"994d7f9b-9266-48b8-b9ba-bcc825dc3d27\",\"title\":\"תזכורת 👩‍💻 العربية\",\"start_date\":\"2026-12-04\",\"end_date\":\"2026-12-04\",\"start_time\":\"10:00\",\"end_time\":\"10:00\",\"all_day\":false,\"location\":\"ירושלים\",\"description\":\"שורות\\n保留原文\",\"event_type\":\"event\",\"recurrence\":null,\"created_at\":\"2026-12-08T00:30:38.000Z\",\"updated_at\":\"2026-12-08T00:30:38.510Z\",\"version\":\"1796364000000_0015_fffffffffffffffe\",\"attendees\":null,\"color\":null,\"content_version\":\"1796364000000_0015_fffffffffffffffe\",\"occurrence_state\":null,\"person_name\":null,\"recurrence_generation\":null,\"recurrence_instance_date\":null,\"recurrence_topology_version\":\"1796364000000_0015_fffffffffffffffe\",\"series_cutover_id\":null,\"series_id\":null,\"timezone\":null,\"url\":null}",
+          "device_id": "lorvex-cloud-server"
+        }
+      ]
+    },
+    {
+      "name": "timing-5",
+      "arguments": {
+        "title": "תזכורת 👩‍💻 العربية",
+        "notes": "שורות\n保留原文",
+        "location": "ירושלים",
+        "start_date": "2026-12-04",
+        "start_time": "10:00",
+        "end_time": "11:00",
+        "end_date": "2026-12-04",
+        "request_id": "valid-calendar-5"
+      },
+      "lookup_id": "f7de8250-f56d-41dc-92b1-a0db72254fc0",
+      "created": {
+        "id": "f7de8250-f56d-41dc-92b1-a0db72254fc0",
+        "title": "תזכורת 👩‍💻 العربية",
+        "start_date": "2026-12-04",
+        "end_date": "2026-12-04",
+        "start_time": "10:00",
+        "end_time": "11:00",
+        "all_day": false,
+        "location": "ירושלים",
+        "description": "שורות\n保留原文",
+        "event_type": "event",
+        "recurrence": null,
+        "created_at": "2026-12-08T00:30:38.000Z",
+        "updated_at": "2026-12-08T00:30:38.513Z",
+        "version": "1796364000000_0016_fffffffffffffffe",
+        "attendees": null,
+        "color": null,
+        "content_version": "1796364000000_0016_fffffffffffffffe",
+        "occurrence_state": null,
+        "person_name": null,
+        "recurrence_generation": null,
+        "recurrence_instance_date": null,
+        "recurrence_topology_version": "1796364000000_0016_fffffffffffffffe",
+        "series_cutover_id": null,
+        "series_id": null,
+        "timezone": null,
+        "url": null
+      },
+      "envelopes": [
+        {
+          "entity_type": "calendar_event",
+          "entity_id": "f7de8250-f56d-41dc-92b1-a0db72254fc0",
+          "operation": "upsert",
+          "version": "1796364000000_0016_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"id\":\"f7de8250-f56d-41dc-92b1-a0db72254fc0\",\"title\":\"תזכורת 👩‍💻 العربية\",\"start_date\":\"2026-12-04\",\"end_date\":\"2026-12-04\",\"start_time\":\"10:00\",\"end_time\":\"11:00\",\"all_day\":false,\"location\":\"ירושלים\",\"description\":\"שורות\\n保留原文\",\"event_type\":\"event\",\"recurrence\":null,\"created_at\":\"2026-12-08T00:30:38.000Z\",\"updated_at\":\"2026-12-08T00:30:38.513Z\",\"version\":\"1796364000000_0016_fffffffffffffffe\",\"attendees\":null,\"color\":null,\"content_version\":\"1796364000000_0016_fffffffffffffffe\",\"occurrence_state\":null,\"person_name\":null,\"recurrence_generation\":null,\"recurrence_instance_date\":null,\"recurrence_topology_version\":\"1796364000000_0016_fffffffffffffffe\",\"series_cutover_id\":null,\"series_id\":null,\"timezone\":null,\"url\":null}",
+          "device_id": "lorvex-cloud-server"
+        }
+      ]
+    },
+    {
+      "name": "timing-6",
+      "arguments": {
+        "title": "תזכורת 👩‍💻 العربية",
+        "notes": "שורות\n保留原文",
+        "location": "ירושלים",
+        "start_date": "2026-12-04",
+        "start_time": "23:30",
+        "end_date": "2026-12-05",
+        "end_time": "00:15",
+        "request_id": "valid-calendar-6"
+      },
+      "lookup_id": "4455d42f-1ce4-49b1-b599-6e524cc693f0",
+      "created": {
+        "id": "4455d42f-1ce4-49b1-b599-6e524cc693f0",
+        "title": "תזכורת 👩‍💻 العربية",
+        "start_date": "2026-12-04",
+        "end_date": "2026-12-05",
+        "start_time": "23:30",
+        "end_time": "00:15",
+        "all_day": false,
+        "location": "ירושלים",
+        "description": "שורות\n保留原文",
+        "event_type": "event",
+        "recurrence": null,
+        "created_at": "2026-12-08T00:30:38.000Z",
+        "updated_at": "2026-12-08T00:30:38.516Z",
+        "version": "1796364000000_0017_fffffffffffffffe",
+        "attendees": null,
+        "color": null,
+        "content_version": "1796364000000_0017_fffffffffffffffe",
+        "occurrence_state": null,
+        "person_name": null,
+        "recurrence_generation": null,
+        "recurrence_instance_date": null,
+        "recurrence_topology_version": "1796364000000_0017_fffffffffffffffe",
+        "series_cutover_id": null,
+        "series_id": null,
+        "timezone": null,
+        "url": null
+      },
+      "envelopes": [
+        {
+          "entity_type": "calendar_event",
+          "entity_id": "4455d42f-1ce4-49b1-b599-6e524cc693f0",
+          "operation": "upsert",
+          "version": "1796364000000_0017_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"id\":\"4455d42f-1ce4-49b1-b599-6e524cc693f0\",\"title\":\"תזכורת 👩‍💻 العربية\",\"start_date\":\"2026-12-04\",\"end_date\":\"2026-12-05\",\"start_time\":\"23:30\",\"end_time\":\"00:15\",\"all_day\":false,\"location\":\"ירושלים\",\"description\":\"שורות\\n保留原文\",\"event_type\":\"event\",\"recurrence\":null,\"created_at\":\"2026-12-08T00:30:38.000Z\",\"updated_at\":\"2026-12-08T00:30:38.516Z\",\"version\":\"1796364000000_0017_fffffffffffffffe\",\"attendees\":null,\"color\":null,\"content_version\":\"1796364000000_0017_fffffffffffffffe\",\"occurrence_state\":null,\"person_name\":null,\"recurrence_generation\":null,\"recurrence_instance_date\":null,\"recurrence_topology_version\":\"1796364000000_0017_fffffffffffffffe\",\"series_cutover_id\":null,\"series_id\":null,\"timezone\":null,\"url\":null}",
+          "device_id": "lorvex-cloud-server"
+        }
+      ]
+    },
+    {
+      "name": "timing-7",
+      "arguments": {
+        "title": "תזכורת 👩‍💻 العربية",
+        "notes": "שורות\n保留原文",
+        "location": "ירושלים",
+        "start_date": "2026-12-04",
+        "start_time": "10:00",
+        "end_date": "2026-12-06",
+        "end_time": "09:00",
+        "request_id": "valid-calendar-7"
+      },
+      "lookup_id": "e1739cba-3736-4452-a886-148aec9f02f7",
+      "created": {
+        "id": "e1739cba-3736-4452-a886-148aec9f02f7",
+        "title": "תזכורת 👩‍💻 العربية",
+        "start_date": "2026-12-04",
+        "end_date": "2026-12-06",
+        "start_time": "10:00",
+        "end_time": "09:00",
+        "all_day": false,
+        "location": "ירושלים",
+        "description": "שורות\n保留原文",
+        "event_type": "event",
+        "recurrence": null,
+        "created_at": "2026-12-08T00:30:38.000Z",
+        "updated_at": "2026-12-08T00:30:38.522Z",
+        "version": "1796364000000_0018_fffffffffffffffe",
+        "attendees": null,
+        "color": null,
+        "content_version": "1796364000000_0018_fffffffffffffffe",
+        "occurrence_state": null,
+        "person_name": null,
+        "recurrence_generation": null,
+        "recurrence_instance_date": null,
+        "recurrence_topology_version": "1796364000000_0018_fffffffffffffffe",
+        "series_cutover_id": null,
+        "series_id": null,
+        "timezone": null,
+        "url": null
+      },
+      "envelopes": [
+        {
+          "entity_type": "calendar_event",
+          "entity_id": "e1739cba-3736-4452-a886-148aec9f02f7",
+          "operation": "upsert",
+          "version": "1796364000000_0018_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"id\":\"e1739cba-3736-4452-a886-148aec9f02f7\",\"title\":\"תזכורת 👩‍💻 العربية\",\"start_date\":\"2026-12-04\",\"end_date\":\"2026-12-06\",\"start_time\":\"10:00\",\"end_time\":\"09:00\",\"all_day\":false,\"location\":\"ירושלים\",\"description\":\"שורות\\n保留原文\",\"event_type\":\"event\",\"recurrence\":null,\"created_at\":\"2026-12-08T00:30:38.000Z\",\"updated_at\":\"2026-12-08T00:30:38.522Z\",\"version\":\"1796364000000_0018_fffffffffffffffe\",\"attendees\":null,\"color\":null,\"content_version\":\"1796364000000_0018_fffffffffffffffe\",\"occurrence_state\":null,\"person_name\":null,\"recurrence_generation\":null,\"recurrence_instance_date\":null,\"recurrence_topology_version\":\"1796364000000_0018_fffffffffffffffe\",\"series_cutover_id\":null,\"series_id\":null,\"timezone\":null,\"url\":null}",
+          "device_id": "lorvex-cloud-server"
+        }
+      ]
+    }
+  ]
+}
