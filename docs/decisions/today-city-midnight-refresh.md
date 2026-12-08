@@ -35,11 +35,24 @@ Planned baseline behavior is 3 passing controls and 7 failing boundary cases.
 This is a plan, not a result. Apple compilation and execution require the
 separate source-bound resource and ownership admission.
 
-The follow-up product correction will shorten only the existing task's wait
+The product correction shortens only the existing task's wait
 to the next Gregorian civil-day boundary in the selected city's time zone,
-and immediately refresh when the original request day differs from the day
+and immediately refreshes when the original request day differs from the day
 after an await. A successful new-day refresh resumes the ordinary cadence.
 
 Asana: 1221270389225723 (child of Today 1221265633682806).
 No SDK, Kit, Zmanim, migration, wire, provider, weather engine or Oscar source
 changes belong to this work.
+
+## Source qualification boundary
+
+Baseline seam: `0291ad7f27b1ade088f734e7a92263536429cf25`. The correction changes only the
+pure wait decision and this note relative to that baseline. All ten test
+methods and their original day-key calls remain byte-identical. The original
+`.task(id:)` still owns cancellation and the single wait; no clock, provider
+request, cache key, generation counter, view identity, or preference changes.
+
+Apple RED/GREEN execution is pending a reviewed, bounded source-bound
+harness using these exact files and the two original pinned ZmanimSolarCore
+source files. Such execution qualifies this scheduling decision and actual
+Foundation/day-key behavior; it does not claim a native UI or provider pass.
