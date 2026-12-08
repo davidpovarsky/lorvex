@@ -177,3 +177,46 @@ test('task tags keeps the actual original fifteen-second helper deadline',async 
   assert.equal(result.content[0].text,'canonical_transition_timeout');assert.ok(performance.now()-started>=14900);
   recorder.records(1);assert.equal(f.snapshot(),before);
 });
+
+test('task tags selected capture excludes more than one hundred thousand unrelated valid relationships',
+  {timeout:60_000},async t=>{
+  const f=await fixture(t),count=100_005;
+  const originalTask=source.envelopes.find(row=>row.entity_type==='task');
+  const originalEdge=source.envelopes.find(row=>row.entity_type==='task_tag');
+  const tagID=JSON.parse(originalEdge.payload).tag_id;
+  const ids="WITH RECURSIVE numbers(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM numbers WHERE n<?), "+
+    "ids(id) AS (SELECT printf('00000070-0000-4000-8000-%012x',n) FROM numbers) ";
+  // Replicate actual valid fixture rows; every unrelated edge has its real task
+  // and existing tag parent. This is fixture population, not a fabricated read.
+  f.store.tx(()=>{
+    f.store.run(ids+"INSERT INTO entities SELECT e.account_id,e.entity_type,ids.id,e.version,e.operation,"+
+      "json_set(e.payload,'$.id',ids.id),e.payload_schema_version,e.device_id,e.changed "+
+      "FROM entities e CROSS JOIN ids WHERE e.account_id=? AND e.entity_type='task' AND e.entity_id=?",
+      count,f.account.id,originalTask.entity_id);
+    f.store.run(ids+"INSERT INTO entities SELECT e.account_id,e.entity_type,ids.id||':'||?,e.version,e.operation,"+
+      "json_set(e.payload,'$.task_id',ids.id),e.payload_schema_version,e.device_id,e.changed "+
+      "FROM entities e CROSS JOIN ids WHERE e.account_id=? AND e.entity_type='task_tag' AND e.entity_id=?",
+      count,tagID,f.account.id,originalEdge.entity_id);
+  });
+  assert.equal(f.store.get("SELECT count(*) AS n FROM entities WHERE account_id=? AND entity_type='task_tag'",
+    f.account.id).n,count+source.tag_ids.length);
+  const fingerprint=()=>{
+    const h=createHash('sha256');
+    for(const table of ['accounts','oauth_clients','oauth_requests','oauth_codes','tokens',
+      'entities','changes','receipts','audit','sqlite_sequence']){
+      h.update(table);
+      for(const row of f.store.db.prepare('SELECT * FROM '+table+' ORDER BY rowid').iterate())h.update(JSON.stringify(row));
+    }
+    return JSON.stringify({sha256:h.digest('hex'),physical:f.store.previousPhysical,
+      counter:f.store.counter,total:f.store.get('SELECT total_changes() AS n').n});
+  };
+  const before=fingerprint(),recorder=acknowledgment(t,'process.stdout.write(JSON.stringify(response));');
+  const rest=await f.rest(),mcp=await f.rpc();assert.deepEqual(rest,mcp);
+  assert.deepEqual(JSON.parse(rest.content[0].text).task.tags,expected);
+  for(const {request} of recorder.records(2)){
+    assert.equal(request.envelopes.length,source.envelopes.length);
+    assert.deepEqual(request.envelopes.filter(row=>row.entity_type==='task').map(row=>row.entity_id),[source.task_id]);
+    assert.equal(request.envelopes.filter(row=>row.entity_type==='task_tag').length,source.tag_ids.length);
+  }
+  assert.equal(fingerprint(),before,'All unrelated fixture rows and every persistent clock remain exact');
+});
