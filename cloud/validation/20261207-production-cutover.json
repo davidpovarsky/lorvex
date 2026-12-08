@@ -26,9 +26,9 @@
     "source": "1e151502035b423d12be0038fa6fa51bd38e6e2c",
     "sdk": "53492f1a3bdc837e8d507968326e5e803566cf4b",
     "job": "job_a635e429c3e7",
-    "receiptPath": "/Users/m1/builds/lorvex-original-hanlin-ui-20261206/.native-validation/final-c301f032/cloud-sync-native-1e151502/receipt.json",
+    "receiptPath": "<build-home>/builds/lorvex-original-hanlin-ui-20261206/.native-validation/final-c301f032/cloud-sync-native-1e151502/receipt.json",
     "receiptSHA256": "cc80d48888744aba0f48e12d8a5aedfccd834b832863d045522344f6422b24e3",
-    "rawLogPath": "/Users/m1/builds/lorvex-original-hanlin-ui-20261206/.native-validation/final-c301f032/cloud-sync-native-1e151502/test.log",
+    "rawLogPath": "<build-home>/builds/lorvex-original-hanlin-ui-20261206/.native-validation/final-c301f032/cloud-sync-native-1e151502/test.log",
     "rawLogSHA256": "2c0f03a7ebae375a1f5e15f16426b44198db3b1d8e35adfe2c5e44510358b74a",
     "tests": 21,
     "suites": 2,
@@ -47,7 +47,7 @@
     "remote": "dev_archive_crypt:evidence/Lorvex/c301f032-production-0da0609/lorvex-production-deployed-0da0609-c301f032.tar.gz",
     "verified_files": 51,
     "verified_at": "2026-12-07T16:14:44.461595+00:00",
-    "receipt": "/Users/m1/builds/gsd-lorvex-root-evidence-c301f032/production-deployed-archive-r2/result.json",
+    "receipt": "<build-home>/builds/gsd-lorvex-root-evidence-c301f032/production-deployed-archive-r2/result.json",
     "status": "PASS_ENCRYPTED_PUT_GET_RESTORED_ALL_FILES"
   },
   "retained_previous_native": "/mnt/development/services/lorvex-cloud/native-before-c301f032-0da0609",
@@ -64,5 +64,18 @@
     "The original Linux platform-tool errors and two native test-adapter compilation failures are retained in their source-specific receipts."
   ],
   "owner": "/root",
-  "conversation": "conv-c301f03200624144b2dfbfffdd80bc58"
+  "conversation": "conv-c301f03200624144b2dfbfffdd80bc58",
+  "publication_reference": {
+    "kind": "redacted_reference_only",
+    "original_git_commit": "68004b0bb67365094a59ecd985158d8cb9bc6f43",
+    "original_git_path": "cloud/validation/20261207-production-cutover.json",
+    "original_file_sha256": "8748c50cc5a4e284c26bd8e1313cf293ffda55fa24ac6cec2ee01fcbe68430bd",
+    "redacted_fields": [
+      "native_gate.receiptPath",
+      "native_gate.rawLogPath",
+      "deployed_state_archive.receipt"
+    ],
+    "path_placeholder": "<build-home> is the original Apple build-host home directory; resolve it using the retained unredacted operational evidence. It is not an executable literal path.",
+    "evidence_hashes_and_original_observation_unchanged": true
+  }
 }
