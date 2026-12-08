@@ -77,3 +77,40 @@ Affected job job_e590759eef9f ended 2026-12-08 05:40:08 UTC. Receipt SHA-256: b2
 Source/helper/fixture hashes were checked before and after both commands; the owned child process groups exited naturally without signals. All358 native product inputs, the existing helper binary/resources and its package lock remained unchanged.
 
 Production deployment remains a separate gate: exact live code/helper/schema checks, a populated online backup, independent restore/readback, immutable encrypted archive verification, and a bounded managed activation/rollback reviewed by the root owner.
+
+## Actual production-architecture qualification (2026-12-08)
+
+The 20-file candidate runtime was qualified on Oracle ARM64 with the existing
+installed original helper SHA-256
+2f2385f884b9d191d4a3a1a75ae5d3a60e589e7398dc1aa25f0bbb36ca45910b.
+All 358 original helper source inputs, the package lock and all 24 native
+files match the previously qualified deployment. No native rebuild is claimed.
+
+The eight unchanged REST/MCP reminder cases passed at 06:04 UTC (log
+718854ca357a339b51d9f84166ff19809903066fb94a707ffd741ac66d790e4a).
+The same invocation then failed in the old live-acceptance fixture after three
+checks: it dereferenced a reminder through get_task after canonical completion
+had cancelled it. The original failure remains in receipt
+aec8ef69799dde4ae99ec359dbc889dc39524ab05e0998968cd782e70de45be3,
+log 81012c2274118f7600d9bbadf4565d363a25e457bc36001465a1c96483dbb321.
+
+Original LifecycleReminders.cancelActiveReminders (file SHA-256
+0dd741306a426b611cf26b31a562ba50a94fd449a057b08e613c8f203e525315)
+cancels active reminders; the retained December 3 fixture is in the past.
+Original rewind only revives eligible future reminders. The narrow test-only
+successor now explicitly requires the cancelled reminder to be absent from
+get_task, while the existing actual HTTP sync/changes history must retain its
+upsert, exact ID, cancellation and byte-exact independent rich document.
+It retains the original actions, nine check flags and budgets.
+
+Only that affected live gate was rerun, and all nine checks passed at 06:07 UTC
+with naturally closed child group 361219 and no signals. The eight prior ARM
+cases were not rerun. Combined source-bound qualification receipt:
+bfd36991b1d8c6a7c8bc0333b5dc0fe6bc0ff48eb75050d8373be2bd1d11f75f;
+actual original live receipt:
+2b9bc833eb579713b758c57f2fbe276737e29835aedf570169a72521a1934de7.
+The entire live service identity, production rows/schema and installed
+runtime/helper were verified unchanged. Deployment is a separate gate.
+
+Oracle evidence:
+/mnt/development/projects/lorvex-production-reminder-9e57-c301f032-r1/.
