@@ -279,12 +279,23 @@ private struct MobileTaskWorkspaceGraphOverlayExclusionFrameKey: EnvironmentKey 
   static let defaultValue: CGRect? = nil
 }
 
+private struct MobileTaskWorkspaceGraphBottomControlsReporterKey: EnvironmentKey {
+  static let defaultValue: (@MainActor (UUID, CGRect?) -> Void)? = nil
+}
+
 public extension EnvironmentValues {
   /// Actual visible host overlay bounds in global coordinates, local to a window.
   /// This transient geometry never changes stored workspace preferences or tasks.
   var lorvexTaskWorkspaceGraphOverlayExclusionFrame: CGRect? {
     get { self[MobileTaskWorkspaceGraphOverlayExclusionFrameKey.self] }
     set { self[MobileTaskWorkspaceGraphOverlayExclusionFrameKey.self] = newValue }
+  }
+
+  /// Reports only a currently visible original Flow footer in global coordinates.
+  /// Each presentation owner can clear its own frame without clearing a newer route.
+  var lorvexTaskWorkspaceGraphBottomControlsReporter: (@MainActor (UUID, CGRect?) -> Void)? {
+    get { self[MobileTaskWorkspaceGraphBottomControlsReporterKey.self] }
+    set { self[MobileTaskWorkspaceGraphBottomControlsReporterKey.self] = newValue }
   }
 
   /// Lorvex cloud identity; nil is an explicitly separate local scope.
