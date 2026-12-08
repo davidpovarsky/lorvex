@@ -1789,7 +1789,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## Zmanim Today Environment 0a02420242b83487feed78c45f08960c636b2fe9
+## Zmanim Today Environment ffcee4a1a916377ac2639afe03d17ee439d8870d
 
 - Repository: https://github.com/davidpovarsky/Zmanim-iOS.git
 - License: MIT AND Apache-2.0
