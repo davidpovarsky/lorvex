@@ -178,8 +178,15 @@ public struct TodayEnvironmentScope<Content: View>: View {
       .task(id: key) {
         guard key.active else { return }
         repeat {
-          await model.refresh(key, now: .now)
-          do { try await Task.sleep(for: .seconds(900)) } catch { break }
+          let requestedAt = Date.now
+          await model.refresh(key, now: requestedAt)
+          let completedAt = Date.now
+          let timeZone = key.city?.timeZone
+          let wait = TodayEnvironmentRefreshSchedule.sleepInterval(
+            refreshedDayKey: timeZone.map { HebcalDayTransport.dateKey(requestedAt, timeZone: $0) },
+            currentDayKey: timeZone.map { HebcalDayTransport.dateKey(completedAt, timeZone: $0) },
+            now: completedAt, timeZone: timeZone)
+          do { try await Task.sleep(for: .seconds(wait)) } catch { break }
         } while !Task.isCancelled
       }
       .onChange(of: weatherEnabled) { _, enabled in
