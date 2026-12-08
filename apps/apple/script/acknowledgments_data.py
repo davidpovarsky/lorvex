@@ -55,6 +55,12 @@ class PackageLicense:
 # `verify_acknowledgments.py` fails the build — this is the single place a
 # dependency add/bump/removal must be reflected.
 PACKAGE_METADATA: dict[str, PackageLicense] = {
+    "zmanim-ios": PackageLicense(
+        display_name="Zmanim Today Environment",
+        spdx="MIT AND Apache-2.0",
+        extra_text_file="ZmanimTodayEnvironment.LICENSE.txt",
+        extra_text_label="Original bundled component licenses",
+    ),
     "task-visualization-kit": PackageLicense(
         display_name="TaskVisualizationKit",
         spdx="MIT",

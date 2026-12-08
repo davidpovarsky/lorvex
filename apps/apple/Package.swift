@@ -48,6 +48,7 @@ let package = Package(
         // Original shared components; app adapters keep task storage in Lorvex.
         .package(url: "https://github.com/davidpovarsky/task-visualization-kit.git",
                  revision: "3059eb394d5c24594a203bd8fd09d61d34796fcf"),
+        .package(url: "https://github.com/davidpovarsky/Zmanim-iOS.git", revision: "0a02420242b83487feed78c45f08960c636b2fe9"),
         .package(path: "../../Vendor/HanlinSDK"),
         // Public HanlinMarkdownView defaults reference this original iOS product.
         .package(url: "https://github.com/davidpovarsky/hanlin-streaming-markdown",
@@ -57,6 +58,9 @@ let package = Package(
                  revision: "abf0921c6e89e6521cc2b510ff11016b45a0ef08")
     ],
     targets: [
+        .target(name: "LorvexTodayEnvironment", dependencies: [
+            "LorvexCore", .product(name: "ZmanimTodayEnvironment", package: "Zmanim-iOS")
+        ]),
         .target(
             name: "LorvexCore",
             dependencies: [
@@ -138,6 +142,7 @@ let package = Package(
         .target(
             name: "LorvexMobile",
             dependencies: [
+                "LorvexTodayEnvironment",
                 .product(name: "TaskVisualizationKit", package: "task-visualization-kit"),
                 "LorvexCore",
                 "LorvexRichContent",
@@ -170,6 +175,7 @@ let package = Package(
         .executableTarget(
             name: "LorvexApple",
             dependencies: [
+                "LorvexTodayEnvironment",
                 "LorvexCore",
                 "LorvexRichContent",
                 "LorvexCloudSync",

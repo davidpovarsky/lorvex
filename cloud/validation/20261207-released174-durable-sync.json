@@ -1,0 +1,98 @@
+{
+  "runtime_revision": "80d97c16a77afb43e8bbc2484322e83680c86861",
+  "released_client_revision": "3d87d0a59c7666ed87c8b47d233fd918e961726e",
+  "asana_task": "1221239610677177",
+  "job": "job_c04b64b89854",
+  "completed": "2026-12-07T15:27:06.130987+00:00",
+  "accepted": true,
+  "node_integration_tests": 1,
+  "node_pass": 1,
+  "node_fail": 0,
+  "node_skipped": 0,
+  "positive_original_xctest_invocations": 4,
+  "expected_original_schema6_refusals": 1,
+  "runs": [
+    {
+      "label": "red-original006",
+      "method": "Released174HTTPCompatibilityTests/testExistingTaskAppliesHTTPUpdateVisibly",
+      "exit": 1,
+      "logSHA256": "a0c0f0cd5ee29dc488e15bdbfc6f2d7a8f79323f36d0651196297310b047ef52"
+    },
+    {
+      "label": "green-projected005",
+      "method": "Released174HTTPCompatibilityTests/testExistingTaskAppliesHTTPUpdateVisibly",
+      "exit": 0,
+      "logSHA256": "86d7470590cb41eae1afd599525f5ce79d1db24d6b23478f90a4cfbd0f719ae8"
+    },
+    {
+      "label": "old-read-edit-reopen",
+      "method": "Released174DurableSyncTests/testProjectedReadEditAndDurableOutbox",
+      "exit": 0,
+      "logSHA256": "3d2c4dc156893cffe96c1b194a98024f957c7f282c1b48eb7001e7daebbf4542"
+    },
+    {
+      "label": "old-process-restart",
+      "method": "Released174DurableSyncTests/testPendingOutboxSurvivesProcessRestart",
+      "exit": 0,
+      "logSHA256": "74d96d95c5c7539c4614631858109950a3475b3153300e689df8c122dc7f98bd"
+    },
+    {
+      "label": "old-confirm-receipt-read-reopen",
+      "method": "Released174DurableSyncTests/testConfirmedReceiptAndNextUpdateSurviveAnotherRestart",
+      "exit": 0,
+      "logSHA256": "e87ff741c4cd4f89e3f4e21651d06cae9947b04c85b9edcdd028fa14fb28051d"
+    }
+  ],
+  "frozen_source_input_count": 344,
+  "frozen_sources_unchanged": true,
+  "probe_artifacts_unchanged": true,
+  "probe_source_sha256": {
+    "Released174HTTPCompatibilityTests.swift": "56bb89fe48b964538dd04e91a03b51f821d8019e4efc303d7d0448ecbb4f582f",
+    "Released174DurableSyncTests.swift": "70122b91b84d9a964412a9aeb16621364ff9735e1964629af21585f7fad9579e"
+  },
+  "acceptance_script_sha256": {
+    "Released174DurableSyncTests.swift": "70122b91b84d9a964412a9aeb16621364ff9735e1964629af21585f7fad9579e",
+    "Released174HTTPCompatibilityTests.swift": "56bb89fe48b964538dd04e91a03b51f821d8019e4efc303d7d0448ecbb4f582f",
+    "acceptance.mjs": "eb1ff88126f12f4cdd764b344acd9afeab279e319468f7bb2789de4ab4d945c7"
+  },
+  "runner_sha256": "19974e58e6f09c5c534530459ddd03204c6cc73ed7b711f3ed8c7158ad4dec6d",
+  "original_compiled_artifacts_sha256": {
+    "LorvexCloudNativeTests.so": "657d91eae079d92cd4a9e2b964e49425b1de6aaac5c0eeef134932faefedbaf3",
+    "LorvexCloudNativeTests-test-runner": "c50b79141c284e2dcdd746d568f713d16405943d6d24b9cda2299e8ff531a29b",
+    "lorvex-cloud-native": "663217473527398df46d324c3502fc94afb704334613c05e914d3334b945ce47"
+  },
+  "current_helper_sha256": "846d694b45758f5e5d95fa38828c6825b2d61b4fbd711e42b43f498e7ec8d00a",
+  "tap_sha256": "33e79732d6e754ef10c8c83d52986efe6b48c1457b71f4d59ba6dda022b02718",
+  "qualified_receipt_sha256": "0145f6f0829ffdf43d4c967f806ec01a4eaa663f5c44ef8bbd7d258a2cd48fdf",
+  "acceptance_result_sha256": "01b9796c01c816f1502dde502c638c08a39d3acd30906dbc05e0769bd07feb27",
+  "old_outbox_sha256": "e44b9b693462c1390178423cfd7a9209eda7b7c33e1ca5d5d5a4ba20ae10ffdf",
+  "restart_outbox_sha256": "e44b9b693462c1390178423cfd7a9209eda7b7c33e1ca5d5d5a4ba20ae10ffdf",
+  "verified": {
+    "originalCoreReadAndEdit": true,
+    "actualHTTPProjection": true,
+    "originalSQLiteProcessRestart": true,
+    "exactDurableOutboxReplay": true,
+    "exactLegacyHistoricalEnvelope": true,
+    "canonical006HistoryPreserved": true,
+    "richBytesPreserved": true,
+    "releasedPayload005Unchanged": true,
+    "originalHelperRefusalNotModified": true
+  },
+  "static_compiler_path_recovery": {
+    "job": "job_7f9d4b5b3b67",
+    "tests": 9,
+    "pass": 9,
+    "log_sha256": "854d1f105a162e5d2481d4186adc474d8f5965b5aa734dc8892425bde0e5bfd2"
+  },
+  "remaining_gates": [
+    "Native Apple execution of the explicit header6 transport assertions",
+    "Integrated release and encrypted production-backup review"
+  ],
+  "negative_harness_receipts_preserved": [
+    "durable-probe-build.log: missing try fixed in test loader",
+    "durable-http: original pending-outbox API requires a write transaction",
+    "qualified-durable-http: Swift list subcommand rejects testable-import option",
+    "qualified-durable-http2: synchronous subprocess blocked fixture HTTP event loop; fixed by asynchronous execFile"
+  ],
+  "production_mutations": false
+}

@@ -1,0 +1,52 @@
+{
+  "accepted_runtime_revision": "0da060909e0fd7800faaf216bdc9d1f5eb54be77",
+  "execution": {
+    "command": "apps/apple/script/verify_static_gates.sh",
+    "command_receipt_name": "build-ceeb112f.json",
+    "complete_command_seconds": 32.363713,
+    "exit_code": 0,
+    "failed": 0,
+    "log_name": "static-ceeb112f.log",
+    "log_sha256": "921bee926848f0fb8d3293639d51ebdcecd577ea5e13f75d519907c275679fb9",
+    "owner": "Lorvex native validation lane",
+    "skipped": 0,
+    "tests": 950,
+    "unittest_seconds": 14.714
+  },
+  "format": "lorvex-original-mac-static-equivalence-v1",
+  "limits": [
+    "The17 platform cases are reused by exact script/input equality; they are not a new combined950 execution.",
+    "Actual original Mac full950 execution is attributed to its own native revision.",
+    "This does not establish native UI equivalence between different SDK or host revisions.",
+    "No replacement ditto/xattr/xar binaries or test weakening."
+  ],
+  "linux_record": {
+    "background_lifecycle_recovered_separately": {
+      "failed": 0,
+      "log_sha256": "854d1f105a162e5d2481d4186adc474d8f5965b5aa734dc8892425bde0e5bfd2",
+      "tests": 9
+    },
+    "errors": 17,
+    "log_name": "static-gates.log",
+    "sha256": "ef1342afb03175b9aa57b9474ad5dc2387be9c9a544f6b4a91b3d5740afd80c1",
+    "skips": 1,
+    "status": "preserved incomplete platform run"
+  },
+  "native_static_revision": "ceeb112f43043ef05be526e2f2f8be8bf519f278",
+  "platform_recovery": {
+    "all_platform_test_and_input_scripts_identical": true,
+    "archive_ditto": 14,
+    "independent_git_script_manifest": {
+      "entries": 232,
+      "identical": true,
+      "only_exclusion": "apps/apple/script/acknowledgments_data.py",
+      "reason": "SDK source attribution revision only; not an input to these17 platform cases",
+      "sha256": "2fbb233e78e17286aaed05a7f36a0829c97729a30e33db3f236a795eafa918b4"
+    },
+    "installer_xar": 1,
+    "owner_equivalence_receipt_name": "mac-static-platform-equivalence-ceeb112f.json",
+    "owner_equivalence_receipt_sha256": "64f6d6bc1f23c6a9a6bd0fcae97b7f926d1e00ab59929648b3c71c3c963c056c",
+    "quarantine_xattr": 2,
+    "total": 17
+  }
+}
