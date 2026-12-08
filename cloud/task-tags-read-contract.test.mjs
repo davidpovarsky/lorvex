@@ -157,7 +157,7 @@ test('task tags transport validates genuine response contract, exact membership,
 test('task tags SQLite capture and real process failures reach the existing REST and MCP error mapping',async t=>{
   const f=await fixture(t),before=f.snapshot(),all=f.store.all;
   f.store.all=function(sql,...args){
-    if(sql.includes("entity_type IN ('list','tag','task_tag')"))return all.call(this,'SELECT * FROM task_tags_missing_table');
+    if(sql.startsWith("WITH selected_tasks AS "))return all.call(this,'SELECT * FROM task_tags_missing_table');
     return all.call(this,sql,...args);
   };
   try{await expectError(f,500,'internal_error','tool_failed');}finally{f.store.all=all;}

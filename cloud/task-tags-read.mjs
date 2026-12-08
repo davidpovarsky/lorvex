@@ -13,9 +13,18 @@ export function readTaskTags(store,accountId,tasks){
   const ids=new Set(tasks.map(task=>task.id));
   if(ids.size!==tasks.length)throw new CloudError(502,'invalid_task_tags_snapshot');
   const placeholders=tasks.map(()=>'?').join(',');
-  const rows=store.all("SELECT * FROM entities WHERE account_id=? AND "+
-    "(entity_type IN ('list','tag','task_tag') OR (entity_type='task' AND entity_id IN ("+
-    placeholders+"))) ORDER BY entity_type,entity_id LIMIT 100001",accountId,...ids);
+  // One SQLite statement owns the capture. Composite edge-ID ranges keep
+  // unrelated task relationships out of both the row limit and native input.
+  // The full account tag catalog remains necessary for original name merging.
+  const rows=store.all("WITH selected_tasks AS (SELECT * FROM entities WHERE account_id=? "+
+    "AND entity_type='task' AND entity_id IN ("+placeholders+")) "+
+    "SELECT * FROM selected_tasks UNION ALL "+
+    "SELECT * FROM entities WHERE account_id=? AND entity_type='tag' UNION ALL "+
+    "SELECT e.* FROM entities e JOIN selected_tasks t ON e.account_id=t.account_id "+
+    "AND e.entity_type='task_tag' AND e.entity_id>=t.entity_id||':' AND e.entity_id<t.entity_id||';' UNION ALL "+
+    "SELECT * FROM entities WHERE account_id=? AND entity_type='list' "+
+    "AND entity_id IN (SELECT json_extract(payload,'$.list_id') FROM selected_tasks) "+
+    "ORDER BY entity_type,entity_id LIMIT 100001",accountId,...ids,accountId,accountId);
   if(rows.length>100000)throw new CloudError(413,'canonical_snapshot_too_large');
   const edges=rows.filter(row=>row.entity_type==='task_tag'&&ids.has(row.entity_id.split(':')[0]));
   if(!edges.some(row=>row.operation==='upsert'))return null;
