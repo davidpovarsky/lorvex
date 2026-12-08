@@ -17,6 +17,8 @@ python3 cloud/verify-contracts.py \
   --current-helper /absolute/current-bundle/lorvex-cloud-native \
   --current-helper-sha256 ACCEPTED_CURRENT_ARTIFACT_SHA256 \
   --original-helper /absolute/original-bundle/lorvex-cloud-native \
+  --event-904-helper /absolute/preserved-904-bundle/lorvex-cloud-native \
+  --event-784-helper /absolute/preserved-784-bundle/lorvex-cloud-native \
   --evidence /absolute/new-evidence-directory
 ```
 
@@ -178,3 +180,7 @@ infrastructure result. The accepted x86_64 invocation ran one test with zero
 failures; the existing101-test product acceptance remains separate. Receipt:
 `cloud/validation/20261207-native-upgrade.json`. The released-byte audit is
 `cloud/validation/20261207-migration-freeze.json`.
+
+## Task tag read compatibility
+
+The full runner binds `LORVEX_TASK_TAGS_OLD_NATIVE_EXECUTABLE` to the same exact immutable348 artifact as its other original-task compatibility roles. The test first executes an original supported task action, then requires the actual additive `read_task_tags` refusal. It never substitutes the current helper for that role. See [Original task tag ordering](TASK_TAG_READ_PARITY.md) for the original query, selected-root snapshot and preserved RED/GREEN evidence. The preserved904 and784 helpers remain separate required roles for the full calendar-event compatibility gate.

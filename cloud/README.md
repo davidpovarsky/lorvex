@@ -43,7 +43,7 @@ copy alone does not satisfy the Node service's contract lookup.
 The existing Node service's `WorkingDirectory` is the deployment target. Deploy
 `canonical.mjs`, `payload.mjs`, `store.mjs`, `tools.mjs`, `oauth-page.mjs`,
 `server.mjs`, `sync-wire.mjs`, `request-fingerprint.mjs`, `task-result.mjs`, `rich-content.mjs`,
-and the complete original `hanlin-sdk/` portable assets together. Keep the
+`task-tags-read.mjs`, and the complete original `hanlin-sdk/` portable assets together. Keep the
 canonical Swift executable and its resource bundles together under
 `/mnt/development/services/lorvex-cloud/native`; retain the existing service
 configuration and database paths.
@@ -107,6 +107,8 @@ Use the qualified multi-version runner in [Contract acceptance](CONTRACT_ACCEPTA
 It binds the current native artifact and the immutable original compatibility
 helper separately, restores exact historical fixtures, and requires zero skipped
 cases for the full cloud gate.
+
+See [Original task tag ordering](TASK_TAG_READ_PARITY.md) for the selected-task native read contract, compatibility boundary and qualified evidence.
 
 ## Test limits
 

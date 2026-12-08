@@ -80,3 +80,7 @@ successor identity, replay without duplicates, reopen and re-completion, exhaust
 COUNT, skip cancellation, account timezone, advanced-successor protection, invalid
 snapshots and Unicode normalization. The Node adapter has separate tests for
 atomic persistence, account revision conflicts and process limits.
+
+## Selected-task tag read
+
+The additive `read_task_tags` command uses contract `task_tags_read_v1` and explicit `arguments.id = "captured_tasks"`. Its adapter captures selected task roots, their actual lists and relationship rows, plus the account tag catalog in one SQL statement. The helper applies that capture only to a disposable original store, checks exact identities/versions and no repair output, then returns original ordered names through `TaskUpdateTags.findTaskTags`. It never writes the cloud database. An identity merge or required repair is explicit reconciliation-required evidence. See [Task tag read parity](../TASK_TAG_READ_PARITY.md) for scope and compatibility.
