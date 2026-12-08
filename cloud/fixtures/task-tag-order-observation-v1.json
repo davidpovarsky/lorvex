@@ -1,0 +1,207 @@
+{
+  "authority" : "Original Bootstrap\/Apply\/TaskResponse.loadEnrichedTaskJSON\/loadEnrichedTasksJSON\/TaskEnrichment",
+  "base_source" : "422dbaeb458846053330b445173a62446c6f5ef7",
+  "fixtures" : [
+    {
+      "canonical_tags" : [
+
+      ],
+      "name" : "no_tags_control",
+      "tags" : [
+
+      ],
+      "task_id" : "00000061-0000-4000-8000-000000000001"
+    },
+    {
+      "canonical_tags" : [
+        {
+          "display_name" : "עברית",
+          "id" : "00000063-0000-4000-8000-0000000000c9",
+          "lookup_key" : "עברית",
+          "version" : "1796364000000_0001_fffffffffffffffe"
+        }
+      ],
+      "name" : "one_tag_control",
+      "tags" : [
+        "עברית"
+      ],
+      "task_id" : "00000061-0000-4000-8000-000000000002"
+    },
+    {
+      "canonical_tags" : [
+        {
+          "display_name" : "First catalog",
+          "id" : "00000063-0000-4000-8000-00000000012d",
+          "lookup_key" : "first catalog",
+          "version" : "1796364000000_0001_fffffffffffffffe"
+        },
+        {
+          "display_name" : "Second catalog",
+          "id" : "00000063-0000-4000-8000-00000000012e",
+          "lookup_key" : "second catalog",
+          "version" : "1796364000000_0001_fffffffffffffffe"
+        },
+        {
+          "display_name" : "Third catalog",
+          "id" : "00000063-0000-4000-8000-00000000012f",
+          "lookup_key" : "third catalog",
+          "version" : "1796364000000_0001_fffffffffffffffe"
+        }
+      ],
+      "name" : "association_time_precedes_catalog_order",
+      "tags" : [
+        "Third catalog",
+        "First catalog",
+        "Second catalog"
+      ],
+      "task_id" : "00000061-0000-4000-8000-000000000003"
+    },
+    {
+      "canonical_tags" : [
+        {
+          "display_name" : "Zulu",
+          "id" : "00000063-0000-4000-8000-000000000191",
+          "lookup_key" : "zulu",
+          "version" : "1796364000000_0001_fffffffffffffffe"
+        },
+        {
+          "display_name" : "Bravo",
+          "id" : "00000063-0000-4000-8000-000000000192",
+          "lookup_key" : "bravo",
+          "version" : "1796364000000_0001_fffffffffffffffe"
+        },
+        {
+          "display_name" : "Alpha",
+          "id" : "00000063-0000-4000-8000-000000000193",
+          "lookup_key" : "alpha",
+          "version" : "1796364000000_0001_fffffffffffffffe"
+        }
+      ],
+      "name" : "equal_time_uses_original_ascii_lookup",
+      "tags" : [
+        "Alpha",
+        "Bravo",
+        "Zulu"
+      ],
+      "task_id" : "00000061-0000-4000-8000-000000000004"
+    },
+    {
+      "canonical_tags" : [
+        {
+          "display_name" : "😀",
+          "id" : "00000063-0000-4000-8000-0000000001f5",
+          "lookup_key" : "😀",
+          "version" : "1796364000000_0001_fffffffffffffffe"
+        },
+        {
+          "display_name" : "東京",
+          "id" : "00000063-0000-4000-8000-0000000001f6",
+          "lookup_key" : "東京",
+          "version" : "1796364000000_0001_fffffffffffffffe"
+        },
+        {
+          "display_name" : "عربية",
+          "id" : "00000063-0000-4000-8000-0000000001f7",
+          "lookup_key" : "عربية",
+          "version" : "1796364000000_0001_fffffffffffffffe"
+        },
+        {
+          "display_name" : "עברית",
+          "id" : "00000063-0000-4000-8000-0000000001f8",
+          "lookup_key" : "עברית",
+          "version" : "1796364000000_0001_fffffffffffffffe"
+        },
+        {
+          "display_name" : "école",
+          "id" : "00000063-0000-4000-8000-0000000001f9",
+          "lookup_key" : "école",
+          "version" : "1796364000000_0001_fffffffffffffffe"
+        },
+        {
+          "display_name" : "Ångström",
+          "id" : "00000063-0000-4000-8000-0000000001fa",
+          "lookup_key" : "ångström",
+          "version" : "1796364000000_0001_fffffffffffffffe"
+        }
+      ],
+      "name" : "equal_time_uses_original_unicode_lookup",
+      "tags" : [
+        "Ångström",
+        "école",
+        "עברית",
+        "عربية",
+        "東京",
+        "😀"
+      ],
+      "task_id" : "00000061-0000-4000-8000-000000000005"
+    },
+    {
+      "canonical_tags" : [
+        {
+          "display_name" : "Zulu",
+          "id" : "00000063-0000-4000-8000-000000000259",
+          "lookup_key" : "zulu",
+          "version" : "1796364000000_0001_fffffffffffffffe"
+        },
+        {
+          "display_name" : "ßtart",
+          "id" : "00000063-0000-4000-8000-00000000025a",
+          "lookup_key" : "sstart",
+          "version" : "1796364000000_0001_fffffffffffffffe"
+        },
+        {
+          "display_name" : "İstanbul",
+          "id" : "00000063-0000-4000-8000-00000000025b",
+          "lookup_key" : "i̇stanbul",
+          "version" : "1796364000000_0001_fffffffffffffffe"
+        },
+        {
+          "display_name" : "ΟΣ",
+          "id" : "00000063-0000-4000-8000-00000000025c",
+          "lookup_key" : "οσ",
+          "version" : "1796364000000_0001_fffffffffffffffe"
+        }
+      ],
+      "name" : "unicode_default_casefold_is_original",
+      "tags" : [
+        "İstanbul",
+        "ßtart",
+        "Zulu",
+        "ΟΣ"
+      ],
+      "task_id" : "00000061-0000-4000-8000-000000000006"
+    },
+    {
+      "canonical_tags" : [
+        {
+          "display_name" : "Zulu",
+          "id" : "00000063-0000-4000-8000-0000000002bd",
+          "lookup_key" : "zulu",
+          "version" : "1796364000000_0001_fffffffffffffffe"
+        },
+        {
+          "display_name" : "Ａlpha",
+          "id" : "00000063-0000-4000-8000-0000000002be",
+          "lookup_key" : "alpha",
+          "version" : "1796364000000_0001_fffffffffffffffe"
+        },
+        {
+          "display_name" : "Ｂravo",
+          "id" : "00000063-0000-4000-8000-0000000002bf",
+          "lookup_key" : "bravo",
+          "version" : "1796364000000_0001_fffffffffffffffe"
+        }
+      ],
+      "name" : "compatibility_normalization_is_original",
+      "tags" : [
+        "Ａlpha",
+        "Ｂravo",
+        "Zulu"
+      ],
+      "task_id" : "00000061-0000-4000-8000-000000000007"
+    }
+  ],
+  "format" : "original-task-tag-order-observation-v1",
+  "input_sha256" : "bd799d82173986bb7785f123e28be13c4c537af980c6e0135da84d7e3bec9727",
+  "public_projection" : "Original LorvexHanlinHost.taskData tags"
+}
