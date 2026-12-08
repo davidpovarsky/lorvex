@@ -22,7 +22,27 @@ public final class LorvexRichContentSaveCoordinator {
     let drain: @MainActor () async throws -> Void
   }
 
-  public init() {}
+  #if DEBUG && os(iOS)
+  private let richSaveTraceContext = LorvexRichSaveNavigationTrace.makeContext()
+
+  public func traceRichSaveNavigation(
+    _ phase: LorvexRichSaveNavigationTrace.Phase,
+    request: UInt64? = nil, writerOrdinal: Int? = nil
+  ) {
+    guard richSaveTraceContext != 0 else { return }
+    LorvexRichSaveNavigationTrace.record(
+      phase, context: richSaveTraceContext, request: request,
+      generation: navigationGeneration, writerCount: writers.count,
+      pendingWriterCount: pendingWriters.count, isCommitting: isCommitting,
+      writerOrdinal: writerOrdinal)
+  }
+  #endif
+
+  public init() {
+    #if DEBUG && os(iOS)
+    traceRichSaveNavigation(.coordinatorInitialized)
+    #endif
+  }
 
   /// Receive a validated value from the host store. Intentional editor/Undo
   /// replacements continue to use the original SDK controller explicitly.
@@ -44,11 +64,17 @@ public final class LorvexRichContentSaveCoordinator {
     _ key: String, drain: @escaping @MainActor () async throws -> Void
   ) {
     writers[key] = Writer(attached: true, drain: drain)
+    #if DEBUG && os(iOS)
+    traceRichSaveNavigation(.writerRegistered)
+    #endif
   }
 
   public func detachWriter(_ key: String) {
     writers[key]?.attached = false
     pruneDetachedWriters()
+    #if DEBUG && os(iOS)
+    traceRichSaveNavigation(.writerDetached)
+    #endif
   }
 
   public func setWriterPending(_ key: String, _ pending: Bool) {
@@ -68,28 +94,63 @@ public final class LorvexRichContentSaveCoordinator {
   /// callback. The SDK publishes all settled snapshots before the writers drain.
   public func commitPendingChanges() async throws {
     if let commitTask {
+      #if DEBUG && os(iOS)
+      traceRichSaveNavigation(.commitJoined)
+      #endif
       try await commitTask.value
+      #if DEBUG && os(iOS)
+      traceRichSaveNavigation(.commitJoinCompleted)
+      #endif
       return
     }
     isCommitting = true
+    #if DEBUG && os(iOS)
+    traceRichSaveNavigation(.commitStarted)
+    #endif
     let operation = Task { @MainActor [self] in
       // Finalize inside the shared operation, before any joined caller resumes.
       defer {
         commitTask = nil
         isCommitting = false
         pruneDetachedWriters()
+        #if DEBUG && os(iOS)
+        traceRichSaveNavigation(.commitFinished)
+        #endif
       }
       do {
+        #if DEBUG && os(iOS)
+        traceRichSaveNavigation(.sdkCommitBegin)
+        #endif
         try await documentController.commitPendingChanges()
+        #if DEBUG && os(iOS)
+        traceRichSaveNavigation(.sdkCommitEnd)
+        var traceWriterOrdinal = 0
+        #endif
         for key in writers.keys.sorted() {
+          #if DEBUG && os(iOS)
+          traceWriterOrdinal += 1
+          traceRichSaveNavigation(.writerDrainBegin, writerOrdinal: traceWriterOrdinal)
+          #endif
           try await writers[key]?.drain()
+          #if DEBUG && os(iOS)
+          traceRichSaveNavigation(.writerDrainEnd, writerOrdinal: traceWriterOrdinal)
+          #endif
         }
         guard !documentController.hasPendingChanges && pendingWriters.isEmpty else {
+          #if DEBUG && os(iOS)
+          traceRichSaveNavigation(.commitPendingRejected)
+          #endif
           throw LorvexRichContentError.saveFailed
         }
         hasUnconfirmedCommit = false
+        #if DEBUG && os(iOS)
+        traceRichSaveNavigation(.commitAccepted)
+        #endif
       } catch {
         hasUnconfirmedCommit = true
+        #if DEBUG && os(iOS)
+        traceRichSaveNavigation(.commitFailed)
+        #endif
         throw error
       }
     }
@@ -107,20 +168,53 @@ public final class LorvexRichContentSaveCoordinator {
   ) -> Task<Void, Never>? {
     // Existing compound commands may call other navigation helpers. Once the
     // outer command has drained, its complete synchronous transaction stays intact.
-    if isPerformingNavigation { action(); return nil }
+    if isPerformingNavigation {
+      #if DEBUG && os(iOS)
+      traceRichSaveNavigation(.navigationCompound)
+      #endif
+      action(); return nil
+    }
     navigationGeneration &+= 1
     let request = navigationGeneration
+    #if DEBUG && os(iOS)
+    traceRichSaveNavigation(.navigationRequested, request: request)
+    #endif
     guard !writers.isEmpty || hasPendingChanges else {
+      #if DEBUG && os(iOS)
+      traceRichSaveNavigation(.navigationSynchronous, request: request)
+      #endif
       performNavigation(action)
       return nil
     }
     return Task {
+      #if DEBUG && os(iOS)
+      traceRichSaveNavigation(.navigationTaskEntered, request: request)
+      #endif
       do {
         try await commitPendingChanges()
-        guard request == navigationGeneration else { return }
+        guard request == navigationGeneration else {
+          #if DEBUG && os(iOS)
+          traceRichSaveNavigation(.navigationSuperseded, request: request)
+          #endif
+          return
+        }
+        #if DEBUG && os(iOS)
+        traceRichSaveNavigation(.navigationCommitAccepted, request: request)
+        #endif
         performNavigation(action)
       } catch {
-        guard request == navigationGeneration else { return }
+        #if DEBUG && os(iOS)
+        traceRichSaveNavigation(.navigationFailureObserved, request: request)
+        #endif
+        guard request == navigationGeneration else {
+          #if DEBUG && os(iOS)
+          traceRichSaveNavigation(.navigationSuperseded, request: request)
+          #endif
+          return
+        }
+        #if DEBUG && os(iOS)
+        traceRichSaveNavigation(.navigationErrorReported, request: request)
+        #endif
         onFailure(error)
       }
     }
@@ -128,7 +222,15 @@ public final class LorvexRichContentSaveCoordinator {
 
   private func performNavigation(_ action: @MainActor () -> Void) {
     isPerformingNavigation = true
-    defer { isPerformingNavigation = false }
+    #if DEBUG && os(iOS)
+    traceRichSaveNavigation(.navigationActionBegin)
+    #endif
+    defer {
+      isPerformingNavigation = false
+      #if DEBUG && os(iOS)
+      traceRichSaveNavigation(.navigationActionEnd)
+      #endif
+    }
     action()
   }
 

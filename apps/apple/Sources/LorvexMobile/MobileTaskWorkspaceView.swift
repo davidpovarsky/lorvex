@@ -1,4 +1,7 @@
 import LorvexCore
+#if DEBUG && os(iOS)
+import LorvexRichContent
+#endif
 import SwiftUI
 import TaskVisualizationKit
 
@@ -156,8 +159,19 @@ public struct MobileTaskWorkspaceView: View {
               .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                   Button(MobileTaskWorkspaceCopy.close) {
+                    #if DEBUG && os(iOS)
+                    store.richContentSaveCoordinator.traceRichSaveNavigation(.doneEntered)
+                    #endif
                     store.navigateAfterSavingRichContent {
-                      guard item.admission.isCurrent(in: store), sheet?.id == item.id else { return }
+                      guard item.admission.isCurrent(in: store), sheet?.id == item.id else {
+                        #if DEBUG && os(iOS)
+                        store.richContentSaveCoordinator.traceRichSaveNavigation(.doneGuardRejected)
+                        #endif
+                        return
+                      }
+                      #if DEBUG && os(iOS)
+                      store.richContentSaveCoordinator.traceRichSaveNavigation(.doneGuardAccepted)
+                      #endif
                       dismissCurrentSheet()
                     }
                   }
@@ -174,7 +188,15 @@ public struct MobileTaskWorkspaceView: View {
         }
       }
       .id(item.id)
-      .onDisappear { item.admission.invalidate() }
+      .onDisappear {
+        #if DEBUG && os(iOS)
+        store.richContentSaveCoordinator.traceRichSaveNavigation(.presentationGroupDisappear)
+        #endif
+        item.admission.invalidate()
+        #if DEBUG && os(iOS)
+        store.richContentSaveCoordinator.traceRichSaveNavigation(.presentationGroupInvalidated)
+        #endif
+      }
     }
     .alert(MobileTaskWorkspaceCopy.failed, isPresented: Binding(
       get: { undoFailure != nil && scope.isCurrent(in: store) && loadState.isActive(scope) },
@@ -213,21 +235,46 @@ public struct MobileTaskWorkspaceView: View {
       set: { value in
         // SwiftUI may finish dismissing an older presentation after the same
         // task/field has opened again. Only that exact presentation can clear it.
-        guard let presentedID, sheet?.id == presentedID else { return }
-        if value == nil { dismissCurrentSheet() }
+        guard let presentedID, sheet?.id == presentedID else {
+          #if DEBUG && os(iOS)
+          store.richContentSaveCoordinator.traceRichSaveNavigation(.sheetBindingRejected)
+          #endif
+          return
+        }
+        if value == nil {
+          #if DEBUG && os(iOS)
+          store.richContentSaveCoordinator.traceRichSaveNavigation(.sheetBindingNil)
+          #endif
+          dismissCurrentSheet()
+        }
       })
   }
 
   private func present(_ content: WorkspaceSheet.Content, scope: MobileTaskWorkspaceReadScope) {
     guard scope.isCurrent(in: store), loadState.isActive(scope) else { return }
+    #if DEBUG && os(iOS)
+    store.richContentSaveCoordinator.traceRichSaveNavigation(.presentationAdmissionCreation)
+    #endif
     let admission = MobileTaskWorkspaceEditorAdmission(
       scope: scope, replacing: sheet?.admission, isActiveScope: { [loadState] in loadState.isActive(scope) })
     sheet = WorkspaceSheet(content: content, admission: admission)
+    #if DEBUG && os(iOS)
+    store.richContentSaveCoordinator.traceRichSaveNavigation(.presentationAssigned)
+    #endif
   }
 
   private func dismissCurrentSheet() {
+    #if DEBUG && os(iOS)
+    store.richContentSaveCoordinator.traceRichSaveNavigation(.dismissEntered)
+    #endif
     sheet?.admission.invalidate()
+    #if DEBUG && os(iOS)
+    store.richContentSaveCoordinator.traceRichSaveNavigation(.dismissInvalidationReturned)
+    #endif
     sheet = nil
+    #if DEBUG && os(iOS)
+    store.richContentSaveCoordinator.traceRichSaveNavigation(.sheetCleared)
+    #endif
   }
 
   private func reload(for scope: MobileTaskWorkspaceReadScope) async {

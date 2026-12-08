@@ -303,6 +303,12 @@ final class RichContentIntegrationTests: XCTestCase {
       "-AppleLocale", language == .he ? "he_IL" : "en_US"
     ]
     app.launchEnvironment["LORVEX_CLOUD_SYNC"] = "off"
+    if ProcessInfo.processInfo.environment["LORVEX_RICH_SAVE_NAVIGATION_TRACE"] == "1",
+      let traceID = ProcessInfo.processInfo.environment["LORVEX_RICH_SAVE_TRACE_ID"],
+      UUID(uuidString: traceID) != nil {
+      app.launchEnvironment["LORVEX_RICH_SAVE_NAVIGATION_TRACE"] = "1"
+      app.launchEnvironment["LORVEX_RICH_SAVE_TRACE_ID"] = traceID
+    }
     app.launch()
     return app
   }
