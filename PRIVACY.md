@@ -183,3 +183,7 @@ or to report an issue, open an issue at
 [github.com/boyugou/lorvex](https://github.com/boyugou/lorvex/issues).
 
 *Last updated: reflects the current shipping version of Lorvex.*
+
+## Today weather and daylight (optional)
+
+Choosing a city in Today uses Apple Maps for search and sends the selected city coordinates to MET Norway and Hebcal to retrieve weather and solar times. No tasks, calendar entries, habits or other planner content are sent to those providers. The selection and cached times stay on this device; the city can be removed and weather and the live sky can be disabled independently.

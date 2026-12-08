@@ -1,4 +1,5 @@
 import LorvexCore
+import LorvexTodayEnvironment
 import SwiftUI
 
 /// iPhone and iPad Today: every task the day holds, in one list.
@@ -73,6 +74,7 @@ struct MobileTodayPage: View {
           groundEdge
           Group {
             header
+            TodayEnvironmentHeader()
             if openSchedule == nil, !stripSegments.isEmpty {
               LorvexDayStrip(segments: stripSegments, nowMinutes: nowMinutes,
                 range: store.todayStripRange(for: stripSegments))
@@ -362,14 +364,6 @@ struct MobileTodayPage: View {
     Section {
       if store.isSetupCompleted && store.doneTodayTasks.isEmpty && store.hasNoOpenTasks {
         LorvexTodayTaskForm(create: store.addTaskForToday)
-      } else if appointment == nil, let nowMinutes {
-        LorvexSunArc(
-          nowMinutes: nowMinutes, startLabel: MobileTodayCalmCopy.sunStart,
-          endLabel: MobileTodayCalmCopy.sunEnd
-        )
-        .frame(height: 140)
-        .padding(.horizontal, LorvexDesign.Spacing.m)
-        .accessibilityIdentifier("today.sun")
       }
       if store.isSetupCompleted && store.doneTodayTasks.isEmpty && !store.hasNoOpenTasks {
         MobileTodayPlanButton(store: store, openPicker: chooseTask)

@@ -302,6 +302,9 @@ public struct LorvexSunArc: View {
   public var startLabel: String
   public var endLabel: String
   public var range: ClosedRange<Int>
+  private var realProgress: Double? = nil
+  private var usesRealSolar = false
+  @Environment(\.layoutDirection) private var layoutDirection
 
   public init(
     nowMinutes: Int, startLabel: String, endLabel: String,
@@ -313,18 +316,30 @@ public struct LorvexSunArc: View {
     self.range = range
   }
 
+  /// Nil means night or unavailable; do not fabricate a sun position.
+  public init(daylightProgress: Double?, startLabel: String, endLabel: String) {
+    self.nowMinutes = 0
+    self.range = 0...1
+    self.startLabel = startLabel
+    self.endLabel = endLabel
+    self.realProgress = daylightProgress
+    self.usesRealSolar = true
+  }
+
   public var body: some View {
     VStack(spacing: LorvexDesign.Spacing.xs) {
       Canvas { context, size in
-        let fraction = min(
-          max(Double(nowMinutes - range.lowerBound) / Double(range.upperBound - range.lowerBound), 0), 1)
+        let elapsed = Double(nowMinutes - range.lowerBound)
+        let duration = Double(max(1, range.upperBound - range.lowerBound))
+        let fraction = min(max(usesRealSolar ? (realProgress ?? 0) : elapsed / duration, 0), 1)
+        let showSun = !usesRealSolar || realProgress != nil
         let base = size.height - 2
-        let rx = size.width / 2 - 8
-        let ry = size.height - 12
+        let rx = max(0, size.width / 2 - 8)
+        let ry = max(0, size.height - 12)
         let center = CGPoint(x: size.width / 2, y: base)
         func point(_ f: Double) -> CGPoint {
           let angle = Double.pi * (1 - f)
-          return CGPoint(x: center.x + rx * cos(angle), y: base - ry * sin(angle))
+          return CGPoint(x: center.x + (layoutDirection == .rightToLeft ? -1 : 1) * rx * cos(angle), y: base - ry * sin(angle))
         }
         var full = Path()
         var done = Path()
@@ -340,20 +355,24 @@ public struct LorvexSunArc: View {
         context.stroke(
           full, with: .color(.secondary.opacity(0.35)),
           style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [2, 5]))
-        context.stroke(
-          done, with: .color(LorvexDesign.Palette.Sky.sun.opacity(0.55)),
-          style: StrokeStyle(lineWidth: 2, lineCap: .round))
+        if showSun {
+          context.stroke(
+            done, with: .color(LorvexDesign.Palette.Sky.sun.opacity(0.55)),
+            style: StrokeStyle(lineWidth: 2, lineCap: .round))
+        }
         var horizon = Path()
         horizon.move(to: CGPoint(x: 0, y: base))
         horizon.addLine(to: CGPoint(x: size.width, y: base))
         context.stroke(horizon, with: .color(LorvexDesign.Palette.separator), lineWidth: 1)
-        let sun = point(fraction)
-        context.fill(
-          Path(ellipseIn: CGRect(x: sun.x - 11, y: sun.y - 11, width: 22, height: 22)),
-          with: .color(LorvexDesign.Palette.Sky.sun.opacity(0.16)))
-        context.fill(
-          Path(ellipseIn: CGRect(x: sun.x - 5.5, y: sun.y - 5.5, width: 11, height: 11)),
-          with: .color(LorvexDesign.Palette.Sky.sun))
+        if showSun {
+          let sun = point(fraction)
+          context.fill(
+            Path(ellipseIn: CGRect(x: sun.x - 11, y: sun.y - 11, width: 22, height: 22)),
+            with: .color(LorvexDesign.Palette.Sky.sun.opacity(0.16)))
+          context.fill(
+            Path(ellipseIn: CGRect(x: sun.x - 5.5, y: sun.y - 5.5, width: 11, height: 11)),
+            with: .color(LorvexDesign.Palette.Sky.sun))
+        }
       }
       HStack {
         Text(startLabel)
@@ -363,6 +382,7 @@ public struct LorvexSunArc: View {
       .font(LorvexDesign.Typography.tertiaryText)
       .foregroundStyle(.secondary)
     }
-    .accessibilityHidden(true)
+    .accessibilityElement(children: .combine)
+    .accessibilityHidden(!usesRealSolar)
   }
 }
