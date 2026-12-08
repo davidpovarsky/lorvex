@@ -145,12 +145,20 @@ try{
   value(await call(token,'reopen_task',{id:task.id,request_id:'acceptance-reopen'}));
   assert.equal(value(await call(token,'get_task',{id:task.id})).task.status,'open');
   assert.equal(value(await call(token,'get_task',{id:task.id})).task.rich_content,edited.rich_content,'Canonical native lifecycle preserves full document');
-  assert.equal(value(await call(token,'get_task',{id:task.id})).task.reminders.find(r=>r.id===reminderID).rich_content,reminderDocument,
-    'Canonical native lifecycle preserves independent reminder document');
-  proof.checks.rich_content_survives_canonical_lifecycle=true;
+  assert.equal(value(await call(token,'get_task',{id:task.id})).task.reminders.some(r=>r.id===reminderID),false,
+    'Original TaskResponse hides the reminder cancelled by canonical completion');
   proof.checks.real_canonical_dependencies_dates_search_lifecycle=true;
   const changes=await request('/v1/sync/changes?cursor=0&limit=200',undefined,accounts[0].access_token);
   assert.equal(changes.status,200,'Historical sync pull');
+  const syncedReminder=changes.value.envelopes.filter(e=>e.entity_type==='task_reminder'&&e.entity_id===reminderID).at(-1);
+  assert.ok(syncedReminder,'Canonical reminder remains in the actual sync history');
+  assert.equal(syncedReminder.operation,'upsert','Cancelled reminder is retained, not deleted');
+  const retainedReminder=JSON.parse(syncedReminder.payload);
+  assert.equal(retainedReminder.id,reminderID);
+  assert.ok(retainedReminder.cancelled_at,'Original completion persists reminder cancellation');
+  assert.equal(retainedReminder.rich_content,reminderDocument,
+    'Canonical native lifecycle preserves independent reminder document through sync');
+  proof.checks.rich_content_survives_canonical_lifecycle=true;
   assert.ok(changes.value.envelopes.some(e=>e.entity_type==='task_dependency'&&e.operation==='delete'),'Canonical dependency tombstone reaches sync pull');
   const batch={envelopes:[changes.value.envelopes.find(e=>e.entity_type==='task'&&e.entity_id===task.id)],request_id:'acceptance-sync-replay'};
   const pushed=await request('/v1/sync/push',batch,accounts[0].access_token);
