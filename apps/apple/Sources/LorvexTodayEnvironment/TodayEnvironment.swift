@@ -313,6 +313,11 @@ private struct EnvironmentSettings: View {
           }
           if let city = chosenCity(cityData) {
             Button(role: .destructive) {
+              // A pending replacement city must not restore a selection after removal.
+              resolutionTask?.cancel()
+              resolutionTask = nil
+              resolving = false
+              failure = false
               cityData = Data()
               UserDefaults.standard.removeObject(forKey: Keys.solarCache)
             } label: { Text(title("Remove city", "הסרת עיר") + " — " + city.displayName) }
