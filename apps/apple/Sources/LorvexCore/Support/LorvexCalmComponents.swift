@@ -327,6 +327,7 @@ public struct LorvexSunArc: View {
   }
 
   public var body: some View {
+    let direction: CGFloat = layoutDirection == .rightToLeft ? -1 : 1
     VStack(spacing: LorvexDesign.Spacing.xs) {
       Canvas { context, size in
         let elapsed = Double(nowMinutes - range.lowerBound)
@@ -339,7 +340,7 @@ public struct LorvexSunArc: View {
         let center = CGPoint(x: size.width / 2, y: base)
         func point(_ f: Double) -> CGPoint {
           let angle = Double.pi * (1 - f)
-          return CGPoint(x: center.x + (layoutDirection == .rightToLeft ? -1 : 1) * rx * cos(angle), y: base - ry * sin(angle))
+          return CGPoint(x: center.x + direction * rx * cos(angle), y: base - ry * sin(angle))
         }
         var full = Path()
         var done = Path()
