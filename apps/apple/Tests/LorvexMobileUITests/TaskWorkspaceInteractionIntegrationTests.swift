@@ -649,8 +649,20 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
       throw AcceptanceError.condition("Invalid workspace layout geometry")
     }
     let pickerBounds = segmentFrames.reduce(picker.frame) { $0.union($1) }
+    // Evidence only: reuse the same completed snapshot, without another query
+    // or readiness condition, to retain original footer and overlay geometry.
+    let footerAndOverlayIdentifiers = [
+      "task-workspace.graph.canvas", "task-workspace.graph.controls",
+      "task-workspace.graph.minimap", "task-workspace.graph.add-prerequisite",
+      "task-workspace.graph.related", "task-workspace.graph.focus-selected",
+      "task-workspace.graph.remove-dependency", "mobile.undo.banner", "mobile.undo.button",
+    ]
+    let footerAndOverlayGeometry = footerAndOverlayIdentifiers.map { identifier in
+      let matches = nodes.filter { $0.identifier == identifier }
+      return "\(identifier):count=\(matches.count):frames=\(matches.map { $0.frame })"
+    }.joined(separator: "\n")
     let geometry = XCTAttachment(
-      string: "app=\(snapshot.frame)\npicker=\(picker.frame)\nsegments=\(segmentFrames)\ncompletePicker=\(pickerBounds)\nworkspace=\(workspace.frame)\nhanlin=\(assistant.frame)")
+      string: "app=\(snapshot.frame)\npicker=\(picker.frame)\nsegments=\(segmentFrames)\ncompletePicker=\(pickerBounds)\nworkspace=\(workspace.frame)\nhanlin=\(assistant.frame)\nfooterAndOverlays:\n\(footerAndOverlayGeometry)")
     geometry.name = "Lorvex selected Flow complete presentation geometry"
     geometry.lifetime = .keepAlways
     add(geometry)
