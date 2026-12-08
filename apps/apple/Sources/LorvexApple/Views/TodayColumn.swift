@@ -1,4 +1,5 @@
 import LorvexCore
+import LorvexTodayEnvironment
 import SwiftUI
 
 /// Today's main column, every task on it once.
@@ -41,6 +42,8 @@ struct TodayColumn: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       header
+      TodayEnvironmentHeader()
+        .padding(.top, LorvexDesign.Spacing.m)
       if let item = content.featured, let cue = content.workCue {
         TodayTaskRow(
           task: item.task, store: store, isBlocked: store.isBlocked(item.task),
@@ -78,14 +81,6 @@ struct TodayColumn: View {
           taskList
         }
         .padding(.top, LorvexDesign.Spacing.l)
-      } else if page.items.isEmpty, !showsSchedule, let nowMinutes {
-        LorvexSunArc(
-          nowMinutes: nowMinutes, startLabel: TodayCalmCopy.sunStart, endLabel: TodayCalmCopy.sunEnd
-        )
-        .frame(height: 150)
-        .padding(.horizontal, LorvexDesign.Spacing.xl)
-        .padding(.top, LorvexDesign.Spacing.l)
-        .accessibilityIdentifier("today.sun")
       }
       QuickAddRow(
         draft: store.inlineDraft(for: .today),
