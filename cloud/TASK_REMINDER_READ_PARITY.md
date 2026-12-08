@@ -60,3 +60,20 @@ All 358 helper product inputs and its package lock match the existing qualified 
 Released 174 schema.sql, migration SQL 002–008, v5 contract/golden fixture, and checksum entries 001–008 remain exact. The existing checksum-lock additions 009/010 are retained; its entire file is intentionally not labeled byte-equal to release174. No database migration, v5 payload, native helper, account identity or sync writer change is part of this proof.
 
 This document records the original native proof and real baseline RED. Candidate GREEN and affected-contract qualification must be recorded separately before any deployment.
+
+
+## Qualified correction and affected contracts
+
+The isolated product commit is 56f4f4bd59080dccc23f3849c16e1988f782fc86, following proof-only commit f4e66d2eaea6c72d165a9fbf740d4758aa037465. Only task-result.mjs changes product behavior: both task hydrators share the original active-reminder view projection. The filter creates a copy before sorting; raw account rows, payload fields, identities, sync clocks and other relationship ordering remain intact.
+
+The same eight HTTP tests, input fixture and actual native output now pass 8/8 with zero skips or cancellations. No assertion or input changed between the baseline RED and candidate GREEN. Job job_b9fa19d1d97c ended 2026-12-08 05:36:07 UTC. GREEN receipt SHA-256: 695d9db9ea1a3c2425900d26fe48e973b6a0adf4f8d77c808833203d24d355a0.
+
+The already compiled original oracle was also executed once with observation-output disabled, so its ordinary frozen-fixture comparison ran. It passed the same one XCTest/seven fixtures. This is not a second distinct native case or a full native-suite claim. Log SHA-256: 0edcad7ca1527d272f542bcf809c06e1ee189506b8b9c793fcc3d1f9c2d6216a.
+
+All 71 existing affected functional contracts passed, zero skipped/cancelled, on the same product source with the genuine source-qualified unchanged helper. These cover account-scoped hydration and scan counts, rich content and component state, original lifecycle/projection paths, durable server behavior, and existing native payload contracts. The nine original test files and assertions were unchanged. No performance threshold or historical failing benchmark was rerun or reclassified.
+
+Affected job job_e590759eef9f ended 2026-12-08 05:40:08 UTC. Receipt SHA-256: b29db214806b75146501700cd3e789144740e4e9bbede517065c109b015149e8. Raw 71-case TAP SHA-256: b4751ae026a44cc05dd6fa9547fdfa521c72724c566886bb2a2d37c8139f9107. The eight new cases and 71 existing cases are disjoint, giving 79 distinct passing HTTP/contract tests on the qualified product; this is not a fresh full repository-suite claim.
+
+Source/helper/fixture hashes were checked before and after both commands; the owned child process groups exited naturally without signals. All358 native product inputs, the existing helper binary/resources and its package lock remained unchanged.
+
+Production deployment remains a separate gate: exact live code/helper/schema checks, a populated online backup, independent restore/readback, immutable encrypted archive verification, and a bounded managed activation/rollback reviewed by the root owner.
