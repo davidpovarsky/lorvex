@@ -401,6 +401,10 @@ private extension Scene {
     let bottomClearance: CGFloat
     let launcher: Launcher
     @State private var launcherFrame: CGRect?
+    @State private var bottomControlsOwner: UUID?
+    @State private var bottomControlsFrame: CGRect?
+    @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.pixelLength) private var pixelLength
 
     init(usesOverlay: Bool, launcherIsVisible: Bool, bottomClearance: CGFloat, launcher: Launcher) {
       self.usesOverlay = usesOverlay
@@ -413,21 +417,71 @@ private extension Scene {
       content
         .environment(\.lorvexTaskWorkspaceGraphOverlayExclusionFrame,
           usesOverlay && launcherIsVisible ? launcherFrame : nil)
+        .environment(\.lorvexTaskWorkspaceGraphBottomControlsReporter,
+          usesOverlay && launcherIsVisible ? reportBottomControls : nil)
         .overlay(alignment: .bottomTrailing) {
           if usesOverlay {
-            launcher
-              .onGeometryChange(for: CGRect.self) { geometry in
-                geometry.frame(in: .global)
-              } action: { frame in
-                launcherFrame = frame
-              }
-              .padding(.horizontal, LorvexDesign.Spacing.hanlinLauncherHorizontalInset)
-              .padding(.bottom, bottomClearance)
+            GeometryReader { geometry in
+              launcher
+                .onGeometryChange(for: CGRect.self) { geometry in
+                  geometry.frame(in: .global)
+                } action: { frame in
+                  launcherFrame = frame
+                }
+                .padding(.horizontal, LorvexDesign.Spacing.hanlinLauncherHorizontalInset)
+                .padding(.bottom, launcherBottomPadding(in: geometry.frame(in: .global)))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            }
           }
         }
-        .onChange(of: usesOverlay) { _, overlay in
-          if !overlay { launcherFrame = nil }
+        .onChange(of: usesOverlay && launcherIsVisible) { _, visible in
+          if !visible {
+            launcherFrame = nil
+            bottomControlsOwner = nil
+            bottomControlsFrame = nil
+          }
         }
+        .onDisappear {
+          launcherFrame = nil
+          bottomControlsOwner = nil
+          bottomControlsFrame = nil
+        }
+    }
+
+    private func reportBottomControls(owner: UUID, frame: CGRect?) {
+      if let frame, Self.valid(frame) {
+        bottomControlsOwner = owner
+        bottomControlsFrame = frame
+      } else if bottomControlsOwner == owner {
+        bottomControlsOwner = nil
+        bottomControlsFrame = nil
+      }
+    }
+
+    /// Uses the unshifted host bounds and the original launcher's measured size.
+    /// Moving it cannot feed its shifted y-coordinate back into the next padding.
+    private func launcherBottomPadding(in container: CGRect) -> CGFloat {
+      guard launcherIsVisible, Self.valid(container),
+        let footer = bottomControlsFrame, Self.valid(footer),
+        let launcherFrame, Self.valid(launcherFrame) else { return bottomClearance }
+      let horizontalInset = LorvexDesign.Spacing.hanlinLauncherHorizontalInset
+      let x = layoutDirection == .rightToLeft ? container.minX + horizontalInset
+        : container.maxX - horizontalInset - launcherFrame.width
+      let original = CGRect(x: x,
+        y: container.maxY - bottomClearance - launcherFrame.height,
+        width: launcherFrame.width, height: launcherFrame.height)
+      let gap = pixelLength.isFinite ? max(0, pixelLength) : 0
+      guard original.maxX > footer.minX, original.minX < footer.maxX,
+        original.maxY > footer.minY - gap, container.intersects(footer) else { return bottomClearance }
+      let required = max(bottomClearance, container.maxY - footer.minY + gap)
+      let availableLift = max(0, container.height - launcherFrame.height - bottomClearance)
+      return bottomClearance + min(required - bottomClearance, availableLift)
+    }
+
+    private static func valid(_ frame: CGRect) -> Bool {
+      !frame.isEmpty && !frame.isNull && !frame.isInfinite
+        && frame.minX.isFinite && frame.minY.isFinite
+        && frame.maxX.isFinite && frame.maxY.isFinite
     }
   }
 #endif

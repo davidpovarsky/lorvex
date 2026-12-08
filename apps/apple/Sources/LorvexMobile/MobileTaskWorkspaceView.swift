@@ -13,6 +13,8 @@ public struct MobileTaskWorkspaceView: View {
   private let embedded: Bool
   @Environment(\.lorvexTaskWorkspaceAccountID) private var accountID
   @Environment(\.lorvexTaskWorkspaceGraphOverlayExclusionFrame) private var graphOverlayExclusionFrame
+  @Environment(\.lorvexTaskWorkspaceGraphBottomControlsReporter) private var reportGraphBottomControls
+  @State private var graphBottomControlsAdmission: GraphBottomControlsAdmission?
   @State private var loadState = MobileTaskWorkspaceLoadState()
   @State private var sheet: WorkspaceSheet?
   @State private var undoFailure: String?
@@ -111,6 +113,7 @@ public struct MobileTaskWorkspaceView: View {
               snapshot: snapshot, initialPresentation: initialPresentation,
               presentationState: presentationStateBinding(for: snapshot),
               graphBottomOverlayExclusionFrame: graphOverlayExclusionFrame,
+              onBottomControlsFrameChange: bottomControlsReporter(for: scope),
               onAction: { action in try await perform(action, scope: scope) })
               .opacity(showsMatrix ? 0 : 1)
               .allowsHitTesting(!showsMatrix)
@@ -146,7 +149,20 @@ public struct MobileTaskWorkspaceView: View {
       loadState.select(scope)
       await reload(for: scope)
     }
-    .onDisappear { loadState.cancel() }
+    .onAppear {
+      if graphBottomControlsAdmission == nil { graphBottomControlsAdmission = .init(scope: scope) }
+    }
+    .onChange(of: scope) { _, _ in resetBottomControlsOwner(for: scope) }
+    .onChange(of: showsMatrix) { _, matrix in
+      // On return, the original Kit republishes its retained frame when the
+      // callback becomes non-nil. Keep this owner so that report is not cleared.
+      if matrix { resetBottomControlsOwner(for: scope) }
+    }
+    .onDisappear {
+      clearBottomControlsFrame()
+      graphBottomControlsAdmission = nil
+      loadState.cancel()
+    }
     .sheet(item: sheetBinding(for: scope), onDismiss: { Task { await reload(for: scope) } }) { item in
       Group {
         switch item.content {
@@ -192,6 +208,36 @@ public struct MobileTaskWorkspaceView: View {
     }
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("lorvex.visual.workspace")
+  }
+
+  private func bottomControlsReporter(
+    for scope: MobileTaskWorkspaceReadScope
+  ) -> (@MainActor (CGRect?) -> Void)? {
+    guard !embedded, !showsMatrix, let admission = graphBottomControlsAdmission,
+      admission.scope == scope, let reportGraphBottomControls else { return nil }
+    let owner = admission.owner
+    return { frame in
+      if frame != nil {
+        guard graphBottomControlsAdmission?.owner == owner, !showsMatrix,
+          scope.isCurrent(in: store), loadState.isActive(scope) else { return }
+      }
+      reportGraphBottomControls(owner, frame)
+    }
+  }
+
+  private func clearBottomControlsFrame() {
+    if let owner = graphBottomControlsAdmission?.owner { reportGraphBottomControls?(owner, nil) }
+  }
+
+  private func resetBottomControlsOwner(for scope: MobileTaskWorkspaceReadScope) {
+    guard graphBottomControlsAdmission != nil else { return }
+    clearBottomControlsFrame()
+    graphBottomControlsAdmission = .init(scope: scope)
+  }
+
+  private struct GraphBottomControlsAdmission {
+    let owner = UUID()
+    let scope: MobileTaskWorkspaceReadScope
   }
 
   private func presentationStateBinding(
