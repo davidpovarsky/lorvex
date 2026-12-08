@@ -976,9 +976,23 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
     // The native Picker presents its choices inside a collection view. The
     // graph behind the sheet exposes the same real task title, so selecting
     // from every app button is ambiguous once graph accessibility is enabled.
-    let choice = app.collectionViews.buttons[title]
-    XCTAssertTrue(choice.waitForExistence(timeout: 5))
-    XCTAssertTrue(choice.isHittable)
+    let deadline = ProcessInfo.processInfo.systemUptime + 5
+    let menu = app.collectionViews.containing(.button, identifier: title).element
+    let choice = menu.buttons[title]
+    XCTAssertTrue(choice.waitForExistence(
+      timeout: max(0, deadline - ProcessInfo.processInfo.systemUptime)))
+    // Retained real tasks can put this exact new choice outside the native menu's
+    // viewport. Scroll that same menu within the original overall five seconds.
+    var isHittable = choice.isHittable
+    while !isHittable && ProcessInfo.processInfo.systemUptime < deadline {
+      if choice.frame.midY < menu.frame.minY { menu.swipeDown() }
+      else { menu.swipeUp() }
+      isHittable = choice.isHittable
+    }
+    XCTAssertTrue(isHittable)
+    XCTAssertLessThanOrEqual(
+      ProcessInfo.processInfo.systemUptime, deadline,
+      "The exact native choice must become hittable within the original five seconds.")
     choice.tap()
   }
 
