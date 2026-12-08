@@ -164,12 +164,22 @@ final class NativeCalendarEventReadTests: XCTestCase {
 
   func testMaterializedPublicFieldsNormalizeOnlyThroughOriginalApplyAndNeverMintAClock() throws {
     let (id, envelopes) = try first(), store = try Bootstrap.store(), before = try metadata(store)
+    let preferencesBefore = try store.writer.read { db in
+      try Row.fetchAll(db, sql: "SELECT * FROM preferences ORDER BY key")
+    }
     let result = try NativeCalendarEventRead.materialize(envelopes, id: id, in: store).result
     XCTAssertEqual(result.status, .materialized)
     XCTAssertNil(result.event?.endDate)
     XCTAssertEqual(result.event?.endTime, "11:30")
     XCTAssertEqual(try metadata(store), before)
-    XCTAssertEqual(try store.writer.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM preferences") }, 0)
+    // Original Bootstrap seeds default_list_id. Compare every actual preference
+    // row instead of incorrectly assuming the original store begins empty.
+    XCTAssertEqual(try store.writer.read {
+      try Row.fetchAll($0, sql: "SELECT * FROM preferences ORDER BY key")
+    }, preferencesBefore)
+    XCTAssertNil(try store.writer.read {
+      try String.fetchOne($0, sql: "SELECT value FROM preferences WHERE key = 'timezone'")
+    })
   }
 
   func testOriginalDatabaseFailurePropagatesAndCapturedTransactionRollsBack() throws {
