@@ -151,7 +151,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/davidpovarsky/Zmanim-iOS.git",
       "state" : {
-        "revision" : "0a02420242b83487feed78c45f08960c636b2fe9"
+        "revision" : "b62e16d8e0220aadaec070d0af345103cb32a3a3"
       }
     }
   ],
