@@ -268,6 +268,8 @@ let package = Package(
         .testTarget(
             name: "LorvexAppleTests",
             dependencies: [
+                "LorvexTodayEnvironment",
+                .product(name: "ZmanimTodayEnvironment", package: "Zmanim-iOS"),
                 .product(name: "TaskVisualizationKit", package: "task-visualization-kit"),
                 "LorvexApple",
                 "LorvexCloudSync",

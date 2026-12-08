@@ -56,3 +56,18 @@ Apple RED/GREEN execution is pending a reviewed, bounded source-bound
 harness using these exact files and the two original pinned ZmanimSolarCore
 source files. Such execution qualifies this scheduling decision and actual
 Foundation/day-key behavior; it does not claim a native UI or provider pass.
+
+## Permanent test dependency wiring
+
+The ten checked-in cases belong to the existing SwiftPM `LorvexAppleTests`
+target. Its direct dependencies explicitly include `LorvexTodayEnvironment`
+and the existing pinned `ZmanimTodayEnvironment` product, which exports the
+original `ZmanimSolarCore` module. XcodeGen defines only the separate iOS UI
+test target and does not execute this SwiftPM test directory. No XcodeGen
+source, product dependency, package revision or lockfile changes are needed
+for this unit-test dependency declaration.
+
+The bounded Linux harness compiles the exact scheduling helper and test file
+with the two byte-identical original `ZmanimSolarCore` sources. It proves
+Linux Foundation and policy behavior only. It does not compile the remaining
+Apple UI module or qualify the full SwiftPM Apple test target.
