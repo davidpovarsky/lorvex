@@ -57,8 +57,16 @@ final class TaskTagOrderReadObservationTests: XCTestCase {
         let single = try TaskResponse.loadEnrichedTaskJSON(db, taskId: TaskId.parse(id).get())
         let bulk = try TaskResponse.loadEnrichedTasksJSON(db, taskIds: [id, id])
         XCTAssertEqual(bulk, [single, single], name)
-        guard case .object(let task) = single, case .array(let values) = task["tags"] else {
-          throw NativeError.invalidRequest("original enriched tag array missing")
+        guard case .object(let task) = single else {
+          throw NativeError.invalidRequest("original enriched task object missing")
+        }
+        // Exact original SwiftLorvexTaskDeserializers.stringArray public mapping:
+        // absent/null enrichment means []; a wrong-typed value still refuses.
+        let values: [JSONValue]
+        switch task["tags"] {
+        case .none, .some(.null): values = []
+        case .some(.array(let array)): values = array
+        default: throw NativeError.invalidRequest("original enriched tag field is not an array")
         }
         let tags: [String] = try values.map {
           guard case .string(let text) = $0 else { throw NativeError.invalidRequest("invalid original tag") }
