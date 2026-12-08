@@ -59,8 +59,18 @@ require the exact historical helpers through
 `LORVEX_CALENDAR_OLD_NATIVE_EXECUTABLE`,
 `LORVEX_EVENT_904_NATIVE_EXECUTABLE`, and
 `LORVEX_EVENT_784_NATIVE_EXECUTABLE`. Their immutable hashes remain enforced by
-the tests. Use the original `cloud/verify-contracts.py --scope legacy` runner for
-the separate older task/habit/briefing/planned-time compatibility cases.
+the tests. The reproducible runner accepts `--scope calendar-event` for the
+twenty-nine getter/creation cases and requires explicit `--event-904-helper` and
+`--event-784-helper` paths, in addition to its current and original348 helper
+arguments. The `all` scope has the same explicit requirement and includes the
+frozen getter observations. Preflight verifies each immutable helper hash and
+its actual resource closure; it never silently substitutes the current binary.
+Use `--scope legacy` for the separate older task/habit/briefing/planned-time cases.
+
+The public getter's canonical field shape is intentional. Creation and replay
+still expose the unchanged authored payload, and sync payload v5/v6 stays
+byte-compatible; the reader does not normalize the stored payload or rewrite
+mutation receipts.
 
 These changes do not alter migrations, versioned payload contracts, Apple
 runtime sources, create-event behavior, or the canonical visibility query.

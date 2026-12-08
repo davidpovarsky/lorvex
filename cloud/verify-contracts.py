@@ -11,6 +11,12 @@ import subprocess
 import sys
 
 ORIGINAL_HELPER_SHA256 = "348ae15242aed935de43f4a9f5bc8f672bdc7a228984cfadecac17c51d3be0a8"
+EVENT_READ_HELPERS = {
+    "904": ("LORVEX_EVENT_904_NATIVE_EXECUTABLE",
+            "020e5e385edb87a4a265c3fad576a8a1d35ca875804bb6f08b30623481f9360e"),
+    "784": ("LORVEX_EVENT_784_NATIVE_EXECUTABLE",
+            "8bacfbc76a6b70dbfac1dc6bccd4d6ecf1815772fa716647f5b654b02a88d394"),
+}
 BASELINES = {
     "habit-receipts": {
         "revision": "2bede6eb1f33414a69faba7534f4d67f1d8cd04d",
@@ -135,8 +141,12 @@ def main():
     parser.add_argument("--current-helper", type=Path, required=True)
     parser.add_argument("--current-helper-sha256", required=True)
     parser.add_argument("--original-helper", type=Path, required=True)
+    parser.add_argument("--event-904-helper", type=Path,
+                        help="Exact preserved x86 904 helper; required for all/calendar-event")
+    parser.add_argument("--event-784-helper", type=Path,
+                        help="Exact preserved x86 784 helper; required for all/calendar-event")
     parser.add_argument("--evidence", type=Path, required=True)
-    parser.add_argument("--scope", choices=("all", "legacy", "projected-habits", "rolling-restore", "calendar"), default="all")
+    parser.add_argument("--scope", choices=("all", "legacy", "projected-habits", "rolling-restore", "calendar", "calendar-event"), default="all")
     parser.add_argument("--preflight-only", action="store_true")
     args = parser.parse_args()
     repo = Path(__file__).resolve().parent.parent
@@ -149,6 +159,22 @@ def main():
     current = qualify_current(repo, helper, args.current_helper_sha256)
     current_resources = qualify_resources(helper)
     original_resources = qualify_resources(original)
+    event_helpers = {}
+    for label, (variable, expected_hash) in EVENT_READ_HELPERS.items():
+        value = getattr(args, "event_" + label + "_helper")
+        if value is None:
+            require(args.scope not in ("all", "calendar-event"),
+                    "--event-" + label + "-helper is required for " + args.scope +
+                    "; restore the exact immutable helper, never substitute the current one")
+            continue
+        old_helper = value.resolve(strict=True)
+        require(old_helper not in (helper, original),
+                "Current/original/event helper roles must be distinct: " + label)
+        require(sha(old_helper) == expected_hash,
+                "Immutable event helper mismatch: " + label)
+        event_helpers[label] = {"path": str(old_helper), "sha256": expected_hash,
+                                "environment_variable": variable,
+                                "resources": qualify_resources(old_helper)}
     evidence.mkdir(parents=True, exist_ok=False)
     baselines = {label: restore_baseline(repo, evidence, label, config)
                  for label, config in BASELINES.items()}
@@ -174,6 +200,10 @@ def main():
         "LORVEX_HABIT_LEGACY_CLOUD": baselines["habit-receipts"]["path"],
         "LORVEX_HABIT_PROJECTION_BASELINE_CLOUD": baselines["habit-projection"]["path"],
     })
+    for entry in event_helpers.values():
+        env[entry["environment_variable"]] = entry["path"]
+    env["LORVEX_EVENT_LOOKUP_FIXTURE"] = str(repo / "cloud/fixtures/calendar-event-lookup-parity-observation-v1.json")
+    env["LORVEX_EVENT_LOOKUP_FIXTURE_SHA256"] = "445e3c7acc23f2d4578751452d1106d0abe842ff2f5a17a5001a7d94a77312e4"
     for variable, directory in [
         ("LORVEX_ROLLING_EVIDENCE", "rolling-restore"),
         ("LORVEX_BRIEFING_TEST_EVIDENCE", "briefing"),
@@ -193,6 +223,11 @@ def main():
         command += ["--test-name-pattern=^actual native ", "cloud/habit-native-http.test.mjs"]
     elif args.scope == "rolling-restore":
         command += ["cloud/rolling-native-restore.test.mjs"]
+    elif args.scope == "calendar-event":
+        command += ["cloud/" + name for name in [
+            "calendar-event-read-contract.test.mjs",
+            "script/calendar-event-lookup-parity-observation.test.mjs",
+            "calendar-create-title.test.mjs", "calendar-temporal-contract.test.mjs"]]
     elif args.scope == "calendar":
         command += ["cloud/" + name for name in [
             "calendar-create-title.test.mjs", "calendar-temporal-contract.test.mjs",
@@ -200,13 +235,15 @@ def main():
             "script/calendar-timeline-parity-observation.test.mjs"]]
     else:
         command += sorted(str(path.relative_to(repo)) for path in (repo / "cloud").glob("*.test.mjs"))
-        command += ["cloud/script/calendar-timeline-parity-observation.test.mjs"]
+        command += ["cloud/script/calendar-timeline-parity-observation.test.mjs",
+                    "cloud/script/calendar-event-lookup-parity-observation.test.mjs"]
     before = snapshot(repo)
     receipt = {"started_at": utc(), "source_revision": git(repo, "rev-parse", "HEAD").decode().strip(),
                "runner_sha256": sha(Path(__file__)), "scope": args.scope, "command": command,
                "current_helper": current, "original_helper": {"path": str(original),
                "sha256": ORIGINAL_HELPER_SHA256}, "baselines": baselines,
                "current_resources": current_resources, "original_resources": original_resources,
+               "calendar_event_older_helpers": event_helpers,
                "source_before": before, "node": subprocess.check_output(["node", "--version"], text=True).strip(),
                "native_manifest_equivalent_to_current_source": True,
                "environment": {key: value for key, value in env.items() if key.startswith("LORVEX_")}}
@@ -221,7 +258,10 @@ def main():
     totals = {name: int(value) for name, value in re.findall(r"^# (tests|pass|fail|cancelled|skipped|todo) (\d+)$", tap, re.M)}
     unchanged = (snapshot(repo) == before and sha(helper) == current["sha256"] and
                  sha(original) == ORIGINAL_HELPER_SHA256 and
-                 qualify_resources(helper) == current_resources and qualify_resources(original) == original_resources)
+                 qualify_resources(helper) == current_resources and qualify_resources(original) == original_resources and
+                 all(sha(Path(entry["path"])) == entry["sha256"] and
+                     qualify_resources(Path(entry["path"])) == entry["resources"]
+                     for entry in event_helpers.values()))
     selected = [name for name in LEGACY_CASES if re.search(r"^ok \d+ - " + re.escape(name) + r"$", tap, re.M)]
     accepted = result.returncode == 0 and unchanged and totals.get("fail") == 0 and totals.get("cancelled") == 0
     if args.scope == "legacy":
@@ -232,6 +272,17 @@ def main():
         accepted = accepted and totals.get("skipped") == 0 and totals.get("tests") == 1 and totals.get("pass") == 1
     else:
         accepted = accepted and totals.get("skipped") == 0 and totals.get("tests", 0) > 0
+    if args.scope in ("calendar-event", "all"):
+        fixture = json.loads((repo / "cloud/fixtures/calendar-event-lookup-parity-observation-v1.json").read_text())
+        required_event = ["original public get_event parity: " + row["name"] for row in fixture["fixtures"]]
+        required_event += [
+            "event lookup original x86 helper " + label +
+            ": real supported control and genuine new-command refusal"
+            for label in ("348", "904", "784")]
+        accepted = accepted and all(re.search(r"^ok \d+ - " + re.escape(name) + r"$", tap, re.M)
+                                    for name in required_event)
+        if args.scope == "calendar-event":
+            accepted = accepted and totals.get("tests") == 29 and totals.get("pass") == 29
     if args.scope in ("calendar", "all"):
         fixture = json.loads((repo / "cloud/fixtures/calendar-public-parity-observation-v1.json").read_text())
         required_calendar = ["original public list_events parity: " + row["name"] for row in fixture["fixtures"]]
