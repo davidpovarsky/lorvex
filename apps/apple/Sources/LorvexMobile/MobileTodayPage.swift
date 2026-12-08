@@ -41,6 +41,8 @@ struct MobileTodayPage: View {
   let page: LorvexCalmToday
   let workCue: TodayWorkCue?
   var portion: Portion = .whole
+  /// The existing list timeline also drives sunlight and forecast validity.
+  let environmentDate: Date
   let nowMinutes: Int?
   let editHabit: (LorvexHabit) -> Void
   /// Opens the schedule sheet on layouts without a standing schedule pane.
@@ -74,7 +76,7 @@ struct MobileTodayPage: View {
           groundEdge
           Group {
             header
-            TodayEnvironmentHeader()
+            TodayEnvironmentHeader(now: environmentDate)
             if openSchedule == nil, !stripSegments.isEmpty {
               LorvexDayStrip(segments: stripSegments, nowMinutes: nowMinutes,
                 range: store.todayStripRange(for: stripSegments))

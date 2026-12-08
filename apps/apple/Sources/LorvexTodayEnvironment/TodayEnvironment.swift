@@ -191,36 +191,54 @@ public struct TodayEnvironmentScope<Content: View>: View {
 public struct TodayEnvironmentHeader: View {
   @Environment(EnvironmentState.self) private var model: EnvironmentState?
   @Environment(\.locale) private var locale
+  private let suppliedDate: Date?
   @AppStorage(Keys.city) private var cityData = Data()
   @AppStorage(Keys.weather) private var weatherEnabled = true
-  public init() {}
+
+  /// Standalone hosts, including macOS, retain the original per-minute clock.
+  public init() {
+    suppliedDate = nil
+  }
+
+  /// A host that already owns a per-minute timeline supplies that same tick.
+  public init(now: Date) {
+    suppliedDate = now
+  }
 
   public var body: some View {
-    TimelineView(.everyMinute) { tick in
-      let selected = chosenCity(cityData)
-      let solar = model?.validSolar(at: tick.date, selected: selected)
-      let phase = SolarPhase.resolve(now: tick.date, sunrise: solar?.sunrise, sunset: solar?.sunset)
-      let start = title("Sunrise", "זריחה") + " " + time(solar?.sunrise, zone: selected?.timeZone)
-      let end = title("Sunset", "שקיעה") + " " + time(solar?.sunset, zone: selected?.timeZone)
-      VStack(alignment: .leading, spacing: LorvexDesign.Spacing.s) {
-        if let model {
-          ViewThatFits(in: .horizontal) {
-            HStack { cityButton(model, selected); Spacer(minLength: LorvexDesign.Spacing.s); forecast(model, selected, tick.date) }
-            VStack(alignment: .leading) { cityButton(model, selected); forecast(model, selected, tick.date) }
-          }
-        }
-        LorvexSunArc(daylightProgress: phase.isDaylight ? phase.progress : nil,
-          startLabel: start, endLabel: end)
-          .frame(height: 112)
-          .accessibilityIdentifier("today.sun")
-        if selected != nil {
-          Text(title("Sun times: Hebcal · Weather: MET Norway (CC BY 4.0)", "זמני השמש: Hebcal · מזג האוויר: MET Norway (CC BY 4.0)"))
-            .font(.caption2)
-            .foregroundStyle(.secondary)
+    if let suppliedDate {
+      content(at: suppliedDate)
+    } else {
+      TimelineView(.everyMinute) { tick in
+        content(at: tick.date)
+      }
+    }
+  }
+
+  @ViewBuilder private func content(at now: Date) -> some View {
+    let selected = chosenCity(cityData)
+    let solar = model?.validSolar(at: now, selected: selected)
+    let phase = SolarPhase.resolve(now: now, sunrise: solar?.sunrise, sunset: solar?.sunset)
+    let start = title("Sunrise", "זריחה") + " " + time(solar?.sunrise, zone: selected?.timeZone)
+    let end = title("Sunset", "שקיעה") + " " + time(solar?.sunset, zone: selected?.timeZone)
+    VStack(alignment: .leading, spacing: LorvexDesign.Spacing.s) {
+      if let model {
+        ViewThatFits(in: .horizontal) {
+          HStack { cityButton(model, selected); Spacer(minLength: LorvexDesign.Spacing.s); forecast(model, selected, now) }
+          VStack(alignment: .leading) { cityButton(model, selected); forecast(model, selected, now) }
         }
       }
-      .padding(.vertical, LorvexDesign.Spacing.s)
+      LorvexSunArc(daylightProgress: phase.isDaylight ? phase.progress : nil,
+        startLabel: start, endLabel: end)
+        .frame(height: 112)
+        .accessibilityIdentifier("today.sun")
+      if selected != nil {
+        Text(title("Sun times: Hebcal · Weather: MET Norway (CC BY 4.0)", "זמני השמש: Hebcal · מזג האוויר: MET Norway (CC BY 4.0)"))
+          .font(.caption2)
+          .foregroundStyle(.secondary)
+      }
     }
+    .padding(.vertical, LorvexDesign.Spacing.s)
   }
 
   private func cityButton(_ model: EnvironmentState, _ selected: ResolvedLocation?) -> some View {

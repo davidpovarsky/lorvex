@@ -122,6 +122,7 @@ struct MobileStoreTodayView: View {
         page: page,
         workCue: store.todayWorkCue(for: page, at: tick),
         portion: portion,
+        environmentDate: tick,
         nowMinutes: minutes,
         editHabit: { habit in
           store.prepareHabitDraft(for: habit)
