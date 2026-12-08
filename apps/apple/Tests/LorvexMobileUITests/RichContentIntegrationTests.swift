@@ -442,7 +442,9 @@ final class RichContentIntegrationTests: XCTestCase {
       let text = app.staticTexts[title].firstMatch
       XCTAssertTrue(text.waitForExistence(timeout: 5)); text.tap()
     }
-    let pickerLabel = ProcessInfo.processInfo.environment["LORVEX_TEST_LANGUAGE"] == "he" ? "פעולה" : "Action"
+    // The native Hebrew Picker AX label includes U+200F before its comma.
+    // Keep exact composite-label and selected-child equality in the shared matcher.
+    let pickerLabel = ProcessInfo.processInfo.environment["LORVEX_TEST_LANGUAGE"] == "he" ? "פעולה\u{200F}" : "Action"
     confirmInsertion(app,
       input: .init(pickerIdentifier: "hanlin-rich-insert-action",
                    label: pickerLabel, selection: title))
