@@ -1,0 +1,429 @@
+{
+  "authority" : "Original Bootstrap\/EntityApplierRegistry\/Apply\/CalendarTimelineQueries.getCalendarEvent",
+  "fixtures" : [
+    {
+      "arguments" : {
+        "all_day" : true,
+        "location" : "",
+        "notes" : "",
+        "request_id" : "visible-event-0",
+        "start_date" : "2026-12-04",
+        "title" : "פגישה עם נִקּוּד"
+      },
+      "expected" : {
+        "all_day" : true,
+        "end_date" : "2026-12-04",
+        "end_time" : null,
+        "id" : "274cfd92-6eb7-4032-8900-9cc3a36fb2ff",
+        "location" : null,
+        "source" : "canonical",
+        "start_date" : "2026-12-04",
+        "start_time" : null,
+        "title" : "פגישה עם נִקּוּד"
+      },
+      "name" : "unicode-0"
+    },
+    {
+      "arguments" : {
+        "all_day" : true,
+        "location" : "​",
+        "notes" : "\t\n ",
+        "request_id" : "visible-event-1",
+        "start_date" : "2026-12-04",
+        "title" : "العربية 中文"
+      },
+      "expected" : {
+        "all_day" : true,
+        "end_date" : "2026-12-04",
+        "end_time" : null,
+        "id" : "a88af344-184e-480a-b1a1-fc5ad7d94f2b",
+        "location" : "",
+        "source" : "canonical",
+        "start_date" : "2026-12-04",
+        "start_time" : null,
+        "title" : "العربية 中文"
+      },
+      "name" : "unicode-1"
+    },
+    {
+      "arguments" : {
+        "all_day" : true,
+        "location" : "",
+        "notes" : "",
+        "request_id" : "visible-event-2",
+        "start_date" : "2026-12-04",
+        "title" : "👩‍💻 תזכורת"
+      },
+      "expected" : {
+        "all_day" : true,
+        "end_date" : "2026-12-04",
+        "end_time" : null,
+        "id" : "fb9b5dff-05b5-4419-8b3d-d6d5d8a71c0a",
+        "location" : null,
+        "source" : "canonical",
+        "start_date" : "2026-12-04",
+        "start_time" : null,
+        "title" : "👩‍💻 תזכורת"
+      },
+      "name" : "unicode-2"
+    },
+    {
+      "arguments" : {
+        "all_day" : true,
+        "location" : "​",
+        "notes" : "\t\n ",
+        "request_id" : "visible-event-3",
+        "start_date" : "2026-12-04",
+        "title" : "Café"
+      },
+      "expected" : {
+        "all_day" : true,
+        "end_date" : "2026-12-04",
+        "end_time" : null,
+        "id" : "017a3e87-9c8f-4af5-aecf-be178f92c96b",
+        "location" : "",
+        "source" : "canonical",
+        "start_date" : "2026-12-04",
+        "start_time" : null,
+        "title" : "Café"
+      },
+      "name" : "unicode-3"
+    },
+    {
+      "arguments" : {
+        "all_day" : true,
+        "location" : "",
+        "notes" : "",
+        "request_id" : "visible-event-4",
+        "start_date" : "2026-12-04",
+        "title" : "‏עברית‏"
+      },
+      "expected" : {
+        "all_day" : true,
+        "end_date" : "2026-12-04",
+        "end_time" : null,
+        "id" : "54a8afd4-7718-464a-9455-d0d322ad3354",
+        "location" : null,
+        "source" : "canonical",
+        "start_date" : "2026-12-04",
+        "start_time" : null,
+        "title" : "עברית"
+      },
+      "name" : "unicode-4"
+    },
+    {
+      "arguments" : {
+        "all_day" : true,
+        "location" : "​",
+        "notes" : "\t\n ",
+        "request_id" : "visible-event-5",
+        "start_date" : "2026-12-04",
+        "title" : "  Visible text  "
+      },
+      "expected" : {
+        "all_day" : true,
+        "end_date" : "2026-12-04",
+        "end_time" : null,
+        "id" : "54742714-2f0e-4bf8-ac7d-59a2c7f03db9",
+        "location" : "",
+        "source" : "canonical",
+        "start_date" : "2026-12-04",
+        "start_time" : null,
+        "title" : "  Visible text  "
+      },
+      "name" : "unicode-5"
+    },
+    {
+      "arguments" : {
+        "all_day" : true,
+        "location" : "",
+        "notes" : "",
+        "request_id" : "visible-event-6",
+        "start_date" : "2026-12-04",
+        "title" : "line one\nline two"
+      },
+      "expected" : {
+        "all_day" : true,
+        "end_date" : "2026-12-04",
+        "end_time" : null,
+        "id" : "5c353bec-9d5f-4df0-a49f-b45214c46f9d",
+        "location" : null,
+        "source" : "canonical",
+        "start_date" : "2026-12-04",
+        "start_time" : null,
+        "title" : "line one\nline two"
+      },
+      "name" : "unicode-6"
+    },
+    {
+      "arguments" : {
+        "all_day" : true,
+        "request_id" : "all-day-0",
+        "start_date" : "2026-12-04",
+        "title" : "יום מלא עברית العربية"
+      },
+      "expected" : {
+        "all_day" : true,
+        "end_date" : "2026-12-04",
+        "end_time" : null,
+        "id" : "936532b7-b0eb-440e-9d05-8f966bda331d",
+        "location" : null,
+        "source" : "canonical",
+        "start_date" : "2026-12-04",
+        "start_time" : null,
+        "title" : "יום מלא עברית العربية"
+      },
+      "name" : "all-day-0"
+    },
+    {
+      "arguments" : {
+        "all_day" : true,
+        "request_id" : "all-day-1",
+        "start_date" : "2026-12-04",
+        "start_time" : "10:00",
+        "title" : "יום מלא עברית العربية"
+      },
+      "expected" : {
+        "all_day" : true,
+        "end_date" : "2026-12-04",
+        "end_time" : null,
+        "id" : "9688ff07-9e09-4360-a8f2-763db11efa05",
+        "location" : null,
+        "source" : "canonical",
+        "start_date" : "2026-12-04",
+        "start_time" : null,
+        "title" : "יום מלא עברית العربية"
+      },
+      "name" : "all-day-1"
+    },
+    {
+      "arguments" : {
+        "all_day" : true,
+        "end_time" : "11:00",
+        "request_id" : "all-day-2",
+        "start_date" : "2026-12-04",
+        "title" : "יום מלא עברית العربية"
+      },
+      "expected" : {
+        "all_day" : true,
+        "end_date" : "2026-12-04",
+        "end_time" : null,
+        "id" : "f4308239-0131-4391-b6b3-8304102616df",
+        "location" : null,
+        "source" : "canonical",
+        "start_date" : "2026-12-04",
+        "start_time" : null,
+        "title" : "יום מלא עברית العربية"
+      },
+      "name" : "all-day-2"
+    },
+    {
+      "arguments" : {
+        "all_day" : true,
+        "end_time" : "09:00",
+        "request_id" : "all-day-3",
+        "start_date" : "2026-12-04",
+        "start_time" : "10:00",
+        "title" : "יום מלא עברית العربية"
+      },
+      "expected" : {
+        "all_day" : true,
+        "end_date" : "2026-12-04",
+        "end_time" : null,
+        "id" : "99e6e129-af35-4c41-ab9a-a8fbc1c85f41",
+        "location" : null,
+        "source" : "canonical",
+        "start_date" : "2026-12-04",
+        "start_time" : null,
+        "title" : "יום מלא עברית العربية"
+      },
+      "name" : "all-day-3"
+    },
+    {
+      "arguments" : {
+        "all_day" : true,
+        "location" : "ירושלים",
+        "notes" : "שורות\n保留原文",
+        "request_id" : "valid-calendar-0",
+        "start_date" : "2026-12-04",
+        "title" : "תזכורת 👩‍💻 العربية"
+      },
+      "expected" : {
+        "all_day" : true,
+        "end_date" : "2026-12-04",
+        "end_time" : null,
+        "id" : "99d8b136-b2b2-4bed-aa7d-c61345062365",
+        "location" : "ירושלים",
+        "source" : "canonical",
+        "start_date" : "2026-12-04",
+        "start_time" : null,
+        "title" : "תזכורת 👩‍💻 العربية"
+      },
+      "name" : "timing-0"
+    },
+    {
+      "arguments" : {
+        "all_day" : true,
+        "end_date" : "2026-12-06",
+        "location" : "ירושלים",
+        "notes" : "שורות\n保留原文",
+        "request_id" : "valid-calendar-1",
+        "start_date" : "2026-12-04",
+        "title" : "תזכורת 👩‍💻 العربية"
+      },
+      "expected" : {
+        "all_day" : true,
+        "end_date" : "2026-12-06",
+        "end_time" : null,
+        "id" : "f496868b-d467-4f66-a7fc-48d1b95f6461",
+        "location" : "ירושלים",
+        "source" : "canonical",
+        "start_date" : "2026-12-04",
+        "start_time" : null,
+        "title" : "תזכורת 👩‍💻 العربية"
+      },
+      "name" : "timing-1"
+    },
+    {
+      "arguments" : {
+        "location" : "ירושלים",
+        "notes" : "שורות\n保留原文",
+        "request_id" : "valid-calendar-2",
+        "start_date" : "2026-12-04",
+        "start_time" : "00:00",
+        "title" : "תזכורת 👩‍💻 العربية"
+      },
+      "expected" : {
+        "all_day" : false,
+        "end_date" : null,
+        "end_time" : null,
+        "id" : "85a39774-c00b-4994-8ccc-5ba532a1daea",
+        "location" : "ירושלים",
+        "source" : "canonical",
+        "start_date" : "2026-12-04",
+        "start_time" : "00:00",
+        "title" : "תזכורת 👩‍💻 العربية"
+      },
+      "name" : "timing-2"
+    },
+    {
+      "arguments" : {
+        "location" : "ירושלים",
+        "notes" : "שורות\n保留原文",
+        "request_id" : "valid-calendar-3",
+        "start_date" : "2026-12-04",
+        "start_time" : "23:59",
+        "title" : "תזכורת 👩‍💻 العربية"
+      },
+      "expected" : {
+        "all_day" : false,
+        "end_date" : null,
+        "end_time" : null,
+        "id" : "fcb1d76f-3cad-47f9-adc7-115fb3a86e76",
+        "location" : "ירושלים",
+        "source" : "canonical",
+        "start_date" : "2026-12-04",
+        "start_time" : "23:59",
+        "title" : "תזכורת 👩‍💻 العربية"
+      },
+      "name" : "timing-3"
+    },
+    {
+      "arguments" : {
+        "end_time" : "10:00",
+        "location" : "ירושלים",
+        "notes" : "שורות\n保留原文",
+        "request_id" : "valid-calendar-4",
+        "start_date" : "2026-12-04",
+        "start_time" : "10:00",
+        "title" : "תזכורת 👩‍💻 العربية"
+      },
+      "expected" : {
+        "all_day" : false,
+        "end_date" : null,
+        "end_time" : "10:00",
+        "id" : "994d7f9b-9266-48b8-b9ba-bcc825dc3d27",
+        "location" : "ירושלים",
+        "source" : "canonical",
+        "start_date" : "2026-12-04",
+        "start_time" : "10:00",
+        "title" : "תזכורת 👩‍💻 العربية"
+      },
+      "name" : "timing-4"
+    },
+    {
+      "arguments" : {
+        "end_date" : "2026-12-04",
+        "end_time" : "11:00",
+        "location" : "ירושלים",
+        "notes" : "שורות\n保留原文",
+        "request_id" : "valid-calendar-5",
+        "start_date" : "2026-12-04",
+        "start_time" : "10:00",
+        "title" : "תזכורת 👩‍💻 العربية"
+      },
+      "expected" : {
+        "all_day" : false,
+        "end_date" : null,
+        "end_time" : "11:00",
+        "id" : "f7de8250-f56d-41dc-92b1-a0db72254fc0",
+        "location" : "ירושלים",
+        "source" : "canonical",
+        "start_date" : "2026-12-04",
+        "start_time" : "10:00",
+        "title" : "תזכורת 👩‍💻 العربية"
+      },
+      "name" : "timing-5"
+    },
+    {
+      "arguments" : {
+        "end_date" : "2026-12-05",
+        "end_time" : "00:15",
+        "location" : "ירושלים",
+        "notes" : "שורות\n保留原文",
+        "request_id" : "valid-calendar-6",
+        "start_date" : "2026-12-04",
+        "start_time" : "23:30",
+        "title" : "תזכורת 👩‍💻 العربية"
+      },
+      "expected" : {
+        "all_day" : false,
+        "end_date" : "2026-12-05",
+        "end_time" : "00:15",
+        "id" : "4455d42f-1ce4-49b1-b599-6e524cc693f0",
+        "location" : "ירושלים",
+        "source" : "canonical",
+        "start_date" : "2026-12-04",
+        "start_time" : "23:30",
+        "title" : "תזכורת 👩‍💻 العربية"
+      },
+      "name" : "timing-6"
+    },
+    {
+      "arguments" : {
+        "end_date" : "2026-12-06",
+        "end_time" : "09:00",
+        "location" : "ירושלים",
+        "notes" : "שורות\n保留原文",
+        "request_id" : "valid-calendar-7",
+        "start_date" : "2026-12-04",
+        "start_time" : "10:00",
+        "title" : "תזכורת 👩‍💻 العربية"
+      },
+      "expected" : {
+        "all_day" : false,
+        "end_date" : "2026-12-06",
+        "end_time" : "09:00",
+        "id" : "e1739cba-3736-4452-a886-148aec9f02f7",
+        "location" : "ירושלים",
+        "source" : "canonical",
+        "start_date" : "2026-12-04",
+        "start_time" : "10:00",
+        "title" : "תזכורת 👩‍💻 العربية"
+      },
+      "name" : "timing-7"
+    }
+  ],
+  "format" : "original-created-calendar-public-getter-v1",
+  "input_sha256" : "1f65726ba95ff4ca9aad7f68c5d7aa2101e2b43128fb639413910bebd6cae57c"
+}

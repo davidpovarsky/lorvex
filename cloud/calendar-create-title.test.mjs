@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createCloudServer} from './server.mjs';
+import {assertOriginalCreatedEvent} from './script/calendar-created-getter-assertions.mjs';
 
 async function fixture(t){
   const app=createCloudServer({dbFile:':memory:',publicOrigin:'https://calendar.example.invalid/cloud',
@@ -71,7 +72,10 @@ test('calendar preserves visible Unicode title and optional text bytes',async t=
   const args={title,notes,location,start_date:date,all_day:true,request_id:'visible-event-'+i};
   const event=(await f.call('create_event',args)).event;
   assert.equal(event.title,title);assert.equal(event.description,notes);assert.equal(event.location,location);
-  assert.deepEqual((await f.call('get_event',{id:event.id})).event,event);
+  const beforeRead=f.snapshot();
+  const saved=(await f.call('get_event',{id:event.id})).event;
+  assertOriginalCreatedEvent(saved,event,args,'unicode-'+i);
+  assert.equal(f.snapshot(),beforeRead,'Original public getter must not rewrite authored data');
  }
  assert.equal((await f.call('list_events',{from:date,to:date})).events.length,titles.length);
 });
