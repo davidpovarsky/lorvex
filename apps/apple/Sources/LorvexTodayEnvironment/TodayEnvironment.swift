@@ -202,10 +202,10 @@ public struct TodayEnvironmentHeader: View {
       let phase = SolarPhase.resolve(now: tick.date, sunrise: solar?.sunrise, sunset: solar?.sunset)
       let start = title("Sunrise", "זריחה") + " " + time(solar?.sunrise, zone: selected?.timeZone)
       let end = title("Sunset", "שקיעה") + " " + time(solar?.sunset, zone: selected?.timeZone)
-      VStack(alignment: .leading, spacing: 8) {
+      VStack(alignment: .leading, spacing: LorvexDesign.Spacing.s) {
         if let model {
           ViewThatFits(in: .horizontal) {
-            HStack { cityButton(model, selected); Spacer(minLength: 8); forecast(model, selected, tick.date) }
+            HStack { cityButton(model, selected); Spacer(minLength: LorvexDesign.Spacing.s); forecast(model, selected, tick.date) }
             VStack(alignment: .leading) { cityButton(model, selected); forecast(model, selected, tick.date) }
           }
         }
@@ -219,7 +219,7 @@ public struct TodayEnvironmentHeader: View {
             .foregroundStyle(.secondary)
         }
       }
-      .padding(.vertical, 8)
+      .padding(.vertical, LorvexDesign.Spacing.s)
     }
   }
 
