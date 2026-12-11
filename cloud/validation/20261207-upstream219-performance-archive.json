@@ -1,0 +1,43 @@
+{
+  "format": "lorvex-full-snapshot-performance-archive-v1",
+  "sealed_source_revision": "c3c005682c45916ad8eecc26ee1c6d443e207ae7",
+  "archive_name": "lorvex-full-snapshot-profile-c3c00568-c301f032.tar.gz",
+  "archive_bytes": 20684951,
+  "archive_sha256": "a1e37aab8166ed2b86e96c4f64d1b122847e47dfc6e5ec97171b0f90b32b6f6c",
+  "manifest_sha256": "82d8c1027562ce32124b72b61b31de0e176e5ecd61cdb3ff2f73514b0ef76795",
+  "verified_restored_regular_files": 60,
+  "encrypted_immutable_put": true,
+  "encrypted_get": true,
+  "extracted_hashes_sizes_modes_verified": true,
+  "completed_utc": "2026-12-07T16:21:00.018360+00:00",
+  "seal_job": "job_dc5534a0f678",
+  "restore_job": "job_0a866741c6d8",
+  "restore_receipt_sha256": "18ec1c49dd2fd54118d971e7e560ea483c5bab74ccddcf1a65993ff35b7825bc",
+  "first_attempt": {
+    "job": "job_053d4d26febb",
+    "status": "failed before encrypted put",
+    "reason": "SCP transfer exceeded60s bound",
+    "partial_bytes": 13839360,
+    "partial_sha256": "41d858aeb139f11e2292accb1d4b8298c752b009374ed92fa6ddeaa542725a6e",
+    "retained": true
+  },
+  "contents": [
+    "all original current5k/10k observations, including x86 deadline failure",
+    "frozen observer/controller and exact historical fixtures",
+    "ARM result and x86/ARM semantic-output comparison",
+    "own-child userspace CPU profile and symbolized reports",
+    "exact matching unstripped native binary with build ID",
+    "exact Git source archive"
+  ],
+  "measurement_limits": {
+    "original_helper_deadline_ms": 15000,
+    "deadline_changed": false,
+    "x86_successful": 5,
+    "x86_attempted": 6,
+    "arm_successful": 6,
+    "arm_attempted": 6,
+    "profile_is_diagnostic_only": true
+  },
+  "originals_deleted": false,
+  "note": "This preserves the accepted-source measurements and unresolved x86 failure. Any later optimization experiment requires separate source/helper/parity/timing evidence; it is not part of this archive."
+}
