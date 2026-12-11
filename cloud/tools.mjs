@@ -5,6 +5,7 @@ import {readDailyBriefing} from './daily-briefing-read.mjs';
 import {readHabitOrder} from './habit-order-read.mjs';
 import {readCalendarTimeline} from './calendar-timeline-read.mjs';
 import {readCalendarEvent} from './calendar-event-read.mjs';
+import {readTaskTags} from './task-tags-read.mjs';
 import {requestFingerprint} from './request-fingerprint.mjs';
 import {hydrateCloudTask,hydrateCloudTasks} from './task-result.mjs';
 import {richContentPatch,optionalRichContentPatch,taskRichSummary,richDocumentCatalog,richContentPlainText} from './rich-content.mjs';
@@ -465,5 +466,12 @@ function invokeValidatedTool(store,accountId,name,args) {
   } else if(name==='complete_habit'||name==='uncomplete_habit'){
     return executeCanonicalHabitCommand(store,accountId,name,args,{validateDate:validDay});
   } else throw new CloudError(404,'unknown_tool');
+  if(['get_task','list_tasks','search_tasks'].includes(name)){
+    const projected=readTaskTags(store,accountId,name==='get_task'?[answer.task]:answer.tasks);
+    if(projected)return projected.then(tasks=>({
+      content:[{type:'text',text:JSON.stringify(name==='get_task'?{...answer,task:tasks[0]}:{...answer,tasks})}],
+      isError:false
+    }));
+  }
   return {content:[{type:'text',text:JSON.stringify(answer)}],isError:false};
 }

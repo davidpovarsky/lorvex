@@ -190,6 +190,7 @@ def main():
         "LORVEX_CIVIL_DATE_NATIVE_EXECUTABLE": str(helper),
         "LORVEX_HABIT_OLD_NATIVE_EXECUTABLE": str(original),
         "LORVEX_CALENDAR_OLD_NATIVE_EXECUTABLE": str(original),
+        "LORVEX_TASK_TAGS_OLD_NATIVE_EXECUTABLE": str(original),
         "LORVEX_CALENDAR_PARITY_FIXTURE": str(repo / "cloud/fixtures/calendar-public-parity-observation-v1.json"),
         "LORVEX_CALENDAR_PARITY_FIXTURE_SHA256": "f08d9ecaf147867dcb1f45d94d47b583074e0be1330adb8346533898ff92ee86",
         "LORVEX_HABIT_NATIVE_EXECUTABLE": str(helper),

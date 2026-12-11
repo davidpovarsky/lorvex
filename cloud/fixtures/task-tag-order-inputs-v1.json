@@ -1,0 +1,600 @@
+{
+  "format": "original-task-tag-order-inputs-v1",
+  "base_source": "422dbaeb458846053330b445173a62446c6f5ef7",
+  "fixtures": [
+    {
+      "name": "no_tags_control",
+      "task_id": "00000061-0000-4000-8000-000000000001",
+      "tag_ids": [],
+      "tag_names": [],
+      "envelopes": [
+        {
+          "entity_type": "list",
+          "entity_id": "00000062-0000-4000-8000-000000000001",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T06:00:00.000Z\",\"name\":\"Tag order parity 0\",\"position\":0,\"version\":\"1796364000000_0001_fffffffffffffffe\",\"id\":\"00000062-0000-4000-8000-000000000001\",\"updated_at\":\"2026-12-04T06:00:00.000Z\",\"ai_notes\":null,\"archived_at\":null,\"color\":null,\"description\":null,\"icon\":null}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "task",
+          "entity_id": "00000061-0000-4000-8000-000000000001",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T06:00:00.000Z\",\"title\":\"Original tag order משימה 0\",\"body\":\"Synthetic source-bound tag fixture\",\"rich_content\":null,\"status\":\"open\",\"defer_count\":0,\"list_id\":\"00000062-0000-4000-8000-000000000001\",\"priority\":2,\"version\":\"1796364000000_0001_fffffffffffffffe\",\"id\":\"00000061-0000-4000-8000-000000000001\",\"updated_at\":\"2026-12-04T06:00:00.000Z\",\"ai_notes\":null,\"archive_version\":\"1796364000000_0001_fffffffffffffffe\",\"archived_at\":null,\"available_from\":null,\"canonical_occurrence_date\":null,\"completed_at\":null,\"content_version\":\"1796364000000_0001_fffffffffffffffe\",\"due_date\":null,\"estimated_minutes\":null,\"last_defer_reason\":null,\"last_deferred_at\":null,\"lifecycle_version\":\"1796364000000_0001_fffffffffffffffe\",\"planned_date\":null,\"planned_end_minutes\":null,\"planned_start_minutes\":null,\"raw_input\":null,\"recurrence\":null,\"recurrence_exceptions\":null,\"recurrence_group_id\":null,\"recurrence_instance_key\":null,\"recurrence_rollover_state\":\"none\",\"recurrence_successor_id\":null,\"schedule_version\":\"1796364000000_0001_fffffffffffffffe\",\"spawned_from\":null,\"spawned_from_version\":null}",
+          "device_id": "original-task-tag-order-fixture"
+        }
+      ]
+    },
+    {
+      "name": "one_tag_control",
+      "task_id": "00000061-0000-4000-8000-000000000002",
+      "tag_ids": [
+        "00000063-0000-4000-8000-0000000000c9"
+      ],
+      "tag_names": [
+        "עברית"
+      ],
+      "envelopes": [
+        {
+          "entity_type": "list",
+          "entity_id": "00000062-0000-4000-8000-000000000002",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T06:00:00.000Z\",\"name\":\"Tag order parity 1\",\"position\":0,\"version\":\"1796364000000_0001_fffffffffffffffe\",\"id\":\"00000062-0000-4000-8000-000000000002\",\"updated_at\":\"2026-12-04T06:00:00.000Z\",\"ai_notes\":null,\"archived_at\":null,\"color\":null,\"description\":null,\"icon\":null}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "task",
+          "entity_id": "00000061-0000-4000-8000-000000000002",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T06:00:00.000Z\",\"title\":\"Original tag order משימה 1\",\"body\":\"Synthetic source-bound tag fixture\",\"rich_content\":null,\"status\":\"open\",\"defer_count\":0,\"list_id\":\"00000062-0000-4000-8000-000000000002\",\"priority\":2,\"version\":\"1796364000000_0001_fffffffffffffffe\",\"id\":\"00000061-0000-4000-8000-000000000002\",\"updated_at\":\"2026-12-04T06:00:00.000Z\",\"ai_notes\":null,\"archive_version\":\"1796364000000_0001_fffffffffffffffe\",\"archived_at\":null,\"available_from\":null,\"canonical_occurrence_date\":null,\"completed_at\":null,\"content_version\":\"1796364000000_0001_fffffffffffffffe\",\"due_date\":null,\"estimated_minutes\":null,\"last_defer_reason\":null,\"last_deferred_at\":null,\"lifecycle_version\":\"1796364000000_0001_fffffffffffffffe\",\"planned_date\":null,\"planned_end_minutes\":null,\"planned_start_minutes\":null,\"raw_input\":null,\"recurrence\":null,\"recurrence_exceptions\":null,\"recurrence_group_id\":null,\"recurrence_instance_key\":null,\"recurrence_rollover_state\":\"none\",\"recurrence_successor_id\":null,\"schedule_version\":\"1796364000000_0001_fffffffffffffffe\",\"spawned_from\":null,\"spawned_from_version\":null}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "tag",
+          "entity_id": "00000063-0000-4000-8000-0000000000c9",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T05:00:00.000Z\",\"display_name\":\"עברית\",\"color\":null,\"version\":\"1796364000000_0001_fffffffffffffffe\",\"id\":\"00000063-0000-4000-8000-0000000000c9\",\"updated_at\":\"2026-12-04T06:00:00.000Z\"}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "task_tag",
+          "entity_id": "00000061-0000-4000-8000-000000000002:00000063-0000-4000-8000-0000000000c9",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T06:00:01.000Z\",\"task_id\":\"00000061-0000-4000-8000-000000000002\",\"tag_id\":\"00000063-0000-4000-8000-0000000000c9\",\"version\":\"1796364000000_0001_fffffffffffffffe\"}",
+          "device_id": "original-task-tag-order-fixture"
+        }
+      ]
+    },
+    {
+      "name": "association_time_precedes_catalog_order",
+      "task_id": "00000061-0000-4000-8000-000000000003",
+      "tag_ids": [
+        "00000063-0000-4000-8000-00000000012d",
+        "00000063-0000-4000-8000-00000000012e",
+        "00000063-0000-4000-8000-00000000012f"
+      ],
+      "tag_names": [
+        "First catalog",
+        "Second catalog",
+        "Third catalog"
+      ],
+      "envelopes": [
+        {
+          "entity_type": "list",
+          "entity_id": "00000062-0000-4000-8000-000000000003",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T06:00:00.000Z\",\"name\":\"Tag order parity 2\",\"position\":0,\"version\":\"1796364000000_0001_fffffffffffffffe\",\"id\":\"00000062-0000-4000-8000-000000000003\",\"updated_at\":\"2026-12-04T06:00:00.000Z\",\"ai_notes\":null,\"archived_at\":null,\"color\":null,\"description\":null,\"icon\":null}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "task",
+          "entity_id": "00000061-0000-4000-8000-000000000003",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T06:00:00.000Z\",\"title\":\"Original tag order משימה 2\",\"body\":\"Synthetic source-bound tag fixture\",\"rich_content\":null,\"status\":\"open\",\"defer_count\":0,\"list_id\":\"00000062-0000-4000-8000-000000000003\",\"priority\":2,\"version\":\"1796364000000_0001_fffffffffffffffe\",\"id\":\"00000061-0000-4000-8000-000000000003\",\"updated_at\":\"2026-12-04T06:00:00.000Z\",\"ai_notes\":null,\"archive_version\":\"1796364000000_0001_fffffffffffffffe\",\"archived_at\":null,\"available_from\":null,\"canonical_occurrence_date\":null,\"completed_at\":null,\"content_version\":\"1796364000000_0001_fffffffffffffffe\",\"due_date\":null,\"estimated_minutes\":null,\"last_defer_reason\":null,\"last_deferred_at\":null,\"lifecycle_version\":\"1796364000000_0001_fffffffffffffffe\",\"planned_date\":null,\"planned_end_minutes\":null,\"planned_start_minutes\":null,\"raw_input\":null,\"recurrence\":null,\"recurrence_exceptions\":null,\"recurrence_group_id\":null,\"recurrence_instance_key\":null,\"recurrence_rollover_state\":\"none\",\"recurrence_successor_id\":null,\"schedule_version\":\"1796364000000_0001_fffffffffffffffe\",\"spawned_from\":null,\"spawned_from_version\":null}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "tag",
+          "entity_id": "00000063-0000-4000-8000-00000000012d",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T05:00:00.000Z\",\"display_name\":\"First catalog\",\"color\":null,\"version\":\"1796364000000_0001_fffffffffffffffe\",\"id\":\"00000063-0000-4000-8000-00000000012d\",\"updated_at\":\"2026-12-04T06:00:00.000Z\"}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "tag",
+          "entity_id": "00000063-0000-4000-8000-00000000012e",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T05:00:01.000Z\",\"display_name\":\"Second catalog\",\"color\":null,\"version\":\"1796364000000_0001_fffffffffffffffe\",\"id\":\"00000063-0000-4000-8000-00000000012e\",\"updated_at\":\"2026-12-04T06:00:00.000Z\"}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "tag",
+          "entity_id": "00000063-0000-4000-8000-00000000012f",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T05:00:02.000Z\",\"display_name\":\"Third catalog\",\"color\":null,\"version\":\"1796364000000_0001_fffffffffffffffe\",\"id\":\"00000063-0000-4000-8000-00000000012f\",\"updated_at\":\"2026-12-04T06:00:00.000Z\"}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "task_tag",
+          "entity_id": "00000061-0000-4000-8000-000000000003:00000063-0000-4000-8000-00000000012e",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T06:00:03.000Z\",\"task_id\":\"00000061-0000-4000-8000-000000000003\",\"tag_id\":\"00000063-0000-4000-8000-00000000012e\",\"version\":\"1796364000000_0001_fffffffffffffffe\"}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "task_tag",
+          "entity_id": "00000061-0000-4000-8000-000000000003:00000063-0000-4000-8000-00000000012f",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T06:00:01.000Z\",\"task_id\":\"00000061-0000-4000-8000-000000000003\",\"tag_id\":\"00000063-0000-4000-8000-00000000012f\",\"version\":\"1796364000000_0001_fffffffffffffffe\"}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "task_tag",
+          "entity_id": "00000061-0000-4000-8000-000000000003:00000063-0000-4000-8000-00000000012d",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T06:00:02.000Z\",\"task_id\":\"00000061-0000-4000-8000-000000000003\",\"tag_id\":\"00000063-0000-4000-8000-00000000012d\",\"version\":\"1796364000000_0001_fffffffffffffffe\"}",
+          "device_id": "original-task-tag-order-fixture"
+        }
+      ]
+    },
+    {
+      "name": "equal_time_uses_original_ascii_lookup",
+      "task_id": "00000061-0000-4000-8000-000000000004",
+      "tag_ids": [
+        "00000063-0000-4000-8000-000000000191",
+        "00000063-0000-4000-8000-000000000192",
+        "00000063-0000-4000-8000-000000000193"
+      ],
+      "tag_names": [
+        "Zulu",
+        "Bravo",
+        "Alpha"
+      ],
+      "envelopes": [
+        {
+          "entity_type": "list",
+          "entity_id": "00000062-0000-4000-8000-000000000004",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T06:00:00.000Z\",\"name\":\"Tag order parity 3\",\"position\":0,\"version\":\"1796364000000_0001_fffffffffffffffe\",\"id\":\"00000062-0000-4000-8000-000000000004\",\"updated_at\":\"2026-12-04T06:00:00.000Z\",\"ai_notes\":null,\"archived_at\":null,\"color\":null,\"description\":null,\"icon\":null}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "task",
+          "entity_id": "00000061-0000-4000-8000-000000000004",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T06:00:00.000Z\",\"title\":\"Original tag order משימה 3\",\"body\":\"Synthetic source-bound tag fixture\",\"rich_content\":null,\"status\":\"open\",\"defer_count\":0,\"list_id\":\"00000062-0000-4000-8000-000000000004\",\"priority\":2,\"version\":\"1796364000000_0001_fffffffffffffffe\",\"id\":\"00000061-0000-4000-8000-000000000004\",\"updated_at\":\"2026-12-04T06:00:00.000Z\",\"ai_notes\":null,\"archive_version\":\"1796364000000_0001_fffffffffffffffe\",\"archived_at\":null,\"available_from\":null,\"canonical_occurrence_date\":null,\"completed_at\":null,\"content_version\":\"1796364000000_0001_fffffffffffffffe\",\"due_date\":null,\"estimated_minutes\":null,\"last_defer_reason\":null,\"last_deferred_at\":null,\"lifecycle_version\":\"1796364000000_0001_fffffffffffffffe\",\"planned_date\":null,\"planned_end_minutes\":null,\"planned_start_minutes\":null,\"raw_input\":null,\"recurrence\":null,\"recurrence_exceptions\":null,\"recurrence_group_id\":null,\"recurrence_instance_key\":null,\"recurrence_rollover_state\":\"none\",\"recurrence_successor_id\":null,\"schedule_version\":\"1796364000000_0001_fffffffffffffffe\",\"spawned_from\":null,\"spawned_from_version\":null}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "tag",
+          "entity_id": "00000063-0000-4000-8000-000000000191",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T05:00:00.000Z\",\"display_name\":\"Zulu\",\"color\":null,\"version\":\"1796364000000_0001_fffffffffffffffe\",\"id\":\"00000063-0000-4000-8000-000000000191\",\"updated_at\":\"2026-12-04T06:00:00.000Z\"}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "tag",
+          "entity_id": "00000063-0000-4000-8000-000000000192",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T05:00:01.000Z\",\"display_name\":\"Bravo\",\"color\":null,\"version\":\"1796364000000_0001_fffffffffffffffe\",\"id\":\"00000063-0000-4000-8000-000000000192\",\"updated_at\":\"2026-12-04T06:00:00.000Z\"}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "tag",
+          "entity_id": "00000063-0000-4000-8000-000000000193",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T05:00:02.000Z\",\"display_name\":\"Alpha\",\"color\":null,\"version\":\"1796364000000_0001_fffffffffffffffe\",\"id\":\"00000063-0000-4000-8000-000000000193\",\"updated_at\":\"2026-12-04T06:00:00.000Z\"}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "task_tag",
+          "entity_id": "00000061-0000-4000-8000-000000000004:00000063-0000-4000-8000-000000000192",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T06:00:01.000Z\",\"task_id\":\"00000061-0000-4000-8000-000000000004\",\"tag_id\":\"00000063-0000-4000-8000-000000000192\",\"version\":\"1796364000000_0001_fffffffffffffffe\"}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "task_tag",
+          "entity_id": "00000061-0000-4000-8000-000000000004:00000063-0000-4000-8000-000000000191",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T06:00:01.000Z\",\"task_id\":\"00000061-0000-4000-8000-000000000004\",\"tag_id\":\"00000063-0000-4000-8000-000000000191\",\"version\":\"1796364000000_0001_fffffffffffffffe\"}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "task_tag",
+          "entity_id": "00000061-0000-4000-8000-000000000004:00000063-0000-4000-8000-000000000193",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T06:00:01.000Z\",\"task_id\":\"00000061-0000-4000-8000-000000000004\",\"tag_id\":\"00000063-0000-4000-8000-000000000193\",\"version\":\"1796364000000_0001_fffffffffffffffe\"}",
+          "device_id": "original-task-tag-order-fixture"
+        }
+      ]
+    },
+    {
+      "name": "equal_time_uses_original_unicode_lookup",
+      "task_id": "00000061-0000-4000-8000-000000000005",
+      "tag_ids": [
+        "00000063-0000-4000-8000-0000000001f5",
+        "00000063-0000-4000-8000-0000000001f6",
+        "00000063-0000-4000-8000-0000000001f7",
+        "00000063-0000-4000-8000-0000000001f8",
+        "00000063-0000-4000-8000-0000000001f9",
+        "00000063-0000-4000-8000-0000000001fa"
+      ],
+      "tag_names": [
+        "😀",
+        "東京",
+        "عربية",
+        "עברית",
+        "école",
+        "Ångström"
+      ],
+      "envelopes": [
+        {
+          "entity_type": "list",
+          "entity_id": "00000062-0000-4000-8000-000000000005",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T06:00:00.000Z\",\"name\":\"Tag order parity 4\",\"position\":0,\"version\":\"1796364000000_0001_fffffffffffffffe\",\"id\":\"00000062-0000-4000-8000-000000000005\",\"updated_at\":\"2026-12-04T06:00:00.000Z\",\"ai_notes\":null,\"archived_at\":null,\"color\":null,\"description\":null,\"icon\":null}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "task",
+          "entity_id": "00000061-0000-4000-8000-000000000005",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T06:00:00.000Z\",\"title\":\"Original tag order משימה 4\",\"body\":\"Synthetic source-bound tag fixture\",\"rich_content\":null,\"status\":\"open\",\"defer_count\":0,\"list_id\":\"00000062-0000-4000-8000-000000000005\",\"priority\":2,\"version\":\"1796364000000_0001_fffffffffffffffe\",\"id\":\"00000061-0000-4000-8000-000000000005\",\"updated_at\":\"2026-12-04T06:00:00.000Z\",\"ai_notes\":null,\"archive_version\":\"1796364000000_0001_fffffffffffffffe\",\"archived_at\":null,\"available_from\":null,\"canonical_occurrence_date\":null,\"completed_at\":null,\"content_version\":\"1796364000000_0001_fffffffffffffffe\",\"due_date\":null,\"estimated_minutes\":null,\"last_defer_reason\":null,\"last_deferred_at\":null,\"lifecycle_version\":\"1796364000000_0001_fffffffffffffffe\",\"planned_date\":null,\"planned_end_minutes\":null,\"planned_start_minutes\":null,\"raw_input\":null,\"recurrence\":null,\"recurrence_exceptions\":null,\"recurrence_group_id\":null,\"recurrence_instance_key\":null,\"recurrence_rollover_state\":\"none\",\"recurrence_successor_id\":null,\"schedule_version\":\"1796364000000_0001_fffffffffffffffe\",\"spawned_from\":null,\"spawned_from_version\":null}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "tag",
+          "entity_id": "00000063-0000-4000-8000-0000000001f5",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T05:00:00.000Z\",\"display_name\":\"😀\",\"color\":null,\"version\":\"1796364000000_0001_fffffffffffffffe\",\"id\":\"00000063-0000-4000-8000-0000000001f5\",\"updated_at\":\"2026-12-04T06:00:00.000Z\"}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "tag",
+          "entity_id": "00000063-0000-4000-8000-0000000001f6",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T05:00:01.000Z\",\"display_name\":\"東京\",\"color\":null,\"version\":\"1796364000000_0001_fffffffffffffffe\",\"id\":\"00000063-0000-4000-8000-0000000001f6\",\"updated_at\":\"2026-12-04T06:00:00.000Z\"}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "tag",
+          "entity_id": "00000063-0000-4000-8000-0000000001f7",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T05:00:02.000Z\",\"display_name\":\"عربية\",\"color\":null,\"version\":\"1796364000000_0001_fffffffffffffffe\",\"id\":\"00000063-0000-4000-8000-0000000001f7\",\"updated_at\":\"2026-12-04T06:00:00.000Z\"}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "tag",
+          "entity_id": "00000063-0000-4000-8000-0000000001f8",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T05:00:03.000Z\",\"display_name\":\"עברית\",\"color\":null,\"version\":\"1796364000000_0001_fffffffffffffffe\",\"id\":\"00000063-0000-4000-8000-0000000001f8\",\"updated_at\":\"2026-12-04T06:00:00.000Z\"}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "tag",
+          "entity_id": "00000063-0000-4000-8000-0000000001f9",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T05:00:04.000Z\",\"display_name\":\"école\",\"color\":null,\"version\":\"1796364000000_0001_fffffffffffffffe\",\"id\":\"00000063-0000-4000-8000-0000000001f9\",\"updated_at\":\"2026-12-04T06:00:00.000Z\"}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "tag",
+          "entity_id": "00000063-0000-4000-8000-0000000001fa",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T05:00:05.000Z\",\"display_name\":\"Ångström\",\"color\":null,\"version\":\"1796364000000_0001_fffffffffffffffe\",\"id\":\"00000063-0000-4000-8000-0000000001fa\",\"updated_at\":\"2026-12-04T06:00:00.000Z\"}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "task_tag",
+          "entity_id": "00000061-0000-4000-8000-000000000005:00000063-0000-4000-8000-0000000001f6",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T06:00:01.000Z\",\"task_id\":\"00000061-0000-4000-8000-000000000005\",\"tag_id\":\"00000063-0000-4000-8000-0000000001f6\",\"version\":\"1796364000000_0001_fffffffffffffffe\"}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "task_tag",
+          "entity_id": "00000061-0000-4000-8000-000000000005:00000063-0000-4000-8000-0000000001f8",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T06:00:01.000Z\",\"task_id\":\"00000061-0000-4000-8000-000000000005\",\"tag_id\":\"00000063-0000-4000-8000-0000000001f8\",\"version\":\"1796364000000_0001_fffffffffffffffe\"}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "task_tag",
+          "entity_id": "00000061-0000-4000-8000-000000000005:00000063-0000-4000-8000-0000000001fa",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T06:00:01.000Z\",\"task_id\":\"00000061-0000-4000-8000-000000000005\",\"tag_id\":\"00000063-0000-4000-8000-0000000001fa\",\"version\":\"1796364000000_0001_fffffffffffffffe\"}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "task_tag",
+          "entity_id": "00000061-0000-4000-8000-000000000005:00000063-0000-4000-8000-0000000001f5",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T06:00:01.000Z\",\"task_id\":\"00000061-0000-4000-8000-000000000005\",\"tag_id\":\"00000063-0000-4000-8000-0000000001f5\",\"version\":\"1796364000000_0001_fffffffffffffffe\"}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "task_tag",
+          "entity_id": "00000061-0000-4000-8000-000000000005:00000063-0000-4000-8000-0000000001f9",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T06:00:01.000Z\",\"task_id\":\"00000061-0000-4000-8000-000000000005\",\"tag_id\":\"00000063-0000-4000-8000-0000000001f9\",\"version\":\"1796364000000_0001_fffffffffffffffe\"}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "task_tag",
+          "entity_id": "00000061-0000-4000-8000-000000000005:00000063-0000-4000-8000-0000000001f7",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T06:00:01.000Z\",\"task_id\":\"00000061-0000-4000-8000-000000000005\",\"tag_id\":\"00000063-0000-4000-8000-0000000001f7\",\"version\":\"1796364000000_0001_fffffffffffffffe\"}",
+          "device_id": "original-task-tag-order-fixture"
+        }
+      ]
+    },
+    {
+      "name": "unicode_default_casefold_is_original",
+      "task_id": "00000061-0000-4000-8000-000000000006",
+      "tag_ids": [
+        "00000063-0000-4000-8000-000000000259",
+        "00000063-0000-4000-8000-00000000025a",
+        "00000063-0000-4000-8000-00000000025b",
+        "00000063-0000-4000-8000-00000000025c"
+      ],
+      "tag_names": [
+        "Zulu",
+        "ßtart",
+        "İstanbul",
+        "ΟΣ"
+      ],
+      "envelopes": [
+        {
+          "entity_type": "list",
+          "entity_id": "00000062-0000-4000-8000-000000000006",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T06:00:00.000Z\",\"name\":\"Tag order parity 5\",\"position\":0,\"version\":\"1796364000000_0001_fffffffffffffffe\",\"id\":\"00000062-0000-4000-8000-000000000006\",\"updated_at\":\"2026-12-04T06:00:00.000Z\",\"ai_notes\":null,\"archived_at\":null,\"color\":null,\"description\":null,\"icon\":null}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "task",
+          "entity_id": "00000061-0000-4000-8000-000000000006",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T06:00:00.000Z\",\"title\":\"Original tag order משימה 5\",\"body\":\"Synthetic source-bound tag fixture\",\"rich_content\":null,\"status\":\"open\",\"defer_count\":0,\"list_id\":\"00000062-0000-4000-8000-000000000006\",\"priority\":2,\"version\":\"1796364000000_0001_fffffffffffffffe\",\"id\":\"00000061-0000-4000-8000-000000000006\",\"updated_at\":\"2026-12-04T06:00:00.000Z\",\"ai_notes\":null,\"archive_version\":\"1796364000000_0001_fffffffffffffffe\",\"archived_at\":null,\"available_from\":null,\"canonical_occurrence_date\":null,\"completed_at\":null,\"content_version\":\"1796364000000_0001_fffffffffffffffe\",\"due_date\":null,\"estimated_minutes\":null,\"last_defer_reason\":null,\"last_deferred_at\":null,\"lifecycle_version\":\"1796364000000_0001_fffffffffffffffe\",\"planned_date\":null,\"planned_end_minutes\":null,\"planned_start_minutes\":null,\"raw_input\":null,\"recurrence\":null,\"recurrence_exceptions\":null,\"recurrence_group_id\":null,\"recurrence_instance_key\":null,\"recurrence_rollover_state\":\"none\",\"recurrence_successor_id\":null,\"schedule_version\":\"1796364000000_0001_fffffffffffffffe\",\"spawned_from\":null,\"spawned_from_version\":null}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "tag",
+          "entity_id": "00000063-0000-4000-8000-000000000259",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T05:00:00.000Z\",\"display_name\":\"Zulu\",\"color\":null,\"version\":\"1796364000000_0001_fffffffffffffffe\",\"id\":\"00000063-0000-4000-8000-000000000259\",\"updated_at\":\"2026-12-04T06:00:00.000Z\"}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "tag",
+          "entity_id": "00000063-0000-4000-8000-00000000025a",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T05:00:01.000Z\",\"display_name\":\"ßtart\",\"color\":null,\"version\":\"1796364000000_0001_fffffffffffffffe\",\"id\":\"00000063-0000-4000-8000-00000000025a\",\"updated_at\":\"2026-12-04T06:00:00.000Z\"}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "tag",
+          "entity_id": "00000063-0000-4000-8000-00000000025b",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T05:00:02.000Z\",\"display_name\":\"İstanbul\",\"color\":null,\"version\":\"1796364000000_0001_fffffffffffffffe\",\"id\":\"00000063-0000-4000-8000-00000000025b\",\"updated_at\":\"2026-12-04T06:00:00.000Z\"}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "tag",
+          "entity_id": "00000063-0000-4000-8000-00000000025c",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T05:00:03.000Z\",\"display_name\":\"ΟΣ\",\"color\":null,\"version\":\"1796364000000_0001_fffffffffffffffe\",\"id\":\"00000063-0000-4000-8000-00000000025c\",\"updated_at\":\"2026-12-04T06:00:00.000Z\"}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "task_tag",
+          "entity_id": "00000061-0000-4000-8000-000000000006:00000063-0000-4000-8000-000000000259",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T06:00:01.000Z\",\"task_id\":\"00000061-0000-4000-8000-000000000006\",\"tag_id\":\"00000063-0000-4000-8000-000000000259\",\"version\":\"1796364000000_0001_fffffffffffffffe\"}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "task_tag",
+          "entity_id": "00000061-0000-4000-8000-000000000006:00000063-0000-4000-8000-00000000025a",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T06:00:01.000Z\",\"task_id\":\"00000061-0000-4000-8000-000000000006\",\"tag_id\":\"00000063-0000-4000-8000-00000000025a\",\"version\":\"1796364000000_0001_fffffffffffffffe\"}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "task_tag",
+          "entity_id": "00000061-0000-4000-8000-000000000006:00000063-0000-4000-8000-00000000025b",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T06:00:01.000Z\",\"task_id\":\"00000061-0000-4000-8000-000000000006\",\"tag_id\":\"00000063-0000-4000-8000-00000000025b\",\"version\":\"1796364000000_0001_fffffffffffffffe\"}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "task_tag",
+          "entity_id": "00000061-0000-4000-8000-000000000006:00000063-0000-4000-8000-00000000025c",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T06:00:01.000Z\",\"task_id\":\"00000061-0000-4000-8000-000000000006\",\"tag_id\":\"00000063-0000-4000-8000-00000000025c\",\"version\":\"1796364000000_0001_fffffffffffffffe\"}",
+          "device_id": "original-task-tag-order-fixture"
+        }
+      ]
+    },
+    {
+      "name": "compatibility_normalization_is_original",
+      "task_id": "00000061-0000-4000-8000-000000000007",
+      "tag_ids": [
+        "00000063-0000-4000-8000-0000000002bd",
+        "00000063-0000-4000-8000-0000000002be",
+        "00000063-0000-4000-8000-0000000002bf"
+      ],
+      "tag_names": [
+        "Zulu",
+        "Ａlpha",
+        "Ｂravo"
+      ],
+      "envelopes": [
+        {
+          "entity_type": "list",
+          "entity_id": "00000062-0000-4000-8000-000000000007",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T06:00:00.000Z\",\"name\":\"Tag order parity 6\",\"position\":0,\"version\":\"1796364000000_0001_fffffffffffffffe\",\"id\":\"00000062-0000-4000-8000-000000000007\",\"updated_at\":\"2026-12-04T06:00:00.000Z\",\"ai_notes\":null,\"archived_at\":null,\"color\":null,\"description\":null,\"icon\":null}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "task",
+          "entity_id": "00000061-0000-4000-8000-000000000007",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T06:00:00.000Z\",\"title\":\"Original tag order משימה 6\",\"body\":\"Synthetic source-bound tag fixture\",\"rich_content\":null,\"status\":\"open\",\"defer_count\":0,\"list_id\":\"00000062-0000-4000-8000-000000000007\",\"priority\":2,\"version\":\"1796364000000_0001_fffffffffffffffe\",\"id\":\"00000061-0000-4000-8000-000000000007\",\"updated_at\":\"2026-12-04T06:00:00.000Z\",\"ai_notes\":null,\"archive_version\":\"1796364000000_0001_fffffffffffffffe\",\"archived_at\":null,\"available_from\":null,\"canonical_occurrence_date\":null,\"completed_at\":null,\"content_version\":\"1796364000000_0001_fffffffffffffffe\",\"due_date\":null,\"estimated_minutes\":null,\"last_defer_reason\":null,\"last_deferred_at\":null,\"lifecycle_version\":\"1796364000000_0001_fffffffffffffffe\",\"planned_date\":null,\"planned_end_minutes\":null,\"planned_start_minutes\":null,\"raw_input\":null,\"recurrence\":null,\"recurrence_exceptions\":null,\"recurrence_group_id\":null,\"recurrence_instance_key\":null,\"recurrence_rollover_state\":\"none\",\"recurrence_successor_id\":null,\"schedule_version\":\"1796364000000_0001_fffffffffffffffe\",\"spawned_from\":null,\"spawned_from_version\":null}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "tag",
+          "entity_id": "00000063-0000-4000-8000-0000000002bd",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T05:00:00.000Z\",\"display_name\":\"Zulu\",\"color\":null,\"version\":\"1796364000000_0001_fffffffffffffffe\",\"id\":\"00000063-0000-4000-8000-0000000002bd\",\"updated_at\":\"2026-12-04T06:00:00.000Z\"}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "tag",
+          "entity_id": "00000063-0000-4000-8000-0000000002be",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T05:00:01.000Z\",\"display_name\":\"Ａlpha\",\"color\":null,\"version\":\"1796364000000_0001_fffffffffffffffe\",\"id\":\"00000063-0000-4000-8000-0000000002be\",\"updated_at\":\"2026-12-04T06:00:00.000Z\"}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "tag",
+          "entity_id": "00000063-0000-4000-8000-0000000002bf",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T05:00:02.000Z\",\"display_name\":\"Ｂravo\",\"color\":null,\"version\":\"1796364000000_0001_fffffffffffffffe\",\"id\":\"00000063-0000-4000-8000-0000000002bf\",\"updated_at\":\"2026-12-04T06:00:00.000Z\"}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "task_tag",
+          "entity_id": "00000061-0000-4000-8000-000000000007:00000063-0000-4000-8000-0000000002bf",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T06:00:01.000Z\",\"task_id\":\"00000061-0000-4000-8000-000000000007\",\"tag_id\":\"00000063-0000-4000-8000-0000000002bf\",\"version\":\"1796364000000_0001_fffffffffffffffe\"}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "task_tag",
+          "entity_id": "00000061-0000-4000-8000-000000000007:00000063-0000-4000-8000-0000000002bd",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T06:00:01.000Z\",\"task_id\":\"00000061-0000-4000-8000-000000000007\",\"tag_id\":\"00000063-0000-4000-8000-0000000002bd\",\"version\":\"1796364000000_0001_fffffffffffffffe\"}",
+          "device_id": "original-task-tag-order-fixture"
+        },
+        {
+          "entity_type": "task_tag",
+          "entity_id": "00000061-0000-4000-8000-000000000007:00000063-0000-4000-8000-0000000002be",
+          "operation": "upsert",
+          "version": "1796364000000_0001_fffffffffffffffe",
+          "payload_schema_version": 5,
+          "payload": "{\"created_at\":\"2026-12-04T06:00:01.000Z\",\"task_id\":\"00000061-0000-4000-8000-000000000007\",\"tag_id\":\"00000063-0000-4000-8000-0000000002be\",\"version\":\"1796364000000_0001_fffffffffffffffe\"}",
+          "device_id": "original-task-tag-order-fixture"
+        }
+      ]
+    }
+  ]
+}
