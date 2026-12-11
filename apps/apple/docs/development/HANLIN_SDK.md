@@ -22,7 +22,11 @@ runtime or unrelated application source. It refuses to overwrite source edits.
 An optional `--source-cache /path/to/canonical/hanlin` reuses local Git objects.
 The cache must remain available for such a shared checkout.
 
-To upgrade, change the full revision in `HanlinSDK.lock.json`, run installation,
+To upgrade, update the full revision in `HanlinSDK.lock.json` together with
+`installerSHA256` and `nativeArtifactsSHA256`. Compute these digests from the
+reviewed canonical Git blobs at that revision for `Scripts/SDK/install.py` and
+`Scripts/SDK/native_artifacts.py`, respectively. Both installation and local
+`--check` verify the exact bytes before invoking the installer. Run installation
 and validate the changed host surfaces. Both SwiftPM and XcodeGen resolve the
 same package at the repository-root `Vendor/HanlinSDK`; neither retains a second
 SDK implementation. The generated package and installation receipt are not

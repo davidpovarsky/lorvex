@@ -10,5 +10,7 @@
     "HanlinRichUI",
     "HanlinChatUI",
     "HanlinChatPresentation"
-  ]
+  ],
+  "installerSHA256": "a3d48015fe40ac67c3e375fbfdf0404cd77c83ae17fdb6e01f975d5c868b4463",
+  "nativeArtifactsSHA256": "7aff0e079a3aa88bf68ff25323adae910fb15e43494754b4cf66caf412774334"
 }
