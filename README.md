@@ -194,3 +194,6 @@ analytics, no telemetry, no third-party services.
 ## License
 
 [Apache-2.0](LICENSE)
+
+
+[מפת הקוד · Project code atlas](CODE_ATLAS.md)
