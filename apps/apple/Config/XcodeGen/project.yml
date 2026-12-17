@@ -24,6 +24,9 @@ settings:
     # than shipping a universal binary.
     EXCLUDED_ARCHS[sdk=*]: x86_64
 packages:
+  ZmanimTodayEnvironment:
+    url: https://github.com/davidpovarsky/Zmanim-iOS.git
+    revision: 0a02420242b83487feed78c45f08960c636b2fe9
   # The pure-Swift core, consumed as a local SwiftPM package (mirrors the
   # .package(path: "core") in Package.swift). LorvexCore links its five
   # products; downstream targets link LorvexCore.
@@ -149,12 +152,27 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.itorah.lorvex.richcontent
         GENERATE_INFOPLIST_FILE: YES
 
+  LorvexTodayEnvironment:
+    type: framework
+    platform: iOS
+    sources:
+      - path: Sources/LorvexTodayEnvironment
+    dependencies:
+      - target: LorvexCore
+      - package: ZmanimTodayEnvironment
+        product: ZmanimTodayEnvironment
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.itorah.lorvex.todayenvironment
+        GENERATE_INFOPLIST_FILE: YES
+
   LorvexMobile:
     type: framework
     platform: iOS
     sources:
       - path: Sources/LorvexMobile
     dependencies:
+      - target: LorvexTodayEnvironment
       - package: TaskVisualizationKit
         product: TaskVisualizationKit
       - target: LorvexCore
@@ -219,6 +237,7 @@ targets:
       - target: LorvexCloudSync
       - target: LorvexMarkdownUI
       - target: LorvexMobile
+      - target: LorvexTodayEnvironment
       - target: LorvexHanlinAgent
       - package: HanlinSDK
         product: HanlinChatUI

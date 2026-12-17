@@ -1,4 +1,5 @@
 import LorvexCore
+import LorvexTodayEnvironment
 import SwiftUI
 
 enum MobileTodayLayout {
@@ -37,7 +38,9 @@ struct MobileStoreTodayView: View {
       let layout = MobileTodayLayout.resolve(
         width: geometry.size.width, regularWidth: horizontalSizeClass == .regular,
         compactHeight: verticalSizeClass == .compact, typeSize: typeSize)
-      content(layout, width: geometry.size.width)
+      TodayEnvironmentScope(fallbackMinutes: store.nowMinutesInProductDay) {
+        content(layout, width: geometry.size.width)
+      }
         #if DEBUG
           .task { await suggestTimesForPreviewIfRequested(layout: layout) }
         #endif
@@ -88,7 +91,6 @@ struct MobileStoreTodayView: View {
           openEvent: openEvent
         )
         .frame(width: MobileTodayLayout.scheduleWidth)
-        .background(alignment: .top) { skyWash }
         .accessibilityIdentifier("today.schedulePane")
       }
     }
@@ -134,21 +136,6 @@ struct MobileStoreTodayView: View {
         openEvent: openEvent)
     }
     .scrollContentBackground(.hidden)
-    .background(alignment: .top) { skyWash }
-    .background(LorvexDesign.Palette.groupedBackground)
-  }
-
-  /// The time-of-day tint behind a Today pane. It runs under the bar and, on a
-  /// phone on its side, beside the cutout and the home indicator too, so the
-  /// wash reaches every edge the page does. On iPad the list and the
-  /// schedule pane each draw it over the same height, so the tint reads as
-  /// one wash across the split instead of ending at the divider.
-  @ViewBuilder
-  private var skyWash: some View {
-    if let nowMinutes = store.nowMinutesInProductDay {
-      LorvexSkyWash(nowMinutes: nowMinutes)
-        .ignoresSafeArea(edges: [.top, .horizontal])
-    }
   }
 
   #if DEBUG

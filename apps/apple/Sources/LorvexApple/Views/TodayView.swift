@@ -1,4 +1,5 @@
 import LorvexCore
+import LorvexTodayEnvironment
 import SwiftUI
 
 /// The Today workspace: the day's column and, in a main window wide enough,
@@ -21,7 +22,7 @@ struct TodayView: View {
     GeometryReader { geometry in
       let resolved = pageLayout(viewWidth: geometry.size.width)
       let layout = resolved ?? .columnOnly
-      TodayPage(store: store, layout: layout)
+      TodayEnvironmentScope { TodayPage(store: store, layout: layout) }
         // The store orders the arrow keys and range selection by the rows the
         // column draws, which depend on where the schedule stands.
         .onChange(of: resolved?.schedulePlacement, initial: true) { _, placement in
@@ -140,7 +141,6 @@ private struct TodayPage: View {
             rail(width: railWidth)
           }
         }
-        .background(alignment: .top) { sky(content.nowMinutes) }
       }
       .cancelSelectedTaskOnDelete(store, on: .today)
       .copySelectedTasksAsText(store, on: .today)
@@ -186,16 +186,6 @@ private struct TodayPage: View {
       .disabled(!isShown)
       .accessibilityHidden(!isShown)
       .transition(.opacity)
-  }
-
-  /// The wash behind the page, under the column and the rail alike. It runs
-  /// up under the toolbar to the window's top edge, so the column reads as
-  /// part of the window rather than a panel set below a blank band; the
-  /// toolbar's controls float over it.
-  private func sky(_ nowMinutes: Int?) -> some View {
-    LorvexSkyWash(nowMinutes: nowMinutes)
-      .frame(height: 320)
-      .ignoresSafeArea(edges: .top)
   }
 
   /// Batch-action bar shown when more than one Today task is selected: the
