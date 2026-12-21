@@ -1,0 +1,47 @@
+# lorvex · main · e1466a5439 · 3554 tracked paths (synced 2026-12-21)
+
+.claude-plugin/  (1)
+.github/  (9)
+  .github/ISSUE_TEMPLATE/  (3)
+  .github/workflows/  (5)
+.gitignore
+AGENTS.md
+CLAUDE.md
+CODE_ATLAS.md
+CONTRIBUTING.md
+EVIDENCE_ARCHIVE.md
+LICENSE
+PRIVACY.md
+README.md
+ROADMAP.md
+SECURITY.md
+apps/  (3443)
+  apps/apple/  (3443)
+    apps/apple/Config/  (209)
+    apps/apple/Resources/  (2)
+    apps/apple/Sources/  (1685)
+    apps/apple/Tests/  (739)
+    apps/apple/core/  (547)
+    apps/apple/docs/  (87)
+    apps/apple/script/  (169)
+cloudkit/  (3)
+docs/  (51)
+  docs/decisions/  (3)
+  docs/design/  (6)
+  docs/development/  (1)
+  docs/images/  (15)
+  docs/releases/  (24)
+  docs/vision/  (1)
+plugins/  (9)
+  plugins/lorvex/  (9)
+    plugins/lorvex/.claude-plugin/  (1)
+    plugins/lorvex/scripts/  (1)
+    plugins/lorvex/skills/  (5)
+schema/  (19)
+  schema/migrations/  (7)
+  schema/sync_payload/  (9)
+    schema/sync_payload/fixtures/  (4)
+spec/  (8)
+  spec/fixtures/  (5)
+    spec/fixtures/canonical-json/  (2)
+    spec/fixtures/recurrence/  (1)

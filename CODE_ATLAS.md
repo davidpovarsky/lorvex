@@ -1,5 +1,51 @@
 # Lorvex · משימות Apple
 
+<!-- code-atlas-live-sync-20261221 -->
+## קטלוג חי לענף הנוכחי (`main`)
+
+- **מאגר:** `davidpovarsky/lorvex` · **ענף:** `main` · **בסיס מסונכרן:** `e1466a5439af` · **תאריך סנכרון:** `2026-12-21`
+- **סה״כ נתיבים במעקב (אחרי ניקיון):** `3,554` · **תיקיות קוד:** `41`
+- **קבצי הקטלוג החי:** [תיקיות מימוש](.github/code-atlas/current/MODULES.md) · [עץ מלא](.github/code-atlas/current/TREE.txt) · [מפתח נתיבים](.github/code-atlas/current/paths.tsv) · [הצהרות קוד](.github/code-atlas/current/symbols.tsv)
+- **כללי נקיות וראיות:** [`EVIDENCE_ARCHIVE.md`](EVIDENCE_ARCHIVE.md) · [`.github/workflows/evidence-hygiene-guard.yml`](.github/workflows/evidence-hygiene-guard.yml)
+
+### עץ ברמה העליונה (main)
+
+```text
+  .claude-plugin/  (1)
+  .github/  (9)
+  .gitignore
+  AGENTS.md
+  CLAUDE.md
+  CODE_ATLAS.md
+  CONTRIBUTING.md
+  EVIDENCE_ARCHIVE.md
+  LICENSE
+  PRIVACY.md
+  README.md
+  ROADMAP.md
+  SECURITY.md
+  apps/  (3443)
+  cloudkit/  (3)
+  docs/  (51)
+  plugins/  (9)
+  schema/  (19)
+  spec/  (8)
+```
+
+### התפלגות נתיבים (main)
+
+| סוג משוער | כמות | דוגמאות |
+|---|---:|---|
+| מימוש | 1153 | `apps/apple/Sources/LorvexApple/App/AppDelegate.swift` · `apps/apple/Sources/LorvexApple/App/LorvexAppCommands.swift` |
+| בדיקות | 982 | `apps/apple/Tests/Fixtures/BackupFormat/v1-single-file.json` · `apps/apple/Tests/Fixtures/BackupFormat/v1-zip-lists.json` |
+| שירותים וליבה | 495 | `apps/apple/Sources/LorvexApple/Stores/AppSettingsCalendarIDPersistence.swift` · `apps/apple/Sources/LorvexApple/Stores/AppSettingsKeys.swift` |
+| מסכים וממשק | 334 | `apps/apple/Sources/LorvexApple/App/LorvexUIPreview.swift` · `apps/apple/Sources/LorvexApple/App/LorvexUIPreviewCalendarStops.swift` |
+| משאבים ונכסים | 227 | `.claude-plugin/marketplace.json` · `.gitignore` |
+| מודלים וחוזים | 170 | `apps/apple/Sources/LorvexApple/Stores/OpenAtLoginModel.swift` · `apps/apple/Sources/LorvexApple/Stores/QuickCaptureModel.swift` |
+| תיעוד | 159 | `AGENTS.md` · `CLAUDE.md` |
+| בנייה וכלים | 34 | `.github/ISSUE_TEMPLATE/bug_report.yml` · `.github/ISSUE_TEMPLATE/config.yml` |
+<!-- /code-atlas-live-sync-20261221 -->
+
 [תיקיות מימוש](.github/code-atlas/MODULES.md) · [עץ מלא](.github/code-atlas/TREE.txt) · [מפתח נתיבים](.github/code-atlas/paths.tsv) · [הצהרות נבחרות](.github/code-atlas/symbols.tsv)
 
 **בחירת גרסה** · המדריך להלן מתייחס לענף ברירת המחדל `main`. לפני עריכה השוו את ענף העבודה ואת מזהה הגרסה. המפה מתעדת את מבנה הפרויקט ואינה מעניקה הרשאות כתיבה.
