@@ -36,15 +36,13 @@ public enum Tombstone {
   public static func getTombstone(
     _ db: Database, entityType: String, entityId: String
   ) throws -> Record? {
-    try Row.fetchOne(
-      db,
+    let statement = try db.cachedStatement(
       sql: """
         SELECT entity_type, entity_id, version, deleted_at
         FROM sync_tombstones
         WHERE entity_type = ? AND entity_id = ?
-        """,
-      arguments: [entityType, entityId]
-    ).map {
+        """)
+    return try Row.fetchOne(statement, arguments: [entityType, entityId]).map {
       Record(
         entityType: $0["entity_type"],
         entityId: $0["entity_id"],

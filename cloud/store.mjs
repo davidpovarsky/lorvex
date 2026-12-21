@@ -70,6 +70,8 @@ export class CloudStore {
       'CREATE TABLE IF NOT EXISTS oauth_codes(hash TEXT PRIMARY KEY,account_id TEXT NOT NULL,client_id TEXT NOT NULL,redirect TEXT NOT NULL,challenge TEXT NOT NULL,expires INTEGER NOT NULL);',
       'CREATE TABLE IF NOT EXISTS tokens(access_hash TEXT PRIMARY KEY,refresh_hash TEXT UNIQUE NOT NULL,account_id TEXT NOT NULL,client_id TEXT,scopes TEXT NOT NULL,access_exp INTEGER NOT NULL,refresh_exp INTEGER NOT NULL,created INTEGER NOT NULL);',
       'CREATE TABLE IF NOT EXISTS entities(account_id TEXT NOT NULL,entity_type TEXT NOT NULL,entity_id TEXT NOT NULL,version TEXT NOT NULL,operation TEXT NOT NULL,payload TEXT NOT NULL,payload_schema_version INTEGER NOT NULL,device_id TEXT NOT NULL,changed INTEGER NOT NULL,PRIMARY KEY(account_id,entity_type,entity_id));',
+      // Account-local HLC maximum must not scan and sort every stored payload.
+      'CREATE INDEX IF NOT EXISTS idx_cloud_entities_hlc ON entities(account_id,version DESC);',
       'CREATE TABLE IF NOT EXISTS changes(seq INTEGER PRIMARY KEY AUTOINCREMENT,account_id TEXT NOT NULL,entity_type TEXT NOT NULL,entity_id TEXT NOT NULL,version TEXT NOT NULL,operation TEXT NOT NULL,payload TEXT NOT NULL,payload_schema_version INTEGER NOT NULL,device_id TEXT NOT NULL,created INTEGER NOT NULL);',
       'CREATE INDEX IF NOT EXISTS idx_cloud_changes ON changes(account_id,seq);',
       'CREATE TABLE IF NOT EXISTS receipts(account_id TEXT NOT NULL,request_id TEXT NOT NULL,response TEXT NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(account_id,request_id));',
@@ -99,7 +101,9 @@ export class CloudStore {
     if(this.account(normalized))throw new CloudError(409,'account_exists');
     const id=randomUUID(),salt=randomBytes(24).toString('base64url');
     const verifier=scryptSync(password,salt,64,{N:16384,r:8,p:1}).toString('base64url');
-    this.run('INSERT INTO accounts(id,email,salt,verifier,created) VALUES(?,?,?,?,?)',id,normalized,salt,verifier,this.clock());
+    // SQLite also arbitrates registrations that raced the earlier lookup in another process.
+    const inserted=this.run('INSERT INTO accounts(id,email,salt,verifier,created) VALUES(?,?,?,?,?) ON CONFLICT(email) DO NOTHING',id,normalized,salt,verifier,this.clock());
+    if(inserted.changes===0)throw new CloudError(409,'account_exists');
     return this.get('SELECT * FROM accounts WHERE id=?',id);
   }
   login(email,password){
@@ -137,33 +141,43 @@ export class CloudStore {
     return {...request,language};
   }
   approveOAuth(requestId,accountId){
-    const req=this.oauthRequest(requestId);
-    if(!req)throw new CloudError(400,'expired_oauth_request');
-    const code=randomToken();
-    this.tx(()=>{
+    // Check and consume one consent under the same SQLite writer lock.
+    return this.tx(()=>{
+      const req=this.oauthRequest(requestId);
+      if(!req)throw new CloudError(400,'expired_oauth_request');
+      const code=randomToken();
       this.run('DELETE FROM oauth_requests WHERE id=?',requestId);
       this.run('INSERT INTO oauth_codes(hash,account_id,client_id,redirect,challenge,expires,scopes,resource) VALUES(?,?,?,?,?,?,?,?)',hash(code),accountId,req.client_id,req.redirect,req.challenge,this.clock()+600000,req.scopes,req.resource);
+      return {code,redirect:req.redirect,state:req.state};
     });
-    return {code,redirect:req.redirect,state:req.state};
   }
   issueToken(accountId,clientId=null,scopes=DEFAULT_SCOPES,resource=this.resource){
     const access=randomToken(),refresh=randomToken(),at=this.clock();
-    this.run('INSERT INTO tokens(access_hash,refresh_hash,account_id,client_id,scopes,access_exp,refresh_exp,created,resource) VALUES(?,?,?,?,?,?,?,?,?)',hash(access),hash(refresh),accountId,clientId,scopes,at+3600000,at+2592000000,at,resource||'');
-    return {access_token:access,refresh_token:refresh,token_type:'Bearer',expires_in:3600,scope:scopes};
+    const offline=clientId===null||scopes.split(' ').includes('offline_access');
+    this.run('INSERT INTO tokens(access_hash,refresh_hash,account_id,client_id,scopes,access_exp,refresh_exp,created,resource) VALUES(?,?,?,?,?,?,?,?,?)',hash(access),hash(refresh),accountId,clientId,scopes,at+3600000,offline?at+2592000000:at,at,resource||'');
+    return {access_token:access,...(offline?{refresh_token:refresh}:{}),token_type:'Bearer',expires_in:3600,scope:scopes};
   }
   exchange(code,clientId,redirect,verifier,resource=this.resource){
     if(typeof verifier!=='string'||verifier.length<43||verifier.length>128)throw new CloudError(400,'invalid_grant');
-    const record=this.get('SELECT * FROM oauth_codes WHERE hash=?',hash(code||''));
     const challenge=createHash('sha256').update(verifier).digest('base64url');
-    if(!record||record.expires<=this.clock()||record.client_id!==clientId||record.redirect!==redirect||record.challenge!==challenge||(record.resource||'')!==(resource||''))throw new CloudError(400,'invalid_grant');
-    return this.tx(()=>{this.run('DELETE FROM oauth_codes WHERE hash=?',hash(code));return this.issueToken(record.account_id,clientId,record.scopes,record.resource);});
+    return this.tx(()=>{
+      const record=this.get('SELECT * FROM oauth_codes WHERE hash=?',hash(code||''));
+      if(!record||record.expires<=this.clock()||record.client_id!==clientId||record.redirect!==redirect||record.challenge!==challenge||(record.resource||'')!==(resource||''))throw new CloudError(400,'invalid_grant');
+      this.run('DELETE FROM oauth_codes WHERE hash=?',hash(code));
+      return this.issueToken(record.account_id,clientId,record.scopes,record.resource);
+    });
   }
   refresh(token,clientId=null,resource=this.resource,scope=null){
-    const record=this.get('SELECT * FROM tokens WHERE refresh_hash=?',hash(token||''));
-    if(!record||record.refresh_exp<=this.clock()||record.client_id!==(clientId||null)||(record.resource||'')!==(resource||''))throw new CloudError(400,'invalid_grant');
-    const scopes=scope===null?record.scopes:oauthScopes(scope);
-    if(scopes.split(' ').some(s=>!record.scopes.split(' ').includes(s)))throw new CloudError(400,'invalid_scope');
-    return this.tx(()=>{this.run('DELETE FROM tokens WHERE refresh_hash=?',hash(token));return this.issueToken(record.account_id,clientId,scopes,record.resource);});
+    // A concurrent rotation or revocation must be visible before validation.
+    return this.tx(()=>{
+      const record=this.get('SELECT * FROM tokens WHERE refresh_hash=?',hash(token||''));
+      if(!record||record.refresh_exp<=this.clock()||record.client_id!==(clientId||null)||(record.resource||'')!==(resource||''))throw new CloudError(400,'invalid_grant');
+      if(record.client_id!==null&&!record.scopes.split(' ').includes('offline_access'))throw new CloudError(400,'invalid_grant');
+      const scopes=scope===null?record.scopes:oauthScopes(scope);
+      if(scopes.split(' ').some(s=>!record.scopes.split(' ').includes(s)))throw new CloudError(400,'invalid_scope');
+      this.run('DELETE FROM tokens WHERE refresh_hash=?',hash(token));
+      return this.issueToken(record.account_id,clientId,scopes,record.resource);
+    });
   }
   authenticate(token,scope='lorvex.read'){
     if(typeof token!=='string'||token.length<25)throw new CloudError(401,'unauthorized');
@@ -189,32 +203,33 @@ export class CloudStore {
   }
   push(accountId,items,requestId,expectedVersions=undefined){
     if(!Array.isArray(items)||items.length<1||items.length>60||typeof requestId!=='string'||!/^[a-zA-Z0-9_-]{12,128}$/.test(requestId))throw new CloudError(400,'invalid_batch');
-    const prior=this.get('SELECT response FROM receipts WHERE account_id=? AND request_id=?',accountId,requestId);
-    const fingerprint=requestFingerprint('sync_push',{items,expectedVersions:expectedVersions??null});
-    if(prior){
-      const cached=JSON.parse(prior.response);
-      if(!cached.request_fingerprint){
-        // Old accepted receipts carry immutable change sequence numbers. Verify
-        // every exact wire envelope before upgrading that receipt in place.
-        const verified=Array.isArray(cached.results)&&cached.results.length===items.length&&
-          cached.results.every((result,index)=>{
-            if(result.status!=='accepted'||!Number.isSafeInteger(result.seq))return false;
-            const row=this.get('SELECT * FROM changes WHERE account_id=? AND seq=?',accountId,result.seq);
-            const item=items[index];
-            return row&&['entity_type','entity_id','operation','version','payload_schema_version','payload','device_id']
-              .every(key=>row[key]===item[key]);
-          });
-        if(!verified)throw new CloudError(409,'idempotency_reconciliation_required');
-        this.run('UPDATE receipts SET response=? WHERE account_id=? AND request_id=?',
-          JSON.stringify({request_fingerprint:fingerprint,sync_response:cached}),accountId,requestId);
-        return cached;
-      }
-      if(cached.request_fingerprint!==fingerprint||!cached.sync_response)throw new CloudError(409,'idempotency_conflict');
-      return cached.sync_response;
-    }
-    items.forEach(validateEnvelope);
-    if(expectedVersions!==undefined&&(!obj(expectedVersions)||Object.values(expectedVersions).some(v=>v!==null&&(typeof v!=='string'||!validVersion.test(v)))))throw new CloudError(400,'invalid_expected_versions');
+    // Serialize receipt replay and legacy fingerprint upgrades with the original writes.
     return this.tx(()=>{
+      const prior=this.get('SELECT response FROM receipts WHERE account_id=? AND request_id=?',accountId,requestId);
+      const fingerprint=requestFingerprint('sync_push',{items,expectedVersions:expectedVersions??null});
+      if(prior){
+        const cached=JSON.parse(prior.response);
+        if(!cached.request_fingerprint){
+          // Old accepted receipts carry immutable change sequence numbers. Verify
+          // every exact wire envelope before upgrading that receipt in place.
+          const verified=Array.isArray(cached.results)&&cached.results.length===items.length&&
+            cached.results.every((result,index)=>{
+              if(result.status!=='accepted'||!Number.isSafeInteger(result.seq))return false;
+              const row=this.get('SELECT * FROM changes WHERE account_id=? AND seq=?',accountId,result.seq);
+              const item=items[index];
+              return row&&['entity_type','entity_id','operation','version','payload_schema_version','payload','device_id']
+                .every(key=>row[key]===item[key]);
+            });
+          if(!verified)throw new CloudError(409,'idempotency_reconciliation_required');
+          this.run('UPDATE receipts SET response=? WHERE account_id=? AND request_id=?',
+            JSON.stringify({request_fingerprint:fingerprint,sync_response:cached}),accountId,requestId);
+          return cached;
+        }
+        if(cached.request_fingerprint!==fingerprint||!cached.sync_response)throw new CloudError(409,'idempotency_conflict');
+        return cached.sync_response;
+      }
+      items.forEach(validateEnvelope);
+      if(expectedVersions!==undefined&&(!obj(expectedVersions)||Object.values(expectedVersions).some(v=>v!==null&&(typeof v!=='string'||!validVersion.test(v)))))throw new CloudError(400,'invalid_expected_versions');
       const results=items.map(e=>{
         if(expectedVersions!==undefined){
           const current=this.get('SELECT * FROM entities WHERE account_id=? AND entity_type=? AND entity_id=?',accountId,e.entity_type,e.entity_id);
@@ -271,12 +286,19 @@ export class CloudStore {
   }
   summary(accountId){
     const tasks=this.list(accountId,'task').filter(t=>!t.archived_at);
+    // Original TaskStatus excludes someday from actionable work. Bind the
+    // represented current schema/version; opaque rows keep legacy compatibility.
+    const currentVersions=tasks.some(t=>t.status==='someday')?new Map(this.all(
+      'SELECT entity_id,version FROM entities WHERE account_id=? AND entity_type=? AND operation=? AND payload_schema_version BETWEEN ? AND ?',
+      accountId,'task','upsert',1,SCHEMA_VERSION).map(row=>[row.entity_id,row.version])):new Map();
+    const open=tasks.filter(t=>!['completed','cancelled'].includes(t.status)&&
+      !(t.status==='someday'&&currentVersions.get(t.id)===t.version)).length;
     const byStatus={},byPriority={'1':0,'2':0,'3':0};
     for(const t of tasks){
       byStatus[t.status||'open']=(byStatus[t.status||'open']||0)+1;
       const k=String(t.priority);
       if(k in byPriority)byPriority[k]++;
     }
-    return {totalMatching:tasks.length,sampleSize:tasks.length,partial:false,open:tasks.filter(t=>!['completed','cancelled'].includes(t.status)).length,completed:tasks.filter(t=>t.status==='completed').length,byStatus,byPriority};
+    return {totalMatching:tasks.length,sampleSize:tasks.length,partial:false,open,completed:tasks.filter(t=>t.status==='completed').length,byStatus,byPriority};
   }
 }

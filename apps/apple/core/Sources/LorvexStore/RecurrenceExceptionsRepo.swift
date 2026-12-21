@@ -93,16 +93,16 @@ public enum RecurrenceExceptionsRepo {
     _ db: Database, taskId: String, dates: [String]
   ) throws {
     try validateStorageDates(dates)
-    try db.execute(
-      sql: "DELETE FROM task_recurrence_exceptions WHERE task_id = ?",
-      arguments: [taskId])
+    try db.cachedStatement(
+      sql: "DELETE FROM task_recurrence_exceptions WHERE task_id = ?"
+    ).execute(arguments: [taskId])
     for date in dates {
-      try db.execute(
+      try db.cachedStatement(
         sql: """
           INSERT OR IGNORE INTO task_recurrence_exceptions (task_id, exception_date) \
           VALUES (?, ?)
-          """,
-        arguments: [taskId, date])
+          """
+      ).execute(arguments: [taskId, date])
     }
   }
 

@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { CloudError } from './store.mjs';
-import {executeCanonicalTransition} from './canonical.mjs';
+import { CloudError, SCHEMA_VERSION } from './store.mjs';
+import {executeCanonicalTransition,executeCanonicalHabitCommand} from './canonical.mjs';
+import {readDailyBriefing} from './daily-briefing-read.mjs';
 import {requestFingerprint} from './request-fingerprint.mjs';
-import {hydrateCloudTask} from './task-result.mjs';
+import {hydrateCloudTask,hydrateCloudTasks} from './task-result.mjs';
 import {richContentPatch,optionalRichContentPatch,taskRichSummary,richDocumentCatalog,richContentPlainText} from './rich-content.mjs';
 
 const field=(type,more={})=>({type,...more});
@@ -12,15 +13,21 @@ const date=str(10);
 const int=(min,max)=>field('integer',{minimum:min,maximum:max});
 const commonID={id:str(128)};
 const richFields={rich_source:nullable(65536),rich_plain_text:nullable(65536),rich_reset_state:field('boolean')};
+// Presence follows native ValidationText.isVisuallyEmpty and
+// UnicodeHygiene.isInvisibleCodepoint. Inspect only: preserve authored text.
+const visuallyEmptyText=/^[\p{White_Space}\u0000-\u001f\u007f-\u009f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u{e0001}\u{e0020}-\u{e007f}]*$/u;
+// ApplyTask scrubs with original UnicodeHygiene before validateBody. These
+// whitespace scalars survive that scrub; invisible-only input can become empty.
+const bodyWhitespaceAfterScrub=/[\t\n\r \u00a0\u1680\u2000-\u200a\u202f\u205f\u3000]/u;
 const definitions=[
   ['list_tasks','List tasks with optional filters and pagination',false,{status:field('string',{enum:['all','open','actionable','completed','cancelled','someday']}),list_id:str(128),priority:int(1,3),text:nullable(250),limit:int(1,200),offset:int(0,50000)},[]],
   ['get_task','Read a task by its exact ID',false,commonID,['id']],
   ['list_dependencies','Read the exact dependency edges for a task',false,commonID,['id']],
-  ['search_tasks','Search tasks by title, text and notes',false,{query:str(250),status:field('string',{enum:['all','open','completed','cancelled','someday']}),limit:int(1,200)},['query']],
+  ['search_tasks','Search tasks by title, text and notes',false,{query:str(250),status:field('string',{enum:['all','open','completed','cancelled','someday']}),limit:int(1,200),offset:int(0,50000)},['query']],
   ['get_summary','Task status and priority dashboard',false,{},[]],
   ['get_today','Today actionable tasks and schedule',false,{},[]],
   ['list_lists','Browse task lists',false,{},[]],
-  ['get_list_detail','Read list with its tasks',false,{...commonID,limit:int(1,200)},['id']],
+  ['get_list_detail','Read list with its tasks',false,{...commonID,limit:int(1,200),offset:int(0,50000)},['id']],
   ['list_events','List calendar events in inclusive day range',false,{from:str(10),to:str(10)},['from','to']],
   ['get_event','Read one event',false,commonID,['id']],
   ['list_habits','Read habits and daily completions',false,{date:str(10)},[]],
@@ -37,7 +44,7 @@ const definitions=[
   ['remove_dependency','Remove a prerequisite using the canonical task workflow',true,{...commonID,depends_on_id:str(128),request_id:str(128)},['id','depends_on_id']],
   ['delete_task','Move a task to Trash using the canonical archive workflow. The task remains recoverable in Lorvex.',true,{...commonID,request_id:str(128)},['id']],
   ['plan_task','Schedule a task for a date',true,{...commonID,date:str(10),request_id:str(128)},['id','date']],
-  ['create_event','Create a Lorvex calendar event',true,{title:str(500),start_date:str(10),end_date:str(10),start_time:str(8),end_time:str(8),all_day:field('boolean'),location:nullable(500),notes:nullable(8000),request_id:str(128)},['title','start_date']],
+  ['create_event','Create a Lorvex calendar event. Set all_day=true for an all-day event; otherwise start_time is required. A timed event ending after start_date also requires end_time.',true,{title:str(500),start_date:str(10),end_date:str(10),start_time:str(8),end_time:str(8),all_day:field('boolean'),location:nullable(500),notes:nullable(8000),request_id:str(128)},['title','start_date']],
   ['create_list','Create a Lorvex task list',true,{name:str(150),description:nullable(3000),request_id:str(128)},['name']],
   ['complete_habit','Record a habit completion on a date',true,{...commonID,date:str(10),request_id:str(128)},['id','date']],
   ['uncomplete_habit','Clear a habit completion on a date',true,{...commonID,date:str(10),request_id:str(128)},['id','date']]
@@ -56,7 +63,7 @@ export function validateTool(name,args) {
     if(!(k in args))throw new CloudError(422,'missing_required_'+k);
   }
   for(const [key,value] of Object.entries(args)) {
-    if(!(key in props))throw new CloudError(422,'unknown_argument_'+key);
+    if(!Object.hasOwn(props,key))throw new CloudError(422,'unknown_argument_'+key);
     const shape=props[key];
     if(shape.type==='string') {
       if(typeof value!=='string'||(shape.minLength&&value.length<shape.minLength)||
@@ -72,12 +79,19 @@ export function validateTool(name,args) {
         throw new CloudError(422,'invalid_argument_'+key);
     }
   }
+  const requiredText=name==='create_list'?'name':['create_task','update_task','create_event'].includes(name)?'title':null;
+  if(requiredText&&requiredText in args&&visuallyEmptyText.test(args[requiredText]))
+    throw new CloudError(422,'invalid_argument_'+requiredText);
+  if(['create_task','update_task'].includes(name)&&'notes' in args&&
+     visuallyEmptyText.test(args.notes)&&bodyWhitespaceAfterScrub.test(args.notes))
+    throw new CloudError(422,'invalid_argument_notes');
   return spec;
 }
 const taskFor=t=>({...t,notes:t.body??t.notes??null,priority:t.priority??2,dueDate:t.due_date??null,plannedDate:t.planned_date??null});
 const dayPattern=/^\d{4}-\d{2}-\d{2}$/;
 function validDay(day) {
-  if(typeof day!=='string'||!dayPattern.test(day)||Number.isNaN(Date.parse(day+'T00:00:00Z'))||new Date(day+'T00:00:00Z').toISOString().slice(0,10)!==day)throw new CloudError(422,'invalid_date');
+  // Original IsoDate's Gregorian round-trip rejects year zero; JavaScript Date accepts it.
+  if(typeof day!=='string'||!dayPattern.test(day)||day.startsWith('0000-')||Number.isNaN(Date.parse(day+'T00:00:00Z'))||new Date(day+'T00:00:00Z').toISOString().slice(0,10)!==day)throw new CloudError(422,'invalid_date');
   return day;
 }
 function accountDay(store,accountId){
@@ -94,10 +108,27 @@ const now=()=>new Date().toISOString().replace(/\.\d{3}Z$/,'.000Z');
 const paginate=(list,args)=>{const offset=args.offset??0,limit=args.limit??100;return {
   tasks:list.slice(offset,offset+limit).map(task=>taskRichSummary(taskFor(task))),totalMatching:list.length,
   truncated:list.length>offset+limit,nextOffset:list.length>offset+limit?offset+limit:null}};
+const compareTaskListRows=(a,b)=>{
+      // Original priorityDue ASC: NULLIF(priority_effective,4), then due/ID.
+      const aPriority=a.priority==null||a.priority===4?null:a.priority;
+      const bPriority=b.priority==null||b.priority===4?null:b.priority;
+      if(aPriority!==bPriority){
+        if(aPriority===null)return 1;
+        if(bPriority===null)return -1;
+        return aPriority-bPriority;
+      }
+      const aDue=a.due_date??null,bDue=b.due_date??null;
+      if(aDue!==bDue){
+        if(aDue===null)return 1;
+        if(bDue===null)return -1;
+        return aDue<bDue?-1:1;
+      }
+      return a.id<b.id?-1:a.id>b.id?1:0;
+};
 export function invokeCloudTool(store,accountId,name,args={}) {
   const spec=validateTool(name,args);
   const old=args.id?store.entity(accountId,'task',args.id):null;
-  const canonical=['add_dependency','remove_dependency','delete_task'].includes(name)||
+  const canonical=['add_dependency','remove_dependency','delete_task','complete_habit','uncomplete_habit'].includes(name)||
     (['complete_task','reopen_task','start_task','pause_task','cancel_task'].includes(name)&&
       (process.env.LORVEX_CANONICAL_CORE_EXECUTABLE||old?.recurrence||
        (old?.recurrence_rollover_state&&old.recurrence_rollover_state!=='none')||old?.recurrence_successor_id));
@@ -124,10 +155,79 @@ export function invokeCloudTool(store,accountId,name,args={}) {
     return result;
   });
 }
+// The original schema seeds this built-in row on every managed native open.
+// Cloud browsing exposes the same baseline only when no account row exists.
+const inboxBaseline=Object.freeze({
+  id:'inbox',name:'Inbox',color:null,icon:'📥',description:null,ai_notes:null,
+  version:'0000000000000_0000_0000000000000000',
+  created_at:'1970-01-01T00:00:00.000Z',updated_at:'1970-01-01T00:00:00.000Z',
+  archived_at:null,position:0
+});
+// Counts describe this invocation's current cloud rows; future records retain
+// the existing cloud projection, without claiming native materialization.
+const withListCounts=(catalog,taskRows)=>{
+  const byList=new Map();
+  for(const task of taskRows){
+    if(task.archived_at)continue;
+    let count=byList.get(task.list_id);
+    if(!count){
+      count={openCount:0,completedCount:0,totalCount:0};
+      byList.set(task.list_id,count);
+    }
+    count.totalCount++;
+    if(task.status==='open'||task.status==='in_progress')count.openCount++;
+    if(task.status==='completed')count.completedCount++;
+  }
+  return catalog.map(list=>({...list,...(byList.get(list.id)??
+    {openCount:0,completedCount:0,totalCount:0})}));
+};
+// Original ListRepo orders active lists by position, raw created_at, then id.
+// Only a losslessly represented current row is comparable here. If any retained
+// row is opaque or ambiguous, preserve the complete existing catalog order.
+const orderListCatalog=(store,accountId,catalog)=>{
+  if(catalog.length<2)return catalog;
+  const metadata=new Map(store.all(
+    'SELECT entity_id,version,operation,payload_schema_version,payload FROM entities WHERE account_id=? AND entity_type=?',
+    accountId,'list').map(row=>[row.entity_id,row]));
+  const asciiKey=value=>typeof value==='string'&&/^[\x20-\x7e]+$/.test(value);
+  for(const list of catalog){
+    const row=metadata.get(list.id);
+    if(!row){
+      if(list.id==='inbox'&&Object.keys(inboxBaseline).every(key=>list[key]===inboxBaseline[key]))continue;
+      return catalog;
+    }
+    if(row.operation!=='upsert'||row.version!==list.version||
+       !Number.isInteger(row.payload_schema_version)||row.payload_schema_version<1||
+       row.payload_schema_version>SCHEMA_VERSION)return catalog;
+    let value;
+    // The original list read already parsed its payloads. A changed metadata
+    // snapshot may only retain compatibility order, never add a new read error.
+    try{value=JSON.parse(row.payload);}catch{return catalog;}
+    if(!value||typeof value!=='object'||Array.isArray(value)||
+       row.payload!==JSON.stringify(value)||value.id!==list.id||
+       value.position!==list.position||value.created_at!==list.created_at||
+       !Number.isSafeInteger(list.position)||list.position<0||
+       !asciiKey(list.created_at)||!asciiKey(list.id))return catalog;
+  }
+  const textOrder=(a,b)=>a<b?-1:a>b?1:0;
+  return [...catalog].sort((a,b)=>a.position-b.position||
+    textOrder(a.created_at,b.created_at)||textOrder(a.id,b.id));
+};
 function invokeValidatedTool(store,accountId,name,args) {
   const hydrateTask=task=>hydrateCloudTask(store,accountId,task);
-  const tasks=()=>store.list(accountId,'task').filter(t=>!t.archived_at).map(hydrateTask);
+  const tasks=()=>hydrateCloudTasks(store,accountId,store.list(accountId,'task').filter(t=>!t.archived_at));
+  // A tombstone or any stored row remains authoritative; it is not absence.
+  const unstoredInbox=()=>store.get(
+    'SELECT 1 AS present FROM entities WHERE account_id=? AND entity_type=? AND entity_id=?',
+    accountId,'list','inbox')?null:{...inboxBaseline};
+  const listById=id=>store.entity(accountId,'list',id)??(id==='inbox'?unstoredInbox():null);
   const lists=()=>store.list(accountId,'list');
+  const listCatalog=()=>{
+    const stored=lists();
+    if(stored.some(list=>list.id==='inbox'))return stored;
+    const inbox=unstoredInbox();
+    return inbox?[...stored,inbox]:stored;
+  };
   const events=()=>store.list(accountId,'calendar_event');
   const habits=()=>store.list(accountId,'habit');
   const requestId=args.request_id??null;
@@ -168,6 +268,7 @@ function invokeValidatedTool(store,accountId,name,args) {
     const term=(name==='search_tasks'?args.query:args.text)?.trim().toLowerCase();
     if(term)list=list.filter(t=>[t.title,t.body,t.notes,richContentPlainText(t.rich_content),
       ...(t.reminders??[]).map(r=>richContentPlainText(r.rich_content))].some(x=>typeof x==='string'&&x.toLowerCase().includes(term)));
+    if(name==='list_tasks')list.sort(compareTaskListRows);
     answer=paginate(list,args);
   } else if(name==='get_task'){
     const t=store.entity(accountId,'task',args.id);
@@ -185,14 +286,47 @@ function invokeValidatedTool(store,accountId,name,args) {
     answer=store.summary(accountId);
   } else if(name==='get_today'){
     const date=accountDay(store,accountId);
-    const relevant=tasks().filter(t=>!['completed','cancelled'].includes(t.status)&&(t.planned_date===date||t.due_date===date));
-    answer={summary:String(relevant.length)+' tasks scheduled today',briefing:null,logicalDay:date,tasks:relevant.map(task=>taskRichSummary(taskFor(task)))};
+    const allTasks=tasks();
+    // Original countActionableTasks counts the workspace, independently of the day pool.
+    const openCount=allTasks.reduce((count,t)=>count+Number(t.status==='open'||t.status==='in_progress'),0);
+    // Original TaskRepo.Read.getTodayPoolTasks: overdue wins over availability;
+    // started work remains in the day independently of its dates.
+    const relevant=allTasks.filter(t=>{
+      if(t.status!=='open'&&t.status!=='in_progress')return false;
+      if(t.status==='in_progress')return true;
+      const overdue=t.due_date!=null&&t.due_date<date;
+      const actionDate=t.planned_date??t.due_date;
+      const todayPool=actionDate!=null&&actionDate<=date&&
+        (t.due_date==null||t.due_date>=date);
+      const visible=t.available_from==null||t.available_from<=date||overdue;
+      return overdue||(todayPool&&visible);
+    }).sort((a,b)=>{
+      if(a.status!==b.status)return a.status==='in_progress'?-1:1;
+      const priority=(a.priority??4)-(b.priority??4);
+      if(priority)return priority;
+      const aDue=a.due_date??null,bDue=b.due_date??null;
+      if(aDue!==bDue){
+        if(aDue===null)return 1;
+        if(bDue===null)return -1;
+        return aDue<bDue?-1:1;
+      }
+      return a.id<b.id?-1:a.id>b.id?1:0;
+    });
+    answer={summary:openCount===0?'All clear.':openCount===1?'1 open task.':String(openCount)+' open tasks.',briefing:null,logicalDay:date,tasks:relevant.map(task=>taskRichSummary(taskFor(task)))};
+    if(process.env.LORVEX_DAILY_BRIEFING_READ_CONTRACT){
+      return readDailyBriefing(store,accountId,date).then(briefing=>({
+        content:[{type:'text',text:JSON.stringify({...answer,briefing})}],isError:false
+      }));
+    }
   } else if(name==='list_lists'){
-    answer={lists:lists()};
+    const catalog=orderListCatalog(store,accountId,listCatalog().filter(list=>!list.archived_at));
+    answer={lists:catalog.length?withListCounts(catalog,store.list(accountId,'task')):catalog};
   } else if(name==='get_list_detail'){
-    const list=store.entity(accountId,'list',args.id);
+    const list=listById(args.id);
     if(!list)throw new CloudError(404,'list_not_found');
-    answer={list,...paginate(tasks().filter(t=>t.list_id===args.id).map(taskRichSummary),{limit:args.limit??100})};
+    const allTasks=tasks(),listTasks=allTasks.filter(t=>t.list_id===args.id&&
+      (t.status==='open'||t.status==='in_progress')).sort(compareTaskListRows);
+    answer={list:withListCounts([list],allTasks)[0],...paginate(listTasks,args)};
   } else if(name==='list_events'){
     const from=validDay(args.from),to=validDay(args.to);
     if(from>to)throw new CloudError(422,'invalid_date_range');
@@ -203,17 +337,52 @@ function invokeValidatedTool(store,accountId,name,args) {
     answer={event};
   } else if(name==='list_habits'){
     const day=validDay(args.date??accountDay(store,accountId));
-    const records=store.list(accountId,'habit_completion');
-    answer={date:day,habits:habits().map(h=>({...h,completed:records.some(c=>c.habit_id===h.id&&(c.completed_date??c.date)===day)}))};
+    const records=store.list(accountId,'habit_completion'),catalog=habits();
+    // Keep the original read errors/order. One account-scoped metadata batch
+    // admits only lossless encodings of this cloud's supported schema versions.
+    const supported=new Map(store.all(
+      'SELECT entity_type,entity_id,version,payload FROM entities WHERE account_id=? AND entity_type IN (?,?) AND operation=? AND payload_schema_version BETWEEN ? AND ?',
+      accountId,'habit','habit_completion','upsert',1,SCHEMA_VERSION
+    ).filter(row=>row.payload===JSON.stringify(JSON.parse(row.payload)))
+      .map(row=>[row.entity_type+':'+row.entity_id,row.version]));
+    const comparable=(h,c)=>supported.get('habit:'+h.id)===h.version&&
+      supported.get('habit_completion:'+c.id)===c.version&&
+      Number.isSafeInteger(h.target_count)&&h.target_count>=1&&
+      // Original ApplyEdge / ValidationLimits.maxHabitTargetCount: 1...1000.
+      Number.isSafeInteger(c.value)&&c.value>=1&&c.value<=1000&&
+      c.completed_date===day&&c.id===h.id+':'+day;
+    // Opaque rows retain legacy presence semantics, without asserting native
+    // acceptance or normalizing their stored values. Only represented counts compare.
+    const activeCatalog=catalog.filter(h=>!(supported.get('habit:'+h.id)===h.version&&h.archived===true));
+    const distinctPositions=activeCatalog.every(h=>supported.get('habit:'+h.id)===h.version&&Number.isSafeInteger(h.position))&&
+      new Set(activeCatalog.map(h=>h.position)).size===activeCatalog.length;
+    const orderedCatalog=distinctPositions?[...activeCatalog].sort((a,b)=>a.position-b.position):activeCatalog;
+    answer={date:day,habits:orderedCatalog.map(h=>({...h,completed:records.some(c=>
+      c.habit_id===h.id&&(c.completed_date??c.date)===day&&
+      (comparable(h,c)?c.value>=h.target_count:true))}))};
   } else if(name==='create_task'){
     const id=randomUUID(),date=now();
     if(!args.title.trim())throw new CloudError(422,'invalid_argument_title');
     if(args.list_id&&args.list_id!=='inbox'&&!store.entity(accountId,'list',args.list_id))throw new CloudError(404,'list_not_found');
     if(args.due_date)validDay(args.due_date);
     if(args.planned_date)validDay(args.planned_date);
+    let listId=args.list_id??'inbox';
+    if(args.list_id==null){
+      // Keep opaque newer schemas on the existing Inbox fallback. This reader
+      // does not implement the native engine's next-schema materialization.
+      const supportedEntity=(kind,entityId)=>{
+        const row=store.get('SELECT payload_schema_version FROM entities WHERE account_id=? AND entity_type=? AND entity_id=?',
+          accountId,kind,entityId);
+        return row&&row.payload_schema_version<=SCHEMA_VERSION?store.entity(accountId,kind,entityId):null;
+      };
+      // The original wire value is already the logical list-ID string.
+      const defaultListId=supportedEntity('preference','default_list_id')?.value;
+      if(typeof defaultListId==='string'&&supportedEntity('list',defaultListId))
+        listId=defaultListId;
+    }
     const entity={
       id,title:args.title.trim(),body:args.notes??null,status:'open',
-      list_id:args.list_id??'inbox',priority:args.priority??2,
+      list_id:listId,priority:args.priority??2,
       due_date:args.due_date??null,planned_date:args.planned_date??null,
       estimated_minutes:args.estimated_minutes??null,tags:args.tags??[],
       defer_count:0,created_at:date,updated_at:date
@@ -247,34 +416,44 @@ function invokeValidatedTool(store,accountId,name,args) {
     if(name==='start_task')Object.assign(patch,{status:'in_progress'});
     if(name==='pause_task')Object.assign(patch,{status:'open'});
     if(name==='plan_task'){patch.planned_date=validDay(args.date);}
+    // Original TaskRepo.Write binds a planned time to its day.
+    if(Object.hasOwn(patch,'planned_date')&&
+       (patch.planned_date===null||patch.planned_date!==old.planned_date)){
+      patch.planned_start_minutes=null;
+      patch.planned_end_minutes=null;
+    }
     answer={task:taskFor(hydrateTask(writeTask(args.id,{...old,...patch})))};
   } else if(name==='create_list'){
     const id=randomUUID(),date=now();
-    const entity={id,name:args.name.trim(),description:args.description??null,position:lists().length,created_at:date,updated_at:date};
+    // Original ListValidation.normalizeOptionalText clears a blank description.
+    // Preserve visible authored bytes; only the native blank-to-null rule applies.
+    const rawDescription=args.description??null;
+    const description=rawDescription===null||visuallyEmptyText.test(rawDescription)?null:rawDescription;
+    const entity={id,name:args.name.trim(),description,position:lists().length,created_at:date,updated_at:date};
     answer={list:store.writeEntity(accountId,'list',id,entity,'upsert',requestId,name).entity};
   } else if(name==='create_event'){
     const start=validDay(args.start_date),end=validDay(args.end_date??args.start_date);
-    for(const t of [args.start_time,args.end_time])if(t!==undefined&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(t))throw new CloudError(422,'invalid_time');
+    // Match the original native MCP boundary: explicit all-day events discard
+    // clocks; otherwise CalendarEventTiming requires a start and a valid span.
+    const allDay=args.all_day??false;
+    const startTime=allDay?null:args.start_time??null,endTime=allDay?null:args.end_time??null;
+    for(const t of [startTime,endTime])if(t!==null&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(t))throw new CloudError(422,'invalid_time');
     if(end<start)throw new CloudError(422,'invalid_date_range');
+    if(!allDay){
+      if(startTime===null)throw new CloudError(422,'missing_start_time');
+      if(end>start&&endTime===null)throw new CloudError(422,'missing_end_time');
+      if(end===start&&endTime!==null&&endTime<startTime)throw new CloudError(422,'invalid_time_range');
+    }
     const id=randomUUID(),date=now();
     const entity={
-      id,title:args.title,start_date:start,end_date:end,start_time:args.start_time??null,
-      end_time:args.end_time??null,all_day:args.all_day??false,
+      id,title:args.title,start_date:start,end_date:end,start_time:startTime,
+      end_time:endTime,all_day:allDay,
       location:args.location??null,description:args.notes??null,event_type:'event',
       recurrence:null,created_at:date,updated_at:date
     };
     answer={event:store.writeEntity(accountId,'calendar_event',id,entity,'upsert',requestId,name).entity};
   } else if(name==='complete_habit'||name==='uncomplete_habit'){
-    const habit=store.entity(accountId,'habit',args.id);
-    if(!habit)throw new CloudError(404,'habit_not_found');
-    const day=validDay(args.date),id=args.id+':'+day;
-    if(name==='complete_habit'){
-      const row={habit_id:args.id,completed_date:day,value:1,note:null,created_at:now(),updated_at:now()};
-      store.writeEntity(accountId,'habit_completion',id,row,'upsert',requestId,name);
-    } else {
-      store.writeEntity(accountId,'habit_completion',id,{habit_id:args.id,completed_date:day},'delete',requestId,name);
-    }
-    answer={habits:habits()};
+    return executeCanonicalHabitCommand(store,accountId,name,args,{validateDate:validDay});
   } else throw new CloudError(404,'unknown_tool');
   return {content:[{type:'text',text:JSON.stringify(answer)}],isError:false};
 }

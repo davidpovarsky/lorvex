@@ -251,9 +251,9 @@ enum ApplyLww {
       return nil
     }
     do {
-      return try String.fetchOne(
-        db, sql: "SELECT version FROM \(loc.table) WHERE \(loc.whereClause)",
-        arguments: StatementArguments(loc.pkValues))
+      let statement = try db.cachedStatement(
+        sql: "SELECT version FROM \(loc.table) WHERE \(loc.whereClause)")
+      return try String.fetchOne(statement, arguments: StatementArguments(loc.pkValues))
     } catch { throw ApplyError.lift(error) }
   }
 
@@ -564,7 +564,7 @@ enum ApplyFk {
       throw ApplyError.db("invalid FK preflight target (\(table), \(pkCol))")
     }
     do {
-      return try Int.fetchOne(db, sql: sql, arguments: [pkVal]) != nil
+      return try Int.fetchOne(try db.cachedStatement(sql: sql), arguments: [pkVal]) != nil
     } catch { throw ApplyError.lift(error) }
   }
 }

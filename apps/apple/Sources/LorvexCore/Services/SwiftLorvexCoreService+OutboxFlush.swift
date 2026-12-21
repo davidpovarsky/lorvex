@@ -187,11 +187,8 @@ extension SwiftLorvexCoreService {
   func enqueueHabitCompletionUpsert(
     _ db: Database, hlc: HlcSession, deviceId: String, habitId: String, completedDate: String
   ) throws {
-    let payload = try PayloadLoaders.loadHabitCompletionSyncPayload(
-      db, habitId: habitId, completedDate: completedDate)
-    try enqueueEdgeUpsert(
-      db, hlc: hlc, deviceId: deviceId, kind: .habitCompletion,
-      entityId: "\(habitId):\(completedDate)", payload: payload)
+    try HabitCompletionCommand.enqueueHabitCompletionUpsert(
+      db, hlc: hlc, deviceId: deviceId, habitId: habitId, completedDate: completedDate)
   }
 
   /// Enqueue an Upsert for one `habit_skips` edge (`{habit_id}:{skipped_date}`),

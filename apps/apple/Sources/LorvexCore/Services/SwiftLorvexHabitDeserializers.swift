@@ -1,6 +1,7 @@
 import Foundation
 import GRDB
 import LorvexDomain
+import LorvexSync
 import LorvexWorkflow
 
 /// Maps `habits` / `habit_completions` / `habit_reminder_policies` rows onto the
@@ -35,13 +36,8 @@ enum SwiftLorvexHabitDeserializers {
   /// Convert boundary weekday ints (Monday-first 0=Mon … 6=Sun) to typed
   /// ``WeekDay``s, rejecting any int outside `0...6`. A nil set passes through.
   static func validatedWeekdays(_ weekdays: [Int]?) throws -> [WeekDay]? {
-    guard let weekdays else { return nil }
-    return try weekdays.map { raw in
-      guard let day = WeekDay(rawValue: raw) else {
-        throw LorvexCoreError.unsupportedOperation(
-          "weekdays entries must be integers 0 (Mon) … 6 (Sun); got \(raw).")
-      }
-      return day
+    try SwiftLorvexCoreService.withHabitCompletionErrors {
+      try HabitCompletionQueries.validatedWeekdays(weekdays)
     }
   }
 
@@ -49,10 +45,8 @@ enum SwiftLorvexHabitDeserializers {
   /// "unspecified". A nil value passes through (a monthly reminder falls back to
   /// the 1st).
   static func validateDayOfMonth(_ day: Int?) throws {
-    guard let day else { return }
-    guard (1...31).contains(day) else {
-      throw LorvexCoreError.unsupportedOperation(
-        "day_of_month must be between 1 and 31; got \(day).")
+    try SwiftLorvexCoreService.withHabitCompletionErrors {
+      try HabitCompletionQueries.validateDayOfMonth(day)
     }
   }
 
@@ -66,12 +60,11 @@ enum SwiftLorvexHabitDeserializers {
   static func cadence(
     frequencyType: String, weekdays: [Int], perPeriodTarget: Int64, dayOfMonth: Int?
   ) throws -> HabitCadence {
-    let days = try validatedWeekdays(weekdays)
-    try validateDayOfMonth(dayOfMonth)
-    return try HabitCadence.fromFields(
-      HabitFrequencyFields(
-        frequencyType: frequencyType, weekdays: days, perPeriodTarget: perPeriodTarget,
-        dayOfMonth: dayOfMonth))
+    try SwiftLorvexCoreService.withHabitCompletionErrors {
+      try HabitCompletionQueries.cadence(
+        frequencyType: frequencyType, weekdays: weekdays,
+        perPeriodTarget: perPeriodTarget, dayOfMonth: dayOfMonth)
+    }
   }
 
   /// Map a `habits` row (plus its `habit_weekdays` set and computed completion

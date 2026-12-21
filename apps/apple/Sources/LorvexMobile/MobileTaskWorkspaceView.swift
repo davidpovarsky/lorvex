@@ -277,7 +277,6 @@ private struct MobileVisualTaskCreateSheet: View {
   private func save() async {
     guard !isSaving else { return }
     isSaving = true
-    defer { isSaving = false }
     do {
       _ = try await store.createPlannedTask(TaskCreateDraft(
         title: title.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -285,6 +284,7 @@ private struct MobileVisualTaskCreateSheet: View {
       dismiss()
     } catch {
       self.error = await store.userFacingBannerMessage(for: error, source: "ios.visual_tasks.create")
+      isSaving = false
     }
   }
 }

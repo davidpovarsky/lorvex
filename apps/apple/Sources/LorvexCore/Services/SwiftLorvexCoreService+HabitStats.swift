@@ -113,17 +113,8 @@ extension SwiftLorvexCoreService {
     _ db: Database, habitId: String, cadence: HabitCadence,
     targetCount: Int64, through today: String
   ) throws -> [String] {
-    let candidates = try String.fetchAll(
-      db,
-      sql: """
-        SELECT completed_date FROM habit_completions
-        WHERE habit_id = ? AND value >= ? AND completed_date <= ?
-        """,
-      arguments: [habitId, targetCount, today])
-    return candidates.filter { raw in
-      guard let date = lorvexDate(raw) else { return false }
-      return isHabitScheduledOnDay(cadence, date)
-    }
+    try HabitCompletionQueries.habitMetCompletionDates(
+      db, habitId: habitId, cadence: cadence, targetCount: targetCount, through: today)
   }
 
   /// The dates in `from...through` the user skipped a habit, ascending, whatever
@@ -132,18 +123,7 @@ extension SwiftLorvexCoreService {
   static func habitSkipDates(
     _ db: Database, habitId: String, from: String, through: String
   ) throws -> [String] {
-    try String.fetchAll(
-      db,
-      sql: """
-        SELECT s.skipped_date FROM habit_skips s
-        WHERE s.habit_id = ?1 AND s.skipped_date >= ?2 AND s.skipped_date <= ?3
-          AND NOT EXISTS (
-            SELECT 1 FROM habit_completions c
-            WHERE c.habit_id = s.habit_id AND c.completed_date = s.skipped_date
-              AND c.value > 0)
-        ORDER BY s.skipped_date ASC
-        """,
-      arguments: [habitId, from, through])
+    try HabitCompletionQueries.habitSkipDates(db, habitId: habitId, from: from, through: through)
   }
 
   /// The skipped dates that excuse a streak or the adherence rate: those of
@@ -155,16 +135,8 @@ extension SwiftLorvexCoreService {
     _ db: Database, habitId: String, cadence: HabitCadence,
     from: String? = nil, through today: String
   ) throws -> [String] {
-    switch cadence {
-    case .daily, .weekly: break
-    case .monthly, .timesPerWeek: return []
-    }
-    return try habitSkipDates(
-      db, habitId: habitId, from: from ?? "0000-01-01", through: today
-    ).filter { raw in
-      guard let date = lorvexDate(raw) else { return false }
-      return isHabitScheduledOnDay(cadence, date)
-    }
+    try HabitCompletionQueries.habitExcusedDates(
+      db, habitId: habitId, cadence: cadence, from: from, through: today)
   }
 
   /// Whether the habit has a skip row for `date`.
@@ -263,7 +235,6 @@ extension SwiftLorvexCoreService {
   }
 
   static func lorvexDate(_ ymd: String) -> LorvexDate? {
-    if case .success(let d) = LorvexDate.parse(ymd) { return d }
-    return nil
+    HabitCompletionQueries.lorvexDate(ymd)
   }
 }

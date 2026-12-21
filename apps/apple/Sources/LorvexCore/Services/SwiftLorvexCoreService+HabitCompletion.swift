@@ -49,52 +49,14 @@ extension SwiftLorvexCoreService {
   // MARK: - Writes
 
   public func completeHabit(id: LorvexHabit.ID, date: String) async throws -> HabitCatalogSnapshot {
-    try Self.validateCompletionDate(date)
+    let command = try Self.withHabitCompletionErrors {
+      try HabitCompletionCommand(action: .complete, habitId: id, date: date)
+    }
     return try withWrite { db, hlc, deviceId in
-      let habitRow = try Self.activeHabitRow(db, id: id)
-      let context = try Self.habitMilestoneContext(db, id: id, row: habitRow)
-      let targetCount = Int(context.targetCount)
-      let existing = try Row.fetchOne(
-        db,
-        sql: "SELECT value, version FROM habit_completions "
-          + "WHERE habit_id = ? AND completed_date = ?",
-        arguments: [id, date])
-      let current: Int = existing?["value"] ?? 0
-      let next = min(current + 1, targetCount)
-      guard next != current else { return try Self.loadHabitsSnapshot(db, date: date) }
-
-      // The milestone metric before the write, then after — a completion can only
-      // cross a milestone by moving this reading upward.
-      let totalBefore = try Self.habitTotalCompletions(db, id: id)
-      let prevMetric = try Self.habitMilestoneMetricValue(
-        db, habitId: id, metric: context.metric, cadence: context.cadence,
-        targetCount: context.targetCount, totalCompletions: totalBefore, today: date)
-
-      let existingVersion: String? = existing?["version"]
-      let version = try VersionFloor.mint(
-        hlc: hlc, existingVersion: existingVersion,
-        entityType: EntityKind.habitCompletion.asString, entityId: "\(id):\(date)")
-      let now = SyncTimestampFormat.syncTimestampNow()
-      try db.execute(
-        sql: """
-          INSERT INTO habit_completions
-            (habit_id, completed_date, value, version, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?)
-          ON CONFLICT(habit_id, completed_date) DO UPDATE SET
-            value = excluded.value, version = excluded.version, updated_at = excluded.updated_at
-          """,
-        arguments: [id, date, next, version, now, now])
-      try self.enqueueHabitCompletionUpsert(
-        db, hlc: hlc, deviceId: deviceId, habitId: id, completedDate: date)
-      try self.removeHabitSkipInTx(db, hlc: hlc, deviceId: deviceId, habitId: id, date: date)
-
-      let newMetric = try Self.habitMilestoneMetricValue(
-        db, habitId: id, metric: context.metric, cadence: context.cadence,
-        targetCount: context.targetCount, totalCompletions: totalBefore + (next - current),
-        today: date)
-      let reached = justReachedHabitMilestone(
-        prev: prevMetric, new: newMetric, target: context.milestoneTarget, metric: context.metric)
-
+      let outcome = try Self.withHabitCompletionErrors {
+        try command.execute(db, hlc: hlc, deviceId: deviceId)
+      }
+      guard outcome.changed else { return try Self.loadHabitsSnapshot(db, date: date) }
       try self.writeChangelogRow(
         db,
         ChangelogEntry(
@@ -102,40 +64,27 @@ extension SwiftLorvexCoreService {
           summary: "Habit complete: \(id) on \(date)"),
         deviceId: deviceId)
       let snapshot = try Self.loadHabitsSnapshot(db, date: date)
-      return Self.snapshot(snapshot, settingJustReached: reached, forHabit: id)
+      return Self.snapshot(snapshot, settingJustReached: outcome.justReached, forHabit: id)
     }
   }
 
   public func uncompleteHabit(id: LorvexHabit.ID, date: String) async throws -> HabitCatalogSnapshot
   {
-    try habitCompletionMutation(id: id, date: date, operation: "uncomplete") { db, hlc, deviceId in
-      // Edge rows have no snapshot-reader route; build the pre-delete payload
-      // from the live row before the DELETE removes it.
-      let existing = try Row.fetchOne(
+    let command = try Self.withHabitCompletionErrors {
+      try HabitCompletionCommand(action: .uncomplete, habitId: id, date: date)
+    }
+    return try withWrite { db, hlc, deviceId in
+      let outcome = try Self.withHabitCompletionErrors {
+        try command.execute(db, hlc: hlc, deviceId: deviceId)
+      }
+      guard outcome.changed else { return try Self.loadHabitsSnapshot(db, date: date) }
+      try self.writeChangelogRow(
         db,
-        sql: """
-          SELECT habit_id, completed_date, value, note, created_at, updated_at, version
-          FROM habit_completions WHERE habit_id = ? AND completed_date = ?
-          """,
-        arguments: [id, date]
-      )
-      let snapshot: JSONValue? = existing.map { row in
-        PayloadLoaders.habitCompletionPayload(
-          habitId: row["habit_id"], completedDate: row["completed_date"], value: row["value"],
-          note: row["note"], version: row["version"], createdAt: row["created_at"],
-          updatedAt: row["updated_at"])
-      }
-      try db.execute(
-        sql: "DELETE FROM habit_completions WHERE habit_id = ? AND completed_date = ?",
-        arguments: [id, date])
-      if db.changesCount > 0, let snapshot, let existing {
-        let existingVersion: String = existing["version"]
-        try self.enqueueHabitCompletionDelete(
-          db, hlc: hlc, deviceId: deviceId, habitId: id, completedDate: date,
-          existingVersion: existingVersion, payload: snapshot)
-        return true
-      }
-      return false
+        ChangelogEntry(
+          operation: "uncomplete", entityType: EntityName.habit, entityId: id,
+          summary: "Habit uncomplete: \(id) on \(date)"),
+        deviceId: deviceId)
+      return try Self.loadHabitsSnapshot(db, date: date)
     }
   }
 
@@ -249,8 +198,8 @@ extension SwiftLorvexCoreService {
   /// streaks, coexist with the canonical row for the same day, and ship the bad
   /// key to peers as the sync edge id.
   static func validateCompletionDate(_ date: String) throws {
-    if case .failure(let error) = IsoDate.parseIsoDate(date) {
-      throw LorvexCoreError.validation(field: "date", message: error.description)
+    try withHabitCompletionErrors {
+      try HabitCompletionQueries.validateCompletionDate(date)
     }
   }
 
@@ -261,17 +210,9 @@ extension SwiftLorvexCoreService {
   /// could not be shown back to the caller, and the caller would see an error
   /// for a write that had already committed.
   static func activeHabitRow(_ db: Database, id: LorvexHabit.ID) throws -> Row {
-    guard let row = try habitColumnRow(db, id: id) else {
-      throw LorvexCoreError.notFound(entity: .habit, id: id)
+    try withHabitCompletionErrors {
+      try HabitCompletionQueries.activeHabitRow(db, id: id)
     }
-    let archived: Int64 = row["archived"]
-    guard archived == 0 else {
-      let name: String = row["name"]
-      throw LorvexCoreError.validation(
-        field: "id",
-        message: "Habit '\(name)' is archived. Restore it before changing its check-ins or skipped days.")
-    }
-    return row
   }
 
   public func batchCompleteHabits(ids: [LorvexHabit.ID], date: String) async throws
@@ -394,16 +335,9 @@ extension SwiftLorvexCoreService {
     existingVersion: String,
     payload: JSONValue
   ) throws {
-    let entityId = "\(habitId):\(completedDate)"
-    let deleteVersion = try VersionFloor.mint(
-      hlc: hlc, existingVersion: existingVersion,
-      entityType: EntityKind.habitCompletion.asString, entityId: entityId)
-    try OutboxEnqueue.enqueuePayloadDelete(
-      db,
-      entityType: EntityKind.habitCompletion.asString,
-      entityId: entityId,
-      payload: payload,
-      context: OutboxWriteContext(version: deleteVersion, deviceId: deviceId))
+    try HabitCompletionCommand.enqueueHabitCompletionDelete(
+      db, hlc: hlc, deviceId: deviceId, habitId: habitId, completedDate: completedDate,
+      existingVersion: existingVersion, payload: payload)
   }
 
   private func habitCompletionMutation(
@@ -424,6 +358,29 @@ extension SwiftLorvexCoreService {
           summary: "Habit \(operation): \(id) on \(date)"),
         deviceId: deviceId)
       return try Self.loadHabitsSnapshot(db, date: date)
+    }
+  }
+
+  static func withHabitCompletionErrors<T>(_ body: () throws -> T) throws -> T {
+    do {
+      return try body()
+    } catch let error as HabitCompletionError {
+      switch error {
+      case .invalidDate(let message):
+        throw LorvexCoreError.validation(field: "date", message: message)
+      case .habitNotFound(let id):
+        throw LorvexCoreError.notFound(entity: .habit, id: id)
+      case .archivedHabit(let name):
+        throw LorvexCoreError.validation(
+          field: "id",
+          message: "Habit '\(name)' is archived. Restore it before changing its check-ins or skipped days.")
+      case .invalidWeekday(let raw):
+        throw LorvexCoreError.unsupportedOperation(
+          "weekdays entries must be integers 0 (Mon) … 6 (Sun); got \(raw).")
+      case .invalidDayOfMonth(let day):
+        throw LorvexCoreError.unsupportedOperation(
+          "day_of_month must be between 1 and 31; got \(day).")
+      }
     }
   }
 }

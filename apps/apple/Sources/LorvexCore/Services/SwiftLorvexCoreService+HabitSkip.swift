@@ -75,32 +75,7 @@ extension SwiftLorvexCoreService {
   func removeHabitSkipInTx(
     _ db: Database, hlc: HlcSession, deviceId: String, habitId: String, date: String
   ) throws -> Bool {
-    guard
-      let existing = try Row.fetchOne(
-        db,
-        sql: """
-          SELECT version, created_at, updated_at FROM habit_skips
-          WHERE habit_id = ? AND skipped_date = ?
-          """,
-        arguments: [habitId, date])
-    else { return false }
-    let existingVersion: String = existing["version"]
-    let payload = PayloadLoaders.habitSkipPayload(
-      habitId: habitId, skippedDate: date, version: existingVersion,
-      createdAt: existing["created_at"], updatedAt: existing["updated_at"])
-    try db.execute(
-      sql: "DELETE FROM habit_skips WHERE habit_id = ? AND skipped_date = ?",
-      arguments: [habitId, date])
-    let entityId = "\(habitId):\(date)"
-    let deleteVersion = try VersionFloor.mint(
-      hlc: hlc, existingVersion: existingVersion,
-      entityType: EntityKind.habitSkip.asString, entityId: entityId)
-    try OutboxEnqueue.enqueuePayloadDelete(
-      db,
-      entityType: EntityKind.habitSkip.asString,
-      entityId: entityId,
-      payload: payload,
-      context: OutboxWriteContext(version: deleteVersion, deviceId: deviceId))
-    return true
+    try HabitCompletionCommand.removeHabitSkipInTx(
+      db, hlc: hlc, deviceId: deviceId, habitId: habitId, date: date)
   }
 }

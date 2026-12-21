@@ -1179,7 +1179,10 @@ RULES = [
     ('contains', ('file', 'Sources/LorvexApple/Views/TaskDetailActionsSection.swift'), 'moreActionsMenu(task: task)'),
     ('contains', ('file', 'Sources/LorvexApple/Views/TaskDetailActionsSection.swift'), '.accessibilityIdentifier("task.detail.header.actions")'),
     ('contains', ('file', 'Sources/LorvexApple/Views/TaskDetailHeaderSection.swift'), 'InspectorCloseButton(accessibilityIdentifier: "task.detail.inspector.close")'),
-    ('contains', ('file', 'Sources/LorvexApple/Views/TaskDetailHeaderSection.swift'), 'store.selectedTaskID = nil'),
+    ('contains', ('file', 'Sources/LorvexApple/Views/TaskDetailHeaderSection.swift'), 'store.selectTaskFromList(nil)'),
+    ('absent', ('file', 'Sources/LorvexApple/Views/TaskDetailHeaderSection.swift'), 'store.selectedTaskID = nil'),
+    ('contains', ('file', 'Sources/LorvexApple/Stores/AppStoreSelectedTaskSync.swift'), 'navigateAfterSavingRichContent { [self] in\n      selectedTaskID = id\n      syncSelectedTaskDraft()'),
+    ('contains', ('file', 'Sources/LorvexApple/Stores/AppStoreRichContent.swift'), 'richContentSaveCoordinator.performAfterSaving(action)'),
     ('contains', ('file', 'Sources/LorvexApple/Views/TaskDetailHeaderSection.swift'), 'private var hideInspectorButton: some View'),
     # The inspector's ✕ is the only control beside the task title, so a long
     # title wraps at the width the habit inspector's name has; Pin as Sticky is

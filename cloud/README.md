@@ -36,7 +36,7 @@ Copy the canonical `schema/sync_payload/005.json` byte-for-byte beside the deplo
 `LORVEX_CLOUD_CONTRACT_PATH` at that exact version). The Swift helper's bundled
 copy alone does not satisfy the Node service's contract lookup.
 
-The current production Node directory is `/home/ubuntu/lorvex-cloud`. Deploy
+The existing Node service's `WorkingDirectory` is the deployment target. Deploy
 `canonical.mjs`, `payload.mjs`, `store.mjs`, `tools.mjs`, `oauth-page.mjs`,
 `server.mjs`, `request-fingerprint.mjs`, `task-result.mjs`, `rich-content.mjs`,
 and the complete original `hanlin-sdk/` portable assets together. Keep the

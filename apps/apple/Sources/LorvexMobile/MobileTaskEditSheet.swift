@@ -80,7 +80,7 @@ struct MobileTaskEditSheet: View {
             storedJSON: $draft.richContent, isValid: $richDraftIsValid,
             controller: richDraftSaveCoordinator.documentController)
           if let richCommitError {
-            Text(richCommitError).foregroundStyle(.red)
+            Text(richCommitError).foregroundStyle(LorvexDesign.Palette.error)
               .accessibilityIdentifier("task.edit.richContent.commitError")
           }
         }

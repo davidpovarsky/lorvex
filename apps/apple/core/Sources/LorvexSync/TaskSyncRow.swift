@@ -49,8 +49,7 @@ struct TaskSyncRow: Equatable {
   static func load(_ db: Database, id: String) throws -> TaskSyncRow? {
     guard
       let row = try Row.fetchOne(
-        db,
-        sql: """
+        db.cachedStatement(sql: """
           SELECT id, title, body, rich_content, raw_input, ai_notes, status, list_id, priority,
                  due_date, estimated_minutes, recurrence,
                  (SELECT NULLIF(json_group_array(exception_date), '[]')
@@ -67,7 +66,7 @@ struct TaskSyncRow: Equatable {
                  recurrence_rollover_state, recurrence_successor_id,
                  created_at, updated_at, version
             FROM tasks WHERE id = ?
-          """,
+          """),
         arguments: [id])
     else { return nil }
     return TaskSyncRow(

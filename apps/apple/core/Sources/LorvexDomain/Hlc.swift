@@ -168,9 +168,13 @@ extension Hlc: CustomStringConvertible {
   /// `_` separators must remain stable — sync cursors and SQL string ordering
   /// depend on them.
   public var description: String {
-    let phys = String(format: "%0\(HlcConstants.physicalMsDigits)llu", physicalMs)
-    let ctr = String(format: "%0\(HlcConstants.counterDigits)u", counter)
-    return "\(phys)_\(ctr)_\(deviceSuffix)"
+    let phys = String(physicalMs)
+    let ctr = String(counter)
+    let physicalPadding = String(
+      repeating: "0", count: max(0, HlcConstants.physicalMsDigits - phys.utf8.count))
+    let counterPadding = String(
+      repeating: "0", count: max(0, HlcConstants.counterDigits - ctr.utf8.count))
+    return "\(physicalPadding)\(phys)_\(counterPadding)\(ctr)_\(deviceSuffix)"
   }
 }
 

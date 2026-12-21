@@ -10,11 +10,58 @@ import LorvexWorkflow
 /// the returned outbox against its account snapshot revision.
 public enum NativeExecutor {
   public static func execute(_ request: NativeRequest) throws -> NativeResponse {
+    try validateLimits(request)
+    let taskId = try TaskId.parse(request.arguments.id).get()
+    return try executeCanonical(
+      request,
+      projectedScopes: ["independent_tasks_v1", "independent_tasks_v2"],
+      projectedActions: ["start_task", "pause_task", "complete_task", "cancel_task", "reopen_task"],
+      operation: { db, now, session in
+        try applyAction(db, request: request, taskId: taskId, now: now, session: session)
+      },
+      response: { db, envelopes, changed in
+        let payload = try OutboxEnqueue.readEntityPayloadSnapshot(
+          db, entityType: EntityName.task, entityId: taskId.rawValue)
+        return NativeResponse(envelopes: envelopes,
+          result: .init(task: payload), changed: changed,
+          snapshotScope: request.snapshotScope)
+      })
+  }
+
+  /// Additive habit entry; task callers keep their original typed result.
+  public static func executeHabit(_ request: NativeRequest) throws -> NativeHabitResponse {
+    try validateLimits(request)
+    let command = try NativeHabitOperations.command(for: request)
+    return try executeCanonical(
+      request,
+      projectedScopes: ["independent_tasks_for_habits_v1"],
+      projectedActions: NativeHabitOperations.actions,
+      operation: { db, now, session in
+        try NativeHabitOperations.apply(
+          db, command: command, session: session, deviceId: request.deviceId, now: now)
+      },
+      response: { _, envelopes, changed in
+        NativeHabitResponse(
+          commandContract: NativeHabitOperations.commandContract,
+          envelopes: envelopes,
+          result: .init(habitId: command.habitId, date: command.date),
+          changed: changed, snapshotScope: request.snapshotScope)
+      })
+  }
+
+  private static func validateLimits(_ request: NativeRequest) throws {
     guard request.deviceId.utf8.count <= SyncEnvelope.maxEnvelopeDeviceIdLen,
       !request.deviceId.isEmpty, request.envelopes.count <= 100_000 else {
       throw NativeError.invalidRequest("device identity or snapshot limit")
     }
-    let taskId = try TaskId.parse(request.arguments.id).get()
+  }
+
+  /// One original hydration, clock, outbox and retry path for both typed entries.
+  private static func executeCanonical<Response>(
+    _ request: NativeRequest, projectedScopes: [String], projectedActions: [String],
+    operation: (Database, String, HlcSession) throws -> Bool,
+    response: (Database, [SyncEnvelope], Bool) throws -> Response
+  ) throws -> Response {
     guard let timestamp = SyncTimestamp.parse(request.now ?? SyncTimestampFormat.syncTimestampNow()),
       timestamp.date.timeIntervalSince1970 >= 0 else {
       throw NativeError.invalidRequest("now must be an RFC3339 UTC timestamp")
@@ -29,40 +76,88 @@ public enum NativeExecutor {
     let store = try Bootstrap.store()
     let clock = try NativeClock(deviceId: request.deviceId, date: date)
     let session = HlcSession(handle: clock)
-    var identities = Set<String>()
-    for envelope in request.envelopes {
-      try envelope.validate().get()
-      guard identities.insert(envelope.entityType.asString + ":" + envelope.entityId).inserted else {
-        throw NativeError.invalidRequest("duplicate snapshot identity")
+    // Observe the complete account clock sequence even when the server proves
+    // that unrelated flat task payloads can be omitted. This retains the same
+    // HLC advance/order and future-stamp hygiene as full snapshot hydration.
+    var snapshotHighWatermark: Hlc?
+    var projectedClockRequiresReconciliation = false
+    if let scope = request.snapshotScope {
+      guard projectedScopes.contains(scope),
+        projectedActions.contains(request.action),
+        let versions = request.observedVersions,
+        versions.count >= request.envelopes.count, versions.count <= 100_000 else {
+        throw NativeError.invalidRequest("invalid projected snapshot clock context")
       }
-      guard envelope.payloadSchemaVersion <= LorvexVersion.payloadSchemaVersion else {
-        throw NativeError.incompleteSnapshot("requires a newer canonical core")
+      var counts: [String: Int] = [:]
+      for raw in versions {
+        let version = try Hlc.parseCanonical(raw)
+        // Apply would defer an operationally unusable external clock. Reuse
+        // that exact native rule even when its otherwise plain row is omitted.
+        if FutureRecordHold.clockDeferralReason(for: version) != nil {
+          projectedClockRequiresReconciliation = true
+        }
+        clock.observe(version)
+        snapshotHighWatermark = max(snapshotHighWatermark ?? version, version)
+        counts[raw, default: 0] += 1
       }
-      let violations = try SyncPayloadTransportValidation.violations(for: envelope)
-      guard violations.isEmpty else {
-        throw NativeError.incompleteSnapshot("canonical payload validation failed")
+      for envelope in request.envelopes {
+        let raw = envelope.version.description
+        guard let count = counts[raw], count > 0 else {
+          throw NativeError.invalidRequest("snapshot clock context omits an envelope")
+        }
+        counts[raw] = count - 1
       }
-      clock.observe(envelope.version)
+    } else if request.observedVersions != nil {
+      throw NativeError.invalidRequest("clock context requires a supported snapshot scope")
+    }
+    let validationSession = SyncPayloadTransportValidation.Session(
+      maximumEntries: request.envelopes.count, maximumRetainedBytes: 32 * 1024 * 1024)
+    defer { validationSession.clear() }
+    try validationSession.withScope {
+      var identities = Set<String>()
+      for envelope in request.envelopes {
+        try envelope.validate().get()
+        guard identities.insert(envelope.entityType.asString + ":" + envelope.entityId).inserted else {
+          throw NativeError.invalidRequest("duplicate snapshot identity")
+        }
+        guard envelope.payloadSchemaVersion <= LorvexVersion.payloadSchemaVersion else {
+          throw NativeError.incompleteSnapshot("requires a newer canonical core")
+        }
+        let violations = try SyncPayloadTransportValidation.violations(for: envelope)
+        guard violations.isEmpty else {
+          throw NativeError.incompleteSnapshot("canonical payload validation failed")
+        }
+        if request.snapshotScope == nil { clock.observe(envelope.version) }
+        snapshotHighWatermark = max(snapshotHighWatermark ?? envelope.version, envelope.version)
+      }
+    }
+
+    guard !projectedClockRequiresReconciliation else {
+      throw NativeError.incompleteSnapshot("canonical invariant requires reconciliation")
     }
 
     // Hydration and any canonical convergence repairs share one transaction.
     // An unresolved reference or invariant fails the entire operation.
     try store.writer.write { db in
-      try SyncCheckpoints.set(db, key: SyncCheckpoints.keyDeviceId, value: request.deviceId)
-      try SyncHlcObserver.withTransactionObserver({ clock.observe($0) }) {
-        try hydrate(db, envelopes: request.envelopes, clock: clock, deviceId: request.deviceId)
-      }
-      if let timezone = fallbackTimezone,
-        !request.envelopes.contains(where: {
-          $0.entityType == .preference && $0.entityId == PreferenceKeys.prefTimezone
-        }) {
-        // Optional host-provided account timezone is an invocation fallback,
-        // never an unrequested persisted preference mutation.
-        let value = String(decoding: try JSONEncoder().encode(timezone), as: UTF8.self)
-        try PreferenceRepo.setPreference(db, key: PreferenceKeys.prefTimezone,
-          value: value, version: session.nextVersionString(), now: now)
+      try validationSession.withScope {
+        try SyncCheckpoints.set(db, key: SyncCheckpoints.keyDeviceId, value: request.deviceId)
+        try SyncHlcObserver.withTransactionObserver({ clock.observe($0) }) {
+          try hydrate(db, envelopes: request.envelopes, clock: clock, deviceId: request.deviceId)
+        }
+        if let timezone = fallbackTimezone,
+          !request.envelopes.contains(where: {
+            $0.entityType == .preference && $0.entityId == PreferenceKeys.prefTimezone
+          }) {
+          // Optional host-provided account timezone is an invocation fallback,
+          // never an unrequested persisted preference mutation.
+          let value = String(decoding: try JSONEncoder().encode(timezone), as: UTF8.self)
+          try PreferenceRepo.setPreference(db, key: PreferenceKeys.prefTimezone,
+            value: value, version: session.nextVersionString(), now: now)
+        }
       }
     }
+    // Release input payload bytes before action execution and outbox export.
+    validationSession.clear()
 
     // As in the app write surface, a future-stamped related row may require a
     // detached retry. It stays local to this invocation and cannot pin another
@@ -72,8 +167,7 @@ public enum NativeExecutor {
       do {
         return try store.writer.write { db in
           try SyncHlcObserver.withTransactionObserver({ clock.observe($0) }) {
-            let changed = try applyAction(db, request: request, taskId: taskId,
-              now: now, session: session)
+            let changed = try operation(db, now, session)
             var envelopes: [SyncEnvelope] = []
             var cursor: Int64?
             while true {
@@ -96,16 +190,15 @@ public enum NativeExecutor {
                 throw NativeError.incompleteSnapshot("canonical output validation failed")
               }
             }
-            let payload = try OutboxEnqueue.readEntityPayloadSnapshot(
-              db, entityType: EntityName.task, entityId: taskId.rawValue)
-            return NativeResponse(envelopes: envelopes,
-              result: .init(task: payload), changed: changed || !envelopes.isEmpty)
+            return try response(db, envelopes, changed || !envelopes.isEmpty)
           }
         }
       } catch {
         guard !retried, isVersionConflict(error) else { throw error }
         retried = true
-        if let floor = request.envelopes.map(\.version).max() {
+        // A projected snapshot keeps the original full-account retry floor,
+        // including omitted unrelated rows stamped ahead of the bounded clock.
+        if let floor = snapshotHighWatermark {
           guard Hlc.hasOperationalWireSuccessor(after: floor) else { throw error }
           _ = clock.generate(dominating: floor)
         } else { throw error }

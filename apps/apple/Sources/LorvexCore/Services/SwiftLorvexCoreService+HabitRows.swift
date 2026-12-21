@@ -9,9 +9,7 @@ import LorvexWorkflow
 extension SwiftLorvexCoreService {
   /// The physical columns each habit read projects. The `weekly` weekday set
   /// lives in `habit_weekdays` (joined per row), not a column here.
-  static let habitRowColumns =
-    "id, name, icon, color, cue, frequency_type, per_period_target, day_of_month, "
-    + "target_count, milestone_target, archived, position"
+  static let habitRowColumns = HabitCompletionQueries.habitRowColumns
 
   static func loadHabitsSnapshot(
     _ db: Database, date: String, archived: Bool = false
@@ -42,19 +40,13 @@ extension SwiftLorvexCoreService {
   }
 
   static func habitColumnRow(_ db: Database, id: String) throws -> Row? {
-    try Row.fetchOne(
-      db,
-      sql: "SELECT \(habitRowColumns) FROM habits WHERE id = ?",
-      arguments: [id])
+    try HabitCompletionQueries.habitColumnRow(db, id: id)
   }
 
   /// The `weekly` weekday set for a habit, Monday-first (0=Mon … 6=Sun), sorted
   /// ascending. Empty for every non-weekly cadence and for weekly-every-day.
   static func loadHabitWeekdayInts(_ db: Database, habitId: String) throws -> [Int] {
-    try Int64.fetchAll(
-      db, sql: "SELECT weekday FROM habit_weekdays WHERE habit_id = ? ORDER BY weekday ASC",
-      arguments: [habitId]
-    ).map { Int($0) }
+    try HabitCompletionQueries.loadHabitWeekdayInts(db, habitId: habitId)
   }
 
   /// Delete-then-insert the `habit_weekdays` rows for one habit. The child is a
@@ -182,59 +174,29 @@ extension SwiftLorvexCoreService {
     _ db: Database, habitId: String, metric: HabitMilestoneMetric, cadence: HabitCadence,
     targetCount: Int64, totalCompletions: Int, today: String
   ) throws -> Int {
-    switch metric {
-    case .count:
-      return totalCompletions
-    case .streak:
-      let dateStrings = try habitMetCompletionDates(
-        db, habitId: habitId, cadence: cadence,
-        targetCount: targetCount, through: today)
-      let dates = dateStrings.compactMap { lorvexDate($0) }
-      let excused = try habitExcusedDates(
-        db, habitId: habitId, cadence: cadence, through: today
-      ).compactMap { lorvexDate($0) }
-      let todayDate =
-        lorvexDate(today) ?? LorvexDate(ymd: IsoDate.YMD(year: 1970, month: 1, day: 1))
-      let streak = computeHabitCurrentStreak(
-        dates: dates, today: todayDate,
-        frequency: HabitStreakFrequency.fromWireString(cadence.toFields().frequencyType),
-        targetCount: habitRequiredMetDaysPerStreakPeriod(cadence), excused: excused)
-      return Int(streak)
-    }
+    try HabitCompletionQueries.habitMilestoneMetricValue(
+      db, habitId: habitId, metric: metric, cadence: cadence,
+      targetCount: targetCount, totalCompletions: totalCompletions, today: today)
   }
 
   /// The milestone inputs for a habit, resolved once for a completion op so the
   /// before/after readings share the same cadence + target.
-  struct HabitMilestoneContext {
-    let cadence: HabitCadence
-    let targetCount: Int64
-    let milestoneTarget: Int?
-    let metric: HabitMilestoneMetric
-  }
+  typealias HabitMilestoneContext = HabitCompletionQueries.HabitMilestoneContext
 
   /// Resolve the milestone context from a `habitColumnRow` row (its
   /// `milestone_target` + cadence columns) plus the joined `habit_weekdays` set.
   static func habitMilestoneContext(
     _ db: Database, id: String, row: Row
   ) throws -> HabitMilestoneContext {
-    let weekdays = try loadHabitWeekdayInts(db, habitId: id)
-    let cadence = try SwiftLorvexHabitDeserializers.cadence(
-      frequencyType: row["frequency_type"], weekdays: weekdays,
-      perPeriodTarget: row["per_period_target"] as Int64,
-      dayOfMonth: (row["day_of_month"] as Int64?).map { Int($0) })
-    return HabitMilestoneContext(
-      cadence: cadence,
-      targetCount: row["target_count"] as Int64,
-      milestoneTarget: (row["milestone_target"] as Int64?).map { Int($0) },
-      metric: habitMilestoneMetric(for: cadence))
+    try withHabitCompletionErrors {
+      try HabitCompletionQueries.habitMilestoneContext(db, id: id, row: row)
+    }
   }
 
   /// The habit's total completion value (SUM of per-day `value`), the `.count`
   /// milestone metric reading.
   static func habitTotalCompletions(_ db: Database, id: String) throws -> Int {
-    try Int.fetchOne(
-      db, sql: "SELECT COALESCE(SUM(value), 0) FROM habit_completions WHERE habit_id = ?",
-      arguments: [id]) ?? 0
+    try HabitCompletionQueries.habitTotalCompletions(db, id: id)
   }
 
   /// Stamp `justReached` on one habit's milestone standing inside a snapshot —
