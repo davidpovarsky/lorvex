@@ -1,37 +1,37 @@
-# lorvex · מפת תיקיות מימוש חיה (integration/lorvex-final-c301f032-20261207)
+# lorvex · מפת תיקיות מימוש חיה (upstream-sync/lorvex-20261222)
 
-[חזרה ל־CODE_ATLAS](../../../CODE_ATLAS.md) · ענף `integration/lorvex-final-c301f032-20261207` · גרסה `193c74e2c5` · סונכרן `2026-12-21`
+[חזרה ל־CODE_ATLAS](../../../CODE_ATLAS.md) · ענף `upstream-sync/lorvex-20261222` · גרסה `c8b8c8414d` · סונכרן `2026-12-22`
 
 | תיקייה | קובצי קוד | תחומים | דוגמה |
 |---|---:|---|---|
-| `apps/apple/Tests/LorvexAppleTests` | 663 | בדיקות | `apps/apple/Tests/LorvexAppleTests/AccessibilityLabelTests.swift` |
-| `apps/apple/Sources/LorvexCore/Support` | 307 | מודלים וחוזים · מימוש · מסכים וממשק | `apps/apple/Sources/LorvexCore/Support/AppAppearance.swift` |
-| `apps/apple/Sources/LorvexMobile` | 283 | מודלים וחוזים · מימוש · מסכים וממשק | `apps/apple/Sources/LorvexMobile/CloudSyncLifecycleRace.swift` |
-| `apps/apple/Sources/LorvexMCPHost` | 209 | מודלים וחוזים · מימוש · מסכים וממשק | `apps/apple/Sources/LorvexMCPHost/AssistantActivityRecorder.swift` |
-| `apps/apple/Sources/LorvexCore/Services` | 199 | מודלים וחוזים · מסכים וממשק · שירותים וליבה | `apps/apple/Sources/LorvexCore/Services/CloudSyncEngineStore.swift` |
-| `apps/apple/script` | 193 | מודלים וחוזים · מימוש · מסכים וממשק | `apps/apple/script/acknowledgments_data.py` |
-| `apps/apple/Sources/LorvexApple/Views` | 185 | מסכים וממשק | `apps/apple/Sources/LorvexApple/Views/AcknowledgmentsView.swift` |
+| `apps/apple/Tests/LorvexAppleTests` | 743 | בדיקות | `apps/apple/Tests/LorvexAppleTests/AccessibilityLabelTests.swift` |
+| `apps/apple/Sources/LorvexCore/Support` | 329 | מודלים וחוזים · מימוש · מסכים וממשק | `apps/apple/Sources/LorvexCore/Support/AppAppearance.swift` |
+| `apps/apple/Sources/LorvexMobile` | 311 | מודלים וחוזים · מימוש · מסכים וממשק | `apps/apple/Sources/LorvexMobile/CloudSyncLifecycleRace.swift` |
+| `apps/apple/Sources/LorvexApple/Views` | 217 | מסכים וממשק | `apps/apple/Sources/LorvexApple/Views/AcknowledgmentsView.swift` |
+| `apps/apple/Sources/LorvexMCPHost` | 212 | מודלים וחוזים · מימוש · מסכים וממשק | `apps/apple/Sources/LorvexMCPHost/AssistantActivityRecorder.swift` |
+| `apps/apple/Sources/LorvexCore/Services` | 205 | מודלים וחוזים · מסכים וממשק · שירותים וליבה | `apps/apple/Sources/LorvexCore/Services/CloudSyncEngineStore.swift` |
+| `apps/apple/script` | 202 | מודלים וחוזים · מימוש · מסכים וממשק | `apps/apple/script/acknowledgments_data.py` |
 | `apps/apple/Sources/LorvexSystemIntents` | 146 | בנייה וכלים · מודלים וחוזים · מימוש | `apps/apple/Sources/LorvexSystemIntents/AddLorvexChecklistItemIntent.swift` |
-| `apps/apple/Tests/LorvexCoreServiceTests` | 120 | בדיקות | `apps/apple/Tests/LorvexCoreServiceTests/AssistantSessionsServiceTests.swift` |
-| `apps/apple/Sources/LorvexApple/Stores` | 107 | מודלים וחוזים · מסכים וממשק · שירותים וליבה | `apps/apple/Sources/LorvexApple/Stores/AppSettingsCalendarIDPersistence.swift` |
-| `apps/apple/core/Sources/LorvexStore` | 79 | מודלים וחוזים · מסכים וממשק · שירותים וליבה | `apps/apple/core/Sources/LorvexStore/AiChangelogDeferHistoryQuery.swift` |
+| `apps/apple/Tests/LorvexCoreServiceTests` | 121 | בדיקות | `apps/apple/Tests/LorvexCoreServiceTests/AssistantSessionsServiceTests.swift` |
+| `apps/apple/Sources/LorvexApple/Stores` | 115 | מודלים וחוזים · מסכים וממשק · שירותים וליבה | `apps/apple/Sources/LorvexApple/Stores/AppSettingsCalendarIDPersistence.swift` |
+| `apps/apple/core/Sources/LorvexStore` | 81 | מודלים וחוזים · מסכים וממשק · שירותים וליבה | `apps/apple/core/Sources/LorvexStore/AiChangelogDeferHistoryQuery.swift` |
+| `apps/apple/Sources/LorvexApple/Support` | 79 | מימוש · שירותים וליבה | `apps/apple/Sources/LorvexApple/Support/AppCommand.swift` |
 | `apps/apple/core/Sources/LorvexSync` | 77 | מודלים וחוזים · מימוש · שירותים וליבה | `apps/apple/core/Sources/LorvexSync/AbsencePreserveReemit.swift` |
 | `apps/apple/core/Tests/LorvexSyncTests` | 77 | בדיקות | `apps/apple/core/Tests/LorvexSyncTests/AggregateMergeVersionFloorTests.swift` |
 | `apps/apple/core/Sources/LorvexDomain` | 76 | מודלים וחוזים · מימוש · שירותים וליבה | `apps/apple/core/Sources/LorvexDomain/AllDayEventSpan.swift` |
-| `apps/apple/Sources/LorvexApple/Support` | 72 | מימוש · שירותים וליבה | `apps/apple/Sources/LorvexApple/Support/AppCommand.swift` |
-| `apps/apple/core/Tests/LorvexStoreTests` | 71 | בדיקות | `apps/apple/core/Tests/LorvexStoreTests/AiChangelogQueryTests.swift` |
+| `apps/apple/core/Tests/LorvexStoreTests` | 73 | בדיקות | `apps/apple/core/Tests/LorvexStoreTests/AiChangelogQueryTests.swift` |
 | `cloud` | 69 | מודלים וחוזים · מימוש · מסכים וממשק | `cloud/account-registration-process.test.mjs` |
 | `apps/apple/core/Sources/LorvexWorkflow` | 68 | מודלים וחוזים · מימוש · מסכים וממשק | `apps/apple/core/Sources/LorvexWorkflow/CalendarEventAttendees.swift` |
-| `apps/apple/Sources/LorvexCore/Models` | 64 | מודלים וחוזים · מסכים וממשק | `apps/apple/Sources/LorvexCore/Models/AssistantSessionModels.swift` |
+| `apps/apple/Sources/LorvexCore/Models` | 67 | מודלים וחוזים · מסכים וממשק | `apps/apple/Sources/LorvexCore/Models/AssistantSessionModels.swift` |
 | `apps/apple/core/Tests/LorvexDomainTests` | 54 | בדיקות | `apps/apple/core/Tests/LorvexDomainTests/AllDayEventSpanTests.swift` |
 | `apps/apple/Sources/LorvexWatch` | 36 | מימוש · מסכים וממשק · שירותים וליבה | `apps/apple/Sources/LorvexWatch/Localization.swift` |
 | `apps/apple/core/Tests/LorvexWorkflowTests` | 34 | בדיקות | `apps/apple/core/Tests/LorvexWorkflowTests/CalendarEventTests.swift` |
-| `apps/apple/Sources/LorvexCloudSync` | 23 | מודלים וחוזים · מימוש · שירותים וליבה | `apps/apple/Sources/LorvexCloudSync/CloudKitAccountStatusChecker.swift` |
-| `apps/apple/Sources/LorvexMobileApp` | 23 | בנייה וכלים · מימוש · מסכים וממשק | `apps/apple/Sources/LorvexMobileApp/BackgroundDatabaseWork.swift` |
+| `apps/apple/Sources/LorvexCloudSync` | 33 | מודלים וחוזים · מימוש · מסכים וממשק | `apps/apple/Sources/LorvexCloudSync/CloudKitAccountStatusChecker.swift` |
+| `apps/apple/Tests/LorvexMobileUITests` | 29 | בדיקות | `apps/apple/Tests/LorvexMobileUITests/AccessibilityAuditTests.swift` |
+| `apps/apple/Sources/LorvexApple/App` | 25 | מימוש · מסכים וממשק | `apps/apple/Sources/LorvexApple/App/AppDelegate.swift` |
+| `apps/apple/Sources/LorvexMobileApp` | 25 | בנייה וכלים · מימוש · מסכים וממשק | `apps/apple/Sources/LorvexMobileApp/BackgroundDatabaseWork.swift` |
 | `apps/apple/Sources/LorvexWidgetKitSupport` | 23 | מודלים וחוזים · מימוש · מסכים וממשק | `apps/apple/Sources/LorvexWidgetKitSupport/GlanceSurfaceReloader.swift` |
-| `apps/apple/Tests/LorvexMobileUITests` | 21 | בדיקות | `apps/apple/Tests/LorvexMobileUITests/AccessibilityAuditTests.swift` |
 | `apps/apple/Sources/LorvexWidgetViews` | 18 | מסכים וממשק | `apps/apple/Sources/LorvexWidgetViews/Localization.swift` |
-| `apps/apple/Sources/LorvexApple/App` | 17 | מימוש · מסכים וממשק | `apps/apple/Sources/LorvexApple/App/AppDelegate.swift` |
 | `apps/apple/Sources/LorvexWidgetExtension` | 17 | בנייה וכלים · מודלים וחוזים · מימוש | `apps/apple/Sources/LorvexWidgetExtension/LorvexCaptureControlWidget.swift` |
 | `cloud/native/Tests/LorvexCloudNativeTests` | 14 | בדיקות | `cloud/native/Tests/LorvexCloudNativeTests/CachedHydrationStatementTests.swift` |
 | `apps/apple/Sources/LorvexHanlinAgent` | 11 | מימוש · שירותים וליבה | `apps/apple/Sources/LorvexHanlinAgent/LorvexHanlinAgentFactory.swift` |
@@ -55,6 +55,7 @@
 | `apps/apple/Sources/LorvexFocusFilterExtension` | 1 | מימוש | `apps/apple/Sources/LorvexFocusFilterExtension/LorvexFocusFilterExtension.swift` |
 | `apps/apple/Sources/LorvexWatchApp` | 1 | מימוש | `apps/apple/Sources/LorvexWatchApp/LorvexWatchApp.swift` |
 | `apps/apple/Sources/LorvexWatchComplication` | 1 | מימוש | `apps/apple/Sources/LorvexWatchComplication/LorvexWatchComplicationBundle.swift` |
+| `apps/apple/Tests/LorvexProposalPeerTests` | 1 | בדיקות | `apps/apple/Tests/LorvexProposalPeerTests/PeerTests.swift` |
 | `apps/apple/core` | 1 | בנייה וכלים | `apps/apple/core/Package.swift` |
 | `cloud/hanlin-sdk` | 1 | מימוש | `cloud/hanlin-sdk/rich_document.mjs` |
 | `cloud/native/Sources/CryptoKit` | 1 | מימוש | `cloud/native/Sources/CryptoKit/Exports.swift` |
