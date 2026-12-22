@@ -13,9 +13,11 @@ extension SwiftLorvexCoreService: LorvexRichContentServicing {
     let canonical = try richContent.map(RichContentDocument.canonicalJSON)
     return try withWrite { db, hlc, deviceId in
       let before = try TaskResponse.loadEnrichedTaskJSON(db, taskId: TaskId(trusted: taskID))
-      guard let reminder = try Row.fetchOne(
-        db, sql: "SELECT rich_content, version FROM task_reminders WHERE id = ? AND task_id = ?",
-        arguments: [reminderID, taskID]) else {
+      guard
+        let reminder = try Row.fetchOne(
+          db, sql: "SELECT rich_content, version FROM task_reminders WHERE id = ? AND task_id = ?",
+          arguments: [reminderID, taskID])
+      else {
         throw StoreError.notFound(entity: EntityName.taskReminder, id: reminderID)
       }
       let old: String? = reminder["rich_content"]
@@ -34,7 +36,8 @@ extension SwiftLorvexCoreService: LorvexRichContentServicing {
         db, hlc: hlc, deviceId: deviceId, kind: .taskReminder, entityId: reminderID)
       let after = try TaskResponse.loadEnrichedTaskJSON(db, taskId: TaskId(trusted: taskID))
       try self.writeChangelogRow(
-        db, ChangelogEntry(
+        db,
+        ChangelogEntry(
           operation: "set_reminder_rich_content", entityId: taskID,
           summary: "Updated reminder content for '\(TaskResponse.taskTitle(after))'",
           before: before, after: after), deviceId: deviceId)
@@ -53,12 +56,15 @@ extension SwiftLorvexCoreService: LorvexRichContentServicing {
     return try withWrite { db, hlc, deviceId in
       let before = try TaskResponse.loadEnrichedTaskJSON(db, taskId: TaskId(trusted: taskID))
       guard let task = try TaskRepo.Read.getTask(db, taskId: TaskId(trusted: taskID)),
-        TaskStatus.parse(task.core.status)?.isActive == true else {
+        TaskStatus.parse(task.core.status)?.isActive == true
+      else {
         throw StoreError.validation("Reopen the task before rescheduling its reminder.")
       }
-      guard let reminder = try Row.fetchOne(
-        db, sql: "SELECT version FROM task_reminders WHERE id = ? AND task_id = ? AND cancelled_at IS NULL",
-        arguments: [reminderID, taskID]) else {
+      guard
+        let reminder = try Row.fetchOne(
+          db, sql: "SELECT version FROM task_reminders WHERE id = ? AND task_id = ? AND cancelled_at IS NULL",
+          arguments: [reminderID, taskID])
+      else {
         throw StoreError.notFound(entity: EntityName.taskReminder, id: reminderID)
       }
       let floor: String = reminder["version"]
@@ -68,7 +74,8 @@ extension SwiftLorvexCoreService: LorvexRichContentServicing {
       let (localTime, zone) = try ReminderAnchor.resolveTaskReminderLocalAnchor(
         db, reminderAtRfc3339: instant)
       try db.execute(
-        sql: "UPDATE task_reminders SET reminder_at = ?, original_local_time = ?, original_tz = ?, dismissed_at = NULL, version = ? WHERE id = ? AND task_id = ? AND version = ?",
+        sql:
+          "UPDATE task_reminders SET reminder_at = ?, original_local_time = ?, original_tz = ?, dismissed_at = NULL, version = ? WHERE id = ? AND task_id = ? AND version = ?",
         arguments: [instant, localTime, zone, version, reminderID, taskID, floor])
       guard db.changesCount == 1 else {
         throw StoreError.staleVersion(entity: EntityName.taskReminder, id: reminderID)
@@ -79,7 +86,8 @@ extension SwiftLorvexCoreService: LorvexRichContentServicing {
         db, hlc: hlc, deviceId: deviceId, kind: .taskReminder, entityId: reminderID)
       let after = try TaskResponse.loadEnrichedTaskJSON(db, taskId: TaskId(trusted: taskID))
       try self.writeChangelogRow(
-        db, ChangelogEntry(
+        db,
+        ChangelogEntry(
           operation: "reschedule_reminder", entityId: taskID,
           summary: "Rescheduled reminder for '\(TaskResponse.taskTitle(after))'",
           before: before, after: after), deviceId: deviceId)

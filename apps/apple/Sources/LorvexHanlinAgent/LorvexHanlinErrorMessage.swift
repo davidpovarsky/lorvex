@@ -40,7 +40,7 @@ public enum LorvexHanlinErrorMessage {
     if let error = error as? URLError {
       switch error.code {
       case .notConnectedToInternet, .networkConnectionLost, .cannotFindHost,
-           .cannotConnectToHost, .dnsLookupFailed:
+        .cannotConnectToHost, .dnsLookupFailed:
         return String(localized: "Unable to connect. Check your internet connection and try again.")
       case .timedOut:
         return String(localized: "The request timed out. Please try again.")
@@ -77,9 +77,10 @@ public enum LorvexHanlinErrorMessage {
 
   private static func identifier(_ value: String?) -> String? {
     guard let value, !value.isEmpty, value.count <= 128,
-          value.unicodeScalars.allSatisfy({
-            CharacterSet.alphanumerics.contains($0) || "_.-".unicodeScalars.contains($0)
-          }) else { return nil }
+      value.unicodeScalars.allSatisfy({
+        CharacterSet.alphanumerics.contains($0) || "_.-".unicodeScalars.contains($0)
+      })
+    else { return nil }
     return value
   }
 }

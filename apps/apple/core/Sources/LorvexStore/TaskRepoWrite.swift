@@ -283,7 +283,8 @@ extension TaskRepo {
       _ db: Database, patch: TaskUpdatePatch
     ) throws {
       if patch.body.isSetOrClear || patch.aiNotes.isSetOrClear || patch.richContent.isSetOrClear,
-        let current = try TaskRepo.Read.getTask(db, taskId: TaskId(trusted: patch.taskId)) {
+        let current = try TaskRepo.Read.getTask(db, taskId: TaskId(trusted: patch.taskId))
+      {
         func effective(_ value: Patch<String>, _ old: String?) -> String? {
           value.isSetOrClear ? value.value : old
         }

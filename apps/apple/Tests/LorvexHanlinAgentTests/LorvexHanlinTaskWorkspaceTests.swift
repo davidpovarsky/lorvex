@@ -16,7 +16,7 @@ struct LorvexHanlinTaskWorkspaceTests {
     let first = try await core.createTask(TaskCreateDraft(title: "Research"))
     let second = try await core.createTask(TaskCreateDraft(title: "Ship"))
     let arguments = try JSONSerialization.data(withJSONObject: [
-      "prerequisite_id": first.id, "dependent_id": second.id
+      "prerequisite_id": first.id, "dependent_id": second.id,
     ])
     let connected = await host.invokeRemoteTool(
       name: "add_task_dependency", argumentsJSON: arguments,
@@ -27,7 +27,7 @@ struct LorvexHanlinTaskWorkspaceTests {
     let view = await host.invokeRemoteTool(
       name: "show_task_workspace",
       argumentsJSON: try JSONSerialization.data(withJSONObject: [
-        "presentation": "graph", "root_task_id": second.id
+        "presentation": "graph", "root_task_id": second.id,
       ]),
       remoteRequestID: "workspace-show-0001")
     #expect(!view.isError)
@@ -73,14 +73,20 @@ struct LorvexHanlinTaskWorkspaceTests {
   @Test func failedOrMalformedToolNeverCreatesAWorkspaceAndReplayIsStable() {
     var message = LorvexHanlinMessage(role: .assistant, text: "", status: .streaming)
     let payload = #"{"presentation":"board","rootTaskID":"task-1","listID":null,"taskCount":2}"#
-    message.consume(.toolResult(callID: "denied", name: "show_task_workspace",
-      modelText: payload, resultReference: nil, isError: true))
-    message.consume(.toolResult(callID: "invalid", name: "show_task_workspace",
-      modelText: #"{"presentation":"javascript"}"#, resultReference: nil, isError: false))
+    message.consume(
+      .toolResult(
+        callID: "denied", name: "show_task_workspace",
+        modelText: payload, resultReference: nil, isError: true))
+    message.consume(
+      .toolResult(
+        callID: "invalid", name: "show_task_workspace",
+        modelText: #"{"presentation":"javascript"}"#, resultReference: nil, isError: false))
     #expect(message.workspaces.isEmpty)
     for _ in 0..<2 {
-      message.consume(.toolResult(callID: "shown", name: "show_task_workspace",
-        modelText: payload, resultReference: nil, isError: false))
+      message.consume(
+        .toolResult(
+          callID: "shown", name: "show_task_workspace",
+          modelText: payload, resultReference: nil, isError: false))
     }
     #expect(message.workspaces.count == 1)
     #expect(message.workspaces[0].id == "shown")

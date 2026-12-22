@@ -30,23 +30,24 @@ enum SyncPayloadContractError: Error, Equatable, Sendable, CustomStringConvertib
 enum SyncPayloadContractRegistry {
   @TaskLocal fileprivate static var validationSession: SyncPayloadTransportValidation.Session?
 
-  private static let loadedContracts: Result<
-    [UInt32: SyncPayloadContractManifest], SyncPayloadContractError
-  > = {
-    do {
-      var contracts: [UInt32: SyncPayloadContractManifest] = [:]
-      for version in UInt32(1)...LorvexVersion.payloadSchemaVersion {
-        contracts[version] = try loadBundledContract(version: version)
+  private static let loadedContracts:
+    Result<
+      [UInt32: SyncPayloadContractManifest], SyncPayloadContractError
+    > = {
+      do {
+        var contracts: [UInt32: SyncPayloadContractManifest] = [:]
+        for version in UInt32(1)...LorvexVersion.payloadSchemaVersion {
+          contracts[version] = try loadBundledContract(version: version)
+        }
+        return .success(contracts)
+      } catch let error as SyncPayloadContractError {
+        return .failure(error)
+      } catch {
+        return .failure(
+          .invalidManifest(
+            version: LorvexVersion.payloadSchemaVersion, detail: String(describing: error)))
       }
-      return .success(contracts)
-    } catch let error as SyncPayloadContractError {
-      return .failure(error)
-    } catch {
-      return .failure(
-        .invalidManifest(
-          version: LorvexVersion.payloadSchemaVersion, detail: String(describing: error)))
-    }
-  }()
+    }()
 
   static func contract(version: UInt32) throws -> SyncPayloadContractManifest {
     let contracts = try loadedContracts.get()
@@ -474,7 +475,8 @@ public enum SyncPayloadTransportValidation {
       let bytes = key.byteCount + result.reduce(0) { $0 + $1.utf8.count }
       state.withLock { current in
         guard current.values[key] == nil, current.values.count < maximumEntries,
-          bytes <= maximumRetainedBytes - current.retainedBytes else { return }
+          bytes <= maximumRetainedBytes - current.retainedBytes
+        else { return }
         current.values[key] = result
         current.retainedBytes += bytes
       }

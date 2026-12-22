@@ -28,8 +28,9 @@ final class LorvexRichDocumentAdapterTests: XCTestCase {
 
     let retained = try await LorvexRichDocumentAdapter.setSource(
       core: core, taskID: task.id, source: document.source, plainText: document.plainText)
-    XCTAssertEqual(try HanlinRichDocument.decodeJSON(XCTUnwrap(retained.richContent)).snapshot.values["$answer"],
-                   .string("Saved value"))
+    XCTAssertEqual(
+      try HanlinRichDocument.decodeJSON(XCTUnwrap(retained.richContent)).snapshot.values["$answer"],
+      .string("Saved value"))
     let reset = try await LorvexRichDocumentAdapter.setSource(
       core: core, taskID: task.id, source: document.source, plainText: document.plainText, resetState: true)
     XCTAssertTrue(try HanlinRichDocument.decodeJSON(XCTUnwrap(reset.richContent)).snapshot.values.isEmpty)
@@ -47,10 +48,12 @@ final class LorvexRichDocumentAdapterTests: XCTestCase {
     let action = PresentationAction(
       identity: try LorvexRichDocumentAdapter.identity(taskID: task, reminderID: reminder),
       partID: "test", name: "action",
-      parameters: ["event": .object([
-        "type": .string("continue_conversation"),
-        "params": .object(["context": .object(["hanlinDocumentAction": .string("complete_task")])]),
-      ])])
+      parameters: [
+        "event": .object([
+          "type": .string("continue_conversation"),
+          "params": .object(["context": .object(["hanlinDocumentAction": .string("complete_task")])]),
+        ])
+      ])
     XCTAssertEqual(try LorvexRichDocumentAdapter.actionID(action, taskID: task, reminderID: reminder), "complete_task")
     XCTAssertThrowsError(try LorvexRichDocumentAdapter.actionID(action, taskID: clone, reminderID: reminder))
     XCTAssertThrowsError(try LorvexRichDocumentAdapter.actionID(action, taskID: task, reminderID: nil))
@@ -88,16 +91,19 @@ final class LorvexRichDocumentAdapterTests: XCTestCase {
     let partID = try XCTUnwrap(document.parts.first).id
     let local = PresentationAction(
       identity: identity, partID: partID, name: "action",
-      parameters: ["event": .object([
-        "type": .string("continue_conversation"),
-        "params": .object([:]),
-        "humanFriendlyMessage": .string("Save Changes"),
-        "formName": .string("table"),
-        "formState": .object([:]),
-      ])])
+      parameters: [
+        "event": .object([
+          "type": .string("continue_conversation"),
+          "params": .object([:]),
+          "humanFriendlyMessage": .string("Save Changes"),
+          "formName": .string("table"),
+          "formState": .object([:]),
+        ])
+      ])
     XCTAssertTrue(LorvexRichDocumentAdapter.isLocalContentAction(local))
-    XCTAssertEqual(try LorvexRichDocumentAdapter.acknowledgeDraftAction(
-      local, document: document), .bool(true))
+    XCTAssertEqual(
+      try LorvexRichDocumentAdapter.acknowledgeDraftAction(
+        local, document: document), .bool(true))
     let other = try document.reidentified(
       to: LorvexRichDocumentAdapter.identity(taskID: UUID().uuidString))
     XCTAssertThrowsError(try LorvexRichDocumentAdapter.acknowledgeDraftAction(local, document: other))
@@ -106,13 +112,16 @@ final class LorvexRichDocumentAdapterTests: XCTestCase {
     XCTAssertThrowsError(try LorvexRichDocumentAdapter.acknowledgeDraftAction(wrongPart, document: document))
     let explicit = PresentationAction(
       identity: identity, partID: partID, name: "action",
-      parameters: ["event": .object([
-        "type": .string("continue_conversation"),
-        "params": .object(["context": .object(["hanlinDocumentAction": .string("unknown")])]),
-      ])])
+      parameters: [
+        "event": .object([
+          "type": .string("continue_conversation"),
+          "params": .object(["context": .object(["hanlinDocumentAction": .string("unknown")])]),
+        ])
+      ])
     XCTAssertFalse(LorvexRichDocumentAdapter.isLocalContentAction(explicit))
-    XCTAssertThrowsError(try LorvexRichDocumentAdapter.actionID(
-      explicit, taskID: taskID, reminderID: nil))
+    XCTAssertThrowsError(
+      try LorvexRichDocumentAdapter.actionID(
+        explicit, taskID: taskID, reminderID: nil))
     XCTAssertThrowsError(try LorvexRichDocumentAdapter.acknowledgeDraftAction(explicit, document: document))
   }
 

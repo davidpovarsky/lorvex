@@ -80,12 +80,15 @@ struct LorvexCloudAccountSyncTests {
     let secondTask = try await firstStore.createPlannedTask(TaskCreateDraft(title: "Deliver", notes: "Keep notes"))
     let planned = try #require(LorvexDateFormatters.ymdUTC.date(from: "2026-12-02"))
     let due = try #require(LorvexDateFormatters.ymdUTC.date(from: "2026-12-08"))
-    try await firstStore.performVisualTaskAction(.addDependency(
-      prerequisiteID: firstTask.id, dependentID: secondTask.id))
-    try await firstStore.performVisualTaskAction(.setPlannedDate(
-      taskID: secondTask.id, date: PlannedDayBridge.displayDate(forStorageDate: planned)))
-    try await firstStore.performVisualTaskAction(.setDueDate(
-      taskID: secondTask.id, date: PlannedDayBridge.displayDate(forStorageDate: due)))
+    try await firstStore.performVisualTaskAction(
+      .addDependency(
+        prerequisiteID: firstTask.id, dependentID: secondTask.id))
+    try await firstStore.performVisualTaskAction(
+      .setPlannedDate(
+        taskID: secondTask.id, date: PlannedDayBridge.displayDate(forStorageDate: planned)))
+    try await firstStore.performVisualTaskAction(
+      .setDueDate(
+        taskID: secondTask.id, date: PlannedDayBridge.displayDate(forStorageDate: due)))
     try await firstStore.performVisualTaskAction(.setCompleted(taskID: firstTask.id, completed: true))
     try await firstStore.performVisualTaskAction(.setCompleted(taskID: secondTask.id, completed: true))
 
@@ -104,8 +107,9 @@ struct LorvexCloudAccountSyncTests {
     #expect(Set(snapshot.tasks.map(\.id)) == Set([firstTask.id, secondTask.id]))
     #expect(snapshot.tasks.allSatisfy { $0.isCompleted })
 
-    try await secondStore.performVisualTaskAction(.removeDependency(
-      prerequisiteID: firstTask.id, dependentID: secondTask.id))
+    try await secondStore.performVisualTaskAction(
+      .removeDependency(
+        prerequisiteID: firstTask.id, dependentID: secondTask.id))
     try await secondStore.performVisualTaskAction(.setCompleted(taskID: secondTask.id, completed: false))
     _ = try await second.sync()
     _ = try await first.sync()
@@ -129,9 +133,11 @@ struct LorvexCloudAccountSyncTests {
     _ = try await second.sync()
     let id = LorvexPreviewSeedID.agendaTask
     _ = try await secondCore.completeTask(id: id)
-    let serverWrite = try #require(secondCore.pendingOutboundPage(
-      afterOutboxId: nil, now: "2099-01-01T00:00:00.000Z").envelopes
-      .first(where: { $0.envelope.entityType == .task && $0.envelope.entityId == id })?.envelope)
+    let serverWrite = try #require(
+      secondCore.pendingOutboundPage(
+        afterOutboxId: nil, now: "2099-01-01T00:00:00.000Z"
+      ).envelopes
+        .first(where: { $0.envelope.entityType == .task && $0.envelope.entityId == id })?.envelope)
     _ = try await firstCore.updateTask(TaskUpdateDraft(id: id, title: "Concurrent title preserved"))
 
     // The server commits after this client's pull but before its push.
@@ -152,8 +158,10 @@ struct LorvexCloudAccountSyncTests {
   @Test(.timeLimit(.minutes(1)))
   func logoutInvalidatesAnInflightPullBeforeItCanApplyOrCheckpoint() async throws {
     let source = try await makeSeededInMemoryCore()
-    let envelope = try #require(source.pendingOutboundPage(
-      afterOutboxId: nil, now: "2099-01-01T00:00:00.000Z").envelopes.first?.envelope)
+    let envelope = try #require(
+      source.pendingOutboundPage(
+        afterOutboxId: nil, now: "2099-01-01T00:00:00.000Z"
+      ).envelopes.first?.envelope)
     let core = try makeInMemoryCore()
     let gate = CloudAccountTestGate()
     let peer = CloudAccountTestPeer(envelopes: [envelope], gate: gate)
@@ -216,8 +224,10 @@ struct LorvexCloudAccountSyncTests {
   @Test
   func malformedPayloadDoesNotAdvanceTheCursor() async throws {
     let source = try await makeSeededInMemoryCore()
-    var envelope = try #require(source.pendingOutboundPage(
-      afterOutboxId: nil, now: "2099-01-01T00:00:00.000Z").envelopes.first?.envelope)
+    var envelope = try #require(
+      source.pendingOutboundPage(
+        afterOutboxId: nil, now: "2099-01-01T00:00:00.000Z"
+      ).envelopes.first?.envelope)
     envelope.payload = "{}"
     let core = try makeInMemoryCore()
     let peer = CloudAccountTestPeer(envelopes: [envelope])
@@ -355,11 +365,12 @@ actor CloudAccountTestPeer {
     if offline { throw URLError(.notConnectedToInternet) }
     if path.hasSuffix("/auth/login") || path.hasSuffix("/auth/refresh") {
       if path.hasSuffix("/auth/refresh") { refreshCount += 1 }
-      return try response([
-        "user": ["id": loginAccount, "email": loginAccount + "@example.test"],
-        "access_token": "renewed-test-access", "refresh_token": "renewed-test-refresh",
-        "expires_in": 3600
-      ], url: url)
+      return try response(
+        [
+          "user": ["id": loginAccount, "email": loginAccount + "@example.test"],
+          "access_token": "renewed-test-access", "refresh_token": "renewed-test-refresh",
+          "expires_in": 3600,
+        ], url: url)
     }
     if rejectAccess {
       rejectAccess = false
@@ -375,8 +386,9 @@ actor CloudAccountTestPeer {
       let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
       let cursor = Int(query?.first(where: { $0.name == "cursor" })?.value ?? "") ?? 0
       let selected = Array(envelopes.dropFirst(cursor))
-      let data = try JSONEncoder().encode(CloudTestChanges(
-        envelopes: selected, cursor: cursorOverride ?? Int64(envelopes.count), has_more: false))
+      let data = try JSONEncoder().encode(
+        CloudTestChanges(
+          envelopes: selected, cursor: cursorOverride ?? Int64(envelopes.count), has_more: false))
       return (data, HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!)
     }
     if path.hasSuffix("/sync/push") {
@@ -394,7 +406,8 @@ actor CloudAccountTestPeer {
         if let current, try SyncMutationSemantics.isExactSemanticReplay(current, envelope) {
           results.append(CloudTestPushOutcome(status: "duplicate", winner: nil))
         } else if let current,
-                  (body.expected_versions[key] ?? nil) != current.version.description {
+          (body.expected_versions[key] ?? nil) != current.version.description
+        {
           staleCount += 1
           results.append(CloudTestPushOutcome(status: "stale", winner: current))
         } else {
@@ -415,8 +428,10 @@ actor CloudAccountTestPeer {
   private func response(_ object: [String: Any], url: URL, status: Int = 200) throws
     -> (Data, URLResponse)
   {
-    (try JSONSerialization.data(withJSONObject: object),
-     HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!)
+    (
+      try JSONSerialization.data(withJSONObject: object),
+      HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!
+    )
   }
 }
 
@@ -477,7 +492,9 @@ private final class CloudAccountBackfillFaultStore: CloudSyncEngineStore, @unche
     try core.reconcileOutbound(request)
   }
   func enqueueFullResyncBackfill() throws -> FullResyncBackfillReport {
-    let fail = lock.withLock { count += 1; return shouldFail }
+    let fail = lock.withLock {
+      count += 1; return shouldFail
+    }
     if fail { return FullResyncBackfillReport(skipped: 1, errors: ["injected backfill failure"]) }
     return try core.enqueueFullResyncBackfill()
   }

@@ -91,8 +91,7 @@ struct MobileTaskWorkspaceActionErrorTests {
         throw error
       }
     }
-    do { try await gate.waitForEntry() }
-    catch {
+    do { try await gate.waitForEntry() } catch {
       await gate.release()
       _ = try? await pending.value
       throw error
@@ -172,8 +171,7 @@ private struct VisualActionErrorDatabase {
   }
 
   func failureOpening(_ taskID: String, scope: MobileTaskWorkspaceReadScope) async -> (any Error)? {
-    do { try await moveOpen(taskID, scope: scope); return nil }
-    catch { return error }
+    do { try await moveOpen(taskID, scope: scope); return nil } catch { return error }
   }
 
   func reopen() -> SwiftLorvexCoreService {
@@ -217,8 +215,11 @@ private actor VisualActionErrorReadGate {
     let id = UUID()
     try await withTaskCancellationHandler {
       try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-        if Task.isCancelled { continuation.resume(throwing: CancellationError()) }
-        else { entryWaiters[id] = continuation }
+        if Task.isCancelled {
+          continuation.resume(throwing: CancellationError())
+        } else {
+          entryWaiters[id] = continuation
+        }
       }
     } onCancel: {
       Task { await self.cancelEntryWaiter(id) }

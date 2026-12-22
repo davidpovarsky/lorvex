@@ -5,9 +5,9 @@ import LorvexMobile
 /// get_summary tool payloads remain in the original Hanlin activity history.
 @MainActor
 struct LorvexHanlinDashboard: View {
-    let store: MobileStore
+  let store: MobileStore
 
-    var body: some View {
-        MobileStoreTaskOverviewView(store: store)
-    }
+  var body: some View {
+    MobileStoreTaskOverviewView(store: store)
+  }
 }

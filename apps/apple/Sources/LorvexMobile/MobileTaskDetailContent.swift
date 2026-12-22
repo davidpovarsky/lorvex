@@ -294,8 +294,9 @@ struct MobileTaskDetailContent<Actions: View, HeaderActions: View>: View {
       perform: { action in
         guard let performRichAction else { throw LorvexRichContentError.unavailable }
         try await performRichAction(action, reminder?.id)
-      })
-      .id(reminder?.id ?? task.id)
+      }
+    )
+    .id(reminder?.id ?? task.id)
   }
 
   @ViewBuilder private var titleAndControls: some View {

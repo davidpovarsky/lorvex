@@ -89,8 +89,10 @@ final class LorvexRichContentStoredDocumentTests: XCTestCase {
   }
 
   private func reorderedSetJSON(_ document: HanlinRichDocument) throws -> (String, String) {
-    var root = try XCTUnwrap(JSONSerialization.jsonObject(with:
-      Data(document.encodedJSON().utf8)) as? [String: Any])
+    var root = try XCTUnwrap(
+      JSONSerialization.jsonObject(
+        with:
+          Data(document.encodedJSON().utf8)) as? [String: Any])
     var snapshot = try XCTUnwrap(root["snapshot"] as? [String: Any])
     let values = try XCTUnwrap(snapshot["expandedActivityIDs"] as? [String])
     XCTAssertEqual(Set(values), ["activity-one", "activity-two"])
@@ -100,7 +102,9 @@ final class LorvexRichContentStoredDocumentTests: XCTestCase {
     snapshot["expandedActivityIDs"] = values.sorted().reversed().map { $0 }
     root["snapshot"] = snapshot
     let after = try JSONSerialization.data(withJSONObject: root, options: [.sortedKeys])
-    return (try XCTUnwrap(String(data: before, encoding: .utf8)),
-            try XCTUnwrap(String(data: after, encoding: .utf8)))
+    return (
+      try XCTUnwrap(String(data: before, encoding: .utf8)),
+      try XCTUnwrap(String(data: after, encoding: .utf8))
+    )
   }
 }

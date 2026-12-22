@@ -21,7 +21,8 @@ struct MobileTaskWorkspaceLoadStateTests {
     let old = MobileTaskWorkspaceReadScope(store: store, accountID: nil)
     let state = MobileTaskWorkspaceLoadState()
     state.select(old)
-    await state.reload(scope: old, isCurrent: { true }, read: { snapshot("Original") },
+    await state.reload(
+      scope: old, isCurrent: { true }, read: { snapshot("Original") },
       describeError: { _ in "Unexpected" })
     #expect(state.snapshot(for: old)?.title == "Original")
 
@@ -37,8 +38,9 @@ struct MobileTaskWorkspaceLoadStateTests {
     state.select(rooted)
     #expect(state.snapshot(for: old) == nil)
     #expect(state.snapshot(for: rooted) == nil)
-    #expect(MobileTaskWorkspaceReadKey(scope: rooted, revision: 1)
-      != MobileTaskWorkspaceReadKey(scope: rooted, revision: 2))
+    #expect(
+      MobileTaskWorkspaceReadKey(scope: rooted, revision: 1)
+        != MobileTaskWorkspaceReadKey(scope: rooted, revision: 2))
   }
 
   @Test(.timeLimit(.minutes(1)))
@@ -50,14 +52,17 @@ struct MobileTaskWorkspaceLoadStateTests {
     let gate = WorkspaceReadGate()
     state.select(old)
     let pending = Task {
-      await state.reload(scope: old, isCurrent: { true }, read: {
-        await gate.suspend()
-        return snapshot("Old delayed list")
-      }, describeError: { _ in "Old error" })
+      await state.reload(
+        scope: old, isCurrent: { true },
+        read: {
+          await gate.suspend()
+          return snapshot("Old delayed list")
+        }, describeError: { _ in "Old error" })
     }
     try await gate.waitForEntry()
     state.select(current)
-    await state.reload(scope: current, isCurrent: { true }, read: { snapshot("Current list") },
+    await state.reload(
+      scope: current, isCurrent: { true }, read: { snapshot("Current list") },
       describeError: { _ in "Unexpected" })
     await gate.release()
     await pending.value
@@ -74,13 +79,16 @@ struct MobileTaskWorkspaceLoadStateTests {
     let gate = WorkspaceReadGate()
     state.select(scope)
     let pending = Task {
-      await state.reload(scope: scope, isCurrent: { true }, read: {
-        await gate.suspend()
-        throw WorkspaceReadFailure.failed
-      }, describeError: { _ in "Obsolete failure" })
+      await state.reload(
+        scope: scope, isCurrent: { true },
+        read: {
+          await gate.suspend()
+          throw WorkspaceReadFailure.failed
+        }, describeError: { _ in "Obsolete failure" })
     }
     try await gate.waitForEntry()
-    await state.reload(scope: scope, isCurrent: { true }, read: { snapshot("Fresh") },
+    await state.reload(
+      scope: scope, isCurrent: { true }, read: { snapshot("Fresh") },
       describeError: { _ in "Unexpected" })
     await gate.release()
     await pending.value
@@ -93,13 +101,16 @@ struct MobileTaskWorkspaceLoadStateTests {
     let scope = MobileTaskWorkspaceReadScope(store: store, accountID: nil)
     let state = MobileTaskWorkspaceLoadState()
     state.select(scope)
-    await state.reload(scope: scope, isCurrent: { true }, read: { snapshot("Saved") },
+    await state.reload(
+      scope: scope, isCurrent: { true }, read: { snapshot("Saved") },
       describeError: { _ in "Unexpected" })
-    await state.reload(scope: scope, isCurrent: { true }, read: { throw WorkspaceReadFailure.failed },
+    await state.reload(
+      scope: scope, isCurrent: { true }, read: { throw WorkspaceReadFailure.failed },
       describeError: { _ in "Current read unavailable" })
     #expect(state.snapshot(for: scope)?.title == "Saved")
     #expect(state.error(for: scope) == "Current read unavailable")
-    await state.reload(scope: scope, isCurrent: { true }, read: { snapshot("Recovered") },
+    await state.reload(
+      scope: scope, isCurrent: { true }, read: { snapshot("Recovered") },
       describeError: { _ in "Unexpected" })
     #expect(state.snapshot(for: scope)?.title == "Recovered")
     #expect(state.error(for: scope) == nil)
@@ -114,12 +125,16 @@ struct MobileTaskWorkspaceLoadStateTests {
     let gate = WorkspaceReadGate()
     state.select(old)
     let pending = Task {
-      await state.reload(scope: old, isCurrent: { true }, read: { throw WorkspaceReadFailure.failed },
-        describeError: { _ in await gate.suspend(); return "Previous scope error" })
+      await state.reload(
+        scope: old, isCurrent: { true }, read: { throw WorkspaceReadFailure.failed },
+        describeError: { _ in
+          await gate.suspend(); return "Previous scope error"
+        })
     }
     try await gate.waitForEntry()
     state.select(current)
-    await state.reload(scope: current, isCurrent: { true }, read: { snapshot("Root") },
+    await state.reload(
+      scope: current, isCurrent: { true }, read: { snapshot("Root") },
       describeError: { _ in "Unexpected" })
     await gate.release()
     await pending.value
@@ -135,10 +150,12 @@ struct MobileTaskWorkspaceLoadStateTests {
     let gate = WorkspaceReadGate()
     state.select(scope)
     let pending = Task {
-      await state.reload(scope: scope, isCurrent: { true }, read: {
-        await gate.suspend()
-        return snapshot("Cancelled")
-      }, describeError: { _ in "Unexpected" })
+      await state.reload(
+        scope: scope, isCurrent: { true },
+        read: {
+          await gate.suspend()
+          return snapshot("Cancelled")
+        }, describeError: { _ in "Unexpected" })
     }
     try await gate.waitForEntry()
     pending.cancel()
@@ -241,8 +258,11 @@ private actor WorkspaceReadGate {
     let id = UUID()
     try await withTaskCancellationHandler {
       try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-        if Task.isCancelled { continuation.resume(throwing: CancellationError()) }
-        else { entryWaiters[id] = continuation }
+        if Task.isCancelled {
+          continuation.resume(throwing: CancellationError())
+        } else {
+          entryWaiters[id] = continuation
+        }
       }
     } onCancel: {
       Task { await self.cancelEntryWaiter(id) }

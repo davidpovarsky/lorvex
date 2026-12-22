@@ -2,7 +2,7 @@ import LorvexCloudSync
 import LorvexCore
 import SwiftUI
 #if os(iOS)
-import HanlinChatPresentation
+  import HanlinChatPresentation
 #endif
 
 /// Root Settings screen for iPhone/iPad. Groups mobile-facing configuration,
@@ -11,7 +11,7 @@ import HanlinChatPresentation
 public struct MobileStoreSettingsView: View {
   @Bindable var store: MobileStore
   #if os(iOS)
-  @AppStorage("lorvex.hanlin.launcherStyle") private var launcherStyle = HanlinLauncherStyle.floatingCapsule.rawValue
+    @AppStorage("lorvex.hanlin.launcherStyle") private var launcherStyle = HanlinLauncherStyle.floatingCapsule.rawValue
   #endif
 
   public init(store: MobileStore) {
@@ -23,17 +23,17 @@ public struct MobileStoreSettingsView: View {
       List {
         MobileSettingsAppearanceSection()
         #if os(iOS)
-        Section {
-          Picker(selection: $launcherStyle) {
-            Text("Toolbar", bundle: MobileL10n.bundle).tag(HanlinLauncherStyle.toolbarCapsule.rawValue)
-            Text("Floating capsule", bundle: MobileL10n.bundle).tag(HanlinLauncherStyle.floatingCapsule.rawValue)
-            Text("Quick composer", bundle: MobileL10n.bundle).tag(HanlinLauncherStyle.quickComposer.rawValue)
-          } label: {
-            Text("AI entry", bundle: MobileL10n.bundle)
+          Section {
+            Picker(selection: $launcherStyle) {
+              Text("Toolbar", bundle: MobileL10n.bundle).tag(HanlinLauncherStyle.toolbarCapsule.rawValue)
+              Text("Floating capsule", bundle: MobileL10n.bundle).tag(HanlinLauncherStyle.floatingCapsule.rawValue)
+              Text("Quick composer", bundle: MobileL10n.bundle).tag(HanlinLauncherStyle.quickComposer.rawValue)
+            } label: {
+              Text("AI entry", bundle: MobileL10n.bundle)
+            }
+          } header: {
+            Text("Hanlin AI")
           }
-        } header: {
-          Text("Hanlin AI")
-        }
         #endif
         MobileSettingsLanguageSection(store: store)
         MobileStoreSettingsWorkingHoursSection(store: store)

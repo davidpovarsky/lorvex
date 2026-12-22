@@ -55,14 +55,17 @@ public final class LorvexRemoteBridgeState {
   @ObservationIgnored private var approvalContinuation: CheckedContinuation<Bool, Never>?
   @ObservationIgnored private let deviceID: String
 
-  public init(core: any LorvexCoreServicing,
-              didWrite: @escaping @Sendable () async -> Void = {}) {
+  public init(
+    core: any LorvexCoreServicing,
+    didWrite: @escaping @Sendable () async -> Void = {}
+  ) {
     self.core = core
     self.didWrite = didWrite
     // Public HTTPS origin of the user's isolated Oracle/Tailscale Funnel relay.
     // No credentials are embedded in the app; OAuth and device pairing remain
     // required before any data is accessible.
-    endpointText = UserDefaults.standard.string(forKey: "lorvex.mcp.remote.endpoint")
+    endpointText =
+      UserDefaults.standard.string(forKey: "lorvex.mcp.remote.endpoint")
       ?? "https://torah-social.tail0a6c7d.ts.net:10000"
     let key = "lorvex.mcp.remote.device.id"
     if let existing = UserDefaults.standard.string(forKey: key) {
@@ -83,7 +86,8 @@ public final class LorvexRemoteBridgeState {
 
   private func awaitApproval(_ request: LorvexHanlinWriteRequest) async -> Bool {
     guard pendingApproval == nil, approvalContinuation == nil,
-          !_Concurrency.Task<Never, Never>.isCancelled else { return false }
+      !_Concurrency.Task<Never, Never>.isCancelled
+    else { return false }
     return await withCheckedContinuation {
       (continuation: CheckedContinuation<Bool, Never>) in
       pendingApproval = request
@@ -95,7 +99,8 @@ public final class LorvexRemoteBridgeState {
     if let host { return host }
     let namespace = try HanlinConversationNamespace(
       app: "lorvex", account: "mcp-device", workspace: "personal", space: "tasks")
-    let context = HanlinHostContext(namespace: namespace,
+    let context = HanlinHostContext(
+      namespace: namespace,
       sceneID: UUID(), generation: UUID(), objectReference: "lorvex-remote")
     let built = LorvexHanlinHost(
       core: core, context: context,
@@ -113,8 +118,9 @@ public final class LorvexRemoteBridgeState {
     while value.hasSuffix("/") { value.removeLast() }
     if value.hasSuffix("/mcp") { value.removeLast(4) }
     guard let url = URL(string: value), url.scheme == "https",
-          let host = url.host, !host.isEmpty, url.user == nil, url.password == nil,
-          url.query == nil, url.fragment == nil else {
+      let host = url.host, !host.isEmpty, url.user == nil, url.password == nil,
+      url.query == nil, url.fragment == nil
+    else {
       throw LorvexRemoteBridgeError.invalidEndpoint
     }
     return url
@@ -139,14 +145,13 @@ public final class LorvexRemoteBridgeState {
       req.setValue("application/json", forHTTPHeaderField: "Content-Type")
     }
     req.timeoutInterval = 25
-    let (result,response) = try await URLSession.shared.data(for: req)
+    let (result, response) = try await URLSession.shared.data(for: req)
     guard let response = response as? HTTPURLResponse else {
       throw LorvexRemoteBridgeError.server("No HTTP response")
     }
     guard (200...299).contains(response.statusCode) else {
       throw LorvexRemoteBridgeError.server(
-        "Bridge HTTP " + String(response.statusCode) +
-        (response.statusCode == 401 ? ". Re-pair the iPad" : ""))
+        "Bridge HTTP " + String(response.statusCode) + (response.statusCode == 401 ? ". Re-pair the iPad" : ""))
     }
     return result
   }
@@ -166,22 +171,26 @@ public final class LorvexRemoteBridgeState {
       guard let secret else { throw LorvexRemoteBridgeError.credentialUnavailable }
       let catalog: [[String: Any]] = try LorvexHanlinToolCatalog.specs.map { spec in
         let schema = try JSONSerialization.jsonObject(with: spec.schemaJSON())
-        return ["name":spec.alias,"description":spec.summary,
-                "writes":spec.writes,"inputSchema":schema]
+        return [
+          "name": spec.alias, "description": spec.summary,
+          "writes": spec.writes, "inputSchema": schema,
+        ]
       }
-      let packet = try JSONSerialization.data(withJSONObject: [
-        "deviceId":deviceID,"catalog":catalog
-      ],options:[.sortedKeys])
+      let packet = try JSONSerialization.data(
+        withJSONObject: [
+          "deviceId": deviceID, "catalog": catalog,
+        ], options: [.sortedKeys])
       let reply = try await request(
-        "/v1/device/register",endpoint:endpoint,method:"POST",token:secret,data:packet)
-      let pairing = try JSONDecoder().decode(LorvexRemotePairing.self,from:reply)
+        "/v1/device/register", endpoint: endpoint, method: "POST", token: secret, data: packet)
+      let pairing = try JSONDecoder().decode(LorvexRemotePairing.self, from: reply)
       pairingCode = pairing.pairingCode
       linked = pairing.linked
       endpointText = endpoint.absoluteString
-      UserDefaults.standard.set(endpointText,forKey:"lorvex.mcp.remote.endpoint")
-      status = pairing.linked ? "Linked — iPad online" :
-        "Enter this code in ChatGPT connection (expires in " +
-        String(pairing.expiresInSeconds/60) + " minutes)"
+      UserDefaults.standard.set(endpointText, forKey: "lorvex.mcp.remote.endpoint")
+      status =
+        pairing.linked
+        ? "Linked — iPad online"
+        : "Enter this code in ChatGPT connection (expires in " + String(pairing.expiresInSeconds / 60) + " minutes)"
       startPolling()
     } catch {
       status = error.localizedDescription
@@ -190,7 +199,8 @@ public final class LorvexRemoteBridgeState {
 
   public func startPolling() {
     guard pollTask == nil, !endpointText.isEmpty,
-          credentials != nil else { return }
+      credentials != nil
+    else { return }
     pollTask = _Concurrency.Task { [weak self] in
       guard let self else { return }
       await self.pollLoop()
@@ -219,21 +229,21 @@ public final class LorvexRemoteBridgeState {
         }
         let data = try await request(
           "/v1/device/poll?device_id=" + deviceID,
-          endpoint:endpoint,method:"GET",token:token)
-        let polled = try JSONDecoder().decode(LorvexRemotePoll.self,from:data)
+          endpoint: endpoint, method: "GET", token: token)
+        let polled = try JSONDecoder().decode(LorvexRemotePoll.self, from: data)
         linked = polled.linked
-        status = polled.linked ? "iPad online — ChatGPT can read tasks" :
-          "iPad online — awaiting ChatGPT pairing"
+        status = polled.linked ? "iPad online — ChatGPT can read tasks" : "iPad online — awaiting ChatGPT pairing"
         for command in polled.commands {
           if _Concurrency.Task<Never, Never>.isCancelled { break }
           let result = await perform(command)
           let reply: [String: Any] = [
-            "deviceId":deviceID,"id":command.id,
-            "text":result.text,"error":result.isError
+            "deviceId": deviceID, "id": command.id,
+            "text": result.text, "error": result.isError,
           ]
-          let bytes = try JSONSerialization.data(withJSONObject:reply)
-          _ = try await request("/v1/device/result",endpoint:endpoint,
-                                method:"POST",token:token,data:bytes)
+          let bytes = try JSONSerialization.data(withJSONObject: reply)
+          _ = try await request(
+            "/v1/device/result", endpoint: endpoint,
+            method: "POST", token: token, data: bytes)
           lastTool = command.name
         }
         try await _Concurrency.Task.sleep(for: .seconds(3))
@@ -249,11 +259,11 @@ public final class LorvexRemoteBridgeState {
     do {
       let native = try nativeHost()
       return await native.invokeRemoteTool(
-        name:command.name,
-        argumentsJSON:Data(command.argumentsJSON.utf8),
-        remoteRequestID:command.id)
+        name: command.name,
+        argumentsJSON: Data(command.argumentsJSON.utf8),
+        remoteRequestID: command.id)
     } catch {
-      return .init(text:"Remote action refused: " + error.localizedDescription,isError:true)
+      return .init(text: "Remote action refused: " + error.localizedDescription, isError: true)
     }
   }
 
@@ -261,10 +271,12 @@ public final class LorvexRemoteBridgeState {
   public func disconnect() async {
     stopPolling()
     guard let endpoint = try? Self.endpoint(endpointText),
-          let token = credentials else { return }
-    if let packet = try? JSONSerialization.data(withJSONObject: ["deviceId":deviceID]) {
-      _ = try? await request("/v1/device/disconnect",
-                             endpoint:endpoint,method:"POST",token:token,data:packet)
+      let token = credentials
+    else { return }
+    if let packet = try? JSONSerialization.data(withJSONObject: ["deviceId": deviceID]) {
+      _ = try? await request(
+        "/v1/device/disconnect",
+        endpoint: endpoint, method: "POST", token: token, data: packet)
     }
     pairingCode = nil
     linked = false
@@ -278,7 +290,7 @@ private enum LorvexRemoteBridgeKeychain {
 
   static func makeRandom() throws -> String {
     var bytes = [UInt8](repeating: 0, count: 32)
-    guard SecRandomCopyBytes(kSecRandomDefault,bytes.count,&bytes) == errSecSuccess else {
+    guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else {
       throw LorvexRemoteBridgeError.credentialUnavailable
     }
     return Data(bytes).base64EncodedString()
@@ -289,23 +301,24 @@ private enum LorvexRemoteBridgeKeychain {
 
   static func read() -> String? {
     let query: [String: Any] = [
-      kSecClass as String:kSecClassGenericPassword,
-      kSecAttrService as String:service,
-      kSecAttrAccount as String:account,
-      kSecReturnData as String:true,
-      kSecMatchLimit as String:kSecMatchLimitOne
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: service,
+      kSecAttrAccount as String: account,
+      kSecReturnData as String: true,
+      kSecMatchLimit as String: kSecMatchLimitOne,
     ]
     var value: CFTypeRef?
-    guard SecItemCopyMatching(query as CFDictionary,&value) == errSecSuccess,
-          let bytes = value as? Data else { return nil }
-    return String(data:bytes,encoding:.utf8)
+    guard SecItemCopyMatching(query as CFDictionary, &value) == errSecSuccess,
+      let bytes = value as? Data
+    else { return nil }
+    return String(data: bytes, encoding: .utf8)
   }
 
   static func save(_ secret: String) throws {
     let lookup: [String: Any] = [
-      kSecClass as String:kSecClassGenericPassword,
-      kSecAttrService as String:service,
-      kSecAttrAccount as String:account
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: service,
+      kSecAttrAccount as String: account,
     ]
     let prior = SecItemDelete(lookup as CFDictionary)
     guard prior == errSecSuccess || prior == errSecItemNotFound else {
@@ -314,7 +327,7 @@ private enum LorvexRemoteBridgeKeychain {
     var item = lookup
     item[kSecValueData as String] = Data(secret.utf8)
     item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-    guard SecItemAdd(item as CFDictionary,nil) == errSecSuccess else {
+    guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else {
       throw LorvexRemoteBridgeError.credentialUnavailable
     }
   }

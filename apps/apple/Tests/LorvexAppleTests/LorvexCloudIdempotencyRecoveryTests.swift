@@ -85,9 +85,10 @@ struct LorvexCloudIdempotencyRecoveryTests {
     let remote = try makeInMemoryCore()
     _ = try remote.applyFetchedRecords(original.map(\.envelope), parking: [], undecodable: 0)
     _ = try await remote.updateTask(TaskUpdateDraft(id: live.id, title: "Later server edit"))
-    let later = try #require(recoveryPending(remote).first {
-      $0.envelope.entityId == live.id
-    }?.envelope)
+    let later = try #require(
+      recoveryPending(remote).first {
+        $0.envelope.entityId == live.id
+      }?.envelope)
     let peer = ReceiptRecoveryPeer(mode: .reconcile, laterHistory: [later])
     let result = try await recoveryTransport(core: core, peer: peer).sync()
 
@@ -310,9 +311,11 @@ private actor ReceiptRecoveryPeer {
   private(set) var recoveryHasMore: [Bool] = []
   var historyCount: Int { history.count }
 
-  init(mode: Mode, historyPrefix: Int? = nil, mismatch: RecoveryMismatch? = nil,
-       laterHistory: [SyncEnvelope] = [], historyFault: RecoveryHistoryFault = .none,
-       recoveryPageSize: Int = 1, gate: CloudAccountTestGate? = nil) {
+  init(
+    mode: Mode, historyPrefix: Int? = nil, mismatch: RecoveryMismatch? = nil,
+    laterHistory: [SyncEnvelope] = [], historyFault: RecoveryHistoryFault = .none,
+    recoveryPageSize: Int = 1, gate: CloudAccountTestGate? = nil
+  ) {
     self.mode = mode
     self.historyPrefix = historyPrefix
     self.mismatch = mismatch
@@ -339,8 +342,9 @@ private actor ReceiptRecoveryPeer {
           switch historyFault {
           case .network: throw URLError(.networkConnectionLost)
           case .nonAdvancing:
-            let data = try JSONEncoder().encode(RecoveryChanges(
-              envelopes: [], cursor: cursor, has_more: true))
+            let data = try JSONEncoder().encode(
+              RecoveryChanges(
+                envelopes: [], cursor: cursor, has_more: true))
             return response(data, url: url)
           case .none: break
           }
@@ -349,8 +353,9 @@ private actor ReceiptRecoveryPeer {
       let start = min(Int(cursor), history.count)
       let end = recovery ? min(start + recoveryPageSize, history.count) : history.count
       if recovery { recoveryHasMore.append(end < history.count) }
-      let data = try JSONEncoder().encode(RecoveryChanges(
-        envelopes: Array(history[start..<end]), cursor: Int64(end), has_more: end < history.count))
+      let data = try JSONEncoder().encode(
+        RecoveryChanges(
+          envelopes: Array(history[start..<end]), cursor: Int64(end), has_more: end < history.count))
       return response(data, url: url)
     }
     if url.path.hasSuffix("/sync/push") {
@@ -410,7 +415,11 @@ private actor ReceiptRecoveryPeer {
   }
 
   private func response(_ data: Data, url: URL, status: Int = 200) -> (Data, URLResponse) {
-    (data, HTTPURLResponse(url: url, statusCode: status, httpVersion: nil,
-                           headerFields: ["Content-Type": "application/json"])!)
+    (
+      data,
+      HTTPURLResponse(
+        url: url, statusCode: status, httpVersion: nil,
+        headerFields: ["Content-Type": "application/json"])!
+    )
   }
 }

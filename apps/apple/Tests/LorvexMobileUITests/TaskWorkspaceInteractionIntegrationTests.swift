@@ -7,11 +7,13 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
   @MainActor
   func testRealZoomAndBoardActionsPreserveCanonicalTasks() async throws {
     continueAfterFailure = false
-    let language = try XCTUnwrap(Language(rawValue:
-      ProcessInfo.processInfo.environment["LORVEX_TEST_LANGUAGE"] ?? "en"))
+    let language = try XCTUnwrap(
+      Language(
+        rawValue:
+          ProcessInfo.processInfo.environment["LORVEX_TEST_LANGUAGE"] ?? "en"))
     let app = XCUIApplication()
     app.launchArguments = [
-      "-setupCompleted", "YES", "-AppleLanguages", "(\(language.rawValue))", "-AppleLocale", language.locale
+      "-setupCompleted", "YES", "-AppleLanguages", "(\(language.rawValue))", "-AppleLocale", language.locale,
     ]
     app.launchEnvironment["LORVEX_CLOUD_SYNC"] = "off"
     app.launch()
@@ -64,20 +66,24 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
     XCTAssertFalse(savedPlannedDetail.isEmpty)
     closeDetail(app)
     let flowAfterDates = try await stableFrames([("task-workspace.open." + taskID, .button)], app: app)[0]
-    XCTAssertEqual(flowAfterDates.width, flowAfter.width, accuracy: 3,
+    XCTAssertEqual(
+      flowAfterDates.width, flowAfter.width, accuracy: 3,
       "Canonical date edits must not replace the active zoomed Flow viewport.")
 
     let output = element("task-workspace.graph.handle.out." + prerequisiteID, app: app)
     let input = element("task-workspace.graph.handle.in." + taskID, app: app)
-    _ = try await stableFrames([
-      ("task-workspace.graph.handle.out." + prerequisiteID, .any),
-      ("task-workspace.graph.handle.in." + taskID, .any)
-    ], app: app)
+    _ = try await stableFrames(
+      [
+        ("task-workspace.graph.handle.out." + prerequisiteID, .any),
+        ("task-workspace.graph.handle.in." + taskID, .any),
+      ], app: app)
     tapTargetIsVisible(output, app: app)
     tapTargetIsVisible(input, app: app)
     output.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-      .press(forDuration: 0.05, thenDragTo:
-        input.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+      .press(
+        forDuration: 0.05,
+        thenDragTo:
+          input.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
     assertConnection(prerequisiteID, taskID, app: app)
     let prerequisiteComplete = app.buttons["task-workspace.complete." + prerequisiteID]
     tapVisible(prerequisiteComplete, app: app)
@@ -137,7 +143,8 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
     for (before, after) in zip(networkAfter, networkAfterDates) {
       assertSameFrame(after, before, accuracy: 3)
     }
-    XCTAssertFalse(selectedTitle.frame.intersects(networkCanvas.frame),
+    XCTAssertFalse(
+      selectedTitle.frame.intersects(networkCanvas.frame),
       "The selected title must occupy its own footer rather than covering the canvas.")
     capture(app, "Lorvex Zoom \(language.rawValue) - Network postzoom date edits and stable selected footer")
 
@@ -173,16 +180,19 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
     XCTAssertLessThanOrEqual(timelineControl, 1_600)
     let timelineControlRange = try timelineVisibleRange(app, language: language)
     XCTAssertLessThan(timelineControlRange.duration, timelineFullRange.duration - 60)
-    let timelineEarlierRange = try await moveTimelineToBoundary("earlier", zoom: timelineControl,
+    let timelineEarlierRange = try await moveTimelineToBoundary(
+      "earlier", zoom: timelineControl,
       fullRange: timelineFullRange, app: app, language: language)
-    let timelineLaterRange = try await moveTimelineToBoundary("later", zoom: timelineControl,
+    let timelineLaterRange = try await moveTimelineToBoundary(
+      "later", zoom: timelineControl,
       fullRange: timelineFullRange, app: app, language: language)
     XCTAssertLessThan(timelineEarlierRange.lower, timelineControlRange.lower)
     XCTAssertGreaterThan(timelineLaterRange.lower, timelineEarlierRange.lower)
     tapVisible(app.buttons["task-workspace.timeline.fit"], app: app)
     XCTAssertEqual(try timelineZoomPercent(timelineScale, language: language), 100, accuracy: 0.1)
     let timelineFitRange = try timelineVisibleRange(app, language: language)
-    XCTAssertEqual(timelineFitRange.label, timelineFullRange.label,
+    XCTAssertEqual(
+      timelineFitRange.label, timelineFullRange.label,
       "Fit must restore the full observed range after real Earlier and Later actions.")
     tapVisible(app.buttons["task-workspace.timeline.zoom-in"], app: app)
     let timelineBeforePinch = try timelineZoomPercent(timelineScale, language: language)
@@ -206,7 +216,7 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
     let pinchObservation: [String: Any] = [
       "schemaVersion": 1, "requestedScale": 1.25, "requestedVelocity": 0.6,
       "beforePercent": timelineBeforePinch, "afterPercent": timelineAfter,
-      "language": language.rawValue
+      "language": language.rawValue,
     ]
     let pinchAttachment = XCTAttachment(
       data: try JSONSerialization.data(withJSONObject: pinchObservation, options: [.sortedKeys]),
@@ -217,7 +227,8 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
     XCTAssertLessThanOrEqual(timelineAfter, 1_600)
     let timelineRangeAfterPinch = try timelineVisibleRange(app, language: language)
     XCTAssertNotEqual(timelineRangeAfterPinch.label, timelineRangeBeforePinch.label)
-    XCTAssertLessThan(timelineRangeAfterPinch.duration, timelineRangeBeforePinch.duration - 60,
+    XCTAssertLessThan(
+      timelineRangeAfterPinch.duration, timelineRangeBeforePinch.duration - 60,
       "The real pinch must narrow the actual rendered date range, not only change a percentage label.")
     assertTimelineRange(timelineRangeAfterPinch, liesWithin: timelineFullRange)
     tapVisible(app.buttons["task-workspace.timeline.inspect." + taskID], app: app)
@@ -239,14 +250,16 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
     tapVisible(app.buttons["task-workspace.open." + taskID], app: app)
     assertDetail(title, app: app)
     XCTAssertEqual(app.buttons["task.detail.row.due"].label, savedDueDetail)
-    XCTAssertNotEqual(app.buttons["task.detail.row.doOn"].label, savedPlannedDetail,
+    XCTAssertNotEqual(
+      app.buttons["task.detail.row.doOn"].label, savedPlannedDetail,
       "Saving the Timeline planned-date clear must update the original canonical task.")
     editDetailDay("doOn", offset: 0, save: true, app: app, language: language)
     XCTAssertEqual(app.buttons["task.detail.row.doOn"].label, savedPlannedDetail)
     XCTAssertEqual(app.buttons["task.detail.row.due"].label, savedDueDetail)
     closeDetail(app)
     selectMode("timeline", app: app)
-    XCTAssertEqual(try timelineZoomPercent(timelineScale, language: language), timelineAfter, accuracy: 0.1,
+    XCTAssertEqual(
+      try timelineZoomPercent(timelineScale, language: language), timelineAfter, accuracy: 0.1,
       "Canonical edits and shared tab remounts must preserve the chosen Timeline viewport.")
     tapVisible(app.buttons["task-workspace.timeline.inspect." + taskID], app: app)
     XCTAssertTrue(timelineDetail.waitForExistence(timeout: 10))
@@ -297,7 +310,8 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
     XCTAssertTrue(completedColumn.waitForExistence(timeout: 5))
     tapVisible(app.buttons["task-workspace.board.collapse.completed"], app: app)
     XCTAssertTrue(completedColumn.waitForNonExistence(timeout: 5))
-    let boardBeforeRestart = try collapsedBoardProof("completed", title: language.completedLane,
+    let boardBeforeRestart = try collapsedBoardProof(
+      "completed", title: language.completedLane,
       taskID: taskID, app: app, language: language)
     capture(app, "Lorvex Zoom \(language.rawValue) - Board collapsed before cold restart")
 
@@ -311,16 +325,19 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
     XCTAssertEqual(app.buttons["task-workspace.date." + taskID].label, savedDue)
     assertConnection(prerequisiteID, taskID, app: app)
     selectMode("timeline", app: app)
-    XCTAssertEqual(try timelineZoomPercent(element("task-workspace.timeline.zoom-scale", app: app), language: language),
+    XCTAssertEqual(
+      try timelineZoomPercent(element("task-workspace.timeline.zoom-scale", app: app), language: language),
       timelineAfter, accuracy: 0.1, "Timeline zoom must survive the actual cold app restart.")
     tapVisible(app.buttons["task-workspace.timeline.inspect." + taskID], app: app)
     XCTAssertTrue(element("task-workspace.timeline.detail." + taskID, app: app).waitForExistence(timeout: 10))
     app.buttons["task-workspace.timeline.close-actions"].tap()
     selectMode("board", app: app)
     try revealBoardLane("completed", app: app)
-    XCTAssertFalse(completedColumn.exists,
+    XCTAssertFalse(
+      completedColumn.exists,
       "The real cold app restart must restore the collapsed Completed column from the same host scope.")
-    let boardAfterRestart = try collapsedBoardProof("completed", title: language.completedLane,
+    let boardAfterRestart = try collapsedBoardProof(
+      "completed", title: language.completedLane,
       taskID: taskID, app: app, language: language)
     capture(app, "Lorvex Zoom \(language.rawValue) - Board collapsed after cold restart")
     tapVisible(app.buttons["task-workspace.board.collapse.completed"], app: app)
@@ -346,25 +363,31 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
       "language": language.rawValue,
       "family": UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone",
       "taskID": taskID, "prerequisiteID": prerequisiteID, "scopedTaskIDs": scopedIDs,
-      "flowPinch": ["requestedScale": 0.75, "observedWidthRatio": flowRatio,
-                    "before": frameJSON(flowBefore), "after": frameJSON(flowAfter)],
-      "networkPinch": ["requestedScale": 0.75, "observedDistanceRatio": networkRatio,
-                       "measuredTaskIDs": [scopedIDs[pair.0], scopedIDs[pair.1]],
-                       "before": networkBefore.map(frameJSON), "after": networkAfter.map(frameJSON)],
+      "flowPinch": [
+        "requestedScale": 0.75, "observedWidthRatio": flowRatio,
+        "before": frameJSON(flowBefore), "after": frameJSON(flowAfter),
+      ],
+      "networkPinch": [
+        "requestedScale": 0.75, "observedDistanceRatio": networkRatio,
+        "measuredTaskIDs": [scopedIDs[pair.0], scopedIDs[pair.1]],
+        "before": networkBefore.map(frameJSON), "after": networkAfter.map(frameJSON),
+      ],
       "flowPostzoomTargetAndDependencyDrag": true,
       "flowPostzoomCanonicalDateEdits": true,
       "networkPostzoomCanonicalDateEdits": true,
       "networkSelectedFooterAndViewportStable": true,
-      "timelineZoom": ["beforePercent": timelineBefore, "controlPercent": timelineControl,
-                       "beforePinchPercent": timelineBeforePinch, "afterPercent": timelineAfter,
-                       "requestedPinchScale": 1.25, "observedPinchRatio": timelinePinchRatio,
-                       "control": "task-workspace.timeline.zoom-in",
-                       "pinchSurface": "task-workspace.timeline.chart",
-                       "fullRange": timelineFullRange.proof, "controlRange": timelineControlRange.proof,
-                       "earlierRange": timelineEarlierRange.proof, "laterRange": timelineLaterRange.proof,
-                       "fitRange": timelineFitRange.proof,
-                       "beforePinchRange": timelineRangeBeforePinch.proof,
-                       "afterPinchRange": timelineRangeAfterPinch.proof],
+      "timelineZoom": [
+        "beforePercent": timelineBefore, "controlPercent": timelineControl,
+        "beforePinchPercent": timelineBeforePinch, "afterPercent": timelineAfter,
+        "requestedPinchScale": 1.25, "observedPinchRatio": timelinePinchRatio,
+        "control": "task-workspace.timeline.zoom-in",
+        "pinchSurface": "task-workspace.timeline.chart",
+        "fullRange": timelineFullRange.proof, "controlRange": timelineControlRange.proof,
+        "earlierRange": timelineEarlierRange.proof, "laterRange": timelineLaterRange.proof,
+        "fitRange": timelineFitRange.proof,
+        "beforePinchRange": timelineRangeBeforePinch.proof,
+        "afterPinchRange": timelineRangeAfterPinch.proof,
+      ],
       "timelineActualPinchAndVisibleRangeVerified": true,
       "timelineEarlierLaterAndFitVerified": true,
       "timelinePostzoomTargetAndCanonicalDateEdits": true,
@@ -376,18 +399,21 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
       "boardCollapse": ["beforeRestart": boardBeforeRestart, "afterRestart": boardAfterRestart],
       "canonicalLaneDatesDependencySurvivedRestart": true,
       "boardMenuReopenedPersistedTask": true,
-      "pendingSharedProductRequirements": [] as [String]
+      "pendingSharedProductRequirements": [] as [String],
     ]
-    let attachment = XCTAttachment(data: try JSONSerialization.data(withJSONObject: proof, options: [.sortedKeys]),
-                                  uniformTypeIdentifier: "public.json")
+    let attachment = XCTAttachment(
+      data: try JSONSerialization.data(withJSONObject: proof, options: [.sortedKeys]),
+      uniformTypeIdentifier: "public.json")
     attachment.name = "Lorvex native interaction acceptance proof"
     attachment.lifetime = .keepAlways
     add(attachment)
   }
 
   @MainActor
-  private func until(_ message: String, timeout: TimeInterval = 10,
-                     _ predicate: @MainActor () throws -> Bool) async throws {
+  private func until(
+    _ message: String, timeout: TimeInterval = 10,
+    _ predicate: @MainActor () throws -> Bool
+  ) async throws {
     let deadline = ProcessInfo.processInfo.systemUptime + timeout
     repeat {
       if try predicate() { return }
@@ -433,10 +459,10 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
       let counts = identifiers.map { matches[$0]?.count ?? 0 }
       observations.append(
         "sample=\(observations.count + 1) started=\(started) "
-        + "finished=\(ProcessInfo.processInfo.systemUptime) app=\(snapshot.frame) "
-        + zip(identifiers, counts).map {
-          "\($0.0):type=\(String(describing: expectedTypes[$0.0])):count=\($0.1)"
-        }.joined(separator: "; "))
+          + "finished=\(ProcessInfo.processInfo.systemUptime) app=\(snapshot.frame) "
+          + zip(identifiers, counts).map {
+            "\($0.0):type=\(String(describing: expectedTypes[$0.0])):count=\($0.1)"
+          }.joined(separator: "; "))
       guard counts.allSatisfy({ $0 <= 1 }) else {
         XCTFail("Native hit-target identifiers must resolve uniquely within one live snapshot.")
         throw AcceptanceError.condition("Ambiguous native hit-target snapshot")
@@ -452,9 +478,12 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
         stableSamples = 0; previous = next; return false
       }
       if previous.count == next.count,
-         zip(previous, next).allSatisfy({ frameDifference($0.0, $0.1) <= 1 }) {
+        zip(previous, next).allSatisfy({ frameDifference($0.0, $0.1) <= 1 })
+      {
         stableSamples += 1
-      } else { stableSamples = 0 }
+      } else {
+        stableSamples = 0
+      }
       previous = next; result = next
       return stableSamples >= 2
     }
@@ -486,23 +515,29 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
     }
     XCTAssertEqual(segmentFrames.count, 2)
     let frames = [snapshot.frame, picker.frame, workspace.frame, assistant.frame] + segmentFrames
-    guard frames.allSatisfy({
-      $0.minX.isFinite && $0.minY.isFinite && $0.width.isFinite && $0.height.isFinite && !$0.isEmpty
-    }) else {
+    guard
+      frames.allSatisfy({
+        $0.minX.isFinite && $0.minY.isFinite && $0.width.isFinite && $0.height.isFinite && !$0.isEmpty
+      })
+    else {
       XCTFail("The complete workspace layout must have finite, nonempty native geometry.")
       throw AcceptanceError.condition("Invalid workspace layout geometry")
     }
     let pickerBounds = segmentFrames.reduce(picker.frame) { $0.union($1) }
     let geometry = XCTAttachment(
-      string: "app=\(snapshot.frame)\npicker=\(picker.frame)\nsegments=\(segmentFrames)\ncompletePicker=\(pickerBounds)\nworkspace=\(workspace.frame)\nhanlin=\(assistant.frame)")
+      string:
+        "app=\(snapshot.frame)\npicker=\(picker.frame)\nsegments=\(segmentFrames)\ncompletePicker=\(pickerBounds)\nworkspace=\(workspace.frame)\nhanlin=\(assistant.frame)"
+    )
     geometry.name = "Lorvex selected Flow complete presentation geometry"
     geometry.lifetime = .keepAlways
     add(geometry)
     XCTAssertTrue(snapshot.frame.contains(pickerBounds))
     XCTAssertTrue(snapshot.frame.contains(workspace.frame))
-    XCTAssertLessThanOrEqual(pickerBounds.maxY, workspace.frame.minY,
+    XCTAssertLessThanOrEqual(
+      pickerBounds.maxY, workspace.frame.minY,
       "The selected workspace must not cover any part of its presentation picker.")
-    XCTAssertLessThanOrEqual(workspace.frame.maxY, assistant.frame.minY,
+    XCTAssertLessThanOrEqual(
+      workspace.frame.maxY, assistant.frame.minY,
       "The selected workspace and its footer must fit above the Hanlin entry.")
   }
 
@@ -511,9 +546,10 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
     let scroll = app.scrollViews["task-workspace.timeline"]
     XCTAssertTrue(scroll.waitForExistence(timeout: 10))
     for attempt in 0...4 {
-      let frames = try await stableFrames([
-        ("task-workspace.timeline", .scrollView), ("task-workspace.timeline.chart", .any)
-      ], app: app)
+      let frames = try await stableFrames(
+        [
+          ("task-workspace.timeline", .scrollView), ("task-workspace.timeline.chart", .any),
+        ], app: app)
       let viewport = frames[0].intersection(app.frame).insetBy(dx: 8, dy: 8)
       let frame = frames[1]
       guard !viewport.isNull, !viewport.isEmpty,
@@ -545,11 +581,13 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
       let start = CGPoint(x: overlap.midX, y: overlap.midY)
       let dy = max(viewport.minY - start.y, min(viewport.maxY - start.y, requestedDy))
       let origin = scroll.coordinate(withNormalizedOffset: .zero)
-      let from = origin.withOffset(CGVector(
-        dx: start.x - frames[0].minX, dy: start.y - frames[0].minY))
+      let from = origin.withOffset(
+        CGVector(
+          dx: start.x - frames[0].minX, dy: start.y - frames[0].minY))
       let to = from.withOffset(CGVector(dx: 0, dy: dy))
       // Hold after the measured drag so scroll momentum cannot skip over a fitting chart.
-      from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow,
+      from.press(
+        forDuration: 0.05, thenDragTo: to, withVelocity: .slow,
         thenHoldForDuration: 0.25)
       try await until("The physical Timeline scroll did not move the chart into view") {
         guard chart.exists else { return false }
@@ -581,8 +619,10 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
     let upper: Date
     var duration: TimeInterval { upper.timeIntervalSince(lower) }
     var proof: [String: Any] {
-      ["label": label, "lowerEpochSeconds": lower.timeIntervalSince1970,
-       "upperEpochSeconds": upper.timeIntervalSince1970, "durationSeconds": duration]
+      [
+        "label": label, "lowerEpochSeconds": lower.timeIntervalSince1970,
+        "upperEpochSeconds": upper.timeIntervalSince1970, "durationSeconds": duration,
+      ]
     }
   }
 
@@ -612,8 +652,10 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
   }
 
   @MainActor
-  private func moveTimelineToBoundary(_ direction: String, zoom: Double, fullRange: TimelineRange,
-                                      app: XCUIApplication, language: Language) async throws -> TimelineRange {
+  private func moveTimelineToBoundary(
+    _ direction: String, zoom: Double, fullRange: TimelineRange,
+    app: XCUIApplication, language: Language
+  ) async throws -> TimelineRange {
     let control = app.buttons["task-workspace.timeline." + direction]
     XCTAssertTrue(control.waitForExistence(timeout: 10))
     XCTAssertTrue(control.isEnabled)
@@ -626,8 +668,10 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
         app.staticTexts["task-workspace.timeline.visible-range"].label != previous
       }
       current = try timelineVisibleRange(app, language: language)
-      XCTAssertEqual(try timelineZoomPercent(element("task-workspace.timeline.zoom-scale", app: app),
-        language: language), zoom, accuracy: 0.1)
+      XCTAssertEqual(
+        try timelineZoomPercent(
+          element("task-workspace.timeline.zoom-scale", app: app),
+          language: language), zoom, accuracy: 0.1)
       XCTAssertEqual(current.duration, initial.duration, accuracy: 120)
       assertTimelineRange(current, liesWithin: fullRange)
     }
@@ -670,8 +714,11 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
   @MainActor
   private func openWorkspace(_ app: XCUIApplication, language: Language) {
     let tab = app.tabBars.buttons[language.tasks].firstMatch
-    if tab.waitForExistence(timeout: 15) { tab.tap() }
-    else { tapVisible(app.buttons[language.tasks].firstMatch, app: app) }
+    if tab.waitForExistence(timeout: 15) {
+      tab.tap()
+    } else {
+      tapVisible(app.buttons[language.tasks].firstMatch, app: app)
+    }
     tapVisible(app.buttons["lorvex.visual.open"], app: app)
     XCTAssertTrue(app.buttons["task-workspace.create"].waitForExistence(timeout: 15))
   }
@@ -688,8 +735,10 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
 
   @MainActor
   private func identifier(for title: String, app: XCUIApplication) throws -> String {
-    let item = app.buttons.matching(NSPredicate(
-      format: "identifier BEGINSWITH %@ AND label == %@", "task-workspace.open.", title)).firstMatch
+    let item = app.buttons.matching(
+      NSPredicate(
+        format: "identifier BEGINSWITH %@ AND label == %@", "task-workspace.open.", title)
+    ).firstMatch
     XCTAssertTrue(item.waitForExistence(timeout: 10))
     let id = String(item.identifier.dropFirst("task-workspace.open.".count))
     XCTAssertFalse(id.isEmpty)
@@ -715,9 +764,13 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
     for _ in 0..<5 {
       let viewport = strip.frame.intersection(app.frame)
       if !tab.frame.isEmpty && viewport.contains(tab.frame) { break }
-      if tab.frame.maxX > viewport.maxX { strip.swipeLeft() }
-      else if tab.frame.minX < viewport.minX { strip.swipeRight() }
-      else { break }
+      if tab.frame.maxX > viewport.maxX {
+        strip.swipeLeft()
+      } else if tab.frame.minX < viewport.minX {
+        strip.swipeRight()
+      } else {
+        break
+      }
     }
     tapVisible(tab, app: app)
     expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: tab)
@@ -735,17 +788,23 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
     for _ in 0..<8 {
       let viewport = scroll.frame.intersection(app.frame)
       if !header.frame.isEmpty && viewport.contains(header.frame) { return }
-      if header.frame.maxX > viewport.maxX { scroll.swipeLeft(velocity: .slow) }
-      else if header.frame.minX < viewport.minX { scroll.swipeRight(velocity: .slow) }
-      else { break }
+      if header.frame.maxX > viewport.maxX {
+        scroll.swipeLeft(velocity: .slow)
+      } else if header.frame.minX < viewport.minX {
+        scroll.swipeRight(velocity: .slow)
+      } else {
+        break
+      }
     }
     XCTFail("The native Board lane did not enter the observed viewport: " + lane)
     throw AcceptanceError.condition("Board lane visibility")
   }
 
   @MainActor
-  private func collapsedBoardProof(_ laneID: String, title: String, taskID: String,
-                                   app: XCUIApplication, language: Language) throws -> [String: Any] {
+  private func collapsedBoardProof(
+    _ laneID: String, title: String, taskID: String,
+    app: XCUIApplication, language: Language
+  ) throws -> [String: Any] {
     try revealBoardLane(laneID, app: app)
     let header = app.buttons["task-workspace.board.collapse." + laneID]
     tapTargetIsVisible(header, app: app)
@@ -756,11 +815,14 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
     XCTAssertFalse(lane.frame.isEmpty)
     XCTAssertTrue(lane.frame.intersects(app.frame))
     XCTAssertFalse(element("task-workspace.board.column." + laneID, app: app).exists)
-    XCTAssertFalse(app.buttons["task-workspace.open." + taskID].exists,
+    XCTAssertFalse(
+      app.buttons["task-workspace.open." + taskID].exists,
       "A collapsed lane must hide its card while its own observed Expand control remains visible.")
-    return ["laneID": laneID, "headerLabel": header.label, "headerValue": header.value as? String ?? "",
-            "headerFrame": frameJSON(header.frame), "laneFrame": frameJSON(lane.frame),
-            "headerHittable": header.isHittable, "columnAndTaskAbsent": true]
+    return [
+      "laneID": laneID, "headerLabel": header.label, "headerValue": header.value as? String ?? "",
+      "headerFrame": frameJSON(header.frame), "laneFrame": frameJSON(lane.frame),
+      "headerHittable": header.isHittable, "columnAndTaskAbsent": true,
+    ]
   }
 
   @MainActor
@@ -783,13 +845,14 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
   }
 
   @MainActor
-  private func editDetailDay(_ field: String, offset: Int, save: Bool,
-                             app: XCUIApplication, language: Language) {
+  private func editDetailDay(
+    _ field: String, offset: Int, save: Bool,
+    app: XCUIApplication, language: Language
+  ) {
     tapVisible(app.buttons["task.detail.row." + field], app: app)
     tapVisible(app.buttons["task.field.day.\(offset)"], app: app)
     let done = app.buttons["task.field.done"]
-    if save { done.tap() }
-    else { app.buttons[language.cancel].firstMatch.tap() }
+    if save { done.tap() } else { app.buttons[language.cancel].firstMatch.tap() }
     XCTAssertTrue(done.waitForNonExistence(timeout: 10))
   }
 
@@ -820,7 +883,8 @@ final class TaskWorkspaceInteractionIntegrationTests: XCTestCase {
   private func tapTargetIsVisible(_ item: XCUIElement, app: XCUIApplication) {
     XCTAssertTrue(item.waitForExistence(timeout: 10))
     XCTAssertFalse(item.frame.isEmpty)
-    XCTAssertTrue(app.frame.contains(item.frame), "Native target is outside the observed app viewport: " + item.identifier)
+    XCTAssertTrue(
+      app.frame.contains(item.frame), "Native target is outside the observed app viewport: " + item.identifier)
     XCTAssertTrue(item.isHittable)
   }
 

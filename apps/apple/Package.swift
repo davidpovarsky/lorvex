@@ -57,15 +57,18 @@ let package = Package(
     // SwiftLorvexCoreService.
     .package(path: "core"),
     // Original shared components; app adapters keep task storage in Lorvex.
-    .package(url: "https://github.com/davidpovarsky/task-visualization-kit.git",
-        revision: "ee3e03e8c9da289e6ac62e5dd4aa6fc676eca5e8"),
+    .package(
+      url: "https://github.com/davidpovarsky/task-visualization-kit.git",
+      revision: "ee3e03e8c9da289e6ac62e5dd4aa6fc676eca5e8"),
     .package(path: "../../Vendor/HanlinSDK"),
     // Public HanlinMarkdownView defaults reference this original iOS product.
-    .package(url: "https://github.com/davidpovarsky/hanlin-streaming-markdown",
-        revision: "b34cbbffcb58a422f13292d93aa1414817882c37"),
+    .package(
+      url: "https://github.com/davidpovarsky/hanlin-streaming-markdown",
+      revision: "b34cbbffcb58a422f13292d93aa1414817882c37"),
     // Direct test dependency for the immutable canonical SDK integration suite.
-    .package(url: "https://github.com/davidpovarsky/swift-ai-sdk.git",
-        revision: "abf0921c6e89e6521cc2b510ff11016b45a0ef08")
+    .package(
+      url: "https://github.com/davidpovarsky/swift-ai-sdk.git",
+      revision: "abf0921c6e89e6521cc2b510ff11016b45a0ef08"),
   ],
   targets: [
     .target(
@@ -116,7 +119,7 @@ let package = Package(
         "LorvexCore",
         .product(name: "HanlinPresentationKit", package: "HanlinSDK"),
         .product(name: "HanlinRichUI", package: "HanlinSDK"),
-        .product(name: "HanlinChatUI", package: "HanlinSDK")
+        .product(name: "HanlinChatUI", package: "HanlinSDK"),
       ],
       resources: [.process("Resources")]
     ),
@@ -215,7 +218,7 @@ let package = Package(
         .product(name: "HanlinAgentCore", package: "HanlinSDK"),
         .product(name: "HanlinPersistenceAdapters", package: "HanlinSDK"),
         .product(name: "HanlinPlatformContracts", package: "HanlinSDK"),
-        .product(name: "HanlinChatCore", package: "HanlinSDK")
+        .product(name: "HanlinChatCore", package: "HanlinSDK"),
       ]
     ),
     .executableTarget(
@@ -226,8 +229,9 @@ let package = Package(
         "LorvexHanlinAgent",
         .product(name: "HanlinChatUI", package: "HanlinSDK"),
         .product(name: "HanlinChatPresentation", package: "HanlinSDK"),
-        .product(name: "SwiftStreamingMarkdown", package: "hanlin-streaming-markdown",
-            condition: .when(platforms: [.iOS])),
+        .product(
+          name: "SwiftStreamingMarkdown", package: "hanlin-streaming-markdown",
+          condition: .when(platforms: [.iOS])),
         .product(name: "HanlinChatCore", package: "HanlinSDK"),
         .product(name: "HanlinPresentationKit", package: "HanlinSDK"),
         "LorvexCloudSync",
@@ -305,7 +309,7 @@ let package = Package(
         .product(name: "HanlinAgentCore", package: "HanlinSDK"),
         .product(name: "HanlinPlatformContracts", package: "HanlinSDK"),
         .product(name: "HanlinChatCore", package: "HanlinSDK"),
-        .product(name: "AISDKProviderUtils", package: "swift-ai-sdk")
+        .product(name: "AISDKProviderUtils", package: "swift-ai-sdk"),
       ]
     ),
     .testTarget(
@@ -314,7 +318,7 @@ let package = Package(
         "LorvexRichContent",
         "LorvexCore",
         .product(name: "HanlinPresentationKit", package: "HanlinSDK"),
-        .product(name: "HanlinRichUI", package: "HanlinSDK")
+        .product(name: "HanlinRichUI", package: "HanlinSDK"),
       ]
     ),
     .testTarget(

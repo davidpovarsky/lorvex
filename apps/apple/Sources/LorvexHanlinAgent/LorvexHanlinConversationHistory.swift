@@ -12,8 +12,10 @@ public struct LorvexHanlinConversationScope: Hashable, Sendable {
   public let endpoint: String
   public let conversationID = UUID(uuidString: "DBE4C952-242D-4767-9585-A6129159AE64")!
 
-  public init(lorvexAccountID: String?, provider: String, endpoint: String,
-              providerAccountID: String?) {
+  public init(
+    lorvexAccountID: String?, provider: String, endpoint: String,
+    providerAccountID: String?
+  ) {
     self.provider = provider
     self.endpoint = endpoint
     var input = Data("lorvex-assistant-scope-v1".utf8)
@@ -25,14 +27,17 @@ public struct LorvexHanlinConversationScope: Hashable, Sendable {
       withUnsafeBytes(of: &count) { input.append(contentsOf: $0) }
       input.append(bytes)
     }
-    accountID = "assistant-v1-" + SHA256.hash(data: input)
+    accountID =
+      "assistant-v1-"
+      + SHA256.hash(data: input)
       .map { String(format: "%02x", $0) }.joined()
   }
 
   var displayNamespace: HanlinConversationNamespace {
     get throws {
-      try .init(app: "lorvex", account: accountID, workspace: "personal",
-                space: "assistant-display-v1")
+      try .init(
+        app: "lorvex", account: accountID, workspace: "personal",
+        space: "assistant-display-v1")
     }
   }
 }
@@ -55,10 +60,11 @@ struct LorvexHanlinConversationSnapshot: Codable, Equatable, Sendable {
     }
     for message in messages {
       guard Set(message.activities.map(\.id)).count == message.activities.count,
-            Set(message.workspaces.map(\.id)).count == message.workspaces.count,
-            message.sources.allSatisfy({
-              ["https", "http"].contains($0.url.scheme ?? "") && $0.url.host != nil
-            }) else { throw LorvexHanlinHistoryError.invalidSnapshot }
+        Set(message.workspaces.map(\.id)).count == message.workspaces.count,
+        message.sources.allSatisfy({
+          ["https", "http"].contains($0.url.scheme ?? "") && $0.url.host != nil
+        })
+      else { throw LorvexHanlinHistoryError.invalidSnapshot }
       var ordering = HanlinChatStructuredPartSequence()
       for part in message.structuredParts { _ = try ordering.admit(part) }
     }
@@ -101,9 +107,12 @@ final class LorvexHanlinConversationHistory {
 
   func isOwned(by owner: UUID) -> Bool { self.owner == owner }
 
-  func activate(owner: UUID,
-                retire: @escaping @MainActor () -> _Concurrency.Task<Void, Never> = { _Concurrency.Task {} }) async throws
-    -> LorvexHanlinConversationSnapshot? {
+  func activate(
+    owner: UUID,
+    retire: @escaping @MainActor () -> _Concurrency.Task<Void, Never> = { _Concurrency.Task {} }
+  ) async throws
+    -> LorvexHanlinConversationSnapshot?
+  {
     // Synchronously fence the old run and admit its final display checkpoint before replacing its owner.
     let retiring = self.owner == owner ? nil : retireOwner?()
     let previousRetirement = retirement
@@ -160,9 +169,10 @@ final class LorvexHanlinConversationHistory {
         namespace: namespace, conversationID: scope.conversationID,
         revision: lease.revision.map { $0 + 1 } ?? 0,
         entries: [
-          .init(runID: scope.conversationID, step: 0, sequence: 0,
-                payload: .presentationReference(version: 1, opaqueReference: Self.marker)),
-          .init(runID: scope.conversationID, step: 0, sequence: 1, payload: .text(text))
+          .init(
+            runID: scope.conversationID, step: 0, sequence: 0,
+            payload: .presentationReference(version: 1, opaqueReference: Self.marker)),
+          .init(runID: scope.conversationID, step: 0, sequence: 1, payload: .text(text)),
         ])
       try await store.save(record, replacing: lease.revision)
       lease.revision = record.revision
@@ -176,13 +186,14 @@ final class LorvexHanlinConversationHistory {
   private func decode(_ record: HanlinConversationRecord) throws -> LorvexHanlinConversationSnapshot {
     try record.validate()
     guard record.namespace == (try scope.displayNamespace),
-          record.conversationID == scope.conversationID, record.entries.count == 2,
-          record.entries.map(\.sequence) == [0, 1],
-          record.entries.allSatisfy({ $0.runID == scope.conversationID && $0.step == 0 }),
-          case .presentationReference(let version, let reference) = record.entries[0].payload,
-          version == 1, reference == Self.marker,
-          case .text(let text) = record.entries[1].payload,
-          let bytes = text.data(using: .utf8) else { throw LorvexHanlinHistoryError.invalidSnapshot }
+      record.conversationID == scope.conversationID, record.entries.count == 2,
+      record.entries.map(\.sequence) == [0, 1],
+      record.entries.allSatisfy({ $0.runID == scope.conversationID && $0.step == 0 }),
+      case .presentationReference(let version, let reference) = record.entries[0].payload,
+      version == 1, reference == Self.marker,
+      case .text(let text) = record.entries[1].payload,
+      let bytes = text.data(using: .utf8)
+    else { throw LorvexHanlinHistoryError.invalidSnapshot }
     let snapshot = try JSONDecoder().decode(LorvexHanlinConversationSnapshot.self, from: bytes)
     try snapshot.validate()
     return snapshot
@@ -202,11 +213,11 @@ enum LorvexHanlinConversationHistoryRegistry {
     var value = directory.standardizedFileURL.path(percentEncoded: false)
     while value.count > 1, value.hasSuffix("/") { value.removeLast() }
     #if canImport(Darwin)
-    for alias in ["/var", "/tmp", "/etc"]
+      for alias in ["/var", "/tmp", "/etc"]
       where value == "/private" + alias || value.hasPrefix("/private" + alias + "/") {
-      value.removeFirst("/private".count)
-      break
-    }
+        value.removeFirst("/private".count)
+        break
+      }
     #endif
     return value
   }
@@ -220,7 +231,8 @@ enum LorvexHanlinConversationHistoryRegistry {
   }
 
   static func history(scope: LorvexHanlinConversationScope, directory: URL) throws
-    -> LorvexHanlinConversationHistory {
+    -> LorvexHanlinConversationHistory
+  {
     let key = key(directory)
     if let existing = directories[key]?.histories[scope] { return existing }
     _ = try store(directory: directory)

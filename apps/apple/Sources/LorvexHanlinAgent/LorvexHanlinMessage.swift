@@ -47,10 +47,13 @@ public struct LorvexHanlinMessage: Identifiable, Codable, Equatable, Sendable {
         if !allowed { $0.completedAt = Date() }
       }
     case .toolOutputDenied(let id, let name):
-      updateTool(id: id, name: name) { $0.phase = .denied; $0.completedAt = Date() }
+      updateTool(id: id, name: name) {
+        $0.phase = .denied; $0.completedAt = Date()
+      }
     case .toolResult(let id, let name, let result, _, let isError):
       if name == "show_task_workspace", !isError,
-        let request = LorvexHanlinTaskWorkspace(callID: id, resultJSON: result) {
+        let request = LorvexHanlinTaskWorkspace(callID: id, resultJSON: result)
+      {
         workspaces.removeAll { $0.id == id }
         workspaces.append(request)
       }
@@ -85,8 +88,10 @@ public struct LorvexHanlinMessage: Identifiable, Codable, Equatable, Sendable {
     return restored
   }
 
-  private mutating func updateTool(id: String, name: String? = nil,
-                                   change: (inout LorvexHanlinToolActivity) -> Void) {
+  private mutating func updateTool(
+    id: String, name: String? = nil,
+    change: (inout LorvexHanlinToolActivity) -> Void
+  ) {
     if let index = activities.firstIndex(where: { $0.id == id }) {
       if let name { activities[index].name = name }
       change(&activities[index])
@@ -98,7 +103,8 @@ public struct LorvexHanlinMessage: Identifiable, Codable, Equatable, Sendable {
 
   private mutating func addSource(id: String, url: String, title: String?) {
     guard let address = URL(string: url), ["https", "http"].contains(address.scheme ?? ""),
-          address.host != nil else { return }
+      address.host != nil
+    else { return }
     if let index = sources.firstIndex(where: { $0.id == id || $0.url == address }) {
       if let title, !title.isEmpty { sources[index].title = title }
     } else {

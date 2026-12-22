@@ -6,11 +6,12 @@ import XCTest
 
 final class RichContentServiceTests: XCTestCase {
   private func document(_ text: String, version: Int64 = 1) throws -> String {
-    try canonicalizeJSON(.object([
-      "schemaVersion": .int(version), "source": .string("source \(text)"),
-      "plainText": .string(text),
-      "snapshot": .object(["values": .object(["answer": .string("שלום"), "checked": .bool(true)])]),
-    ]))
+    try canonicalizeJSON(
+      .object([
+        "schemaVersion": .int(version), "source": .string("source \(text)"),
+        "plainText": .string(text),
+        "snapshot": .object(["values": .object(["answer": .string("שלום"), "checked": .bool(true)])]),
+      ]))
   }
 
   private func fixture() async throws -> (SwiftLorvexCoreService, LorvexTask, TaskReminder) {

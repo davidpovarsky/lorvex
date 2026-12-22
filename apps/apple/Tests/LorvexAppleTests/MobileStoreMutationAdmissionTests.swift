@@ -117,7 +117,8 @@ struct MobileStoreMutationAdmissionTests {
   @Test("Ordinary errors still reach the existing error and diagnostics path", arguments: [false, true])
   func ordinaryErrorsRemainVisible(useCancellation: Bool) async throws {
     let f = try await fixture()
-    let failure: any Error = useCancellation
+    let failure: any Error =
+      useCancellation
       ? CancellationError()
       : NSError(domain: "MobileStoreMutationAdmissionTests", code: 7)
     let expected = UserFacingError.message(

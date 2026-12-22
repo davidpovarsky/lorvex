@@ -17,9 +17,9 @@ public enum LorvexRichContentError: Error, LocalizedError {
 private final class RichContentBundleMarker: NSObject {}
 let richContentBundle: Bundle = {
   #if SWIFT_PACKAGE
-  return .module
+    return .module
   #else
-  return Bundle(for: RichContentBundleMarker.self)
+    return Bundle(for: RichContentBundleMarker.self)
   #endif
 }()
 func copy(_ key: String) -> String {

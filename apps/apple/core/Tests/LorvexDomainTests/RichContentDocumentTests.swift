@@ -4,10 +4,11 @@ import XCTest
 
 final class RichContentDocumentTests: XCTestCase {
   private func document(_ source: String) throws -> String {
-    try canonicalizeJSON(.object([
-      "schemaVersion": .int(1), "source": .string(source),
-      "plainText": .string("שלום"), "snapshot": .object(["values": .object(["done": .bool(true)])]),
-    ]))
+    try canonicalizeJSON(
+      .object([
+        "schemaVersion": .int(1), "source": .string(source),
+        "plainText": .string("שלום"), "snapshot": .object(["values": .object(["done": .bool(true)])]),
+      ]))
   }
 
   func testPreservesUnicodeQuotesAndInteractiveStateWithoutSanitizing() throws {
@@ -16,8 +17,9 @@ final class RichContentDocumentTests: XCTestCase {
     let canonical = try RichContentDocument.canonicalJSON(raw)
     XCTAssertEqual(JSONValue.parse(canonical), JSONValue.parse(raw))
     XCTAssertEqual(RichContentDocument.plainText(canonical), "שלום")
-    XCTAssertThrowsError(try RichContentDocument.canonicalJSON(
-      #"{"schemaVersion":2,"source":"future","plainText":"","snapshot":{}}"#))
+    XCTAssertThrowsError(
+      try RichContentDocument.canonicalJSON(
+        #"{"schemaVersion":2,"source":"future","plainText":"","snapshot":{}}"#))
   }
 
   func testEscapedUTF8BudgetIsInclusiveAndCountsQuotes() throws {
@@ -35,11 +37,14 @@ final class RichContentDocumentTests: XCTestCase {
 
   func testCombinedBudgetDoesNotDiscardLegacyNotes() throws {
     let raw = try document("form")
-    let remaining = RichContentDocument.maximumCombinedTaskTextBytes
+    let remaining =
+      RichContentDocument.maximumCombinedTaskTextBytes
       - PayloadByteBudget.canonicalEscapedUTF8Count(raw)
-    XCTAssertNoThrow(try RichContentDocument.validateTaskBudget(
-      body: String(repeating: "x", count: remaining), aiNotes: nil, richContent: raw))
-    XCTAssertThrowsError(try RichContentDocument.validateTaskBudget(
-      body: String(repeating: "x", count: remaining), aiNotes: "\n", richContent: raw))
+    XCTAssertNoThrow(
+      try RichContentDocument.validateTaskBudget(
+        body: String(repeating: "x", count: remaining), aiNotes: nil, richContent: raw))
+    XCTAssertThrowsError(
+      try RichContentDocument.validateTaskBudget(
+        body: String(repeating: "x", count: remaining), aiNotes: "\n", richContent: raw))
   }
 }

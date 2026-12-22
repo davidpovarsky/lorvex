@@ -48,7 +48,8 @@ enum NativeTaskGraphRichContent {
     for shadow in snapshot.payloadShadows
     where shadow.entityType == .task || shadow.entityType == .taskReminder {
       guard case .object(let fields) = JSONValue.parse(shadow.rawPayloadJSON),
-        let value = fields["rich_content"] else { continue }
+        let value = fields["rich_content"]
+      else { continue }
       let rich: String?
       switch value {
       case .null: rich = nil

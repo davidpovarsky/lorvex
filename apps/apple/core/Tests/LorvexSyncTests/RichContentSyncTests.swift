@@ -10,7 +10,8 @@ final class RichContentSyncTests: XCTestCase {
   private let first = "1760000000100_0000_aaaaaaaaaaaaaaaa"
   private let second = "1760000000200_0000_bbbbbbbbbbbbbbbb"
   private let third = "1760000000300_0000_cccccccccccccccc"
-  private let rich = #"{"schemaVersion":1,"source":"שלום \"source\"","plainText":"שלום","snapshot":{"values":{"checked":true}}}"#
+  private let rich =
+    #"{"schemaVersion":1,"source":"שלום \"source\"","plainText":"שלום","snapshot":{"values":{"checked":true}}}"#
   private let registry = EntityApplierRegistry(appliers: EntityApplierRegistry.defaultEntityAppliers())
 
   private func task(version: String, schema: UInt32, richValue: JSONValue?) throws -> SyncEnvelope {
@@ -43,11 +44,14 @@ final class RichContentSyncTests: XCTestCase {
   func testNewerLegacyTaskPreservesDocumentAndExplicitNullClearsIt() throws {
     let store = try SyncTestSupport.freshStore()
     try store.writer.write { db in
-      _ = try Apply.applyEnvelope(db, registry: registry, envelope: task(version: first, schema: 5, richValue: .string(rich)))
+      _ = try Apply.applyEnvelope(
+        db, registry: registry, envelope: task(version: first, schema: 5, richValue: .string(rich)))
       let legacy = try task(version: second, schema: 4, richValue: nil)
       _ = try Apply.applyEnvelope(db, registry: registry, envelope: legacy)
-      XCTAssertEqual(try String.fetchOne(db, sql: "SELECT rich_content FROM tasks WHERE id = ?", arguments: [taskID]), rich)
-      XCTAssertEqual(try String.fetchOne(db, sql: "SELECT body FROM tasks WHERE id = ?", arguments: [taskID]), "Legacy notes")
+      XCTAssertEqual(
+        try String.fetchOne(db, sql: "SELECT rich_content FROM tasks WHERE id = ?", arguments: [taskID]), rich)
+      XCTAssertEqual(
+        try String.fetchOne(db, sql: "SELECT body FROM tasks WHERE id = ?", arguments: [taskID]), "Legacy notes")
       XCTAssertNotNil(try AbsencePreserveReemit.convergenceReemitTarget(db, envelope: legacy))
       let payload = try OutboxEnqueue.readEntityPayloadSnapshot(db, entityType: EntityName.task, entityId: taskID)
       guard case .object(let fields) = payload else { return XCTFail("Expected task payload") }
@@ -60,16 +64,24 @@ final class RichContentSyncTests: XCTestCase {
   func testReminderHasIndependentDocumentAndLegacyAbsencePreservesIt() throws {
     let store = try SyncTestSupport.freshStore()
     try store.writer.write { db in
-      _ = try Apply.applyEnvelope(db, registry: registry, envelope: task(version: first, schema: 5, richValue: .string(rich)))
-      _ = try Apply.applyEnvelope(db, registry: registry, envelope: reminder(version: first, schema: 5, richValue: .string(rich)))
+      _ = try Apply.applyEnvelope(
+        db, registry: registry, envelope: task(version: first, schema: 5, richValue: .string(rich)))
+      _ = try Apply.applyEnvelope(
+        db, registry: registry, envelope: reminder(version: first, schema: 5, richValue: .string(rich)))
       let legacy = try reminder(version: second, schema: 4, richValue: nil)
       _ = try Apply.applyEnvelope(db, registry: registry, envelope: legacy)
-      XCTAssertEqual(try String.fetchOne(db, sql: "SELECT rich_content FROM task_reminders WHERE id = ?", arguments: [reminderID]), rich)
-      XCTAssertEqual(try String.fetchOne(db, sql: "SELECT schedule_version FROM tasks WHERE id = ?", arguments: [taskID]), first)
+      XCTAssertEqual(
+        try String.fetchOne(db, sql: "SELECT rich_content FROM task_reminders WHERE id = ?", arguments: [reminderID]),
+        rich)
+      XCTAssertEqual(
+        try String.fetchOne(db, sql: "SELECT schedule_version FROM tasks WHERE id = ?", arguments: [taskID]), first)
       XCTAssertNotNil(try AbsencePreserveReemit.convergenceReemitTarget(db, envelope: legacy))
-      _ = try Apply.applyEnvelope(db, registry: registry, envelope: reminder(version: third, schema: 5, richValue: .null))
-      XCTAssertNil(try String.fetchOne(db, sql: "SELECT rich_content FROM task_reminders WHERE id = ?", arguments: [reminderID]))
-      XCTAssertEqual(try String.fetchOne(db, sql: "SELECT rich_content FROM tasks WHERE id = ?", arguments: [taskID]), rich)
+      _ = try Apply.applyEnvelope(
+        db, registry: registry, envelope: reminder(version: third, schema: 5, richValue: .null))
+      XCTAssertNil(
+        try String.fetchOne(db, sql: "SELECT rich_content FROM task_reminders WHERE id = ?", arguments: [reminderID]))
+      XCTAssertEqual(
+        try String.fetchOne(db, sql: "SELECT rich_content FROM tasks WHERE id = ?", arguments: [taskID]), rich)
     }
   }
 

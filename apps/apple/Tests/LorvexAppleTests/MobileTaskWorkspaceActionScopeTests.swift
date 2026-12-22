@@ -145,8 +145,7 @@ private struct VisualActionDatabase {
   }
 
   func waitForRead(_ gate: VisualActionReadGate, pending: Task<Void, Error>) async throws {
-    do { try await gate.waitForEntry() }
-    catch {
+    do { try await gate.waitForEntry() } catch {
       // An unexpected fixture failure must surface instead of leaving either
       // the test or a queued original operation waiting for an unread gate.
       await gate.release()
@@ -190,8 +189,11 @@ private actor VisualActionReadGate {
     let id = UUID()
     try await withTaskCancellationHandler {
       try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-        if Task.isCancelled { continuation.resume(throwing: CancellationError()) }
-        else { entryWaiters[id] = continuation }
+        if Task.isCancelled {
+          continuation.resume(throwing: CancellationError())
+        } else {
+          entryWaiters[id] = continuation
+        }
       }
     } onCancel: {
       Task { await self.cancelEntryWaiter(id) }

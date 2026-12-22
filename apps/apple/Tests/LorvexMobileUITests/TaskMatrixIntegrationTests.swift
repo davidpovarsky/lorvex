@@ -7,11 +7,13 @@ final class TaskMatrixIntegrationTests: XCTestCase {
   @MainActor
   func testMatrixCanonicalEditsAndCancellationSurviveRelaunch() throws {
     continueAfterFailure = false
-    let language = try XCTUnwrap(Language(rawValue:
-      ProcessInfo.processInfo.environment["LORVEX_TEST_LANGUAGE"] ?? "en"))
+    let language = try XCTUnwrap(
+      Language(
+        rawValue:
+          ProcessInfo.processInfo.environment["LORVEX_TEST_LANGUAGE"] ?? "en"))
     let app = XCUIApplication()
     app.launchArguments = [
-      "-setupCompleted", "YES", "-AppleLanguages", "(\(language.rawValue))", "-AppleLocale", language.locale
+      "-setupCompleted", "YES", "-AppleLanguages", "(\(language.rawValue))", "-AppleLocale", language.locale,
     ]
     app.launchEnvironment["LORVEX_CLOUD_SYNC"] = "off"
     app.launch()
@@ -22,14 +24,18 @@ final class TaskMatrixIntegrationTests: XCTestCase {
     createTask(app, title: prerequisiteTitle)
     selectWorkspaceTable(app)
     setWorkspaceSearch(title, app: app, language: language)
-    let task = app.buttons.matching(NSPredicate(
-      format: "identifier BEGINSWITH %@ AND label == %@", "task-workspace.open.", title)).firstMatch
+    let task = app.buttons.matching(
+      NSPredicate(
+        format: "identifier BEGINSWITH %@ AND label == %@", "task-workspace.open.", title)
+    ).firstMatch
     XCTAssertTrue(task.waitForExistence(timeout: 10))
     let id = String(task.identifier.dropFirst("task-workspace.open.".count))
     XCTAssertFalse(id.isEmpty)
     setWorkspaceSearch(prerequisiteTitle, app: app, language: language)
-    let prerequisite = app.buttons.matching(NSPredicate(
-      format: "identifier BEGINSWITH %@ AND label == %@", "task-workspace.open.", prerequisiteTitle)).firstMatch
+    let prerequisite = app.buttons.matching(
+      NSPredicate(
+        format: "identifier BEGINSWITH %@ AND label == %@", "task-workspace.open.", prerequisiteTitle)
+    ).firstMatch
     XCTAssertTrue(prerequisite.waitForExistence(timeout: 10))
     let prerequisiteID = String(prerequisite.identifier.dropFirst("task-workspace.open.".count))
     XCTAssertFalse(prerequisiteID.isEmpty)
@@ -99,8 +105,9 @@ final class TaskMatrixIntegrationTests: XCTestCase {
     XCTAssertEqual(app.buttons["lorvex.matrix.priority." + id].label, language.highPriority)
     XCTAssertEqual(app.buttons["lorvex.matrix.due." + id].label, savedDue)
     XCTAssertEqual(app.buttons["lorvex.matrix.planned." + id].label, savedPlanned)
-    XCTAssertTrue(app.descendants(matching: .any)
-      .matching(identifier: "lorvex.matrix.dependencies." + id).firstMatch.exists)
+    XCTAssertTrue(
+      app.descendants(matching: .any)
+        .matching(identifier: "lorvex.matrix.dependencies." + id).firstMatch.exists)
     let reopen = app.buttons["lorvex.matrix.complete." + id]
     XCTAssertEqual(reopen.label, language.reopen)
     tapVisible(reopen, app: app)
@@ -119,9 +126,10 @@ final class TaskMatrixIntegrationTests: XCTestCase {
       "canonicalTaskDetailVerified": true, "independentDatesVerified": true,
       "cancelPreservedDueDate": true, "priorityChangesPreservedDates": true,
       "dependencySurvivedRestart": true, "completedStateSurvivedRestart": true,
-      "reopenedCanonicalTask": true, "sourceScreenshotsCaptured": true
+      "reopenedCanonicalTask": true, "sourceScreenshotsCaptured": true,
     ]
-    let attachment = XCTAttachment(data: try JSONSerialization.data(withJSONObject: proof, options: [.sortedKeys]),
+    let attachment = XCTAttachment(
+      data: try JSONSerialization.data(withJSONObject: proof, options: [.sortedKeys]),
       uniformTypeIdentifier: "public.json")
     attachment.name = "Lorvex Matrix acceptance proof"
     attachment.lifetime = .keepAlways
@@ -131,8 +139,9 @@ final class TaskMatrixIntegrationTests: XCTestCase {
   @MainActor
   private func openWorkspace(_ app: XCUIApplication, language: Language) {
     let tab = app.tabBars.buttons[language.tasks].firstMatch
-    if tab.waitForExistence(timeout: 15) { tab.tap() }
-    else {
+    if tab.waitForExistence(timeout: 15) {
+      tab.tap()
+    } else {
       let button = app.buttons[language.tasks].firstMatch
       XCTAssertTrue(button.waitForExistence(timeout: 5))
       button.tap()
@@ -163,9 +172,13 @@ final class TaskMatrixIntegrationTests: XCTestCase {
     for _ in 0..<5 {
       let viewport = strip.frame.intersection(app.frame)
       if !tab.frame.isEmpty && viewport.contains(tab.frame) { break }
-      if tab.frame.maxX > viewport.maxX { strip.swipeLeft() }
-      else if tab.frame.minX < viewport.minX { strip.swipeRight() }
-      else { break }
+      if tab.frame.maxX > viewport.maxX {
+        strip.swipeLeft()
+      } else if tab.frame.minX < viewport.minX {
+        strip.swipeRight()
+      } else {
+        break
+      }
     }
     XCTAssertFalse(tab.frame.isEmpty)
     XCTAssertTrue(strip.frame.intersection(app.frame).contains(tab.frame))
@@ -173,8 +186,9 @@ final class TaskMatrixIntegrationTests: XCTestCase {
     tab.tap()
     expectation(for: NSPredicate(format: "selected == true"), evaluatedWith: tab)
     waitForExpectations(timeout: 5)
-    XCTAssertTrue(app.descendants(matching: .any)
-      .matching(identifier: "task-workspace.table").firstMatch.waitForExistence(timeout: 10))
+    XCTAssertTrue(
+      app.descendants(matching: .any)
+        .matching(identifier: "task-workspace.table").firstMatch.waitForExistence(timeout: 10))
   }
 
   @MainActor
@@ -208,7 +222,8 @@ final class TaskMatrixIntegrationTests: XCTestCase {
     expectation(for: NSPredicate { _, _ in visibleChoices().count == 1 }, evaluatedWith: nil)
     waitForExpectations(timeout: 5)
     let choices = visibleChoices()
-    XCTAssertEqual(choices.count, 1,
+    XCTAssertEqual(
+      choices.count, 1,
       "The open picker must expose exactly one visible choice with the expected title.")
     guard choices.count == 1 else { return }
     let choice = choices[0]
@@ -255,15 +270,16 @@ final class TaskMatrixIntegrationTests: XCTestCase {
   }
 
   @MainActor
-  private func editDay(_ field: String, id: String, offset: Int, save: Bool,
-    app: XCUIApplication, language: Language) {
+  private func editDay(
+    _ field: String, id: String, offset: Int, save: Bool,
+    app: XCUIApplication, language: Language
+  ) {
     tapVisible(app.buttons["lorvex.matrix." + field + "." + id], app: app)
     let quickDay = app.buttons["task.field.day.\(offset)"]
     XCTAssertTrue(quickDay.waitForExistence(timeout: 5))
     quickDay.tap()
     let done = app.buttons["task.field.done"]
-    if save { done.tap() }
-    else { app.buttons[language.cancel].firstMatch.tap() }
+    if save { done.tap() } else { app.buttons[language.cancel].firstMatch.tap() }
     XCTAssertTrue(done.waitForNonExistence(timeout: 10))
   }
 
@@ -283,9 +299,10 @@ final class TaskMatrixIntegrationTests: XCTestCase {
       if element.exists {
         let frame = element.frame
         if !frame.isEmpty, viewport.contains(frame), element.isHittable { return }
-        if !frame.isEmpty, frame.minY < viewport.minY { scroll.swipeDown() }
-        else { scroll.swipeUp() }
-      } else { scroll.swipeUp() }
+        if !frame.isEmpty, frame.minY < viewport.minY { scroll.swipeDown() } else { scroll.swipeUp() }
+      } else {
+        scroll.swipeUp()
+      }
     }
     XCTAssertTrue(element.exists, "The real Matrix task control must enter the scroll view.")
     XCTAssertTrue(scroll.frame.intersection(app.frame).contains(element.frame))

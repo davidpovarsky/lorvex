@@ -69,18 +69,20 @@ extension TaskRepo {
       // occurs in their human fallback, include it in the normal folded/LIKE
       // search even when the legacy FTS index already has other results.
       let richTokens = SearchFold.tokens(Fts.capFtsQueryLength(pred.query))
-      let probeTokens = richTokens.isEmpty
+      let probeTokens =
+        richTokens.isEmpty
         ? [Fts.capFtsQueryLength(pred.query)] : richTokens
       let fold = LorvexStore.searchFoldFunctionName
       let richText = "json_extract(rich_content, '$.plainText')"
       let probeText = richTokens.isEmpty ? richText : "\(fold)(\(richText))"
       let clauses = probeTokens.map { _ in "\(probeText) LIKE '%' || ? || '%' ESCAPE '\\'" }
-      let richMatch = try Int.fetchOne(
-        db,
-        sql: "SELECT 1 FROM tasks WHERE rich_content IS NOT NULL AND archived_at IS NULL "
-          + "AND json_type(rich_content, '$.plainText') = 'text' "
-          + "AND (\(clauses.joined(separator: " OR "))) LIMIT 1",
-        arguments: StatementArguments(probeTokens.map(Parsing.escapeLike))) != nil
+      let richMatch =
+        try Int.fetchOne(
+          db,
+          sql: "SELECT 1 FROM tasks WHERE rich_content IS NOT NULL AND archived_at IS NULL "
+            + "AND json_type(rich_content, '$.plainText') = 'text' "
+            + "AND (\(clauses.joined(separator: " OR "))) LIMIT 1",
+          arguments: StatementArguments(probeTokens.map(Parsing.escapeLike))) != nil
       if richMatch {
         if richTokens.isEmpty {
           return try searchTasksLike(db, rawQuery: pred.query, pred: pred, page: page)

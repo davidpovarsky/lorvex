@@ -284,16 +284,18 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
     XCTAssertFalse(app.otherElements["hanlin.dashboard"].exists)
     XCTAssertFalse(app.buttons["hanlin.workspace.open"].exists)
     editor.tap()
-    editor.typeText(language == .he
-      ? "צור משימה בשם \"\(title)\" והצג אותה בטבלה."
-      : "Create a task named \"\(title)\" and show it as a table.")
+    editor.typeText(
+      language == .he
+        ? "צור משימה בשם \"\(title)\" והצג אותה בטבלה."
+        : "Create a task named \"\(title)\" and show it as a table.")
     let send = app.buttons["hanlin.composer.send"]
     XCTAssertTrue(send.isEnabled && send.isHittable)
     send.tap()
     let card = app.otherElements["hanlin.workspace.lorvex-acceptance-workspace"]
     XCTAssertTrue(card.waitForExistence(timeout: 30))
     let completion = app.textViews.matching(
-      NSPredicate(format: "label == %@", "Native workspace acceptance completed.")).firstMatch
+      NSPredicate(format: "label == %@", "Native workspace acceptance completed.")
+    ).firstMatch
     XCTAssertTrue(completion.waitForExistence(timeout: 15))
     XCTAssertFalse(app.staticTexts["hanlin.error"].exists)
     let created = card.buttons.matching(
@@ -309,8 +311,7 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
     XCTAssertTrue(transcript.waitForExistence(timeout: 5))
     for _ in 0..<4 {
       if app.frame.contains(expand.frame), expand.isHittable { break }
-      if expand.frame.minY < transcript.frame.minY { transcript.swipeDown() }
-      else { transcript.swipeUp() }
+      if expand.frame.minY < transcript.frame.minY { transcript.swipeDown() } else { transcript.swipeUp() }
     }
     XCTAssertTrue(expand.isHittable)
     expand.tap()
@@ -326,7 +327,8 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
     XCTAssertTrue(app.buttons["task.detail.reopen"].waitForExistence(timeout: 10))
     attach(app, "Lorvex \(language.rawValue) - Hanlin-created task completed in canonical editor")
     app.buttons["lorvex.visual.detail.close"].tap()
-    expectation(for: NSPredicate(format: "label == %@", language.reopenTask),
+    expectation(
+      for: NSPredicate(format: "label == %@", language.reopenTask),
       evaluatedWith: expanded.buttons["task-workspace.complete." + taskID])
     waitForExpectations(timeout: 10)
     app.buttons["hanlin.workspace.expanded.close"].tap()
@@ -337,8 +339,7 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
     XCTAssertFalse(app.buttons["hanlin.workspace.open"].exists)
     for _ in 0..<4 {
       if expand.isHittable && app.frame.contains(expand.frame) { break }
-      if expand.frame.minY < transcript.frame.minY { transcript.swipeDown() }
-      else { transcript.swipeUp() }
+      if expand.frame.minY < transcript.frame.minY { transcript.swipeDown() } else { transcript.swipeUp() }
     }
     XCTAssertTrue(expand.isHittable)
     expand.tap()
@@ -407,9 +408,10 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
         visibleClip = visibleClip.intersection(frame)
         scrollClips.append("\(control.identifier)=\(frame)")
       }
-      pending.append(contentsOf: control.children.map {
-        (node: $0, visibleClip: visibleClip, scrollClips: scrollClips)
-      })
+      pending.append(
+        contentsOf: control.children.map {
+          (node: $0, visibleClip: visibleClip, scrollClips: scrollClips)
+        })
       guard control.elementType == .button else { continue }
       let rawFrame = control.frame
       guard rawFrame.minX.isFinite, rawFrame.minY.isFinite,
@@ -484,22 +486,27 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
     XCTAssertTrue(fit.waitForExistence(timeout: 10))
     fit.tap()
     let bounds = canvas.frame.intersection(app.frame)
-    let occupied = app.buttons.matching(
-      NSPredicate(format: "identifier BEGINSWITH %@", "task-workspace.open.")
-    ).allElementsBoundByIndex.map { $0.frame } + [fit.frame]
+    let occupied =
+      app.buttons.matching(
+        NSPredicate(format: "identifier BEGINSWITH %@", "task-workspace.open.")
+      ).allElementsBoundByIndex.map { $0.frame } + [fit.frame]
     let before = node.frame
     XCTAssertTrue(node.isHittable && bounds.contains(before))
     let dx: CGFloat = before.midX < bounds.midX ? 80 : -80
     let dy: CGFloat = before.midY < bounds.midY ? 56 : -56
     let fractions: [CGFloat] = [0.15, 0.5, 0.85]
     let candidates = fractions.flatMap { x in
-      fractions.map { y in CGPoint(
-        x: bounds.minX + bounds.width * x, y: bounds.minY + bounds.height * y) }
+      fractions.map { y in
+        CGPoint(
+          x: bounds.minX + bounds.width * x, y: bounds.minY + bounds.height * y)
+      }
     }
-    guard let start = candidates.first(where: { point in
-      bounds.contains(CGPoint(x: point.x + dx, y: point.y + dy))
-        && !occupied.contains(where: { $0.insetBy(dx: -8, dy: -8).contains(point) })
-    }) else {
+    guard
+      let start = candidates.first(where: { point in
+        bounds.contains(CGPoint(x: point.x + dx, y: point.y + dy))
+          && !occupied.contains(where: { $0.insetBy(dx: -8, dy: -8).contains(point) })
+      })
+    else {
       XCTFail("The visible network must expose empty space for a native pan.")
       return
     }
@@ -511,8 +518,10 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
     add(observation)
     let origin = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
     origin.withOffset(CGVector(dx: start.x - app.frame.minX, dy: start.y - app.frame.minY))
-      .press(forDuration: 0.05, thenDragTo:
-        origin.withOffset(CGVector(dx: end.x - app.frame.minX, dy: end.y - app.frame.minY)))
+      .press(
+        forDuration: 0.05,
+        thenDragTo:
+          origin.withOffset(CGVector(dx: end.x - app.frame.minX, dy: end.y - app.frame.minY)))
     // Native pointer actions wait for idle. Direct frame reads preserve the
     // physical outcome without nesting accessibility queries in a polling block.
     let afterPan = node.frame
@@ -565,9 +574,11 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
       let frame = element.frame
       let visible = frame.intersection(viewport)
       guard !frame.isEmpty, !visible.isNull,
-            visible.width >= 44, visible.height >= 44 else { continue }
-      result.append(NativeBoardCardObservation(
-        id: id, frame: frame, value: element.value as? String ?? ""))
+        visible.width >= 44, visible.height >= 44
+      else { continue }
+      result.append(
+        NativeBoardCardObservation(
+          id: id, frame: frame, value: element.value as? String ?? ""))
     }
     return result.sorted { $0.frame.minY < $1.frame.minY }
   }
@@ -613,7 +624,8 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
     let openCommand = app.buttons[language.openTask]
     XCTAssertTrue(openCommand.waitForExistence(timeout: 5))
     XCTAssertTrue(openCommand.isEnabled && openCommand.isHittable)
-    let laneCommands = language == .he
+    let laneCommands =
+      language == .he
       ? ["פתוחות", "בהמשך", "הושלמו", "בוטלו"]
       : ["Open", "Someday", "Completed", "Cancelled"]
     for title in laneCommands {
@@ -624,8 +636,9 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
     // Keep the same outside point without resolving a covered descendant.
     let appOrigin = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
     let originPoint = appOrigin.screenPoint
-    let dismissMenu = appOrigin.withOffset(CGVector(
-      dx: dismissPoint.x - originPoint.x, dy: dismissPoint.y - originPoint.y))
+    let dismissMenu = appOrigin.withOffset(
+      CGVector(
+        dx: dismissPoint.x - originPoint.x, dy: dismissPoint.y - originPoint.y))
     dismissMenu.tap()
     XCTAssertTrue(openCommand.waitForNonExistence(timeout: 5))
     collapse.tap()
@@ -647,14 +660,16 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
       let horizontalViewport = boardViewport.insetBy(dx: 12, dy: 0)
       let frame = source.frame
       guard !boardViewport.isEmpty, !frame.isEmpty,
-            frame.width <= horizontalViewport.width else {
+        frame.width <= horizontalViewport.width
+      else {
         XCTFail("The full native Board card must fit in the observed viewport.")
         throw NSError(domain: "NativeBoardAcceptance", code: 2)
       }
       let destinationFrame = destination.frame
       let destinationVisible = destinationFrame.intersection(horizontalViewport)
       if frame.minX >= horizontalViewport.minX && frame.maxX <= horizontalViewport.maxX,
-         !destinationVisible.isNull, destinationVisible.width >= 44 {
+        !destinationVisible.isNull, destinationVisible.width >= 44
+      {
         break
       }
       // Keep the whole source and a real 44-point destination on screen.
@@ -671,8 +686,10 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
         throw NSError(domain: "NativeBoardAcceptance", code: 6)
       }
       let shift = (minimumShift + maximumShift) / 2
-      let panY = min(sourceColumn.frame.maxY, destinationColumn.frame.maxY,
-        boardViewport.maxY) - 16
+      let panY =
+        min(
+          sourceColumn.frame.maxY, destinationColumn.frame.maxY,
+          boardViewport.maxY) - 16
       guard panY > max(source.frame.maxY, destination.frame.maxY) + 12 else {
         XCTFail("Horizontal Board reveal must begin in the observed empty column space.")
         throw NSError(domain: "NativeBoardAcceptance", code: 3)
@@ -685,11 +702,13 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
       // A short release at XCTest's default velocity flings the scroll view
       // past this measured position. Hold the end of this empty-space pan to
       // settle scrolling; the original 0.8-second card lift below is unchanged.
-      panStart.press(forDuration: 0.1, thenDragTo: panEnd,
+      panStart.press(
+        forDuration: 0.1, thenDragTo: panEnd,
         withVelocity: .slow, thenHoldForDuration: 0.25)
-      let panObservation = XCTAttachment(string:
-        "source=\(frame) destination=\(destinationFrame) shift=\(shift)\n"
-        + "afterSource=\(source.frame) afterDestination=\(destination.frame)")
+      let panObservation = XCTAttachment(
+        string:
+          "source=\(frame) destination=\(destinationFrame) shift=\(shift)\n"
+          + "afterSource=\(source.frame) afterDestination=\(destination.frame)")
       panObservation.name = "Lorvex \(language.rawValue) - native Board viewport preparation"
       panObservation.lifetime = .keepAlways
       add(panObservation)
@@ -712,35 +731,44 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
       XCTAssertGreaterThanOrEqual(visible.height, 44)
     }
     XCTAssertTrue(source.isHittable && destination.isHittable)
-    let from = source.coordinate(withNormalizedOffset: CGVector(
-      dx: (sourceVisible.midX - sourceFrame.minX) / sourceFrame.width,
-      dy: (sourceVisible.midY - sourceFrame.minY) / sourceFrame.height))
-    let to = destination.coordinate(withNormalizedOffset: CGVector(
-      dx: (destinationVisible.midX - destinationFrame.minX) / destinationFrame.width,
-      dy: (destinationVisible.midY - destinationFrame.minY) / destinationFrame.height))
-    for (card, point, id) in [(source, from.screenPoint, taskID),
-                              (destination, to.screenPoint, destinationID)] {
+    let from = source.coordinate(
+      withNormalizedOffset: CGVector(
+        dx: (sourceVisible.midX - sourceFrame.minX) / sourceFrame.width,
+        dy: (sourceVisible.midY - sourceFrame.minY) / sourceFrame.height))
+    let to = destination.coordinate(
+      withNormalizedOffset: CGVector(
+        dx: (destinationVisible.midX - destinationFrame.minX) / destinationFrame.width,
+        dy: (destinationVisible.midY - destinationFrame.minY) / destinationFrame.height))
+    for (card, point, id) in [
+      (source, from.screenPoint, taskID),
+      (destination, to.screenPoint, destinationID),
+    ] {
       let buttons = card.descendants(matching: .button).allElementsBoundByIndex
-      let required: Set<String> = ["task-workspace.open." + id,
-        "task-workspace.complete." + id, "task-workspace.board.actions." + id]
+      let required: Set<String> = [
+        "task-workspace.open." + id,
+        "task-workspace.complete." + id, "task-workspace.board.actions." + id,
+      ]
       guard required.isSubset(of: Set(buttons.map(\.identifier))),
-            buttons.allSatisfy({ !$0.frame.isEmpty }),
-            !buttons.contains(where: { $0.frame.insetBy(dx: -4, dy: -4).contains(point) }) else {
+        buttons.allSatisfy({ !$0.frame.isEmpty }),
+        !buttons.contains(where: { $0.frame.insetBy(dx: -4, dy: -4).contains(point) })
+      else {
         attachHierarchy(app, "Lorvex \(language.rawValue) - Board drag point overlaps a button")
         XCTFail("A native Board drag must use the actual card body outside every inner button.")
         throw NSError(domain: "NativeBoardAcceptance", code: 5)
       }
     }
-    let observation = XCTAttachment(string:
-      "source=\(sourceFrame) visible=\(sourceVisible) nativePoint=\(from.screenPoint)\n"
-      + "destination=\(destinationFrame) visible=\(destinationVisible) nativePoint=\(to.screenPoint)")
+    let observation = XCTAttachment(
+      string:
+        "source=\(sourceFrame) visible=\(sourceVisible) nativePoint=\(from.screenPoint)\n"
+        + "destination=\(destinationFrame) visible=\(destinationVisible) nativePoint=\(to.screenPoint)")
     observation.name = "Lorvex \(language.rawValue) - native Board system lift and drop coordinates"
     observation.lifetime = .keepAlways
     add(observation)
     attach(app, "Lorvex \(language.rawValue) - adjacent native columns before system lift")
     // Each coordinate remains relative to its actual card; XCTest applies the
     // device orientation transform. The hold activates system lift, not a swipe.
-    from.press(forDuration: 0.8, thenDragTo: to,
+    from.press(
+      forDuration: 0.8, thenDragTo: to,
       withVelocity: .slow, thenHoldForDuration: 0.25)
     selectMode("table", app: app, language: language)
     searchFor(title, app: app)
@@ -792,11 +820,12 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
       let maximumVisibleIndex = ordinals.map { $0.index }.max() ?? 0
       let lowestEdge = before.map { $0.frame.maxY }.max() ?? viewport.minY
       observedOverflow = maximumVisibleIndex < total || lowestEdge > viewport.maxY + 48
-      let growth = XCTAttachment(string:
-        "created=\(created) column=\(viewport) total=\(total) "
-        + "lastVisibleIndex=\(maximumVisibleIndex) lowestEdge=\(lowestEdge) "
-        + "overflow=\(observedOverflow)\n"
-        + before.map { "\($0.id) value=\($0.value) frame=\($0.frame)" }.joined(separator: "\n"))
+      let growth = XCTAttachment(
+        string:
+          "created=\(created) column=\(viewport) total=\(total) "
+          + "lastVisibleIndex=\(maximumVisibleIndex) lowestEdge=\(lowestEdge) "
+          + "overflow=\(observedOverflow)\n"
+          + before.map { "\($0.id) value=\($0.value) frame=\($0.frame)" }.joined(separator: "\n"))
       growth.name = "Lorvex \(language.rawValue) - measured Board fixture capacity \(created)"
       growth.lifetime = .keepAlways
       add(growth)
@@ -824,17 +853,19 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
       selectMode("board", app: app, language: language)
     }
     XCTAssertTrue(observedOverflow)
-    let touched = try XCTUnwrap(before.filter { viewport.contains($0.frame) }
-      .min { abs($0.frame.midY - viewport.midY) < abs($1.frame.midY - viewport.midY) })
+    let touched = try XCTUnwrap(
+      before.filter { viewport.contains($0.frame) }
+        .min { abs($0.frame.midY - viewport.midY) < abs($1.frame.midY - viewport.midY) })
     XCTAssertTrue(touched.value.contains(language.openLane))
     let card = app.descendants(matching: .any)
       .matching(identifier: "task-workspace.board.card." + touched.id).firstMatch
     XCTAssertTrue(card.isHittable)
     let title = app.buttons["task-workspace.open." + touched.id].label
     XCTAssertFalse(title.isEmpty)
-    let beforeObservation = XCTAttachment(string:
-      "column=\(viewport) touched=\(touched.id)\n"
-      + before.map { "\($0.id) value=\($0.value) frame=\($0.frame)" }.joined(separator: "\n"))
+    let beforeObservation = XCTAttachment(
+      string:
+        "column=\(viewport) touched=\(touched.id)\n"
+        + before.map { "\($0.id) value=\($0.value) frame=\($0.frame)" }.joined(separator: "\n"))
     beforeObservation.name = "Lorvex \(language.rawValue) - native Board card scroll before"
     beforeObservation.lifetime = .keepAlways
     add(beforeObservation)
@@ -842,13 +873,15 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
     let distance = min(CGFloat(120), touched.frame.midY - viewport.minY - 24)
     XCTAssertGreaterThanOrEqual(distance, 48)
     let start = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-    let end = card.coordinate(withNormalizedOffset: CGVector(
-      dx: 0.5, dy: 0.5 - distance / touched.frame.height))
+    let end = card.coordinate(
+      withNormalizedOffset: CGVector(
+        dx: 0.5, dy: 0.5 - distance / touched.frame.height))
     let endpoint = CGPoint(x: touched.frame.midX, y: touched.frame.midY - distance)
     XCTAssertTrue(viewport.contains(endpoint))
-    let gesture = XCTAttachment(string:
-      "card=\(touched.frame) column=\(viewport) displayStart=\(CGPoint(x: touched.frame.midX, y: touched.frame.midY)) "
-      + "displayEnd=\(endpoint) distance=\(distance) nativeStart=\(start.screenPoint) nativeEnd=\(end.screenPoint)")
+    let gesture = XCTAttachment(
+      string:
+        "card=\(touched.frame) column=\(viewport) displayStart=\(CGPoint(x: touched.frame.midX, y: touched.frame.midY)) "
+        + "displayEnd=\(endpoint) distance=\(distance) nativeStart=\(start.screenPoint) nativeEnd=\(end.screenPoint)")
     gesture.name = "Lorvex \(language.rawValue) - native Board ordinary swipe endpoints"
     gesture.lifetime = .keepAlways
     add(gesture)
@@ -868,11 +901,13 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
       XCTAssertFalse(first.value.isEmpty)
       XCTAssertEqual(first.value, last.value, "Native index, count and lane must remain unchanged.")
       XCTAssertEqual(first.frame.midX, last.frame.midX, accuracy: 2)
-      XCTAssertLessThan(last.frame.midY - first.frame.midY, -24,
+      XCTAssertLessThan(
+        last.frame.midY - first.frame.midY, -24,
         "The touched card and neighboring cards must move together through native scrolling.")
     }
-    let afterObservation = XCTAttachment(string:
-      after.map { "\($0.id) value=\($0.value) frame=\($0.frame)" }.joined(separator: "\n"))
+    let afterObservation = XCTAttachment(
+      string:
+        after.map { "\($0.id) value=\($0.value) frame=\($0.frame)" }.joined(separator: "\n"))
     afterObservation.name = "Lorvex \(language.rawValue) - native Board card scroll after"
     afterObservation.lifetime = .keepAlways
     add(afterObservation)
@@ -914,8 +949,10 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
     XCTAssertTrue(output.isHittable && input.isHittable)
     attach(app, "Lorvex \(language.rawValue) - native Flow endpoints before connecting")
     output.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-      .press(forDuration: 0.05, thenDragTo:
-        input.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
+      .press(
+        forDuration: 0.05,
+        thenDragTo:
+          input.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
     openConnectionEditor(app)
     XCTAssertTrue(connection.waitForExistence(timeout: 10))
     expectation(for: NSPredicate(format: "enabled == true"), evaluatedWith: connection)
@@ -1052,10 +1089,11 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
     let frames = [scope, window, field.node.frame, save.node.frame]
     trace.expectedSaveFrame = frames[3]
     trace.stage = "containedFrames"
-    guard (frames + keyboardFrames).allSatisfy({ frame in
-      frame.minX.isFinite && frame.minY.isFinite && frame.maxX.isFinite
-        && frame.maxY.isFinite && frame.width.isFinite && frame.height.isFinite
-    }), frames.allSatisfy({ !$0.isNull && !$0.isEmpty }),
+    guard
+      (frames + keyboardFrames).allSatisfy({ frame in
+        frame.minX.isFinite && frame.minY.isFinite && frame.maxX.isFinite
+          && frame.maxY.isFinite && frame.width.isFinite && frame.height.isFinite
+      }), frames.allSatisfy({ !$0.isNull && !$0.isEmpty }),
       window.contains(scope), scope.contains(field.node.frame), scope.contains(save.node.frame)
     else { return nil }
     let visibleKeyboards = keyboardFrames.filter {
@@ -1144,14 +1182,21 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
     }
     let traceLines = traceRecords.map { record -> String in
       let outcome: String
-      if record.error != nil { outcome = "snapshotThrew" }
-      else if let observedAt = record.observedAt, observedAt >= deadline { outcome = "lateSampleDiscarded" }
-      else if record.returned == nil { outcome = "notReadyReset" }
-      else if record.previous != record.returned { outcome = "geometryChangedReset" }
-      else { outcome = "qualifyingStateUnchanged" }
-      let fresh = record.freshSave.map { snapshot in
-        "type=\(snapshot.elementType.rawValue) id=\(snapshot.identifier) enabled=\(snapshot.isEnabled) frame=\(snapshot.frame)"
-      } ?? "nil"
+      if record.error != nil {
+        outcome = "snapshotThrew"
+      } else if let observedAt = record.observedAt, observedAt >= deadline {
+        outcome = "lateSampleDiscarded"
+      } else if record.returned == nil {
+        outcome = "notReadyReset"
+      } else if record.previous != record.returned {
+        outcome = "geometryChangedReset"
+      } else {
+        outcome = "qualifyingStateUnchanged"
+      }
+      let fresh =
+        record.freshSave.map { snapshot in
+          "type=\(snapshot.elementType.rawValue) id=\(snapshot.identifier) enabled=\(snapshot.isEnabled) frame=\(snapshot.frame)"
+        } ?? "nil"
       return "round=\(record.round) stage=\(record.stage) outcome=\(outcome)"
         + "\nappSnapshotStart=\(String(describing: record.appSnapshotStartedAt)) appSnapshotEnd=\(String(describing: record.appSnapshotFinishedAt)) hittabilityStart=\(String(describing: record.hittabilityStartedAt))"
         + "\nfreshSaveStart=\(String(describing: record.freshSaveStartedAt)) freshSaveEnd=\(String(describing: record.freshSaveFinishedAt)) observedAt=\(String(describing: record.observedAt))"
@@ -1159,7 +1204,8 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
         + "\nprevious={\(geometryText(record.previous))} returned={\(geometryText(record.returned))}"
         + "\nstableSinceBefore=\(String(describing: record.stableSinceBefore)) stableSinceAfter=\(String(describing: record.stableSinceAfter)) error=\(String(describing: record.error))"
     }
-    let traceHeader = "deadline=\(deadline) totalRounds=\(traceTotal) retained=\(traceRecords.count) discarded=\(traceTotal - traceRecords.count)"
+    let traceHeader =
+      "deadline=\(deadline) totalRounds=\(traceTotal) retained=\(traceRecords.count) discarded=\(traceTotal - traceRecords.count)"
     let attachment = XCTAttachment(string: ([traceHeader] + traceLines).joined(separator: "\n\n"))
     attachment.name = "native-create-save-readiness-failure-trace"
     attachment.lifetime = .keepAlways
@@ -1183,8 +1229,9 @@ final class TaskWorkspaceIntegrationTests: XCTestCase {
   @MainActor
   private func openWorkspace(_ app: XCUIApplication, language: TestLanguage) {
     let tasks = app.tabBars.buttons[language.tasks].firstMatch
-    if tasks.waitForExistence(timeout: 15) { tasks.tap() }
-    else {
+    if tasks.waitForExistence(timeout: 15) {
+      tasks.tap()
+    } else {
       let adaptiveTasks = app.buttons[language.tasks].firstMatch
       XCTAssertTrue(adaptiveTasks.waitForExistence(timeout: 5))
       adaptiveTasks.tap()

@@ -24,9 +24,10 @@ enum MobileTaskMatrixProjection {
   static func quadrant(for task: LorvexTask, logicalDay: String) -> MobileTaskMatrixQuadrant {
     // Both operands are canonical Gregorian day labels. Comparing instants in
     // the device timezone would misclassify a due day around local midnight.
-    let isDue = task.dueDate.map {
-      LorvexDateFormatters.ymdUTC.string(from: $0) <= logicalDay
-    } ?? false
+    let isDue =
+      task.dueDate.map {
+        LorvexDateFormatters.ymdUTC.string(from: $0) <= logicalDay
+      } ?? false
     switch (task.priority == .p1, isDue) {
     case (true, true): return .highDue
     case (true, false): return .highLater

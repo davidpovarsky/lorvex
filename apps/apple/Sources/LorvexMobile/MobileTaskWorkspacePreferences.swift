@@ -66,8 +66,7 @@ public final class MobileTaskWorkspacePreferences {
       // string. Neither account nor task identifiers appear in defaults keys.
       var value = "lorvex-workspace-presentation-scope-v1;"
       for part in [accountID, rootTaskID, listID] {
-        if let part { value += "s\(part.utf8.count):\(part);" }
-        else { value += "n;" }
+        if let part { value += "s\(part.utf8.count):\(part);" } else { value += "n;" }
       }
       let digest = SHA256.hash(data: Data(value.utf8))
         .map { String(format: "%02x", $0) }.joined()
@@ -153,7 +152,8 @@ public final class MobileTaskWorkspacePreferences {
     let collapsed = proposed.collapsedLaneIDs.subtracting(old.collapsedLaneIDs)
       .intersection(visibleLaneIDs)
     let lanes = current.collapsedLaneIDs.subtracting(expanded).union(collapsed)
-    let viewport = proposed.timelineViewport == old.timelineViewport
+    let viewport =
+      proposed.timelineViewport == old.timelineViewport
       ? current.timelineViewport : proposed.timelineViewport
     let calendar = Self.mergingCalendar(
       proposed.calendarPresentation, from: old.calendarPresentation,
@@ -203,7 +203,8 @@ public final class MobileTaskWorkspacePreferences {
     }
 
     var presentation: TaskCalendarPresentationState {
-      .init(displayMode: displayMode, span: span,
+      .init(
+        displayMode: displayMode, span: span,
         visibleDate: visibleDate, selectedDate: selectedDate)
     }
 
@@ -227,7 +228,8 @@ public final class MobileTaskWorkspacePreferences {
       let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
       Set(json.keys).isSuperset(of: ["formatVersion", "collapsedLaneIDs", "timelineViewport"]),
       Set(json.keys).isSubset(of: [
-        "formatVersion", "collapsedLaneIDs", "timelineViewport", "calendarPresentation"]),
+        "formatVersion", "collapsedLaneIDs", "timelineViewport", "calendarPresentation",
+      ]),
       let viewportJSON = json["timelineViewport"] as? [String: Any],
       Set(viewportJSON.keys).isSubset(of: ["zoom", "centerDate"]),
       Self.hasKnownCalendarFields(json["calendarPresentation"]),

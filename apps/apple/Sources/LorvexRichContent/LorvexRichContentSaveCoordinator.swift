@@ -52,8 +52,9 @@ public final class LorvexRichContentSaveCoordinator {
   }
 
   public func setWriterPending(_ key: String, _ pending: Bool) {
-    if pending { pendingWriters.insert(key) }
-    else {
+    if pending {
+      pendingWriters.insert(key)
+    } else {
       pendingWriters.remove(key)
       // A successful Retry/editor Save can finish the write that blocked an
       // earlier navigation. A still-pending SDK or sibling writer keeps the fence.

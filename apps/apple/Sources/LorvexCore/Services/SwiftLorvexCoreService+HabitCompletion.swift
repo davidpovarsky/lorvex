@@ -69,8 +69,7 @@ extension SwiftLorvexCoreService {
     }
   }
 
-  public func uncompleteHabit(id: LorvexHabit.ID, date: String) async throws -> HabitCatalogSnapshot
-  {
+  public func uncompleteHabit(id: LorvexHabit.ID, date: String) async throws -> HabitCatalogSnapshot {
     let command = try Self.withHabitCompletionErrors {
       try HabitCompletionCommand(action: .uncomplete, habitId: id, date: date)
     }

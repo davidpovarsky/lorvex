@@ -114,8 +114,10 @@ public enum HabitCompletionQueries {
     public let milestoneTarget: Int?
     public let metric: HabitMilestoneMetric
 
-    public init(cadence: HabitCadence, targetCount: Int64,
-      milestoneTarget: Int?, metric: HabitMilestoneMetric) {
+    public init(
+      cadence: HabitCadence, targetCount: Int64,
+      milestoneTarget: Int?, metric: HabitMilestoneMetric
+    ) {
       self.cadence = cadence
       self.targetCount = targetCount
       self.milestoneTarget = milestoneTarget

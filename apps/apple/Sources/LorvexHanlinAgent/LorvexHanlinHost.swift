@@ -143,10 +143,10 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
       return old
     }
     guard !cancelled.contains(request.id.rawValue),
-          request.routingTableRevision == .init(1),
-          invocation.expectedRevision == nil,
-          let spec = LorvexHanlinToolCatalog.specs.first(where: { $0.alias == request.aliasUsed }),
-          let schema = try? spec.schemaJSON()
+      request.routingTableRevision == .init(1),
+      invocation.expectedRevision == nil,
+      let spec = LorvexHanlinToolCatalog.specs.first(where: { $0.alias == request.aliasUsed }),
+      let schema = try? spec.schemaJSON()
     else { return failed(invocation, effect: .notDispatched) }
 
     let original: Data
@@ -184,8 +184,9 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
       try requireLocalAdmission(localAdmission)
       let json = try await perform(spec.alias, args, localAdmission: localAdmission)
       let receipt = HanlinHostExecutionResult(
-        result: .init(invocationID: request.id, logicalToolID: request.logicalToolID,
-                      outcome: .completed([.text(json)]), completedAt: .now),
+        result: .init(
+          invocationID: request.id, logicalToolID: request.logicalToolID,
+          outcome: .completed([.text(json)]), completedAt: .now),
         effectState: spec.writes ? .confirmedCommitted : .confirmedNoEffect,
         context: invocation.session.context,
         reconciliationReference: spec.writes ? request.id.rawValue : nil)
@@ -198,7 +199,8 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
     } catch {
       // A mutation can have committed before cancellation or transport failure.
       // Never retry an uncertain write without reconciling in the original context.
-      let receipt = failed(invocation,
+      let receipt = failed(
+        invocation,
         effect: spec.writes ? .uncertain : .confirmedNoEffect)
       if localAdmission.epoch == localContextEpoch { receipts[request.id.rawValue] = receipt }
       return receipt
@@ -215,9 +217,10 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
   ) async -> LorvexHanlinRemoteToolResult {
     if let previous = remoteReceipts[remoteRequestID] { return previous }
     guard remoteRequestID.utf8.count >= 12, remoteRequestID.utf8.count <= 128,
-          argumentsJSON.count <= 150_000,
-          let spec = LorvexHanlinToolCatalog.specs.first(where: { $0.alias == name }),
-          let schema = try? spec.schemaJSON() else {
+      argumentsJSON.count <= 150_000,
+      let spec = LorvexHanlinToolCatalog.specs.first(where: { $0.alias == name }),
+      let schema = try? spec.schemaJSON()
+    else {
       return .init(text: "Invalid remote tool or request identity", isError: true)
     }
     do {
@@ -239,8 +242,7 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
       let request = LorvexHanlinWriteRequest(
         tool: name,
         objectIDs: args.targetIDs,
-        description: spec.summary + ": " +
-          (args.title ?? args.name ?? args.id ?? "current selection"))
+        description: spec.summary + ": " + (args.title ?? args.name ?? args.id ?? "current selection"))
       guard await authorizer(request), !_Concurrency.Task<Never, Never>.isCancelled else {
         return .init(text: "Change declined or cancelled on the iPad", isError: true)
       }
@@ -271,11 +273,12 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
     HanlinHostExecutionResult(
       result: .init(
         invocationID: invocation.request.id, logicalToolID: invocation.request.logicalToolID,
-        outcome: .failed(.init(
-          code: effect == .notDispatched ? .permissionDenied : .nativeFailure,
-          userMessage: effect == .uncertain
-            ? "Write outcome uncertain. Re-read the original task before retry."
-            : "Action was invalid, unavailable or not approved")),
+        outcome: .failed(
+          .init(
+            code: effect == .notDispatched ? .permissionDenied : .nativeFailure,
+            userMessage: effect == .uncertain
+              ? "Write outcome uncertain. Re-read the original task before retry."
+              : "Action was invalid, unavailable or not approved")),
         completedAt: .now),
       effectState: effect, context: invocation.session.context,
       reconciliationReference: effect == .uncertain ? invocation.request.id.rawValue : nil)
@@ -305,7 +308,7 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
       return try Self.encode([
         "tasks": page.tasks.map { Self.taskData($0, includeDocument: false) },
         "totalMatching": page.totalMatching, "truncated": page.truncated,
-        "nextOffset": page.nextOffset as Any? ?? NSNull()
+        "nextOffset": page.nextOffset as Any? ?? NSNull(),
       ])
     case "get_rich_content_catalog":
       return try LorvexRichDocumentAdapter.catalogJSON()
@@ -320,10 +323,13 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
       return try Self.encode(["task": Self.taskData(try await core.loadTask(id: id))])
     case "search_tasks":
       guard let query = a.query else { throw HanlinHostError.invalidArguments }
-      let page = try await core.searchTasks(query: query, status: a.status ?? "all",
-                                             limit: a.limit ?? 100, offset: 0)
-      return try Self.encode(["tasks": page.tasks.map { Self.taskData($0, includeDocument: false) },
-                              "totalMatching": page.totalMatching, "truncated": page.truncated])
+      let page = try await core.searchTasks(
+        query: query, status: a.status ?? "all",
+        limit: a.limit ?? 100, offset: 0)
+      return try Self.encode([
+        "tasks": page.tasks.map { Self.taskData($0, includeDocument: false) },
+        "totalMatching": page.totalMatching, "truncated": page.truncated,
+      ])
     case "get_summary":
       let page = try await core.listTasks(
         status: "all", listID: nil, priority: nil,
@@ -335,7 +341,7 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
         "totalMatching": page.totalMatching, "sampleSize": tasks.count,
         "partial": page.truncated, "byPriority": byPriority, "byStatus": byStatus,
         "open": tasks.filter { $0.status.isActionable }.count,
-        "completed": tasks.filter { $0.status == .completed }.count
+        "completed": tasks.filter { $0.status == .completed }.count,
       ])
     case "show_task_workspace", "get_dependency_graph":
       if let rootID = a.rootTaskId { _ = try await core.loadTask(id: rootID) }
@@ -346,21 +352,23 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
           "presentation": a.presentation ?? "graph",
           "rootTaskID": a.rootTaskId as Any? ?? NSNull(),
           "listID": a.listId as Any? ?? NSNull(),
-          "taskCount": workspace.tasks.count, "truncated": workspace.truncated
+          "taskCount": workspace.tasks.count, "truncated": workspace.truncated,
         ])
       }
       let graph = try await core.getDependencyGraph(
         rootTaskID: a.rootTaskId, listID: a.listId, includeInactive: a.includeInactive ?? true)
       return try Self.encode([
         "nodes": graph.nodes.map { node -> [String: Any] in
-          ["id": node.id, "title": node.title, "status": node.status,
-           "priority": node.priority as Any? ?? NSNull(),
-           "dueDate": node.dueDate as Any? ?? NSNull(),
-           "plannedDate": node.plannedDate as Any? ?? NSNull(), "listID": node.listID]
+          [
+            "id": node.id, "title": node.title, "status": node.status,
+            "priority": node.priority as Any? ?? NSNull(),
+            "dueDate": node.dueDate as Any? ?? NSNull(),
+            "plannedDate": node.plannedDate as Any? ?? NSNull(), "listID": node.listID,
+          ]
         },
         "edges": graph.edges.map { ["dependentID": $0.from, "prerequisiteID": $0.to] },
         "roots": graph.roots, "blocked": graph.blocked,
-        "leafBlockers": graph.leafBlockers, "truncated": graph.truncated
+        "leafBlockers": graph.leafBlockers, "truncated": graph.truncated,
       ])
     case "add_task_dependency", "remove_task_dependency":
       guard let dependentID = a.dependentId, let prerequisiteID = a.prerequisiteId else {
@@ -378,25 +386,31 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
       return try Self.encode(["task": Self.taskData(task)])
     case "get_today":
       let today = try await core.loadToday()
-      return try Self.encode(["summary": today.summary, "briefing": today.briefing as Any? ?? NSNull(),
-                              "logicalDay": today.logicalDay as Any? ?? NSNull(),
-                              "tasks": today.tasks.map { Self.taskData($0, includeDocument: false) }])
+      return try Self.encode([
+        "summary": today.summary, "briefing": today.briefing as Any? ?? NSNull(),
+        "logicalDay": today.logicalDay as Any? ?? NSNull(),
+        "tasks": today.tasks.map { Self.taskData($0, includeDocument: false) },
+      ])
     case "list_lists":
       let catalog = try await core.loadLists()
       return try Self.encode(["lists": catalog.lists.map(Self.listData)])
     case "get_list_detail":
       guard let id = a.id else { throw HanlinHostError.invalidArguments }
       let page = try await core.loadListDetail(id: id, limit: a.limit ?? 100, offset: 0)
-      return try Self.encode(["list": Self.listData(page.list),
-                              "tasks": page.tasks.map { Self.taskData($0, includeDocument: false) },
-                              "totalMatching": page.totalMatching, "truncated": page.truncated])
+      return try Self.encode([
+        "list": Self.listData(page.list),
+        "tasks": page.tasks.map { Self.taskData($0, includeDocument: false) },
+        "totalMatching": page.totalMatching, "truncated": page.truncated,
+      ])
     case "list_events":
       guard let from = a.from, let to = a.to else { throw HanlinHostError.invalidArguments }
       _ = try Self.parseDay(from); _ = try Self.parseDay(to)
       guard from <= to else { throw HanlinHostError.invalidArguments }
       let calendar = try await core.loadCalendarTimeline(from: from, to: to)
-      return try Self.encode(["events": calendar.events.map(Self.eventData),
-                              "truncated": calendar.truncated])
+      return try Self.encode([
+        "events": calendar.events.map(Self.eventData),
+        "truncated": calendar.truncated,
+      ])
     case "get_event":
       guard let id = a.id, let event = try await core.getCalendarEvent(id: id)
       else { throw HanlinHostError.invalidArguments }
@@ -409,13 +423,14 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
     case "create_task":
       guard let title = a.title else { throw HanlinHostError.invalidArguments }
       try requireLocalAdmission(localAdmission)
-      let task = try await core.createTask(.init(
-        title: title, notes: a.notes ?? "", listID: a.listId,
-        priority: a.priority.flatMap(LorvexTask.Priority.init(tier:)) ?? .p2,
-        estimatedMinutes: a.estimatedMinutes,
-        dueDate: try Self.optionalDate(a.dueDate),
-        plannedDate: try Self.optionalDate(a.plannedDate),
-        tags: a.tags, dependsOn: a.dependsOn))
+      let task = try await core.createTask(
+        .init(
+          title: title, notes: a.notes ?? "", listID: a.listId,
+          priority: a.priority.flatMap(LorvexTask.Priority.init(tier:)) ?? .p2,
+          estimatedMinutes: a.estimatedMinutes,
+          dueDate: try Self.optionalDate(a.dueDate),
+          plannedDate: try Self.optionalDate(a.plannedDate),
+          tags: a.tags, dependsOn: a.dependsOn))
       return try Self.encode(["task": Self.taskData(task)])
     case "update_task":
       guard let id = a.id else { throw HanlinHostError.invalidArguments }
@@ -423,10 +438,14 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
         id: id, title: a.title, notes: a.notes,
         priority: a.priority.flatMap(LorvexTask.Priority.init(tier:)),
         tags: a.tags, dependsOn: a.dependsOn)
-      if a.clearDue == true { draft.dueDate = .clear }
-      else if let due = a.dueDate { draft.dueDate = .set(try Self.parseDay(due)) }
-      if a.clearPlanned == true { draft.plannedDate = .clear }
-      else if let planned = a.plannedDate {
+      if a.clearDue == true {
+        draft.dueDate = .clear
+      } else if let due = a.dueDate {
+        draft.dueDate = .set(try Self.parseDay(due))
+      }
+      if a.clearPlanned == true {
+        draft.plannedDate = .clear
+      } else if let planned = a.plannedDate {
         draft.plannedDate = .set(try Self.parseDay(planned))
       }
       if let estimate = a.estimatedMinutes { draft.estimatedMinutes = .set(estimate) }
@@ -447,8 +466,9 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
     case "plan_task":
       guard let id = a.id, let date = a.date else { throw HanlinHostError.invalidArguments }
       try requireLocalAdmission(localAdmission)
-      let updated = try await core.updateTask(.init(
-        id: id, plannedDate: .set(try Self.parseDay(date))))
+      let updated = try await core.updateTask(
+        .init(
+          id: id, plannedDate: .set(try Self.parseDay(date))))
       return try Self.encode(["task": Self.taskData(updated)])
     case "create_event":
       guard let title = a.title, let start = a.startDate else {
@@ -493,7 +513,8 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
     let formatter = ISO8601DateFormatter()
     formatter.formatOptions = [.withFullDate]
     guard value.utf8.count == 10, let date = formatter.date(from: value),
-          formatter.string(from: date) == value else { throw HanlinHostError.invalidArguments }
+      formatter.string(from: date) == value
+    else { throw HanlinHostError.invalidArguments }
     return date
   }
   private static func dayString(_ date: Date) -> String {
@@ -519,13 +540,15 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
       "dueDate": timestamp(task.dueDate),
       "plannedDate": timestamp(task.plannedDate),
       "estimatedMinutes": task.estimatedMinutes as Any? ?? NSNull(),
-      "tags": task.tags, "dependsOn": task.dependsOn
+      "tags": task.tags, "dependsOn": task.dependsOn,
     ]
     if includeDocument {
       value["rich_content"] = task.richContent as Any? ?? NSNull()
       value["reminders"] = task.reminders.map { reminder -> [String: Any] in
-        ["id": reminder.id, "reminder_at": reminder.reminderAt,
-         "rich_content": reminder.richContent as Any? ?? NSNull()]
+        [
+          "id": reminder.id, "reminder_at": reminder.reminderAt,
+          "rich_content": reminder.richContent as Any? ?? NSNull(),
+        ]
       }
     }
     return value
@@ -535,7 +558,7 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
       "id": list.id, "name": list.name,
       "description": list.description as Any? ?? NSNull(),
       "openCount": list.openCount, "completedCount": list.completedCount,
-      "totalCount": list.totalCount
+      "totalCount": list.totalCount,
     ]
   }
   private static func eventData(_ event: CalendarTimelineEvent) -> [String: Any] {
@@ -545,7 +568,7 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
       "endDate": event.endDate as Any? ?? NSNull(),
       "endTime": event.endTime as Any? ?? NSNull(),
       "allDay": event.allDay, "source": event.source,
-      "location": event.location as Any? ?? NSNull()
+      "location": event.location as Any? ?? NSNull(),
     ]
   }
   private static func habitData(_ habit: LorvexHabit) -> [String: Any] {
@@ -553,7 +576,7 @@ public actor LorvexHanlinHost: HanlinHostIntegration {
       "id": habit.id, "name": habit.name, "targetCount": habit.targetCount,
       "completionsToday": habit.completionsToday,
       "completionRate30d": habit.completionRate30d,
-      "isSkipped": habit.isSkipped
+      "isSkipped": habit.isSkipped,
     ]
   }
   private static func encode(_ value: [String: Any]) throws -> String {

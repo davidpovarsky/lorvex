@@ -9,8 +9,9 @@ struct LorvexHanlinPresentationStateTests {
   private func state() -> LorvexHanlinAssistantState {
     let database = FileManager.default.temporaryDirectory
       .appending(path: "lorvex-hanlin-state-" + UUID().uuidString + ".sqlite")
-    return LorvexHanlinAssistantState(core: SwiftLorvexCoreService(
-      databasePath: database.path, writeInitiatorDefault: "user"))
+    return LorvexHanlinAssistantState(
+      core: SwiftLorvexCoreService(
+        databasePath: database.path, writeInitiatorDefault: "user"))
   }
 
   @Test func activityKeepsDistinctCallsAndObservedResultState() {
@@ -20,8 +21,10 @@ struct LorvexHanlinPresentationStateTests {
     message.consume(.toolCallArgumentsDelta(id: "read-1", delta: "{\"limit\":5}"))
     message.consume(.toolCall(.init(id: "read-1", name: "list_tasks", argumentsJSON: "{\"limit\":5}")))
     message.consume(.toolCall(.init(id: "read-2", name: "list_tasks", argumentsJSON: "{\"limit\":10}")))
-    message.consume(.toolResult(callID: "read-1", name: "list_tasks", modelText: "{\"tasks\":[]}",
-                                resultReference: nil, isError: false))
+    message.consume(
+      .toolResult(
+        callID: "read-1", name: "list_tasks", modelText: "{\"tasks\":[]}",
+        resultReference: nil, isError: false))
     message.consume(.textDelta("No tasks were found."))
     message.finish(.completed)
     #expect(message.reasoning == "I will read the tasks first.")
@@ -51,10 +54,12 @@ struct LorvexHanlinPresentationStateTests {
   }
 
   @Test func changedCredentialCreatesADifferentProviderIdentity() {
-    let first = LorvexHanlinAssistantState.ModelIdentity(provider: "OpenAI", endpoint: "https://example.test",
-                                                        modelID: "configured-model", credential: "first-key")
-    let second = LorvexHanlinAssistantState.ModelIdentity(provider: "OpenAI", endpoint: "https://example.test",
-                                                         modelID: "configured-model", credential: "replacement-key")
+    let first = LorvexHanlinAssistantState.ModelIdentity(
+      provider: "OpenAI", endpoint: "https://example.test",
+      modelID: "configured-model", credential: "first-key")
+    let second = LorvexHanlinAssistantState.ModelIdentity(
+      provider: "OpenAI", endpoint: "https://example.test",
+      modelID: "configured-model", credential: "replacement-key")
     #expect(first != second)
     #expect(first.credentialDigest.count == 32)
   }
@@ -71,8 +76,10 @@ struct LorvexHanlinPresentationStateTests {
   @Test func failedOrCancelledToolCannotBecomeACompletedReceipt() {
     var message = LorvexHanlinMessage(role: .assistant, text: "", status: .streaming)
     message.consume(.toolCall(.init(id: "write", name: "create_task", argumentsJSON: "{}")))
-    message.consume(.toolResult(callID: "write", name: "create_task", modelText: "Denied by host",
-                                resultReference: nil, isError: true))
+    message.consume(
+      .toolResult(
+        callID: "write", name: "create_task", modelText: "Denied by host",
+        resultReference: nil, isError: true))
     message.consume(.toolCall(.init(id: "pending", name: "get_today", argumentsJSON: "{}")))
     message.finish(.cancelled)
     #expect(message.activities[0].phase == .failed)

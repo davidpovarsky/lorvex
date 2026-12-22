@@ -23,7 +23,8 @@ public enum RichContentDocument {
     let bytes = PayloadByteBudget.canonicalEscapedUTF8Count(canonical)
     guard bytes <= maximumEscapedBytes else {
       throw ValidationError.message(
-        "The rich document is too large to sync (\(bytes) escaped bytes; maximum \(maximumEscapedBytes)). Your changes have not been discarded.")
+        "The rich document is too large to sync (\(bytes) escaped bytes; maximum \(maximumEscapedBytes)). Your changes have not been discarded."
+      )
     }
     return canonical
   }
@@ -36,7 +37,8 @@ public enum RichContentDocument {
     }
     guard bytes <= maximumCombinedTaskTextBytes else {
       throw ValidationError.message(
-        "The task's notes, AI notes and rich document together are too large to sync (\(bytes) escaped bytes; maximum \(maximumCombinedTaskTextBytes)). Your changes have not been discarded.")
+        "The task's notes, AI notes and rich document together are too large to sync (\(bytes) escaped bytes; maximum \(maximumCombinedTaskTextBytes)). Your changes have not been discarded."
+      )
     }
   }
 
@@ -44,7 +46,8 @@ public enum RichContentDocument {
   /// its opaque state. This helper never creates or modifies a document.
   public static func plainText(_ raw: String?) -> String? {
     guard let raw, case .object(let object) = JSONValue.parse(raw),
-      case .string(let text) = object["plainText"] else { return nil }
+      case .string(let text) = object["plainText"]
+    else { return nil }
     return text
   }
 }

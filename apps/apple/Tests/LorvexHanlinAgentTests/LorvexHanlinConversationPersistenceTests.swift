@@ -19,18 +19,28 @@ struct LorvexHanlinConversationPersistenceTests {
     let turn = try #require(first.beginResponse(prompt: "זכור את התוכנית שלי"))
     first.consume(.textDelta("התוכנית נשמרה"), runID: turn.runID, responseID: turn.responseID)
     first.consume(.reasoningDelta("Read the original task core."), runID: turn.runID, responseID: turn.responseID)
-    first.consume(.toolCall(.init(id: "saved-create", name: "create_task",
-      argumentsJSON: #"{"title":"Do not replay this saved call"}"#)),
+    first.consume(
+      .toolCall(
+        .init(
+          id: "saved-create", name: "create_task",
+          argumentsJSON: #"{"title":"Do not replay this saved call"}"#)),
       runID: turn.runID, responseID: turn.responseID)
-    first.consume(.toolResult(callID: "saved-create", name: "create_task", modelText: #"{"id":"past-task"}"#,
-      resultReference: nil, isError: false), runID: turn.runID, responseID: turn.responseID)
-    first.consume(.toolResult(callID: "saved-workspace", name: "show_task_workspace",
-      modelText: #"{"presentation":"matrix","rootTaskID":"past-task"}"#,
-      resultReference: nil, isError: false), runID: turn.runID, responseID: turn.responseID)
-    first.consume(.source(id: "source", url: "https://example.test/plan", title: "Plan"),
+    first.consume(
+      .toolResult(
+        callID: "saved-create", name: "create_task", modelText: #"{"id":"past-task"}"#,
+        resultReference: nil, isError: false), runID: turn.runID, responseID: turn.responseID)
+    first.consume(
+      .toolResult(
+        callID: "saved-workspace", name: "show_task_workspace",
+        modelText: #"{"presentation":"matrix","rootTaskID":"past-task"}"#,
+        resultReference: nil, isError: false), runID: turn.runID, responseID: turn.responseID)
+    first.consume(
+      .source(id: "source", url: "https://example.test/plan", title: "Plan"),
       runID: turn.runID, responseID: turn.responseID)
-    let structured = try HanlinChatStructuredPart(messageID: UUID(), partID: UUID(), sequence: 0,
-      payload: .a2uiMessage(protocolVersion: "0.8",
+    let structured = try HanlinChatStructuredPart(
+      messageID: UUID(), partID: UUID(), sequence: 0,
+      payload: .a2uiMessage(
+        protocolVersion: "0.8",
         json: Data(#"{"surfaceUpdate":{"surfaceId":"saved","components":[]}}"#.utf8)))
     first.consume(.structuredPart(structured), runID: turn.runID, responseID: turn.responseID)
     first.finishResponse(runID: turn.runID, responseID: turn.responseID)
@@ -70,14 +80,15 @@ struct LorvexHanlinConversationPersistenceTests {
     let legacyNamespace = try HanlinConversationNamespace(
       app: "lorvex", account: "device-local", workspace: "personal", space: "tasks")
     let legacyID = UUID()
-    let legacy = HanlinConversationRecord(namespace: legacyNamespace, conversationID: legacyID, revision: 0,
+    let legacy = HanlinConversationRecord(
+      namespace: legacyNamespace, conversationID: legacyID, revision: 0,
       entries: [.init(runID: UUID(), step: 0, sequence: 0, payload: .text("Legacy unknown owner"))])
     try await store.save(legacy, replacing: nil)
 
     let alternatives = [
       scope(cloud: "cloud-b"), scope(provider: "ChatGPT"),
       scope(account: "profile-b"), scope(endpoint: "https://other.invalid/v1"),
-      scope(cloud: nil), scope(account: nil)
+      scope(cloud: nil), scope(account: nil),
     ]
     let state = LorvexHanlinAssistantState(core: fixture.core, conversationDirectory: fixture.directory)
     for alternative in alternatives {
@@ -102,9 +113,11 @@ struct LorvexHanlinConversationPersistenceTests {
     let after = scope(provider: "ChatGPT", account: "validated-client-id")
     #expect(before == after)
     #expect(!before.accountID.contains("validated-client-id"))
-    let oldEngine = LorvexHanlinAssistantState.ModelIdentity(provider: "ChatGPT",
+    let oldEngine = LorvexHanlinAssistantState.ModelIdentity(
+      provider: "ChatGPT",
       endpoint: before.endpoint, modelID: "model", credential: "old-access-token")
-    let newEngine = LorvexHanlinAssistantState.ModelIdentity(provider: "ChatGPT",
+    let newEngine = LorvexHanlinAssistantState.ModelIdentity(
+      provider: "ChatGPT",
       endpoint: after.endpoint, modelID: "model", credential: "refreshed-access-token")
     #expect(oldEngine != newEngine, "Refresh replaces the live engine without changing the history scope")
   }
@@ -126,7 +139,7 @@ struct LorvexHanlinConversationPersistenceTests {
     do {
       try await history.save(.init(messages: [.init(role: .assistant, text: "Late old answer")]), owner: old).value
       Issue.record("A retired owner overwrote the current record")
-    } catch is CancellationError { }
+    } catch is CancellationError {}
     let final = try await history.activate(owner: UUID())
     #expect(final == expected)
   }
@@ -139,10 +152,12 @@ struct LorvexHanlinConversationPersistenceTests {
     for variant in ["future-version", "unknown-role"] {
       let scope = scope(account: variant)
       let validBytes = try JSONEncoder().encode(valid)
-      var object = try #require(try JSONSerialization.jsonObject(
-        with: validBytes) as? [String: Any])
-      if variant == "future-version" { object["version"] = 99 }
-      else {
+      var object = try #require(
+        try JSONSerialization.jsonObject(
+          with: validBytes) as? [String: Any])
+      if variant == "future-version" {
+        object["version"] = 99
+      } else {
         var rows = try #require(object["messages"] as? [[String: Any]])
         rows[0]["role"] = "future-authority"
         object["messages"] = rows
@@ -159,7 +174,8 @@ struct LorvexHanlinConversationPersistenceTests {
       await state.selectConversation(scope)
       #expect(!state.isConversationReady)
       #expect(state.errorMessage != nil)
-      await state.send("Do not overwrite", modelID: "fixture", endpoint: scope.endpoint,
+      await state.send(
+        "Do not overwrite", modelID: "fixture", endpoint: scope.endpoint,
         credential: "fixture-key", provider: scope.provider, scope: scope)
       #expect(calls.withLock { $0 } == 0)
       #expect(state.messages.isEmpty)
@@ -178,18 +194,19 @@ struct LorvexHanlinConversationPersistenceTests {
     do {
       _ = try await history.activate(owner: owner)
       Issue.record("Unreadable storage unexpectedly loaded")
-    } catch { }
+    } catch {}
     do {
       try await history.save(.init(messages: []), owner: owner).value
       Issue.record("Unreadable storage unexpectedly saved")
-    } catch { }
+    } catch {}
     let (value, writes) = await store.snapshot()
     #expect(value == original && writes == 0)
   }
 
   @Test func maximumRevisionIsRejectedWithoutOverflowOrReplacement() async throws {
     let scope = scope()
-    let original = try record(scope: scope, revision: UInt64.max,
+    let original = try record(
+      scope: scope, revision: UInt64.max,
       snapshot: .init(messages: [.init(role: .user, text: "Last valid revision")]))
     let store = HistoryMemoryStore(value: original)
     let history = LorvexHanlinConversationHistory(
@@ -199,20 +216,22 @@ struct LorvexHanlinConversationPersistenceTests {
     do {
       try await history.save(.init(messages: [.init(role: .user, text: "Must not replace")]), owner: owner).value
       Issue.record("UInt64.max was incremented")
-    } catch HanlinHostError.storageLimitExceeded { }
+    } catch HanlinHostError.storageLimitExceeded {}
     let (value, writes) = await store.snapshot()
     #expect(value == original && writes == 0)
   }
 
   @Test func compareAndSwapConflictNeverOverwritesOrRetriesAnotherRevision() async throws {
     let scope = scope()
-    let original = try record(scope: scope, revision: 0,
+    let original = try record(
+      scope: scope, revision: 0,
       snapshot: .init(messages: [.init(role: .user, text: "Before")]))
     let concurrentSnapshot = LorvexHanlinConversationSnapshot(
       messages: [.init(role: .user, text: "Concurrent owner")])
     let concurrent = try record(scope: scope, revision: 1, snapshot: concurrentSnapshot)
     for phase in ["before-save-load", "during-cas"] {
-      let store = HistoryMemoryStore(value: original,
+      let store = HistoryMemoryStore(
+        value: original,
         conflictingReplacement: phase == "during-cas" ? concurrent : nil)
       let history = LorvexHanlinConversationHistory(
         scope: scope, store: store, directory: URL(fileURLWithPath: "/unused-history-fixture"))
@@ -225,7 +244,7 @@ struct LorvexHanlinConversationPersistenceTests {
         do {
           try await pending.value
           Issue.record("A stale snapshot or failed save chain overwrote another revision")
-        } catch HanlinHostError.storeConflict { }
+        } catch HanlinHostError.storeConflict {}
       }
       let (value, writes) = await store.snapshot()
       #expect(value == concurrent && writes == (phase == "during-cas" ? 1 : 0))
@@ -247,7 +266,8 @@ struct LorvexHanlinConversationPersistenceTests {
     await first.selectConversation(scope)
     let turn = try #require(first.beginResponse(prompt: "Interrupted request"))
     first.consume(.textDelta("Partial answer"), runID: turn.runID, responseID: turn.responseID)
-    first.consume(.toolCall(.init(id: "pending", name: "create_task", argumentsJSON: "{}")),
+    first.consume(
+      .toolCall(.init(id: "pending", name: "create_task", argumentsJSON: "{}")),
       runID: turn.runID, responseID: turn.responseID)
     await first.cancel()
     let reopened = LorvexHanlinAssistantState(core: fixture.core, conversationDirectory: fixture.directory)
@@ -269,26 +289,35 @@ struct LorvexHanlinConversationPersistenceTests {
     let fixture = try fixture()
     defer { try? FileManager.default.removeItem(at: fixture.root) }
     let firstScope = scope()
-    let firstHistory = try LorvexHanlinConversationHistoryRegistry.history(scope: firstScope, directory: fixture.directory)
+    let firstHistory = try LorvexHanlinConversationHistoryRegistry.history(
+      scope: firstScope, directory: fixture.directory)
     let owner = UUID()
     _ = try await firstHistory.activate(owner: owner)
-    try await firstHistory.save(.init(messages: [
-      .init(role: .user, text: "Private A question"),
-      .init(role: .assistant, text: "Private A answer"),
-      .init(role: .status, text: "Saved create_task status must not be sent")
-    ]), owner: owner).value
+    try await firstHistory.save(
+      .init(messages: [
+        .init(role: .user, text: "Private A question"),
+        .init(role: .assistant, text: "Private A answer"),
+        .init(role: .status, text: "Saved create_task status must not be sent"),
+      ]), owner: owner
+    ).value
     let bodies = Mutex<[Data]>([])
     let response = try sse(text: "Continued") + sseFinish()
     let state = LorvexHanlinAssistantState(core: fixture.core, conversationDirectory: fixture.directory) {
       configuration, scope, directory, store, authorizer in
-      let engine = try HanlinAISDKAgentEngine(configuration: configuration, fetch: { request in
-        if let body = request.httpBody { bodies.withLock { $0.append(body) } }
-        return .init(body: .data(response), urlResponse: HTTPURLResponse(url: request.url!, statusCode: 200,
-          httpVersion: nil, headerFields: ["Content-Type": "text/event-stream"])!)
-      })
+      let engine = try HanlinAISDKAgentEngine(
+        configuration: configuration,
+        fetch: { request in
+          if let body = request.httpBody { bodies.withLock { $0.append(body) } }
+          return .init(
+            body: .data(response),
+            urlResponse: HTTPURLResponse(
+              url: request.url!, statusCode: 200,
+              httpVersion: nil, headerFields: ["Content-Type": "text/event-stream"])!)
+        })
       return try self.bundle(core: fixture.core, scope: scope, store: store, engine: engine, authorizer: authorizer)
     }
-    await state.send("A follow up", modelID: "fixture", endpoint: firstScope.endpoint,
+    await state.send(
+      "A follow up", modelID: "fixture", endpoint: firstScope.endpoint,
       credential: "fixture-key", provider: firstScope.provider, scope: firstScope)
     #expect(state.errorMessage == nil)
     let firstBody = try #require(bodies.withLock { $0.first })
@@ -301,7 +330,8 @@ struct LorvexHanlinConversationPersistenceTests {
     #expect(!encoded.contains("Saved create_task status must not be sent"))
 
     let other = scope(account: "different-provider-account")
-    await state.send("B only", modelID: "fixture", endpoint: other.endpoint,
+    await state.send(
+      "B only", modelID: "fixture", endpoint: other.endpoint,
       credential: "different-fixture-key", provider: other.provider, scope: other)
     #expect(state.errorMessage == nil)
     let otherBody = try #require(bodies.withLock { $0.last })
@@ -324,17 +354,24 @@ struct LorvexHanlinConversationPersistenceTests {
     let old = LorvexHanlinAssistantState(core: fixture.core, conversationDirectory: fixture.directory) {
       configuration, scope, directory, store, authorizer in
       capturedAuthorizer = authorizer
-      let engine = try HanlinAISDKAgentEngine(configuration: configuration, fetch: { request in
-        .init(body: .stream(AsyncThrowingStream { continuation in
-          pipe.withLock { $0 = continuation }
-          continuation.yield(chunk)
-        }), urlResponse: HTTPURLResponse(url: request.url!, statusCode: 200,
-          httpVersion: nil, headerFields: ["Content-Type": "text/event-stream"])!)
-      })
+      let engine = try HanlinAISDKAgentEngine(
+        configuration: configuration,
+        fetch: { request in
+          .init(
+            body: .stream(
+              AsyncThrowingStream { continuation in
+                pipe.withLock { $0 = continuation }
+                continuation.yield(chunk)
+              }),
+            urlResponse: HTTPURLResponse(
+              url: request.url!, statusCode: 200,
+              httpVersion: nil, headerFields: ["Content-Type": "text/event-stream"])!)
+        })
       return try self.bundle(core: fixture.core, scope: scope, store: store, engine: engine, authorizer: authorizer)
     }
     let sending = _Concurrency.Task { @MainActor in
-      await old.send("Old live session", modelID: "fixture", endpoint: scope.endpoint,
+      await old.send(
+        "Old live session", modelID: "fixture", endpoint: scope.endpoint,
         credential: "fixture-key", provider: scope.provider, scope: scope)
     }
     try await eventually { old.messages.last?.text == "Waiting" && capturedAuthorizer != nil }
@@ -375,25 +412,34 @@ struct LorvexHanlinConversationPersistenceTests {
     var active: LorvexHanlinAgentBundle?
     let state = LorvexHanlinAssistantState(core: fixture.core, conversationDirectory: fixture.directory) {
       configuration, scope, directory, store, authorizer in
-      let engine = try HanlinAISDKAgentEngine(configuration: configuration, fetch: { request in
-        .init(body: .data(response), urlResponse: HTTPURLResponse(url: request.url!, statusCode: 200,
-          httpVersion: nil, headerFields: ["Content-Type": "text/event-stream"])!)
-      })
-      let value = try self.bundle(core: fixture.core, scope: scope, store: store,
-        engine: engine, authorizer: authorizer, sessionHost: { base in
+      let engine = try HanlinAISDKAgentEngine(
+        configuration: configuration,
+        fetch: { request in
+          .init(
+            body: .data(response),
+            urlResponse: HTTPURLResponse(
+              url: request.url!, statusCode: 200,
+              httpVersion: nil, headerFields: ["Content-Type": "text/event-stream"])!)
+        })
+      let value = try self.bundle(
+        core: fixture.core, scope: scope, store: store,
+        engine: engine, authorizer: authorizer,
+        sessionHost: { base in
           HistoryRetirementHost(base: base, execution: execution, cancellation: cancellation)
         })
       active = value
       return value
     }
-    await state.send("Account A", modelID: "fixture", endpoint: firstScope.endpoint,
+    await state.send(
+      "Account A", modelID: "fixture", endpoint: firstScope.endpoint,
       credential: "fixture-key", provider: firstScope.provider, scope: firstScope)
     #expect(state.errorMessage == nil)
     let original = try #require(active)
     let catalog = try await original.host.catalog(for: original.identity.context)
     // Keep a real dispatcher reservation at the original host boundary. No task is mutated.
     let dispatch = _Concurrency.Task {
-      try await original.agent.dispatcher.dispatch(alias: "list_tasks", argumentsJSON: "{}",
+      try await original.agent.dispatcher.dispatch(
+        alias: "list_tasks", argumentsJSON: "{}",
         providerCallID: "retirement-read", runID: UUID(), step: 0, session: original.identity,
         catalog: catalog, limits: .init())
     }
@@ -432,44 +478,59 @@ struct LorvexHanlinConversationPersistenceTests {
   private func fixture() throws -> Fixture {
     let root = FileManager.default.temporaryDirectory.appending(path: "lorvex-history-" + UUID().uuidString)
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-    return Fixture(root: root, directory: root.appending(path: "conversations", directoryHint: .isDirectory),
-      core: SwiftLorvexCoreService(databasePath: root.appending(path: "tasks.sqlite").path,
-                                  writeInitiatorDefault: "user"))
+    return Fixture(
+      root: root, directory: root.appending(path: "conversations", directoryHint: .isDirectory),
+      core: SwiftLorvexCoreService(
+        databasePath: root.appending(path: "tasks.sqlite").path,
+        writeInitiatorDefault: "user"))
   }
 
-  private func scope(cloud: String? = "cloud-a", provider: String = "OpenAI",
-                     endpoint: String = "https://fixture.invalid/v1",
-                     account: String? = "profile-a") -> LorvexHanlinConversationScope {
+  private func scope(
+    cloud: String? = "cloud-a", provider: String = "OpenAI",
+    endpoint: String = "https://fixture.invalid/v1",
+    account: String? = "profile-a"
+  ) -> LorvexHanlinConversationScope {
     .init(lorvexAccountID: cloud, provider: provider, endpoint: endpoint, providerAccountID: account)
   }
 
-  private func record(scope: LorvexHanlinConversationScope, revision: UInt64,
-                      snapshot: LorvexHanlinConversationSnapshot) throws -> HanlinConversationRecord {
-    try record(scope: scope, revision: revision,
+  private func record(
+    scope: LorvexHanlinConversationScope, revision: UInt64,
+    snapshot: LorvexHanlinConversationSnapshot
+  ) throws -> HanlinConversationRecord {
+    try record(
+      scope: scope, revision: revision,
       text: String(decoding: JSONEncoder().encode(snapshot), as: UTF8.self))
   }
 
-  private func record(scope: LorvexHanlinConversationScope, revision: UInt64,
-                      text: String) throws -> HanlinConversationRecord {
-    .init(namespace: try scope.displayNamespace, conversationID: scope.conversationID, revision: revision,
+  private func record(
+    scope: LorvexHanlinConversationScope, revision: UInt64,
+    text: String
+  ) throws -> HanlinConversationRecord {
+    .init(
+      namespace: try scope.displayNamespace, conversationID: scope.conversationID, revision: revision,
       entries: [
-        .init(runID: scope.conversationID, step: 0, sequence: 0,
+        .init(
+          runID: scope.conversationID, step: 0, sequence: 0,
           payload: .presentationReference(version: 1, opaqueReference: "lorvex.assistant.display.v1")),
-        .init(runID: scope.conversationID, step: 0, sequence: 1, payload: .text(text))
+        .init(runID: scope.conversationID, step: 0, sequence: 1, payload: .text(text)),
       ])
   }
 
-  private func bundle(core: SwiftLorvexCoreService, scope: LorvexHanlinConversationScope,
-                      store: any HanlinConversationStore, engine: HanlinAISDKAgentEngine,
-                      authorizer: @escaping LorvexHanlinHost.WriteAuthorizer,
-                      sessionHost: ((LorvexHanlinHost) -> any HanlinHostIntegration)? = nil) throws -> LorvexHanlinAgentBundle {
+  private func bundle(
+    core: SwiftLorvexCoreService, scope: LorvexHanlinConversationScope,
+    store: any HanlinConversationStore, engine: HanlinAISDKAgentEngine,
+    authorizer: @escaping LorvexHanlinHost.WriteAuthorizer,
+    sessionHost: ((LorvexHanlinHost) -> any HanlinHostIntegration)? = nil
+  ) throws -> LorvexHanlinAgentBundle {
     let namespace = try HanlinConversationNamespace(
       app: "lorvex", account: scope.accountID, workspace: "personal", space: "tasks")
     let context = HanlinHostContext(namespace: namespace, sceneID: UUID(), generation: UUID())
     let identity = HanlinHostSession(conversationID: scope.conversationID, context: context)
     let host = LorvexHanlinHost(core: core, context: context, authorizeWrite: authorizer)
-    return .init(host: host, agent: HanlinAgentSession(
-      identity: identity, host: sessionHost?(host) ?? host, engine: engine, store: store), identity: identity)
+    return .init(
+      host: host,
+      agent: HanlinAgentSession(
+        identity: identity, host: sessionHost?(host) ?? host, engine: engine, store: store), identity: identity)
   }
 
   private func eventually(_ predicate: @MainActor () -> Bool) async throws {
@@ -483,14 +544,16 @@ struct LorvexHanlinConversationPersistenceTests {
   private func sse(text: String) throws -> Data {
     let value: [String: Any] = [
       "id": "history-fixture", "object": "chat.completion.chunk", "created": 0, "model": "fixture",
-      "choices": [["index": 0, "delta": ["role": "assistant", "content": text], "finish_reason": NSNull()]]
+      "choices": [["index": 0, "delta": ["role": "assistant", "content": text], "finish_reason": NSNull()]],
     ]
     let bytes = try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])
     return Data(("data: " + String(decoding: bytes, as: UTF8.self) + "\n\n").utf8)
   }
 
   private func sseFinish() -> Data {
-    Data(#"data: {"id":"history-fixture","object":"chat.completion.chunk","created":0,"model":"fixture","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}"#.utf8)
+    Data(
+      #"data: {"id":"history-fixture","object":"chat.completion.chunk","created":0,"model":"fixture","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}"#
+        .utf8)
       + Data("\n\ndata: [DONE]\n\n".utf8)
   }
 }
@@ -501,8 +564,10 @@ private actor HistoryMemoryStore: HanlinConversationStore {
   private var conflictingReplacement: HanlinConversationRecord?
   private var writes = 0
 
-  init(value: HanlinConversationRecord, readFails: Bool = false,
-       conflictingReplacement: HanlinConversationRecord? = nil) {
+  init(
+    value: HanlinConversationRecord, readFails: Bool = false,
+    conflictingReplacement: HanlinConversationRecord? = nil
+  ) {
     self.value = value
     self.readFails = readFails
     self.conflictingReplacement = conflictingReplacement
@@ -533,7 +598,6 @@ private actor HistoryMemoryStore: HanlinConversationStore {
 
   func snapshot() -> (HanlinConversationRecord?, Int) { (value, writes) }
 }
-
 
 // This test gate delays only the original host boundary; it grants no authority.
 private actor HistoryRetirementGate {
@@ -575,8 +639,10 @@ private actor HistoryRetirementHost: HanlinHostIntegration {
     try await base.catalog(for: context)
   }
 
-  func execute(_ invocation: HanlinHostInvocation,
-               progress: @escaping HanlinHostProgressHandler) async throws -> HanlinHostExecutionResult {
+  func execute(
+    _ invocation: HanlinHostInvocation,
+    progress: @escaping HanlinHostProgressHandler
+  ) async throws -> HanlinHostExecutionResult {
     await execution.wait()
     return try await base.execute(invocation, progress: progress)
   }

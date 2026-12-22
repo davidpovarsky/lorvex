@@ -19,7 +19,7 @@ enum LorvexHanlinProviderProfileKeychain {
     let query: [String: Any] = [
       kSecClass as String: kSecClassGenericPassword,
       kSecAttrService as String: "com.itorah.lorvex.hanlin-agent",
-      kSecAttrAccount as String: "provider-profile-identities-v1"
+      kSecAttrAccount as String: "provider-profile-identities-v1",
     ]
     var read = query
     read[kSecReturnData as String] = true
@@ -27,14 +27,16 @@ enum LorvexHanlinProviderProfileKeychain {
     var value: CFTypeRef?
     let status = SecItemCopyMatching(read as CFDictionary, &value)
     var profiles: [String: String]
-    if status == errSecItemNotFound { profiles = [:] }
-    else {
+    if status == errSecItemNotFound {
+      profiles = [:]
+    } else {
       guard status == errSecSuccess, let bytes = value as? Data else {
         throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
       }
       profiles = try JSONDecoder().decode([String: String].self, from: bytes)
       guard profiles.values.allSatisfy({ UUID(uuidString: $0) != nil }),
-            Set(profiles.values).count == profiles.count else {
+        Set(profiles.values).count == profiles.count
+      else {
         throw CocoaError(.coderReadCorrupt)
       }
     }
@@ -43,7 +45,7 @@ enum LorvexHanlinProviderProfileKeychain {
     profiles[fingerprint] = identifier
     let attributes: [String: Any] = [
       kSecValueData as String: try JSONEncoder().encode(profiles),
-      kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+      kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
     ]
     let result: OSStatus
     if status == errSecItemNotFound {

@@ -11,8 +11,7 @@ extension MobileStore {
   ) async throws -> TaskWorkspaceSnapshot {
     guard isCurrentScope() else { throw CancellationError() }
     let rootTitle: String?
-    if let rootTaskID { rootTitle = try await core.loadTask(id: rootTaskID).title }
-    else { rootTitle = nil }
+    if let rootTaskID { rootTitle = try await core.loadTask(id: rootTaskID).title } else { rootTitle = nil }
     if let listID { _ = try await core.loadListDetail(id: listID, limit: 1, offset: 0) }
     let workspace = try await core.loadTaskWorkspace(rootTaskID: rootTaskID, listID: listID)
     let tasks = workspace.tasks
@@ -21,7 +20,8 @@ extension MobileStore {
     // A manual refresh may outlive its account even without caller cancellation.
     guard isCurrentScope() else { throw CancellationError() }
     cacheTasks(tasks)
-    let names = Dictionary((lists?.lists ?? []).map { ($0.id, $0.displayName) }, uniquingKeysWith: { first, _ in first })
+    let names = Dictionary(
+      (lists?.lists ?? []).map { ($0.id, $0.displayName) }, uniquingKeysWith: { first, _ in first })
     return MobileTaskWorkspaceProjection.snapshot(
       tasks: tasks, blockedIDs: blocked, isTruncated: workspace.truncated,
       title: rootTitle ?? listID.flatMap { names[$0] } ?? MobileTaskWorkspaceCopy.title,
@@ -41,7 +41,8 @@ extension MobileStore {
     let success: Bool
     switch action {
     case .setCompleted(let id, let completed):
-      success = completed
+      success =
+        completed
         ? await completeTask(id, publication: .deferred)
         : await reopenTask(id, publication: .deferred)
     case .moveTask(let id, let laneID):
@@ -63,7 +64,8 @@ extension MobileStore {
         // This read can outlive the originating account or workspace. Recheck
         // before entering the original Store mutation and its publication tail.
         guard isCurrentScope() else { throw CancellationError() }
-        success = task.status == .inProgress
+        success =
+          task.status == .inProgress
           ? await pauseTask(id, publication: .deferred)
           : await reopenTask(id, publication: .deferred)
       case "in_progress":
@@ -77,15 +79,17 @@ extension MobileStore {
       }
     case .setDueDate(let id, let date):
       success = await mutateTaskReturningTask(id: id, publication: .deferred) {
-        try await core.updateTask(TaskUpdateDraft(
-          id: id,
-          dueDate: date.map { .set(PlannedDayBridge.storageDate(forLocalInstant: $0)) } ?? .clear))
+        try await core.updateTask(
+          TaskUpdateDraft(
+            id: id,
+            dueDate: date.map { .set(PlannedDayBridge.storageDate(forLocalInstant: $0)) } ?? .clear))
       }
     case .setPlannedDate(let id, let date):
       success = await mutateTaskReturningTask(id: id, publication: .deferred) {
-        try await core.updateTask(TaskUpdateDraft(
-          id: id,
-          plannedDate: date.map { .set(PlannedDayBridge.storageDate(forLocalInstant: $0)) } ?? .clear))
+        try await core.updateTask(
+          TaskUpdateDraft(
+            id: id,
+            plannedDate: date.map { .set(PlannedDayBridge.storageDate(forLocalInstant: $0)) } ?? .clear))
       }
     case .addDependency(let prerequisiteID, let dependentID):
       success = await changeVisualDependency(

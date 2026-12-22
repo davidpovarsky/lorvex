@@ -42,12 +42,13 @@ public struct MobileTaskWorkspaceView: View {
 
   public var body: some View {
     Group {
-      if embedded { workspace }
-      else {
+      if embedded {
+        workspace
+      } else {
         workspace
           .navigationTitle(MobileTaskWorkspaceCopy.title)
           #if os(iOS)
-          .navigationBarTitleDisplayMode(.inline)
+            .navigationBarTitleDisplayMode(.inline)
           #endif
           .toolbar {
             Button(MobileTaskWorkspaceCopy.refresh, systemImage: "arrow.clockwise") {
@@ -109,10 +110,11 @@ public struct MobileTaskWorkspaceView: View {
             TaskWorkspaceView(
               snapshot: snapshot, initialPresentation: initialPresentation,
               presentationState: presentationStateBinding(for: snapshot),
-              onAction: { action in try await perform(action, scope: scope) })
-              .opacity(showsMatrix ? 0 : 1)
-              .allowsHitTesting(!showsMatrix)
-              .accessibilityHidden(showsMatrix)
+              onAction: { action in try await perform(action, scope: scope) }
+            )
+            .opacity(showsMatrix ? 0 : 1)
+            .allowsHitTesting(!showsMatrix)
+            .accessibilityHidden(showsMatrix)
             if showsMatrix {
               MobileTaskMatrixView(
                 snapshot: snapshot,
@@ -129,9 +131,11 @@ public struct MobileTaskWorkspaceView: View {
         } else if loadError == nil {
           ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-          MobileEmptyState(icon: "point.3.connected.trianglepath.dotted",
-                           title: MobileTaskWorkspaceCopy.unavailable)
-            .detailPlaceholder()
+          MobileEmptyState(
+            icon: "point.3.connected.trianglepath.dotted",
+            title: MobileTaskWorkspaceCopy.unavailable
+          )
+          .detailPlaceholder()
         }
       }
       .frame(width: viewport.size.width, height: viewport.size.height, alignment: .top)
@@ -159,8 +163,8 @@ public struct MobileTaskWorkspaceView: View {
                       dismissCurrentSheet()
                     }
                   }
-                    .disabled(store.richContentSaveCoordinator.isCommitting)
-                    .accessibilityIdentifier("lorvex.visual.detail.close")
+                  .disabled(store.richContentSaveCoordinator.isCommitting)
+                  .accessibilityIdentifier("lorvex.visual.detail.close")
                 }
               }
           }
@@ -174,12 +178,15 @@ public struct MobileTaskWorkspaceView: View {
       .id(item.id)
       .onDisappear { item.admission.invalidate() }
     }
-    .alert(MobileTaskWorkspaceCopy.failed, isPresented: Binding(
-      get: { undoFailure != nil && scope.isCurrent(in: store) && loadState.isActive(scope) },
-      set: { value in
-        if !value, scope.isCurrent(in: store), loadState.isActive(scope) { undoFailure = nil }
-      }
-    )) {
+    .alert(
+      MobileTaskWorkspaceCopy.failed,
+      isPresented: Binding(
+        get: { undoFailure != nil && scope.isCurrent(in: store) && loadState.isActive(scope) },
+        set: { value in
+          if !value, scope.isCurrent(in: store), loadState.isActive(scope) { undoFailure = nil }
+        }
+      )
+    ) {
       Button(MobileTaskWorkspaceCopy.close) {
         guard scope.isCurrent(in: store), loadState.isActive(scope) else { return }
         if store.errorMessage == undoFailure { store.errorMessage = nil }
@@ -205,7 +212,8 @@ public struct MobileTaskWorkspaceView: View {
     return Binding(
       get: {
         guard let sheet, sheet.id == presentedID, sheet.admission.scope == scope,
-          sheet.admission.isCurrent(in: store) else { return nil }
+          sheet.admission.isCurrent(in: store)
+        else { return nil }
         return sheet
       },
       set: { value in
@@ -248,7 +256,8 @@ public struct MobileTaskWorkspaceView: View {
     // offer after that wait, before handing it the canonical action.
     await store.waitUntilTaskMutationsSettle()
     guard scope.isCurrent(in: store), loadState.isActive(scope),
-      store.undoOffer?.id == offerID else { return }
+      store.undoOffer?.id == offerID
+    else { return }
     await store.performUndoOffer()
     guard scope.isCurrent(in: store), loadState.isActive(scope) else { return }
     undoFailure = store.errorMessage
@@ -308,21 +317,26 @@ private struct MobileMatrixTaskFieldSheet: View {
       today: PlannedDayBridge.displayDate(forLogicalDay: store.logicalTodayString) ?? .now,
       tagSuggestions: [], searchDependencyCandidates: { _, _ in [] }, resolveDependencyTasks: { _ in [] },
       isSaving: isSaving,
-      save: save, moveToList: { _ in }, cancel: {
+      save: save, moveToList: { _ in },
+      cancel: {
         guard !isSaving, admission.isCurrent(in: store) else { return }
         admission.invalidate()
         dismiss()
-      })
-      .alert(MobileTaskWorkspaceCopy.failed, isPresented: Binding(
+      }
+    )
+    .alert(
+      MobileTaskWorkspaceCopy.failed,
+      isPresented: Binding(
         get: { error != nil && admission.isCurrent(in: store) },
         set: { if !$0, admission.isCurrent(in: store) { error = nil } }
-      )) {
-        Button(MobileTaskWorkspaceCopy.close) {
-          if admission.isCurrent(in: store) { error = nil }
-        }
-      } message: {
-        Text(error ?? MobileTaskWorkspaceCopy.failed)
+      )
+    ) {
+      Button(MobileTaskWorkspaceCopy.close) {
+        if admission.isCurrent(in: store) { error = nil }
       }
+    } message: {
+      Text(error ?? MobileTaskWorkspaceCopy.failed)
+    }
   }
 
   private func save(_ draft: MobileTaskEditDraft) async {
@@ -391,9 +405,10 @@ struct MobileVisualTaskCreateSheet: View {
     defer { if admission.isCurrent(in: store) { isSaving = false } }
     do {
       _ = try await admission.perform(in: store) {
-        try await store.createPlannedTask(TaskCreateDraft(
-          title: title.trimmingCharacters(in: .whitespacesAndNewlines),
-          notes: notes, listID: listID))
+        try await store.createPlannedTask(
+          TaskCreateDraft(
+            title: title.trimmingCharacters(in: .whitespacesAndNewlines),
+            notes: notes, listID: listID))
       }
       guard admission.isCurrent(in: store), !Task.isCancelled else { return }
       admission.invalidate()

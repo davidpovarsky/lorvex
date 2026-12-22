@@ -139,8 +139,9 @@ extension ApplyTask {
       "version": row.version,
       "archived_at": row.archivedAt, "archived_at_present": row.archivedAtPresent,
     ]
-    do { try db.cachedStatement(sql: taskUpdateSQL(tieBreak)).execute(arguments: args) }
-    catch { throw try classifyTaskWriteError(db, row: row, error: error) }
+    do { try db.cachedStatement(sql: taskUpdateSQL(tieBreak)).execute(arguments: args) } catch {
+      throw try classifyTaskWriteError(db, row: row, error: error)
+    }
   }
 
   static func writeReconciledTask(_ db: Database, row: TaskSyncRow) throws {

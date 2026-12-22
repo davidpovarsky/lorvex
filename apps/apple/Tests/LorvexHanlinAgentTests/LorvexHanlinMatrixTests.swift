@@ -19,7 +19,8 @@ struct LorvexHanlinMatrixTests {
       let response = await host.invokeRemoteTool(
         name: "show_task_workspace",
         argumentsJSON: try JSONSerialization.data(withJSONObject: [
-          "presentation": presentation, "root_task_id": task.id]),
+          "presentation": presentation, "root_task_id": task.id,
+        ]),
         remoteRequestID: "matrix-acceptance-" + presentation)
       #expect(!response.isError)
       let descriptor = try #require(LorvexHanlinTaskWorkspace(callID: presentation, resultJSON: response.text))

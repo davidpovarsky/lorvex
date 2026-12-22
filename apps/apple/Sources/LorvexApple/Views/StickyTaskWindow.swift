@@ -253,10 +253,13 @@ private struct StickyTaskView: View {
       ) {
         dismissWindow(id: LorvexWindowID.stickyTaskGroupID, value: StickyTaskRef(taskID: taskID))
       }
-      stickyControl("arrow.up.forward.app", help: String(
-        localized: "sticky.open_in_app", defaultValue: "Open in Lorvex",
-        table: "Localizable",
-        bundle: LorvexL10n.bundle), id: "sticky.openInApp") {
+      stickyControl(
+        "arrow.up.forward.app",
+        help: String(
+          localized: "sticky.open_in_app", defaultValue: "Open in Lorvex",
+          table: "Localizable",
+          bundle: LorvexL10n.bundle), id: "sticky.openInApp"
+      ) {
         mainStore.navigateAfterSavingRichContent {
           mainStore.selectedTaskID = taskID
           openWindow(.main)

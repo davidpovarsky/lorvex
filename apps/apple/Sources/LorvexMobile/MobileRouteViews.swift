@@ -31,23 +31,24 @@ struct MobileStoreRouteView: View {
       .environment(\.lorvexRichContentSaveCoordinator, store.richContentSaveCoordinator)
       .interactiveDismissDisabled(store.richContentSaveCoordinator.hasPendingChanges)
       #if os(iOS)
-      .navigationBarBackButtonHidden(usesControlledTaskBack)
-      .toolbar {
-        if usesControlledTaskBack {
-          ToolbarItem(placement: .topBarLeading) {
-            Button {
-              store.navigateAfterSavingRichContent { dismiss() }
-            } label: {
-              Label(
-                String(localized: "richContent.back", defaultValue: "Back",
-                  table: "Localizable", bundle: MobileL10n.bundle),
-                systemImage: "chevron.backward")
+        .navigationBarBackButtonHidden(usesControlledTaskBack)
+        .toolbar {
+          if usesControlledTaskBack {
+            ToolbarItem(placement: .topBarLeading) {
+              Button {
+                store.navigateAfterSavingRichContent { dismiss() }
+              } label: {
+                Label(
+                  String(
+                    localized: "richContent.back", defaultValue: "Back",
+                    table: "Localizable", bundle: MobileL10n.bundle),
+                  systemImage: "chevron.backward")
+              }
+              .disabled(store.richContentSaveCoordinator.isCommitting)
+              .accessibilityIdentifier("task.detail.back")
             }
-            .disabled(store.richContentSaveCoordinator.isCommitting)
-            .accessibilityIdentifier("task.detail.back")
           }
         }
-      }
       #endif
   }
 
@@ -55,7 +56,8 @@ struct MobileStoreRouteView: View {
   /// through the store's selection binding. Only a pushed rich detail owns Back.
   private var usesControlledTaskBack: Bool {
     guard !parentHandlesTaskDismissal, presentation == .screen,
-      case .task(let id) = route, let task = store.resolveTask(id) else { return false }
+      case .task(let id) = route, let task = store.resolveTask(id)
+    else { return false }
     return task.richContent != nil || task.reminders.contains { $0.richContent != nil }
   }
 

@@ -20,9 +20,10 @@ struct AppSandboxEnvironmentTests {
 
   @Test("sandboxed when APP_SANDBOX_CONTAINER_ID is set (entitlement unreadable)")
   func sandboxedWhenContainerIDPresent() {
-    #expect(AppSandboxEnvironment.isSandboxed(
-      environment: ["APP_SANDBOX_CONTAINER_ID": "com.itorah.lorvex"],
-      signedEntitlement: { nil }))
+    #expect(
+      AppSandboxEnvironment.isSandboxed(
+        environment: ["APP_SANDBOX_CONTAINER_ID": "com.itorah.lorvex"],
+        signedEntitlement: { nil }))
   }
 
   @Test("not sandboxed when the environment carries no container id (entitlement unreadable)")
@@ -56,8 +57,9 @@ struct AppSandboxEnvironmentTests {
     // The env var claims sandboxed, but the real signed entitlement says
     // otherwise — the entitlement authority must win, so the storage policy
     // can't be forced by an injected variable.
-    #expect(!AppSandboxEnvironment.isSandboxed(
-      environment: ["APP_SANDBOX_CONTAINER_ID": "com.itorah.lorvex"],
-      signedEntitlement: { false }))
+    #expect(
+      !AppSandboxEnvironment.isSandboxed(
+        environment: ["APP_SANDBOX_CONTAINER_ID": "com.itorah.lorvex"],
+        signedEntitlement: { false }))
   }
 }

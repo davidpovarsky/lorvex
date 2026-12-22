@@ -20,7 +20,8 @@ final class RichContentIntegrationTests: XCTestCase {
     insertAction(language.completeAction, app: app)
     saveEditor(app)
     let prose = element("hanlin-rich-document", app: app).textViews.matching(
-      NSPredicate(format: "label == %@", language.prose)).firstMatch
+      NSPredicate(format: "label == %@", language.prose)
+    ).firstMatch
     XCTAssertTrue(prose.waitForExistence(timeout: 10))
     XCTAssertEqual(prose.label, language.prose)
     XCTAssertFalse(element("hanlin-openui-unsupported-component", app: app).exists)
@@ -86,19 +87,24 @@ final class RichContentIntegrationTests: XCTestCase {
     let form = element("task.edit.richContent", app: app)
     let formMountDeadline = ProcessInfo.processInfo.systemUptime + 10
     XCTAssertTrue(form.waitForExistence(timeout: 10))
-    let formField = form.textFields.matching(NSPredicate(
-      format: "identifier BEGINSWITH %@ AND placeholderValue == %@",
-      "openui-native-Input-", language.fieldLabel)).firstMatch
+    let formField = form.textFields.matching(
+      NSPredicate(
+        format: "identifier BEGINSWITH %@ AND placeholderValue == %@",
+        "openui-native-Input-", language.fieldLabel)
+    ).firstMatch
     revealInTaskForm(formField, app: app, mountDeadline: formMountDeadline)
     assertValue(valueAtClose, of: formField)
     let valueAtFormSave = language.fieldValue + " 3"
     // Use the field's logical end and native deletion. Cmd+A in the enclosing
     // Form can leave the caret unselected and append to the previous value.
-    formField.coordinate(withNormalizedOffset: CGVector(
-      dx: language == .he ? 0.05 : 0.95, dy: 0.5)).tap()
+    formField.coordinate(
+      withNormalizedOffset: CGVector(
+        dx: language == .he ? 0.05 : 0.95, dy: 0.5)
+    ).tap()
     app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: valueAtClose.count))
     // An empty native TextField can expose its placeholder as its AX value.
-    expectation(for: NSPredicate(format: "value == %@ OR value == placeholderValue", ""),
+    expectation(
+      for: NSPredicate(format: "value == %@ OR value == placeholderValue", ""),
       evaluatedWith: formField)
     waitForExpectations(timeout: 10)
     app.typeText(valueAtFormSave)
@@ -131,16 +137,19 @@ final class RichContentIntegrationTests: XCTestCase {
     let hour = app.buttons["task.detail.reminders.preset.inOneHour"]
     reveal(hour, app: app); hour.tap()
 
-    let row = app.descendants(matching: .any).matching(NSPredicate(
-      format: "identifier BEGINSWITH %@", "task.detail.reminder.")).firstMatch
+    let row = app.descendants(matching: .any).matching(
+      NSPredicate(
+        format: "identifier BEGINSWITH %@", "task.detail.reminder.")
+    ).firstMatch
     reveal(row, app: app, withinTaskContent: true)
     let reminderID = String(row.identifier.dropFirst("task.detail.reminder.".count))
     XCTAssertFalse(reminderID.isEmpty)
     let originalTime = row.label
     let edit = app.buttons["reminder.richContent.edit." + reminderID]
     reveal(edit, app: app, withinTaskContent: true); edit.tap()
-    insertRows("form", title: language.reminderContentTitle,
-               label: language.reminderField, app: app)
+    insertRows(
+      "form", title: language.reminderContentTitle,
+      label: language.reminderField, app: app)
     insertAction(language.remindLaterAction, app: app)
     saveEditor(app)
 
@@ -224,8 +233,10 @@ final class RichContentIntegrationTests: XCTestCase {
     XCTAssertTrue(table.staticTexts["3"].waitForExistence(timeout: 10))
     capture(app, "Lorvex rich table \(language.rawValue) - original editable cell committed")
 
-    let chart = app.descendants(matching: .any).matching(NSPredicate(
-      format: "identifier BEGINSWITH %@", "openui-native-BarChart-")).firstMatch
+    let chart = app.descendants(matching: .any).matching(
+      NSPredicate(
+        format: "identifier BEGINSWITH %@", "openui-native-BarChart-")
+    ).firstMatch
     reveal(chart, app: app, withinTaskContent: true)
     XCTAssertGreaterThan(chart.frame.height, 120)
     XCTAssertTrue(app.frame.contains(chart.frame))
@@ -267,8 +278,9 @@ final class RichContentIntegrationTests: XCTestCase {
     assertValue(initialValue, of: field)
     capture(app, "Lorvex retained field diagnostic - original saved failure")
     field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
-    field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: initialValue.count)
-      + language.fieldValue + "\n")
+    field.typeText(
+      String(repeating: XCUIKeyboardKey.delete.rawValue, count: initialValue.count)
+        + language.fieldValue + "\n")
     assertValue(language.fieldValue, of: field)
     waitForSaved(taskID, app: app)
     capture(app, "Lorvex retained field diagnostic - full typed value saved")
@@ -289,7 +301,7 @@ final class RichContentIntegrationTests: XCTestCase {
     let app = XCUIApplication()
     app.launchArguments = [
       "-setupCompleted", "YES", "-AppleLanguages", "(\(language.rawValue))",
-      "-AppleLocale", language == .he ? "he_IL" : "en_US"
+      "-AppleLocale", language == .he ? "he_IL" : "en_US",
     ]
     app.launchEnvironment["LORVEX_CLOUD_SYNC"] = "off"
     app.launch()
@@ -299,8 +311,9 @@ final class RichContentIntegrationTests: XCTestCase {
   @MainActor
   private func openWorkspace(_ app: XCUIApplication, language: Language) {
     let tab = app.tabBars.buttons[language.tasks].firstMatch
-    if tab.waitForExistence(timeout: 15) { tab.tap() }
-    else {
+    if tab.waitForExistence(timeout: 15) {
+      tab.tap()
+    } else {
       let button = app.buttons[language.tasks].firstMatch
       XCTAssertTrue(button.waitForExistence(timeout: 15)); button.tap()
     }
@@ -321,9 +334,13 @@ final class RichContentIntegrationTests: XCTestCase {
       let viewport = picker.frame.intersection(app.frame)
       let frame = table.frame
       if !viewport.isEmpty && !frame.isEmpty && viewport.contains(frame) { break }
-      if frame.maxX > viewport.maxX { picker.swipeLeft() }
-      else if frame.minX < viewport.minX { picker.swipeRight() }
-      else { XCTFail("The actual mode strip must be visible before selecting Table."); return }
+      if frame.maxX > viewport.maxX {
+        picker.swipeLeft()
+      } else if frame.minX < viewport.minX {
+        picker.swipeRight()
+      } else {
+        XCTFail("The actual mode strip must be visible before selecting Table."); return
+      }
     }
     let viewport = picker.frame.intersection(app.frame)
     guard !viewport.isEmpty, !table.frame.isEmpty, viewport.contains(table.frame) else {
@@ -350,8 +367,10 @@ final class RichContentIntegrationTests: XCTestCase {
     // a real task exists. Match the original gate's create-then-select order.
     selectTable(app)
     search(title, app: app, language: language)
-    let task = app.buttons.matching(NSPredicate(
-      format: "identifier BEGINSWITH %@ AND label == %@", "task-workspace.open.", title)).firstMatch
+    let task = app.buttons.matching(
+      NSPredicate(
+        format: "identifier BEGINSWITH %@ AND label == %@", "task-workspace.open.", title)
+    ).firstMatch
     XCTAssertTrue(task.waitForExistence(timeout: 10))
     let id = String(task.identifier.dropFirst("task-workspace.open.".count))
     XCTAssertNotNil(UUID(uuidString: id))
@@ -421,8 +440,9 @@ final class RichContentIntegrationTests: XCTestCase {
     let picker = element("hanlin-rich-insert-action", app: app)
     XCTAssertTrue(picker.waitForExistence(timeout: 5)); picker.tap()
     let button = app.buttons[title].firstMatch
-    if button.waitForExistence(timeout: 3) { button.tap() }
-    else {
+    if button.waitForExistence(timeout: 3) {
+      button.tap()
+    } else {
       let text = app.staticTexts[title].firstMatch
       XCTAssertTrue(text.waitForExistence(timeout: 5)); text.tap()
     }
@@ -446,15 +466,19 @@ final class RichContentIntegrationTests: XCTestCase {
 
   @MainActor
   private func richField(_ label: String, app: XCUIApplication) -> XCUIElement {
-    app.textFields.matching(NSPredicate(
-      format: "identifier BEGINSWITH %@ AND placeholderValue == %@",
-      "openui-native-Input-", label)).firstMatch
+    app.textFields.matching(
+      NSPredicate(
+        format: "identifier BEGINSWITH %@ AND placeholderValue == %@",
+        "openui-native-Input-", label)
+    ).firstMatch
   }
 
   @MainActor
   private func richAction(_ title: String, app: XCUIApplication) -> XCUIElement {
-    app.buttons.matching(NSPredicate(
-      format: "identifier BEGINSWITH %@ AND label == %@", "openui-native-Button-", title)).firstMatch
+    app.buttons.matching(
+      NSPredicate(
+        format: "identifier BEGINSWITH %@ AND label == %@", "openui-native-Button-", title)
+    ).firstMatch
   }
 
   @MainActor
@@ -471,7 +495,8 @@ final class RichContentIntegrationTests: XCTestCase {
     // Some OS accessibility snapshots expose the UIKit control beside the
     // labeled row instead of below it. Its observed contained frame still scopes
     // the target uniquely; no absolute screen position or trailing edge is used.
-    let controls = descendants.isEmpty
+    let controls =
+      descendants.isEmpty
       ? app.switches.allElementsBoundByIndex.filter(isInnerControl) : descendants
     XCTAssertEqual(controls.count, 1, "The labeled row must contain one physical switch.")
     guard controls.count == 1 else { return }
@@ -510,10 +535,12 @@ final class RichContentIntegrationTests: XCTestCase {
   private func revealInTaskForm(_ item: XCUIElement, app: XCUIApplication, mountDeadline: TimeInterval) {
     // The editor mounts asynchronously. Share the form's existing ten-second
     // window; never scroll a missing native control while its row is mounting.
-    let mounted = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-      item.exists && !item.frame.isEmpty
-    }, object: item)
-    let mountResult = XCTWaiter.wait(for: [mounted],
+    let mounted = XCTNSPredicateExpectation(
+      predicate: NSPredicate { _, _ in
+        item.exists && !item.frame.isEmpty
+      }, object: item)
+    let mountResult = XCTWaiter.wait(
+      for: [mounted],
       timeout: max(0, mountDeadline - ProcessInfo.processInfo.systemUptime))
     XCTAssertEqual(mountResult, .completed, "The actual form field must finish mounting.")
     guard mountResult == .completed else { return }
@@ -524,7 +551,8 @@ final class RichContentIntegrationTests: XCTestCase {
       let bounds = content.frame.intersection(app.frame)
       let bar = navigation.frame
       guard !bounds.isNull, abs(bounds.minX - bar.minX) < 1,
-            abs(bounds.width - bar.width) < 1 else { return .null }
+        abs(bounds.width - bar.width) < 1
+      else { return .null }
       let top = max(bounds.minY, bar.maxY)
       guard bounds.maxY > top else { return .null }
       return CGRect(x: bounds.minX, y: top, width: bounds.width, height: bounds.maxY - top)
@@ -539,11 +567,12 @@ final class RichContentIntegrationTests: XCTestCase {
       let frames = candidates.prefix(8).enumerated().map { index, candidate in
         "candidate[\(index)] frame=\(candidate.exists ? candidate.frame : .null) viewport=\(formViewport(candidate))"
       }
-      let diagnostic = XCTAttachment(string: ([
-        "candidates=\(candidates.count) eligible=\(collections.count) recorded=\(frames.count)",
-        "navigation=\(navigation.exists ? navigation.frame : .null) app=\(app.frame)",
-        "field=\(item.exists ? item.frame : .null)"
-      ] + frames).joined(separator: "\n"))
+      let diagnostic = XCTAttachment(
+        string: ([
+          "candidates=\(candidates.count) eligible=\(collections.count) recorded=\(frames.count)",
+          "navigation=\(navigation.exists ? navigation.frame : .null) app=\(app.frame)",
+          "field=\(item.exists ? item.frame : .null)",
+        ] + frames).joined(separator: "\n"))
       diagnostic.name = "Lorvex rich full-form collection candidates"
       diagnostic.lifetime = .keepAlways; add(diagnostic)
       capture(app, "Lorvex rich full-form collection selection")
@@ -563,18 +592,25 @@ final class RichContentIntegrationTests: XCTestCase {
         if visible.contains(frame) {
           if item.isHittable { return }
           // A visible field that is still mounting is not a reason to scroll.
-          let hittable = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            item.exists && viewport().contains(item.frame) && item.isHittable
-          }, object: item)
-          if XCTWaiter.wait(for: [hittable],
-              timeout: max(0, mountDeadline - ProcessInfo.processInfo.systemUptime)) == .completed {
+          let hittable = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in
+              item.exists && viewport().contains(item.frame) && item.isHittable
+            }, object: item)
+          if XCTWaiter.wait(
+            for: [hittable],
+            timeout: max(0, mountDeadline - ProcessInfo.processInfo.systemUptime)) == .completed
+          {
             return
           }
           break
         }
-        if frame.minY < visible.minY { swipeUp = false }
-        else if frame.maxY > visible.maxY { swipeUp = true }
-        else { break }
+        if frame.minY < visible.minY {
+          swipeUp = false
+        } else if frame.maxY > visible.maxY {
+          swipeUp = true
+        } else {
+          break
+        }
       } else {
         guard let previous = lastVisibleSwipeUp else { break }
         swipeUp = !previous
@@ -619,10 +655,11 @@ final class RichContentIntegrationTests: XCTestCase {
         let frames = candidates.prefix(8).enumerated().map { index, candidate in
           "candidate[\(index)] frame=\(candidate.exists ? candidate.frame : .null) viewport=\(taskContentViewport(app, content: candidate))"
         }
-        let diagnostic = XCTAttachment(string: ([
-          "candidates=\(candidates.count) eligible=\(collections.count) recorded=\(frames.count)",
-          "target=\(item.exists ? item.frame : .null)"
-        ] + frames).joined(separator: "\n"))
+        let diagnostic = XCTAttachment(
+          string: ([
+            "candidates=\(candidates.count) eligible=\(collections.count) recorded=\(frames.count)",
+            "target=\(item.exists ? item.frame : .null)",
+          ] + frames).joined(separator: "\n"))
         diagnostic.name = "Lorvex rich task-detail collection candidates"
         diagnostic.lifetime = .keepAlways; add(diagnostic)
         capture(app, "Lorvex rich task-detail collection selection")
@@ -650,7 +687,8 @@ final class RichContentIntegrationTests: XCTestCase {
           // The rendered table can consume a swipe through the center of the
           // sheet. Begin this measured drag in the native collection gutter.
           let padding = min(CGFloat(12), (viewport.height - frame.height) / 2)
-          let dy = frame.maxY > viewport.maxY
+          let dy =
+            frame.maxY > viewport.maxY
             ? viewport.maxY - frame.maxY - padding
             : viewport.minY - frame.minY + padding
           let origin = app.coordinate(withNormalizedOffset: .zero)
@@ -659,7 +697,8 @@ final class RichContentIntegrationTests: XCTestCase {
           let x = viewport.minX + 12 - app.frame.minX
           let start = origin.withOffset(CGVector(dx: x, dy: y))
           let end = origin.withOffset(CGVector(dx: x, dy: endY - app.frame.minY))
-          start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow,
+          start.press(
+            forDuration: 0.1, thenDragTo: end, withVelocity: .slow,
             thenHoldForDuration: 0.25)
           continue
         }
@@ -667,7 +706,9 @@ final class RichContentIntegrationTests: XCTestCase {
       let upperEdge = withinTaskContent ? viewport.minY : app.frame.minY + 100
       if item.exists && !item.frame.isEmpty && item.frame.minY < upperEdge {
         scrollTarget.swipeDown(velocity: .slow)
-      } else { scrollTarget.swipeUp(velocity: .slow) }
+      } else {
+        scrollTarget.swipeUp(velocity: .slow)
+      }
     }
     capture(app, "Lorvex rich control unreachable - " + item.identifier)
     XCTAssertTrue(item.exists)
@@ -683,7 +724,8 @@ final class RichContentIntegrationTests: XCTestCase {
     let bounds = content.frame.intersection(app.frame)
     let bar = navigation.frame
     guard !bounds.isNull, abs(bounds.minX - bar.minX) < 1,
-          abs(bounds.width - bar.width) < 1 else { return .null }
+      abs(bounds.width - bar.width) < 1
+    else { return .null }
     let top = max(bounds.minY, bar.maxY)
     let keyboard = app.keyboards.firstMatch
     let bottom = keyboard.exists ? min(bounds.maxY, keyboard.frame.minY) : bounds.maxY
@@ -711,7 +753,10 @@ final class RichContentIntegrationTests: XCTestCase {
     var clearSearch: String { self == .he ? "ניקוי חיפוש" : "Clear search" }
     var taskPrefix: String { self == .he ? "תוכן עשיר " : "Rich task " }
     var reminderPrefix: String { self == .he ? "תזכורת עשירה " : "Rich reminder " }
-    var prose: String { self == .he ? "הכנת האירוע כוללת תוכן ושדות הניתנים לעריכה." : "Event preparation combines prose and editable controls." }
+    var prose: String {
+      self == .he
+        ? "הכנת האירוע כוללת תוכן ושדות הניתנים לעריכה." : "Event preparation combines prose and editable controls."
+    }
     var formTitle: String { self == .he ? "פרטי הביצוע" : "Execution details" }
     var fieldLabel: String { self == .he ? "איש קשר" : "Contact person" }
     var fieldValue: String { self == .he ? "דוד כהן" : "David Cohen" }

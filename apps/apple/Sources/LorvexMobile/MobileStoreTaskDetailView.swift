@@ -54,14 +54,18 @@ struct MobileStoreTaskDetailView: View {
         _ = await removeReminder(reminder)
       },
       saveRichContent: { reminderID, content in
-        guard await store.saveRichContent(
-          taskID: task.id, reminderID: reminderID, encodedJSON: content) else {
+        guard
+          await store.saveRichContent(
+            taskID: task.id, reminderID: reminderID, encodedJSON: content)
+        else {
           throw LorvexRichContentError.saveFailed
         }
       },
       performRichAction: { action, reminderID in
-        guard await store.performRichContentAction(
-          action, taskID: task.id, reminderID: reminderID) else {
+        guard
+          await store.performRichContentAction(
+            action, taskID: task.id, reminderID: reminderID)
+        else {
           throw LorvexRichContentError.saveFailed
         }
       },

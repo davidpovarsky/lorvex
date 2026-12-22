@@ -39,7 +39,8 @@ public struct HabitCompletionCommand: Sendable {
     let habitRow = try HabitCompletionQueries.activeHabitRow(db, id: habitId)
     switch action {
     case .complete:
-      return try complete(db, habitRow: habitRow, hlc: hlc, deviceId: deviceId,
+      return try complete(
+        db, habitRow: habitRow, hlc: hlc, deviceId: deviceId,
         timestamp: timestamp)
     case .uncomplete:
       return try uncomplete(db, hlc: hlc, deviceId: deviceId)

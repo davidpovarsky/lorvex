@@ -86,8 +86,10 @@ struct MobileTaskWorkspaceEditorAdmissionTests {
     try await pending.value
     let reopened = fixture.reopen()
     #expect(try await reopened.loadTask(id: task.id).priority == .p3)
-    #expect(try await reopened.listTasks(
-      status: "all", listID: nil, priority: nil, text: nil, limit: 100, offset: 0).totalMatching == 1)
+    #expect(
+      try await reopened.listTasks(
+        status: "all", listID: nil, priority: nil, text: nil, limit: 100, offset: 0
+      ).totalMatching == 1)
     #expect(store.taskCache.isEmpty)
   }
 
@@ -120,8 +122,10 @@ struct MobileTaskWorkspaceEditorAdmissionTests {
       }
       Issue.record("The previous root must not admit a write")
     } catch is CancellationError {}
-    #expect(try await fixture.reopen().listTasks(
-      status: "all", listID: nil, priority: nil, text: nil, limit: 100, offset: 0).tasks.isEmpty)
+    #expect(
+      try await fixture.reopen().listTasks(
+        status: "all", listID: nil, priority: nil, text: nil, limit: 100, offset: 0
+      ).tasks.isEmpty)
 
     let current = fixture.admission(for: changed, replacing: replacement)
     current.invalidate()
@@ -131,8 +135,10 @@ struct MobileTaskWorkspaceEditorAdmissionTests {
       }
       Issue.record("A dismissed editor must not admit a write")
     } catch is CancellationError {}
-    #expect(try await fixture.reopen().listTasks(
-      status: "all", listID: nil, priority: nil, text: nil, limit: 100, offset: 0).tasks.isEmpty)
+    #expect(
+      try await fixture.reopen().listTasks(
+        status: "all", listID: nil, priority: nil, text: nil, limit: 100, offset: 0
+      ).tasks.isEmpty)
   }
 
   @Test func cancelledAndReentrantSavesCannotDuplicateTheCanonicalWrite() async throws {
@@ -150,8 +156,10 @@ struct MobileTaskWorkspaceEditorAdmissionTests {
     }
     cancelled.cancel()
     try await cancelled.value
-    #expect(try await fixture.reopen().listTasks(
-      status: "all", listID: nil, priority: nil, text: nil, limit: 100, offset: 0).tasks.isEmpty)
+    #expect(
+      try await fixture.reopen().listTasks(
+        status: "all", listID: nil, priority: nil, text: nil, limit: 100, offset: 0
+      ).tasks.isEmpty)
 
     let saved = try await admission.perform(in: store) {
       do {
@@ -205,8 +213,10 @@ struct MobileTaskWorkspaceEditorAdmissionTests {
     #expect(persisted.notes == "Original notes")
     #expect(persisted.priority == .p1)
     #expect(store.taskCache[saved.id]?.priority == .p1)
-    #expect(try await fixture.reopen().listTasks(
-      status: "all", listID: nil, priority: nil, text: nil, limit: 100, offset: 0).totalMatching == 1)
+    #expect(
+      try await fixture.reopen().listTasks(
+        status: "all", listID: nil, priority: nil, text: nil, limit: 100, offset: 0
+      ).totalMatching == 1)
   }
 
 }

@@ -4,7 +4,8 @@ import LorvexRichContent
 
 extension ToolRegistry {
   func richContentCatalogResult(arguments: [String: Value]) async throws -> CallTool.Result {
-    .init(content: [.text(text: try LorvexRichDocumentAdapter.catalogJSON(), annotations: nil, _meta: nil)], isError: false)
+    .init(
+      content: [.text(text: try LorvexRichDocumentAdapter.catalogJSON(), annotations: nil, _meta: nil)], isError: false)
   }
 
   func setRichContentResult(arguments: [String: Value]) async throws -> CallTool.Result {
@@ -24,8 +25,9 @@ extension CoreBridgeClient {
   func setRichContent(
     taskID: String, reminderID: String?, source: String?, plainText: String?, clear: Bool, resetState: Bool
   ) async throws -> Value {
-    Self.taskValue(from: try await LorvexRichDocumentAdapter.setSource(
-      core: service, taskID: taskID, reminderID: reminderID,
-      source: source, plainText: plainText, clear: clear, resetState: resetState))
+    Self.taskValue(
+      from: try await LorvexRichDocumentAdapter.setSource(
+        core: service, taskID: taskID, reminderID: reminderID,
+        source: source, plainText: plainText, clear: clear, resetState: resetState))
   }
 }

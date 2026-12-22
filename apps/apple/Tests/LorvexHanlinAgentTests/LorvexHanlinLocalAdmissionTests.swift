@@ -23,10 +23,11 @@ struct LorvexHanlinLocalAdmissionTests {
     fixture.gate.arm(.nextTaskRead)
     let operation = _Concurrency.Task { @MainActor () -> Result<HanlinHostExecutionResult, Error> in
       do {
-        return .success(try await dispatcher.dispatch(
-          alias: "add_task_dependency", argumentsJSON: arguments,
-          providerCallID: "local-cancel", runID: UUID(), step: 0,
-          session: fixture.session, catalog: catalog, limits: .init()))
+        return .success(
+          try await dispatcher.dispatch(
+            alias: "add_task_dependency", argumentsJSON: arguments,
+            providerCallID: "local-cancel", runID: UUID(), step: 0,
+            session: fixture.session, catalog: catalog, limits: .init()))
       } catch { return .failure(error) }
     }
     defer { fixture.gate.release(); operation.cancel() }
@@ -44,13 +45,15 @@ struct LorvexHanlinLocalAdmissionTests {
     #expect(!operation.isCancelled)
     #expect(!fixture.gate.timedOut)
     #expect(fixture.gate.writeCount == 0, "Stop before the original Core mutation")
-    #expect(try fixture.databaseState() == before,
-            "Rows, dependencies, outbox, audit and local sequence must remain unchanged")
+    #expect(
+      try fixture.databaseState() == before,
+      "Rows, dependencies, outbox, audit and local sequence must remain unchanged")
     #expect(fixture.refreshes.count == 0)
     let receipts = await dispatcher.receipts(for: fixture.session)
     #expect(receipts.count == 1)
-    #expect(receipts.first?.effectState == .notDispatched,
-            "The SDK keeps the correlated original-context result before suppressing delivery")
+    #expect(
+      receipts.first?.effectState == .notDispatched,
+      "The SDK keeps the correlated original-context result before suppressing delivery")
   }
 
   @Test func contextABACannotReviveLookupButCurrentHostReplayCommitsOnce() async throws {
@@ -126,8 +129,9 @@ struct LorvexHanlinLocalAdmissionTests {
 
     await host.cancel(current.request.id)
     let committedAfterCancel = try await host.execute(current, progress: { _ in })
-    #expect(committedAfterCancel == accepted,
-            "Later cancellation cannot relabel a truthful same-context committed receipt")
+    #expect(
+      committedAfterCancel == accepted,
+      "Later cancellation cannot relabel a truthful same-context committed receipt")
     #expect(fixture.approvals.count == approvals)
     #expect(fixture.gate.writeCount == writes)
     #expect(fixture.refreshes.count == 1)
@@ -166,8 +170,9 @@ struct LorvexHanlinLocalAdmissionTests {
       let reads = fixture.gate.readCount
       let repeated = try await host.execute(invocation, progress: { _ in })
       #expect(repeated.effectState == .notDispatched)
-      #expect(fixture.gate.readCount == reads,
-              "An old-context invocation is refused before another read")
+      #expect(
+        fixture.gate.readCount == reads,
+        "An old-context invocation is refused before another read")
       #expect(fixture.gate.writeCount == 0)
       #expect(fixture.approvals.count == 0)
       #expect(fixture.refreshes.count == 0)
@@ -182,11 +187,13 @@ struct LorvexHanlinLocalAdmissionTests {
       let currentResult = try await host.execute(currentRequest, progress: { _ in })
       #expect(currentResult.context == fixture.contextB)
       #expect(currentResult.effectState == .confirmedNoEffect)
-      if case .completed = currentResult.result.outcome {} else {
+      if case .completed = currentResult.result.outcome {
+      } else {
         Issue.record("The current context must perform its valid original read")
       }
-      #expect(fixture.gate.readCount > reads,
-              "A current-context invocation must read instead of finding an old epoch's receipt")
+      #expect(
+        fixture.gate.readCount > reads,
+        "A current-context invocation must read instead of finding an old epoch's receipt")
       #expect(try fixture.databaseState() == before)
     }
   }
@@ -204,10 +211,11 @@ struct LorvexHanlinLocalAdmissionTests {
     fixture.gate.arm(.taskReadAfterCommit)
     let operation = _Concurrency.Task { @MainActor () -> Result<HanlinHostExecutionResult, Error> in
       do {
-        return .success(try await dispatcher.dispatch(
-          alias: "complete_task", argumentsJSON: arguments,
-          providerCallID: providerCallID, runID: run, step: 0,
-          session: fixture.session, catalog: catalog, limits: .init()))
+        return .success(
+          try await dispatcher.dispatch(
+            alias: "complete_task", argumentsJSON: arguments,
+            providerCallID: providerCallID, runID: run, step: 0,
+            session: fixture.session, catalog: catalog, limits: .init()))
       } catch { return .failure(error) }
     }
     defer { fixture.gate.release(); operation.cancel() }
@@ -221,14 +229,16 @@ struct LorvexHanlinLocalAdmissionTests {
     let rowBeforeReset = try await fixture.reader.loadTask(id: fixture.dependent.id)
     #expect(rowBeforeReset.status == .completed)
     #expect(committedBeforeReset.taskRows != before.taskRows)
-    #expect(committedBeforeReset.outbox != before.outbox,
-            "A coalesced replacement can keep the same number of queued envelopes")
+    #expect(
+      committedBeforeReset.outbox != before.outbox,
+      "A coalesced replacement can keep the same number of queued envelopes")
     let taskEnvelope = try fixture.upsert(
       in: committedBeforeReset, entityType: "task", entityID: fixture.dependent.id)
-    let storedTask = try #require(committedBeforeReset.taskRows.first { row in
-      let id: String = row["id"]
-      return id == fixture.dependent.id
-    })
+    let storedTask = try #require(
+      committedBeforeReset.taskRows.first { row in
+        let id: String = row["id"]
+        return id == fixture.dependent.id
+      })
     let storedVersion: String = storedTask["version"]
     let envelopeVersion: String = taskEnvelope.row["version"]
     #expect(taskEnvelope.payload["id"] as? String == fixture.dependent.id)
@@ -250,8 +260,9 @@ struct LorvexHanlinLocalAdmissionTests {
     let receipts = await dispatcher.receipts(for: fixture.session)
     let receipt = try #require(receipts.first)
     #expect(receipts.count == 1)
-    #expect(receipt.effectState == .confirmedCommitted,
-            "A later context reset cannot relabel an original committed write")
+    #expect(
+      receipt.effectState == .confirmedCommitted,
+      "A later context reset cannot relabel an original committed write")
     #expect(receipt.context == fixture.contextA)
     #expect(receipt.reconciliationReference == receipt.result.invocationID.rawValue)
     #expect(try fixture.databaseState() == committedBeforeReset)
@@ -288,8 +299,9 @@ private final class LorvexLocalHostDatabaseFixture {
     let path = directory.appending(path: "tasks.sqlite").path
     core = SwiftLorvexCoreService(databasePath: path, writeInitiatorDefault: "user")
     prerequisite = try await core.createTask(.init(title: "Original prerequisite"))
-    dependent = try await core.createTask(.init(
-      title: "Original dependent", notes: "Preserved local context"))
+    dependent = try await core.createTask(
+      .init(
+        title: "Original dependent", notes: "Preserved local context"))
     // Open and migrate both original connections before any rendezvous can hold the writer.
     reader = SwiftLorvexCoreService(databasePath: path, writeInitiatorDefault: "user")
     _ = try reader.store()
@@ -312,7 +324,9 @@ private final class LorvexLocalHostDatabaseFixture {
     let refreshes = refreshes
     return LorvexHanlinHost(
       core: core, context: contextA,
-      authorizeWrite: { _ in approvals.increment(); return true },
+      authorizeWrite: { _ in
+        approvals.increment(); return true
+      },
       didWrite: { refreshes.increment() })
   }
 

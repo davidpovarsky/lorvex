@@ -23,7 +23,10 @@ extension TaskDetailView {
   }
 
   private func richContentPanel(task: LorvexTask, reminder: TaskReminder?) -> some View {
-    InspectorPanel(accessibilityIdentifier: reminder == nil ? "task.detail.richContent.panel" : "task.detail.reminderRichContent.panel") {
+    InspectorPanel(
+      accessibilityIdentifier: reminder == nil
+        ? "task.detail.richContent.panel" : "task.detail.reminderRichContent.panel"
+    ) {
       LorvexRichContentSection(
         task: task, reminder: reminder, timeZone: store.logicalTimeZone,
         save: { content in
@@ -31,8 +34,9 @@ extension TaskDetailView {
         },
         perform: { action in
           try await store.performRichContentAction(action, taskID: task.id, reminderID: reminder?.id)
-        })
-        .id(reminder?.id ?? task.id)
+        }
+      )
+      .id(reminder?.id ?? task.id)
     }
   }
 

@@ -77,8 +77,10 @@ struct MobileTaskOverviewTests {
 
     let task = try await fixture.store.createPlannedTask(
       TaskCreateDraft(title: "Created in overview", notes: "Retained notes", priority: .p3))
-    #expect(initialKey != MobileTaskWorkspaceReadKey(
-      scope: scope, revision: fixture.store.taskWorkspaceRevision))
+    #expect(
+      initialKey
+        != MobileTaskWorkspaceReadKey(
+          scope: scope, revision: fixture.store.taskWorkspaceRevision))
     await fixture.reload(scope)
     #expect(fixture.loadState.projection(for: scope)?.tasks(matching: .priority(.p3)).map(\.id) == [task.id])
 
@@ -181,7 +183,8 @@ struct MobileTaskOverviewTests {
     await fixture.loadState.reload(
       scope: scope, isCurrent: { scope.isCurrent(in: fixture.store) },
       read: {
-        throw DatabaseError(resultCode: .SQLITE_BUSY,
+        throw DatabaseError(
+          resultCode: .SQLITE_BUSY,
           message: "database is locked at /private/overview-fixture.sqlite")
       },
       describeError: { error in
@@ -355,8 +358,11 @@ private actor OverviewReadGate {
     let id = UUID()
     try await withTaskCancellationHandler {
       try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-        if Task.isCancelled { continuation.resume(throwing: CancellationError()) }
-        else { entryWaiters[id] = continuation }
+        if Task.isCancelled {
+          continuation.resume(throwing: CancellationError())
+        } else {
+          entryWaiters[id] = continuation
+        }
       }
     } onCancel: {
       Task { await self.cancelEntryWaiter(id) }

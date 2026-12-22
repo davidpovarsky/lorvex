@@ -79,8 +79,9 @@ struct LorvexHanlinAgentTests {
       providerCallID: "summary-after-create", runID: UUID(), step: 0,
       session: session, catalog: catalog, limits: .init())
     if case let .completed(parts) = summary.result.outcome,
-       let first = parts.first, case let .text(text) = first,
-       let bytes = text.data(using: .utf8) {
+      let first = parts.first, case let .text(text) = first,
+      let bytes = text.data(using: .utf8)
+    {
       let decoded = try JSONDecoder().decode(LorvexHanlinSummary.self, from: bytes)
       #expect(decoded.totalMatching == 1)
       #expect(decoded.byPriority["1"] == 1)
@@ -94,8 +95,9 @@ struct LorvexHanlinAgentTests {
     let (core, context, session) = try fixture()
     let host = LorvexHanlinHost(core: core, context: context, authorizeWrite: { _ in true })
     let catalog = try await host.catalog(for: context)
-    await host.setContext(.init(
-      namespace: context.namespace, sceneID: context.sceneID, generation: UUID()))
+    await host.setContext(
+      .init(
+        namespace: context.namespace, sceneID: context.sceneID, generation: UUID()))
     let dispatcher = HanlinHostDispatcher(host: host)
     var blocked = false
     do {

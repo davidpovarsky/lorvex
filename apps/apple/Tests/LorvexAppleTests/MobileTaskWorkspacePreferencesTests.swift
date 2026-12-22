@@ -22,15 +22,17 @@ struct MobileTaskWorkspacePreferencesTests {
     let initial = owner.snapshot(accountID: "account-a", listID: "list-a")
     let center = Date(timeIntervalSinceReferenceDate: 800_000_000)
     let viewport = TaskTimelineViewport(zoom: 4, centerDate: center)
-    #expect(owner.setPresentationState(
-      .init(collapsedLaneIDs: ["open", "later"], timelineViewport: viewport),
-      from: initial, visibleLaneIDs: ["open", "later", "done"]))
+    #expect(
+      owner.setPresentationState(
+        .init(collapsedLaneIDs: ["open", "later"], timelineViewport: viewport),
+        from: initial, visibleLaneIDs: ["open", "later", "done"]))
 
     // The later lane is temporarily absent from this filtered projection.
     let filtered = owner.snapshot(accountID: "account-a", listID: "list-a")
-    #expect(owner.setPresentationState(
-      .init(collapsedLaneIDs: ["done"], timelineViewport: viewport),
-      from: filtered, visibleLaneIDs: ["open", "done"]))
+    #expect(
+      owner.setPresentationState(
+        .init(collapsedLaneIDs: ["done"], timelineViewport: viewport),
+        from: filtered, visibleLaneIDs: ["open", "done"]))
 
     let reopenedDefaults = try #require(UserDefaults(suiteName: fixture.suite))
     let reopenedCore = try SwiftLorvexCoreService.inMemory()
@@ -91,13 +93,15 @@ struct MobileTaskWorkspacePreferencesTests {
     defer { fixture.defaults.removePersistentDomain(forName: fixture.suite) }
     let owner = fixture.store.taskWorkspacePreferences
     let local = owner.snapshot(accountID: nil)
-    #expect(owner.setPresentationState(
-      .init(collapsedLaneIDs: ["local"]), from: local, visibleLaneIDs: ["local"]))
+    #expect(
+      owner.setPresentationState(
+        .init(collapsedLaneIDs: ["local"]), from: local, visibleLaneIDs: ["local"]))
     owner.selectAccount("account-a")
     let account = owner.snapshot(accountID: "account-a")
     #expect(account.presentationState == TaskWorkspacePresentationState())
-    #expect(owner.setPresentationState(
-      .init(collapsedLaneIDs: ["account"]), from: account, visibleLaneIDs: ["account"]))
+    #expect(
+      owner.setPresentationState(
+        .init(collapsedLaneIDs: ["account"]), from: account, visibleLaneIDs: ["account"]))
     let root = owner.snapshot(accountID: "account-a", rootTaskID: "same-id")
     let list = owner.snapshot(accountID: "account-a", listID: "same-id")
     let emptyRoot = owner.snapshot(accountID: "account-a", rootTaskID: "")
@@ -105,17 +109,20 @@ struct MobileTaskWorkspacePreferencesTests {
     #expect(emptyRoot.storageKey != account.storageKey)
     #expect(root.presentationState == TaskWorkspacePresentationState())
     #expect(list.presentationState == TaskWorkspacePresentationState())
-    #expect(owner.setPresentationState(
-      .init(collapsedLaneIDs: ["root"]), from: root, visibleLaneIDs: ["root"]))
-    #expect(owner.snapshot(accountID: "account-a", listID: "same-id").presentationState
-      == TaskWorkspacePresentationState())
+    #expect(
+      owner.setPresentationState(
+        .init(collapsedLaneIDs: ["root"]), from: root, visibleLaneIDs: ["root"]))
+    #expect(
+      owner.snapshot(accountID: "account-a", listID: "same-id").presentationState
+        == TaskWorkspacePresentationState())
 
     owner.selectAccount("account-b")
     #expect(owner.snapshot(accountID: "account-b").presentationState == TaskWorkspacePresentationState())
     owner.selectAccount("account-a")
     #expect(owner.snapshot(accountID: "account-a").presentationState.collapsedLaneIDs == ["account"])
-    #expect(owner.snapshot(accountID: "account-a", rootTaskID: "same-id")
-      .presentationState.collapsedLaneIDs == ["root"])
+    #expect(
+      owner.snapshot(accountID: "account-a", rootTaskID: "same-id")
+        .presentationState.collapsedLaneIDs == ["root"])
     owner.selectAccount(nil)
     #expect(owner.snapshot(accountID: nil).presentationState.collapsedLaneIDs == ["local"])
     #expect(!account.storageKey.contains("account-a"))
@@ -164,8 +171,9 @@ struct MobileTaskWorkspacePreferencesTests {
     #expect(owner.accountID == "account-a")
     oldBinding.wrappedValue = .init(collapsedLaneIDs: ["late"])
     localBinding.wrappedValue = .init()
-    #expect(!owner.setPresentationState(
-      .init(collapsedLaneIDs: ["late"]), from: original, visibleLaneIDs: ["a", "late"]))
+    #expect(
+      !owner.setPresentationState(
+        .init(collapsedLaneIDs: ["late"]), from: original, visibleLaneIDs: ["a", "late"]))
     #expect(owner.snapshot(accountID: "account-a").presentationState.collapsedLaneIDs == ["a"])
     await account.signOut()
     #expect(owner.snapshot(accountID: nil).presentationState.collapsedLaneIDs == ["local"])
@@ -188,14 +196,16 @@ struct MobileTaskWorkspacePreferencesTests {
       let data = Data(record.utf8)
       fixture.defaults.set(data, forKey: original.storageKey)
       #expect(!owner.snapshot(accountID: nil).isWritable)
-      #expect(!owner.setPresentationState(
-        .init(collapsedLaneIDs: ["replace"]), from: original, visibleLaneIDs: ["replace"]))
+      #expect(
+        !owner.setPresentationState(
+          .init(collapsedLaneIDs: ["replace"]), from: original, visibleLaneIDs: ["replace"]))
       #expect(fixture.defaults.data(forKey: original.storageKey) == data)
     }
     fixture.defaults.set("preserve wrong defaults type", forKey: original.storageKey)
     #expect(!owner.snapshot(accountID: nil).isWritable)
-    #expect(!owner.setPresentationState(
-      .init(collapsedLaneIDs: ["replace"]), from: original, visibleLaneIDs: ["replace"]))
+    #expect(
+      !owner.setPresentationState(
+        .init(collapsedLaneIDs: ["replace"]), from: original, visibleLaneIDs: ["replace"]))
     #expect(fixture.defaults.string(forKey: original.storageKey) == "preserve wrong defaults type")
   }
 
@@ -204,9 +214,10 @@ struct MobileTaskWorkspacePreferencesTests {
     defer { fixture.defaults.removePersistentDomain(forName: fixture.suite) }
     let owner = fixture.store.taskWorkspacePreferences
     let original = owner.snapshot(accountID: nil)
-    #expect(owner.setPresentationState(
-      .init(collapsedLaneIDs: ["keep"], timelineViewport: .init(zoom: 3)),
-      from: original, visibleLaneIDs: ["keep"]))
+    #expect(
+      owner.setPresentationState(
+        .init(collapsedLaneIDs: ["keep"], timelineViewport: .init(zoom: 3)),
+        from: original, visibleLaneIDs: ["keep"]))
     let saved = owner.snapshot(accountID: nil)
     let bytes = try #require(fixture.defaults.data(forKey: saved.storageKey))
     for zoom in [Double.nan, Double.infinity, -Double.infinity, 0, 17] {
@@ -214,14 +225,16 @@ struct MobileTaskWorkspacePreferencesTests {
       // still receive invalid input later, so exercise that actual boundary.
       var invalid = TaskTimelineViewport()
       invalid.zoom = zoom
-      #expect(!owner.setPresentationState(
-        .init(timelineViewport: invalid), from: saved, visibleLaneIDs: ["keep"]))
+      #expect(
+        !owner.setPresentationState(
+          .init(timelineViewport: invalid), from: saved, visibleLaneIDs: ["keep"]))
       #expect(fixture.defaults.data(forKey: saved.storageKey) == bytes)
     }
     var invalidDate = TaskTimelineViewport(zoom: 3)
     invalidDate.centerDate = Date(timeIntervalSinceReferenceDate: .infinity)
-    #expect(!owner.setPresentationState(
-      .init(timelineViewport: invalidDate), from: saved, visibleLaneIDs: ["keep"]))
+    #expect(
+      !owner.setPresentationState(
+        .init(timelineViewport: invalidDate), from: saved, visibleLaneIDs: ["keep"]))
     #expect(fixture.defaults.data(forKey: saved.storageKey) == bytes)
     #expect(owner.snapshot(accountID: nil).presentationState == saved.presentationState)
   }

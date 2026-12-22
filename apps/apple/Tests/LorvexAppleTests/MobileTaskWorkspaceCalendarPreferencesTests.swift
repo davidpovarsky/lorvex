@@ -18,7 +18,8 @@ struct MobileTaskWorkspaceCalendarPreferencesTests {
     let owner = fixture.store.taskWorkspacePreferences
     owner.selectAccount("account-a")
     let empty = owner.snapshot(accountID: "account-a", rootTaskID: "task-a")
-    let legacy = Data(#"{"formatVersion":1,"collapsedLaneIDs":["open"],"timelineViewport":{"zoom":4,"centerDate":800000000}}"#.utf8)
+    let legacy = Data(
+      #"{"formatVersion":1,"collapsedLaneIDs":["open"],"timelineViewport":{"zoom":4,"centerDate":800000000}}"#.utf8)
     fixture.defaults.set(legacy, forKey: empty.storageKey)
     let original = owner.snapshot(accountID: "account-a", rootTaskID: "task-a")
     #expect(original.isWritable)
@@ -34,17 +35,20 @@ struct MobileTaskWorkspaceCalendarPreferencesTests {
     #expect(owner.setPresentationState(proposed, from: original, visibleLaneIDs: ["open"]))
     let reopenedDefaults = try #require(UserDefaults(suiteName: fixture.suite))
     let reopened = MobileStore(
-      core: try SwiftLorvexCoreService.inMemory(), defaults: reopenedDefaults).taskWorkspacePreferences
+      core: try SwiftLorvexCoreService.inMemory(), defaults: reopenedDefaults
+    ).taskWorkspacePreferences
     reopened.selectAccount("account-a")
     let restored = reopened.snapshot(accountID: "account-a", rootTaskID: "task-a")
     #expect(restored.isWritable)
     #expect(restored.presentationState.calendarPresentation == calendar)
     #expect(restored.presentationState.collapsedLaneIDs == ["open"])
     #expect(restored.presentationState.timelineViewport == original.presentationState.timelineViewport)
-    #expect(reopened.snapshot(accountID: "account-a", listID: "task-a").presentationState.calendarPresentation
-      == TaskCalendarPresentationState())
-    #expect(reopened.snapshot(accountID: "account-a").presentationState.calendarPresentation
-      == TaskCalendarPresentationState())
+    #expect(
+      reopened.snapshot(accountID: "account-a", listID: "task-a").presentationState.calendarPresentation
+        == TaskCalendarPresentationState())
+    #expect(
+      reopened.snapshot(accountID: "account-a").presentationState.calendarPresentation
+        == TaskCalendarPresentationState())
   }
 
   @Test func embeddedAndExpandedCalendarChangesMergeWithoutErasingBoardOrTimeline() throws {
@@ -64,8 +68,10 @@ struct MobileTaskWorkspaceCalendarPreferencesTests {
     let merged = owner.snapshot(accountID: nil).presentationState
     #expect(merged.collapsedLaneIDs == ["open"])
     #expect(merged.timelineViewport.zoom == 3)
-    #expect(merged.calendarPresentation == .init(
-      displayMode: .calendar, span: .week, visibleDate: day, selectedDate: day))
+    #expect(
+      merged.calendarPresentation
+        == .init(
+          displayMode: .calendar, span: .week, visibleDate: day, selectedDate: day))
 
     // The first binding has not read the second one's new week/date. A board
     // change must carry them forward; a fresh explicit reset can still clear them.
@@ -96,13 +102,15 @@ struct MobileTaskWorkspaceCalendarPreferencesTests {
       #"{"displayMode":"calendar","span":"month","selectedDate":"invalid"}"#,
     ]
     for calendar in calendars {
-      let data = Data(("{\"formatVersion\":1,\"collapsedLaneIDs\":[\"keep\"],"
-        + "\"timelineViewport\":{\"zoom\":2},\"calendarPresentation\":" + calendar + "}").utf8)
+      let data = Data(
+        ("{\"formatVersion\":1,\"collapsedLaneIDs\":[\"keep\"],"
+          + "\"timelineViewport\":{\"zoom\":2},\"calendarPresentation\":" + calendar + "}").utf8)
       fixture.defaults.set(data, forKey: original.storageKey)
       #expect(!owner.snapshot(accountID: nil).isWritable)
-      #expect(!owner.setPresentationState(
-        .init(calendarPresentation: .init(displayMode: .calendar)),
-        from: original, visibleLaneIDs: ["keep"]))
+      #expect(
+        !owner.setPresentationState(
+          .init(calendarPresentation: .init(displayMode: .calendar)),
+          from: original, visibleLaneIDs: ["keep"]))
       #expect(fixture.defaults.data(forKey: original.storageKey) == data)
     }
   }
@@ -112,9 +120,10 @@ struct MobileTaskWorkspaceCalendarPreferencesTests {
     defer { fixture.defaults.removePersistentDomain(forName: fixture.suite) }
     let owner = fixture.store.taskWorkspacePreferences
     let initial = owner.snapshot(accountID: nil)
-    #expect(owner.setPresentationState(
-      .init(calendarPresentation: .init(displayMode: .calendar, span: .week)),
-      from: initial, visibleLaneIDs: []))
+    #expect(
+      owner.setPresentationState(
+        .init(calendarPresentation: .init(displayMode: .calendar, span: .week)),
+        from: initial, visibleLaneIDs: []))
     let saved = owner.snapshot(accountID: nil)
     let bytes = try #require(fixture.defaults.data(forKey: saved.storageKey))
     let invalidDates = [
@@ -126,8 +135,11 @@ struct MobileTaskWorkspaceCalendarPreferencesTests {
     for date in invalidDates {
       for changeSelectedDate in [false, true] {
         var proposed = saved.presentationState
-        if changeSelectedDate { proposed.calendarPresentation.selectedDate = date }
-        else { proposed.calendarPresentation.visibleDate = date }
+        if changeSelectedDate {
+          proposed.calendarPresentation.selectedDate = date
+        } else {
+          proposed.calendarPresentation.visibleDate = date
+        }
         #expect(!owner.setPresentationState(proposed, from: saved, visibleLaneIDs: []))
         #expect(fixture.defaults.data(forKey: saved.storageKey) == bytes)
       }

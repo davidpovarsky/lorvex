@@ -42,12 +42,15 @@ final class SwiftLorvexCoreServiceHabitSharedCommandTests: XCTestCase {
       .deletingLastPathComponent().deletingLastPathComponent()
       .deletingLastPathComponent().deletingLastPathComponent()
       .deletingLastPathComponent()
-    let schema = try String(contentsOf: root.appendingPathComponent("schema/schema.sql"),
+    let schema = try String(
+      contentsOf: root.appendingPathComponent("schema/schema.sql"),
       encoding: .utf8)
-    let service = SwiftLorvexCoreService(store: try LorvexStore.openInMemory(
-      schemaSQL: schema, migrations: try SwiftLorvexCoreService.resolveSchemaMigrations()))
+    let service = SwiftLorvexCoreService(
+      store: try LorvexStore.openInMemory(
+        schemaSQL: schema, migrations: try SwiftLorvexCoreService.resolveSchemaMigrations()))
     try service.write { db in
-      try SyncCheckpoints.set(db, key: SyncCheckpoints.keyDeviceId,
+      try SyncCheckpoints.set(
+        db, key: SyncCheckpoints.keyDeviceId,
         value: "habit-original-shared-command-fixture")
     }
     return service
@@ -66,19 +69,23 @@ final class SwiftLorvexCoreServiceHabitSharedCommandTests: XCTestCase {
     skips: [String] = []
   ) throws {
     try service.write {
-      [day = self.day, authoredNote = self.authoredNote, floor = self.floor,
-       created = self.created, updated = self.updated] db in
-      try db.execute(sql: """
-        INSERT INTO habit_completions
-          (habit_id, completed_date, value, note, version, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        """, arguments: [id, day, value, authoredNote, floor, created, updated])
+      [
+        day = self.day, authoredNote = self.authoredNote, floor = self.floor,
+        created = self.created, updated = self.updated
+      ] db in
+      try db.execute(
+        sql: """
+          INSERT INTO habit_completions
+            (habit_id, completed_date, value, note, version, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+          """, arguments: [id, day, value, authoredNote, floor, created, updated])
       for date in skips {
-        try db.execute(sql: """
-          INSERT INTO habit_skips
-            (habit_id, skipped_date, version, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?)
-          """, arguments: [id, date, floor, created, updated])
+        try db.execute(
+          sql: """
+            INSERT INTO habit_skips
+              (habit_id, skipped_date, version, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?)
+            """, arguments: [id, date, floor, created, updated])
       }
       try db.execute(sql: "DELETE FROM sync_outbox")
       try db.execute(sql: "DELETE FROM ai_changelog")
@@ -102,7 +109,8 @@ final class SwiftLorvexCoreServiceHabitSharedCommandTests: XCTestCase {
 
   private func skipDates(_ service: SwiftLorvexCoreService, id: String) throws -> [String] {
     try service.read { db in
-      try String.fetchAll(db,
+      try String.fetchAll(
+        db,
         sql: "SELECT skipped_date FROM habit_skips WHERE habit_id = ? ORDER BY skipped_date",
         arguments: [id])
     }
@@ -178,9 +186,10 @@ final class SwiftLorvexCoreServiceHabitSharedCommandTests: XCTestCase {
 
     XCTAssertNil(try completion(service, id: habit.id))
     XCTAssertEqual(try skipDates(service, id: habit.id), [priorDay, day])
-    let deletion = try XCTUnwrap(service.pendingOutbound().first {
-      $0.envelope.entityType == .habitCompletion
-    }?.envelope)
+    let deletion = try XCTUnwrap(
+      service.pendingOutbound().first {
+        $0.envelope.entityType == .habitCompletion
+      }?.envelope)
     XCTAssertEqual(deletion.operation, .delete)
     XCTAssertEqual(JSONValue.parse(deletion.payload), before)
     XCTAssertGreaterThan(deletion.version, try Hlc.parseCanonical(floor))
@@ -220,20 +229,23 @@ final class SwiftLorvexCoreServiceHabitSharedCommandTests: XCTestCase {
     } catch let error as LorvexCoreError {
       guard case .validation(let field, let message) = error else { return XCTFail("\(error)") }
       XCTAssertEqual(field, "id")
-      XCTAssertEqual(message,
+      XCTAssertEqual(
+        message,
         "Habit 'Guarded habit' is archived. Restore it before changing its check-ins or skipped days.")
     }
     // The reused deserializer guards preserve the original app error type too.
     XCTAssertThrowsError(try SwiftLorvexHabitDeserializers.validatedWeekdays([7])) { error in
       guard let core = error as? LorvexCoreError,
-        case .unsupportedOperation(let message) = core else {
+        case .unsupportedOperation(let message) = core
+      else {
         return XCTFail("\(error)")
       }
       XCTAssertEqual(message, "weekdays entries must be integers 0 (Mon) … 6 (Sun); got 7.")
     }
     XCTAssertThrowsError(try SwiftLorvexHabitDeserializers.validateDayOfMonth(32)) { error in
       guard let core = error as? LorvexCoreError,
-        case .unsupportedOperation(let message) = core else {
+        case .unsupportedOperation(let message) = core
+      else {
         return XCTFail("\(error)")
       }
       XCTAssertEqual(message, "day_of_month must be between 1 and 31; got 32.")
@@ -257,20 +269,22 @@ final class SwiftLorvexCoreServiceHabitSharedCommandTests: XCTestCase {
       try checkpointKeys.map { try SyncCheckpoints.get(db, key: $0) }
     }
     try service.write { db in
-      db.add(function: DatabaseFunction("habit_shared_capture", argumentCount: 1, pure: false) {
-        arguments in
-        if let raw = String.fromDatabaseValue(arguments[0]) { trace.append(raw) }
-        return 0
-      })
-      try db.execute(sql: """
-        CREATE TEMP TRIGGER habit_shared_fail_skip BEFORE DELETE ON habit_skips
-        BEGIN
-          SELECT habit_shared_capture((
-            SELECT version FROM sync_outbox WHERE entity_type = 'habit_completion'
-            ORDER BY id DESC LIMIT 1));
-          SELECT RAISE(ABORT, 'synthetic_habit_skip_failure');
-        END;
-        """)
+      db.add(
+        function: DatabaseFunction("habit_shared_capture", argumentCount: 1, pure: false) {
+          arguments in
+          if let raw = String.fromDatabaseValue(arguments[0]) { trace.append(raw) }
+          return 0
+        })
+      try db.execute(
+        sql: """
+          CREATE TEMP TRIGGER habit_shared_fail_skip BEFORE DELETE ON habit_skips
+          BEGIN
+            SELECT habit_shared_capture((
+              SELECT version FROM sync_outbox WHERE entity_type = 'habit_completion'
+              ORDER BY id DESC LIMIT 1));
+            SELECT RAISE(ABORT, 'synthetic_habit_skip_failure');
+          END;
+          """)
     }
 
     do {
@@ -280,7 +294,8 @@ final class SwiftLorvexCoreServiceHabitSharedCommandTests: XCTestCase {
       // The original public write surface maps SQLite constraints to this error.
       guard case .validation(let field, let message) = error else { return XCTFail("\(error)") }
       XCTAssertEqual(field, "stored_data")
-      XCTAssertEqual(message,
+      XCTAssertEqual(
+        message,
         "The change was refused because it would break a rule on the stored data, and "
           + "nothing was changed. Check the values that were sent; if they look right, this is a "
           + "bug in Lorvex.")
@@ -303,9 +318,10 @@ final class SwiftLorvexCoreServiceHabitSharedCommandTests: XCTestCase {
       try db.execute(sql: "DROP TRIGGER habit_shared_fail_skip")
     }
     _ = try await service.completeHabit(id: habit.id, date: day)
-    let recovered = try XCTUnwrap(service.pendingOutbound().first {
-      $0.envelope.entityType == .habitCompletion
-    }?.envelope.version.description)
+    let recovered = try XCTUnwrap(
+      service.pendingOutbound().first {
+        $0.envelope.entityType == .habitCompletion
+      }?.envelope.version.description)
     XCTAssertGreaterThan(try Hlc.parseCanonical(recovered), try Hlc.parseCanonical(floor))
     let observation: [String: String] = [
       "failed": failed, "recovered": recovered, "floor": floor,

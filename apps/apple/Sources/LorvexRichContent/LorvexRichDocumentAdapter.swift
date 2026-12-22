@@ -12,7 +12,8 @@ public enum LorvexRichDocumentAdapter {
     taskID: String, reminderID: String? = nil
   ) throws -> PresentationMessageIdentity {
     guard let task = UUID(uuidString: taskID),
-      let document = UUID(uuidString: reminderID ?? taskID) else {
+      let document = UUID(uuidString: reminderID ?? taskID)
+    else {
       throw LorvexRichContentError.invalidIdentity
     }
     return .init(appID: appID, conversationID: task, messageID: document)
@@ -122,7 +123,8 @@ public enum LorvexRichDocumentAdapter {
   ) throws -> String {
     guard action.identity == (try identity(taskID: taskID, reminderID: reminderID)),
       let name = action.richDocumentActionID,
-      actions(reminderID: reminderID).contains(where: { $0.id == name }) else {
+      actions(reminderID: reminderID).contains(where: { $0.id == name })
+    else {
       throw LorvexRichContentError.invalidAction
     }
     return name
@@ -136,7 +138,8 @@ public enum LorvexRichDocumentAdapter {
       event["type"]?.string == "continue_conversation",
       event["params"]?.object?.isEmpty == true,
       event["humanFriendlyMessage"]?.string == "Save Changes",
-      let formName = event["formName"]?.string, !formName.isEmpty else { return false }
+      let formName = event["formName"]?.string, !formName.isEmpty
+    else { return false }
     return action.richDocumentActionID == nil && action.richDocumentURL == nil
   }
 
@@ -144,7 +147,8 @@ public enum LorvexRichDocumentAdapter {
     _ action: PresentationAction, document: HanlinRichDocument
   ) throws -> PresentationValue {
     guard action.identity == document.identity,
-      document.parts.contains(where: { $0.id == action.partID }) else {
+      document.parts.contains(where: { $0.id == action.partID })
+    else {
       throw LorvexRichContentError.invalidAction
     }
     guard isLocalContentAction(action) else { throw LorvexRichContentError.saveFirst }
@@ -191,9 +195,11 @@ public enum LorvexRichDocumentAdapter {
       "rich_content_max_escaped_bytes": 120_000,
       "task_text_combined_max_escaped_bytes": 200_000,
       "document_actions": actions(reminderID: "catalog-only").map { ["id": $0.id, "title": $0.title] },
-      "authoring": "Call set_rich_content with id, optional reminder_id, source and plain_text. Supply reset_state:true to intentionally reset saved form values; otherwise values are preserved. Supply clear:true alone to remove rich content. Legacy notes are retained. Never provide a snapshot or profile. Buttons may use @ToAssistant context {hanlinDocumentAction: action ID}; they always act on the containing task/reminder."
+      "authoring":
+        "Call set_rich_content with id, optional reminder_id, source and plain_text. Supply reset_state:true to intentionally reset saved form values; otherwise values are preserved. Supply clear:true alone to remove rich content. Legacy notes are retained. Never provide a snapshot or profile. Buttons may use @ToAssistant context {hanlinDocumentAction: action ID}; they always act on the containing task/reminder.",
     ]
-    return String(decoding: try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys]),
-                  as: UTF8.self)
+    return String(
+      decoding: try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys]),
+      as: UTF8.self)
   }
 }

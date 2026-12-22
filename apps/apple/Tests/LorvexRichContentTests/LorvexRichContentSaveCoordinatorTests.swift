@@ -37,11 +37,12 @@ final class LorvexRichContentSaveCoordinatorTests: XCTestCase {
     }
     // A lazily removed reminder section must not discard its queued write.
     coordinator.detachWriter("reminder")
-    let navigation = coordinator.performAfterSaving({
-      XCTAssertEqual(written, ["task", "reminder"])
-      XCTAssertFalse(coordinator.isCommitting)
-      navigated = true
-    }, onFailure: { XCTFail("Unexpected commit error: \($0)") })
+    let navigation = coordinator.performAfterSaving(
+      {
+        XCTAssertEqual(written, ["task", "reminder"])
+        XCTAssertFalse(coordinator.isCommitting)
+        navigated = true
+      }, onFailure: { XCTFail("Unexpected commit error: \($0)") })
     await started.wait()
     XCTAssertFalse(navigated)
     XCTAssertTrue(coordinator.hasPendingChanges)
@@ -52,8 +53,9 @@ final class LorvexRichContentSaveCoordinatorTests: XCTestCase {
     XCTAssertFalse(coordinator.hasPendingChanges)
     for (key, expected) in [("task", task), ("reminder", reminder)] {
       let reopened = try String(contentsOf: directory.appendingPathComponent(key), encoding: .utf8)
-      XCTAssertEqual(try HanlinRichDocument.decodeJSON(
-        reopened, expectedIdentity: expected.identity), expected)
+      XCTAssertEqual(
+        try HanlinRichDocument.decodeJSON(
+          reopened, expectedIdentity: expected.identity), expected)
     }
   }
 
@@ -101,14 +103,15 @@ final class LorvexRichContentSaveCoordinatorTests: XCTestCase {
     let first = coordinator.performAfterSaving(
       { events.append("superseded") }, onFailure: { XCTFail("\($0)") })
     await started.wait()
-    let second = coordinator.performAfterSaving({
-      events.append("selected")
-      let nested = coordinator.performAfterSaving(
-        { events.append("nested target") }, onFailure: { XCTFail("\($0)") })
-      XCTAssertNil(nested)
-      events.append("canonical action")
-      XCTAssertFalse(coordinator.isCommitting)
-    }, onFailure: { XCTFail("\($0)") })
+    let second = coordinator.performAfterSaving(
+      {
+        events.append("selected")
+        let nested = coordinator.performAfterSaving(
+          { events.append("nested target") }, onFailure: { XCTFail("\($0)") })
+        XCTAssertNil(nested)
+        events.append("canonical action")
+        XCTAssertFalse(coordinator.isCommitting)
+      }, onFailure: { XCTFail("\($0)") })
     // Both requests refer to the same suspended write, without a clock-based wait.
     release.send()
     await first?.value

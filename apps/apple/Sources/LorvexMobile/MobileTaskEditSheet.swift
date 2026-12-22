@@ -179,7 +179,8 @@ struct MobileTaskEditSheet: View {
     }
     .interactiveDismissDisabled(
       nativeInputLocked || draft.hasUnsavedChanges(pendingTag: pendingTag) || !richDraftIsValid
-        || richDraftSaveCoordinator.hasPendingChanges)
+        || richDraftSaveCoordinator.hasPendingChanges
+    )
     // Task editor detents: large only because tags, dependencies, and notes need full-height editing.
     .mobileFullEditorSheetPresentation()
   }

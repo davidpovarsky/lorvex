@@ -46,8 +46,10 @@ struct LorvexRemoteBridgeSettingsView: View {
               .font(.system(.largeTitle, design: .monospaced, weight: .bold))
               .textSelection(.enabled)
               .accessibilityLabel("One-time ChatGPT pairing code: " + code)
-            Text("In ChatGPT on the web, connect a custom MCP server at this HTTPS address with OAuth. When ChatGPT opens the Lorvex sign-in page, enter this code. The code expires after 10 minutes.")
-              .font(.callout)
+            Text(
+              "In ChatGPT on the web, connect a custom MCP server at this HTTPS address with OAuth. When ChatGPT opens the Lorvex sign-in page, enter this code. The code expires after 10 minutes."
+            )
+            .font(.callout)
             Text("You do not need to share your Lorvex database, Apple ID or API keys with the bridge.")
               .font(.caption).foregroundStyle(.secondary)
           }
@@ -55,7 +57,8 @@ struct LorvexRemoteBridgeSettingsView: View {
         Section("When can ChatGPT use tools?") {
           Label("Keep Lorvex open in the foreground while ChatGPT uses the tools.", systemImage: "ipad")
           Label("Task changes require approval on this iPad.", systemImage: "checkmark.shield")
-          Label("The server stores only device pairing and temporary requests, not your tasks.", systemImage: "lock.shield")
+          Label(
+            "The server stores only device pairing and temporary requests, not your tasks.", systemImage: "lock.shield")
           if bridge.linked {
             Button("Disconnect ChatGPT and revoke access", role: .destructive) {
               Task { await bridge.disconnect() }

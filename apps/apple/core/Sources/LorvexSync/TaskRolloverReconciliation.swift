@@ -120,12 +120,13 @@ enum TaskRolloverReconciliation {
     // savepoint rollbacks on the same connection remain visible.
     guard
       try Bool.fetchOne(
-        db.cachedStatement(sql: """
-          SELECT parent.recurrence_successor_id IS NOT NULL
-                 OR EXISTS (SELECT 1 FROM tasks AS child WHERE child.spawned_from = parent.id)
-            FROM tasks AS parent
-           WHERE parent.id = ?
-          """),
+        db.cachedStatement(
+          sql: """
+            SELECT parent.recurrence_successor_id IS NOT NULL
+                   OR EXISTS (SELECT 1 FROM tasks AS child WHERE child.spawned_from = parent.id)
+              FROM tasks AS parent
+             WHERE parent.id = ?
+            """),
         arguments: [parentId]) == true
     else { return [] }
 

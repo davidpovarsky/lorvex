@@ -93,8 +93,7 @@ final class StubCoreService: @unchecked Sendable, LorvexCoreServicing, EnvelopeS
   var listTasksGate: (@Sendable () async -> Void)?
   /// Optional live graph read for scoped workspace fixtures. Nil retains the
   /// unsupported default used by all existing stub consumers.
-  var dependencyGraphProvider:
-    (@Sendable (LorvexTask.ID?, LorvexList.ID?, Bool) async throws -> DependencyGraph)?
+  var dependencyGraphProvider: (@Sendable (LorvexTask.ID?, LorvexList.ID?, Bool) async throws -> DependencyGraph)?
   /// Optional async barrier invoked inside `loadWidgetStatsSource` and
   /// `loadWidgetSnapshotSource` before the delegated read, so a test can observe
   /// store state while the fan-out's read of the actionable tasks (it serves the

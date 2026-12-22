@@ -17,8 +17,9 @@ struct MobileTaskWorkspaceTests {
     let (core, store) = try fixture()
     let first = try await core.createTask(TaskCreateDraft(title: "Prerequisite", notes: "Keep first notes"))
     let second = try await core.createTask(TaskCreateDraft(title: "Dependent", notes: "Keep second notes"))
-    try await store.performVisualTaskAction(.addDependency(
-      prerequisiteID: first.id, dependentID: second.id))
+    try await store.performVisualTaskAction(
+      .addDependency(
+        prerequisiteID: first.id, dependentID: second.id))
 
     let snapshot = try await store.loadVisualTaskWorkspace()
     let node = try #require(snapshot.tasks.first { $0.id == second.id })
@@ -31,15 +32,17 @@ struct MobileTaskWorkspaceTests {
 
     var rejected = false
     do {
-      try await store.performVisualTaskAction(.addDependency(
-        prerequisiteID: second.id, dependentID: first.id))
+      try await store.performVisualTaskAction(
+        .addDependency(
+          prerequisiteID: second.id, dependentID: first.id))
     } catch { rejected = true }
     #expect(rejected)
     #expect(try await core.loadTask(id: first.id).dependsOn.isEmpty)
     #expect(try await core.loadTask(id: second.id).dependsOn == [first.id])
 
-    try await store.performVisualTaskAction(.removeDependency(
-      prerequisiteID: first.id, dependentID: second.id))
+    try await store.performVisualTaskAction(
+      .removeDependency(
+        prerequisiteID: first.id, dependentID: second.id))
     #expect(try await core.loadTask(id: second.id).dependsOn.isEmpty)
     #expect(try await core.loadTask(id: second.id).notes == "Keep second notes")
   }
@@ -49,8 +52,9 @@ struct MobileTaskWorkspaceTests {
     let first = try await core.createTask(TaskCreateDraft(title: "Prepare"))
     let next = try await core.createTask(TaskCreateDraft(title: "Run", dependsOn: [first.id]))
     var rejected = false
-    do { try await store.performVisualTaskAction(.moveTask(taskID: next.id, laneID: "in_progress")) }
-    catch { rejected = true }
+    do { try await store.performVisualTaskAction(.moveTask(taskID: next.id, laneID: "in_progress")) } catch {
+      rejected = true
+    }
     #expect(rejected)
     #expect(try await core.loadTask(id: next.id).status == .open)
 
@@ -62,8 +66,9 @@ struct MobileTaskWorkspaceTests {
     // Reopening a prerequisite never silently uncompletes downstream work.
     #expect(try await core.loadTask(id: next.id).status == .completed)
     rejected = false
-    do { try await store.performVisualTaskAction(.moveTask(taskID: next.id, laneID: "in_progress")) }
-    catch { rejected = true }
+    do { try await store.performVisualTaskAction(.moveTask(taskID: next.id, laneID: "in_progress")) } catch {
+      rejected = true
+    }
     #expect(rejected)
     #expect(try await core.loadTask(id: next.id).status == .completed)
   }
@@ -88,8 +93,9 @@ struct MobileTaskWorkspaceTests {
     let other = try await core.createList(name: "Elsewhere", description: nil)
     let standalone = try await core.createTask(TaskCreateDraft(title: "Independent", listID: list.id))
     let prerequisite = try await core.createTask(TaskCreateDraft(title: "External prerequisite", listID: other.id))
-    let dependent = try await core.createTask(TaskCreateDraft(
-      title: "Scoped dependent", listID: list.id, dependsOn: [prerequisite.id]))
+    let dependent = try await core.createTask(
+      TaskCreateDraft(
+        title: "Scoped dependent", listID: list.id, dependsOn: [prerequisite.id]))
     let unrelated = try await core.createTask(TaskCreateDraft(title: "Unrelated", listID: other.id))
     let archived = try await core.createTask(TaskCreateDraft(title: "Trashed", listID: list.id))
     _ = try await core.archiveTask(id: archived.id)
@@ -140,8 +146,9 @@ struct MobileTaskWorkspaceTests {
     publisher.gate.holdNextPublication()
     var visualReturned = false
     let visual = Task {
-      try await store.performVisualTaskAction(.addDependency(
-        prerequisiteID: first.id, dependentID: second.id))
+      try await store.performVisualTaskAction(
+        .addDependency(
+          prerequisiteID: first.id, dependentID: second.id))
       visualReturned = true
     }
     #expect(await publicationSettled { publisher.gate.isHolding })
@@ -155,8 +162,9 @@ struct MobileTaskWorkspaceTests {
     #expect(try await core.loadTask(id: second.id).dependsOn == [first.id])
     #expect(!store.taskIsMutating(second.id))
     // A subsequent real edit commits while the first system publication is held.
-    try await store.performVisualTaskAction(.removeDependency(
-      prerequisiteID: first.id, dependentID: second.id))
+    try await store.performVisualTaskAction(
+      .removeDependency(
+        prerequisiteID: first.id, dependentID: second.id))
     #expect(try await core.loadTask(id: second.id).dependsOn.isEmpty)
     #expect(await publicationSettled { store.taskSurfacesFlight.isPendingRerun })
     publisher.gate.release()
@@ -211,10 +219,12 @@ struct MobileTaskWorkspaceTests {
       core: core, defaults: UserDefaults(suiteName: "visual-persistence-" + UUID().uuidString)!)
     let planned = try #require(LorvexDateFormatters.ymdUTC.date(from: "2026-12-02"))
     let due = try #require(LorvexDateFormatters.ymdUTC.date(from: "2026-12-08"))
-    let task = try await core.createTask(TaskCreateDraft(
-      title: "Persisted visual task", notes: "Preserve notes", plannedDate: planned))
-    try await store.performVisualTaskAction(.setDueDate(
-      taskID: task.id, date: PlannedDayBridge.displayDate(forStorageDate: due)))
+    let task = try await core.createTask(
+      TaskCreateDraft(
+        title: "Persisted visual task", notes: "Preserve notes", plannedDate: planned))
+    try await store.performVisualTaskAction(
+      .setDueDate(
+        taskID: task.id, date: PlannedDayBridge.displayDate(forStorageDate: due)))
     try await store.performVisualTaskAction(.setCompleted(taskID: task.id, completed: true))
 
     let reopened = SwiftLorvexCoreService(databasePath: path.path, writeInitiatorDefault: "user")

@@ -65,8 +65,9 @@ public struct LorvexRichContentSection: View {
         if let document {
           HanlinRichDocumentView(
             document: document, controller: saveCoordinator.documentController,
-            onChange: enqueue, perform: performAction)
-            .disabled(!editable || saveCoordinator.isCommitting)
+            onChange: enqueue, perform: performAction
+          )
+          .disabled(!editable || saveCoordinator.isCommitting)
         } else if let fallback = fallbackText, !fallback.isEmpty {
           Text(fallback).textSelection(.enabled)
         }
@@ -152,7 +153,9 @@ public struct LorvexRichContentSection: View {
   @ViewBuilder private var headerActions: some View {
     if editable {
       HStack(spacing: LorvexDesign.Spacing.m) {
-        Button { beginEditing() } label: {
+        Button {
+          beginEditing()
+        } label: {
           HStack(spacing: LorvexDesign.Spacing.s) {
             Image(systemName: hasContent ? "pencil" : "plus.circle")
               .accessibilityHidden(true)
@@ -162,9 +165,12 @@ public struct LorvexRichContentSection: View {
           .frame(minHeight: 44)
         }
         .buttonStyle(.borderless)
-        .disabled(saveTask != nil || runtimeIsPending || saveCoordinator.isCommitting || (storedJSON != nil && document == nil))
-        .accessibilityIdentifier(reminder == nil
-          ? "task.richContent.edit" : "reminder.richContent.edit.\(identityKey)")
+        .disabled(
+          saveTask != nil || runtimeIsPending || saveCoordinator.isCommitting || (storedJSON != nil && document == nil)
+        )
+        .accessibilityIdentifier(
+          reminder == nil
+            ? "task.richContent.edit" : "reminder.richContent.edit.\(identityKey)")
         Spacer(minLength: 8)
         if hasContent {
           Menu {
@@ -233,8 +239,10 @@ public struct LorvexRichContentSection: View {
 
   private func beginEditing() {
     do {
-      editorDocument = try document ?? LorvexRichDocumentAdapter.document(
-        taskID: task.id, reminderID: reminder?.id, storedJSON: storedJSON, legacyText: legacyText)
+      editorDocument =
+        try document
+        ?? LorvexRichDocumentAdapter.document(
+          taskID: task.id, reminderID: reminder?.id, storedJSON: storedJSON, legacyText: legacyText)
       editorController = HanlinRichDocumentController()
       editorError = nil; isEditing = true
     } catch { self.error = error.localizedDescription }
@@ -331,8 +339,10 @@ public struct LorvexRichContentSection: View {
 
   private func performAction(_ action: PresentationAction) async throws -> PresentationValue {
     guard editable,
-      action.identity == (try LorvexRichDocumentAdapter.identity(
-        taskID: task.id, reminderID: reminder?.id)) else {
+      action.identity
+        == (try LorvexRichDocumentAdapter.identity(
+          taskID: task.id, reminderID: reminder?.id))
+    else {
       throw LorvexRichContentError.invalidAction
     }
     guard let document, document.parts.contains(where: { $0.id == action.partID }) else {

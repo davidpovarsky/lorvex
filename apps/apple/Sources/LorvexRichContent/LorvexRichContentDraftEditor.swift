@@ -39,8 +39,9 @@ public struct LorvexRichContentDraftEditor: View {
       } else if storedJSON == nil {
         Button {
           do {
-            changed(try LorvexRichDocumentAdapter.document(
-              taskID: taskID, storedJSON: nil, legacyText: legacyText))
+            changed(
+              try LorvexRichDocumentAdapter.document(
+                taskID: taskID, storedJSON: nil, legacyText: legacyText))
           } catch { self.error = error.localizedDescription }
         } label: {
           Label(copy("Add rich content"), systemImage: "doc.richtext")

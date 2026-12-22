@@ -17,9 +17,11 @@ public struct MobileEmptyState: View {
   var actionTitle: String? = nil
   var action: (() -> Void)? = nil
 
-  public init(icon: String, tint: Color = LorvexDesign.Palette.accent,
-              title: String, message: String? = nil, pointsAtToolbarAdd: Bool = false,
-              actionTitle: String? = nil, action: (() -> Void)? = nil) {
+  public init(
+    icon: String, tint: Color = LorvexDesign.Palette.accent,
+    title: String, message: String? = nil, pointsAtToolbarAdd: Bool = false,
+    actionTitle: String? = nil, action: (() -> Void)? = nil
+  ) {
     self.icon = icon
     self.tint = tint
     self.title = title

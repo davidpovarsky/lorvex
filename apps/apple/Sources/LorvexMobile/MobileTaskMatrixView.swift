@@ -18,9 +18,11 @@ struct MobileTaskMatrixView: View {
 
   private var filtered: [MobileTaskMatrixEntry] {
     let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
-    return query.isEmpty ? entries : entries.filter {
-      $0.task.title.localizedStandardContains(query) || $0.task.contentPlainText.localizedStandardContains(query)
-    }
+    return query.isEmpty
+      ? entries
+      : entries.filter {
+        $0.task.title.localizedStandardContains(query) || $0.task.contentPlainText.localizedStandardContains(query)
+      }
   }
 
   var body: some View {
@@ -78,11 +80,13 @@ struct MobileTaskMatrixView: View {
     return VStack(alignment: .leading, spacing: LorvexDesign.Spacing.m) {
       HStack(alignment: .top) {
         VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xs) {
-          Text(quadrant.isHighPriority
-            ? LorvexTask.Priority.p1.localizedPhrase
-            : [LorvexTask.Priority.p2.localizedPhrase, LorvexTask.Priority.p3.localizedPhrase]
-              .joined(separator: " · "))
-            .font(.headline)
+          Text(
+            quadrant.isHighPriority
+              ? LorvexTask.Priority.p1.localizedPhrase
+              : [LorvexTask.Priority.p2.localizedPhrase, LorvexTask.Priority.p3.localizedPhrase]
+                .joined(separator: " · ")
+          )
+          .font(.headline)
           Text(quadrant.isDue ? MobileTaskMatrixCopy.due : MobileTaskMatrixCopy.later)
             .font(.subheadline).foregroundStyle(.secondary)
         }
@@ -113,7 +117,9 @@ struct MobileTaskMatrixView: View {
         .accessibilityLabel(task.status == .completed ? MobileTaskMatrixCopy.reopen : MobileTaskMatrixCopy.complete)
         .accessibilityIdentifier("lorvex.matrix.complete." + task.id)
         .disabled(busy || entry.visual.isReadOnly)
-        Button { perform(.openTask(task.id)) } label: {
+        Button {
+          perform(.openTask(task.id))
+        } label: {
           Text(userContent: task.title)
             .font(.body.weight(.medium)).multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -136,7 +142,9 @@ struct MobileTaskMatrixView: View {
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("lorvex.matrix.dependencies." + task.id)
       }
-      Button { edit(task, .priority) } label: {
+      Button {
+        edit(task, .priority)
+      } label: {
         Label(task.priority.localizedPhrase, systemImage: task.priority.prioritySymbolName)
           .foregroundStyle(task.priority.priorityTint)
           .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -156,7 +164,9 @@ struct MobileTaskMatrixView: View {
   private func dateButton(
     _ task: LorvexTask, field: MobileTaskField, date: Date?, busy: Bool
   ) -> some View {
-    Button { edit(task, field) } label: {
+    Button {
+      edit(task, field)
+    } label: {
       VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xs) {
         Text(MobileTaskFieldCopy.title(field)).font(.caption).foregroundStyle(.secondary)
         Text(date.map { $0.formatted(date: .abbreviated, time: .omitted) } ?? MobileTaskFieldCopy.noDate)
@@ -175,8 +185,9 @@ struct MobileTaskMatrixView: View {
     actionError = nil
     Task {
       defer { if let taskID { pending.remove(taskID) } }
-      do { try await onAction(action) }
-      catch { actionError = (error as? LocalizedError)?.errorDescription ?? MobileTaskWorkspaceCopy.failed }
+      do { try await onAction(action) } catch {
+        actionError = (error as? LocalizedError)?.errorDescription ?? MobileTaskWorkspaceCopy.failed
+      }
     }
   }
 
@@ -193,19 +204,28 @@ struct MobileTaskMatrixView: View {
 
 enum MobileTaskMatrixCopy {
   static var title: String {
-    String(localized: "visualTasks.matrix.title", defaultValue: "Matrix", table: "Localizable", bundle: MobileL10n.bundle)
+    String(
+      localized: "visualTasks.matrix.title", defaultValue: "Matrix", table: "Localizable", bundle: MobileL10n.bundle)
   }
   static var due: String {
-    String(localized: "visualTasks.matrix.due", defaultValue: "Due today or overdue", table: "Localizable", bundle: MobileL10n.bundle)
+    String(
+      localized: "visualTasks.matrix.due", defaultValue: "Due today or overdue", table: "Localizable",
+      bundle: MobileL10n.bundle)
   }
   static var later: String {
-    String(localized: "visualTasks.matrix.later", defaultValue: "Due later or no due date", table: "Localizable", bundle: MobileL10n.bundle)
+    String(
+      localized: "visualTasks.matrix.later", defaultValue: "Due later or no due date", table: "Localizable",
+      bundle: MobileL10n.bundle)
   }
   static var legend: String {
-    String(localized: "visualTasks.matrix.legend", defaultValue: "Urgency follows the deadline. The planned day remains independent.", table: "Localizable", bundle: MobileL10n.bundle)
+    String(
+      localized: "visualTasks.matrix.legend",
+      defaultValue: "Urgency follows the deadline. The planned day remains independent.", table: "Localizable",
+      bundle: MobileL10n.bundle)
   }
   static var search: String {
-    String(localized: "tasks.search.prompt", defaultValue: "Search tasks", table: "Localizable", bundle: MobileL10n.bundle)
+    String(
+      localized: "tasks.search.prompt", defaultValue: "Search tasks", table: "Localizable", bundle: MobileL10n.bundle)
   }
   static var complete: String {
     String(localized: "action.complete", defaultValue: "Complete", table: "Localizable", bundle: MobileL10n.bundle)

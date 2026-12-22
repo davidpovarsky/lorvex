@@ -46,7 +46,6 @@ enum ApplyCollision {
     }
   }
 
-
   /// Compare the incoming envelope's `device_id` against the local
   /// `sync_checkpoints.device_id` when their HLC suffixes match. Since the
   /// open-time reconciliation rotates a restored/cloned DB before its writes ever

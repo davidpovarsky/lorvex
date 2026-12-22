@@ -23,7 +23,8 @@ public struct MobileStoreTaskOverviewView: View {
   public var body: some View {
     let scope = MobileTaskWorkspaceReadScope(store: store, accountID: accountID)
     let projection = loadState.projection(for: scope)
-    let failure = loadState.error(for: scope)
+    let failure =
+      loadState.error(for: scope)
       ?? (actionFailure?.scope == scope ? actionFailure?.message : nil)
     return VStack(alignment: .leading, spacing: LorvexDesign.Spacing.m) {
       HStack {
@@ -50,10 +51,12 @@ public struct MobileStoreTaskOverviewView: View {
           .accessibilityIdentifier("hanlin.dashboard.error")
       }
       if let projection {
-        Text(MobileTaskOverviewCopy.sample(
-          shown: projection.sampleSize, total: projection.totalMatching))
-          .font(.caption).foregroundStyle(Color.secondary)
-          .accessibilityIdentifier("hanlin.dashboard.sample")
+        Text(
+          MobileTaskOverviewCopy.sample(
+            shown: projection.sampleSize, total: projection.totalMatching)
+        )
+        .font(.caption).foregroundStyle(Color.secondary)
+        .accessibilityIdentifier("hanlin.dashboard.sample")
         if projection.partial {
           Text(MobileTaskOverviewCopy.partial)
             .font(.caption).foregroundStyle(Color.secondary)
@@ -103,25 +106,29 @@ public struct MobileStoreTaskOverviewView: View {
     return Chart(buckets) { bucket in
       BarMark(
         x: .value(breakdown == .status ? MobileTaskOverviewCopy.status : MobileTaskOverviewCopy.priority, bucket.id),
-        y: .value(MobileTaskOverviewCopy.tasks, bucket.count))
-        .foregroundStyle(bucket.filter.tint)
-        .opacity(selection == nil || selection == bucket.filter ? 1 : 0.35)
-        .accessibilityLabel(bucket.filter.title)
-        .accessibilityValue(Text(bucket.count, format: .number))
+        y: .value(MobileTaskOverviewCopy.tasks, bucket.count)
+      )
+      .foregroundStyle(bucket.filter.tint)
+      .opacity(selection == nil || selection == bucket.filter ? 1 : 0.35)
+      .accessibilityLabel(bucket.filter.title)
+      .accessibilityValue(Text(bucket.count, format: .number))
     }
     .chartXAxis {
       AxisMarks { value in
         AxisValueLabel {
           if let id = value.as(String.self),
-            let bucket = buckets.first(where: { $0.id == id }) {
+            let bucket = buckets.first(where: { $0.id == id })
+          {
             Text(bucket.filter.title)
           }
         }
       }
     }
-    .chartXSelection(value: Binding(
-      get: { selection?.id },
-      set: { id in selection = buckets.first { $0.id == id }?.filter }))
+    .chartXSelection(
+      value: Binding(
+        get: { selection?.id },
+        set: { id in selection = buckets.first { $0.id == id }?.filter })
+    )
     .frame(height: 160)
     .accessibilityIdentifier("hanlin.dashboard.chart")
   }
@@ -173,8 +180,10 @@ public struct MobileStoreTaskOverviewView: View {
               }
               .buttonStyle(.plain)
               .disabled(pending.contains(ActionKey(scope: scope, taskID: task.id)))
-              .accessibilityLabel(task.status.isActionable
-                ? MobileTaskOverviewCopy.complete : MobileTaskOverviewCopy.reopen)
+              .accessibilityLabel(
+                task.status.isActionable
+                  ? MobileTaskOverviewCopy.complete : MobileTaskOverviewCopy.reopen
+              )
               .accessibilityValue(task.title)
               .accessibilityIdentifier("hanlin.dashboard.toggle." + task.id)
               Button {
@@ -206,7 +215,8 @@ public struct MobileStoreTaskOverviewView: View {
   private func changeStatus(_ task: LorvexTask, scope: MobileTaskWorkspaceReadScope) {
     let key = ActionKey(scope: scope, taskID: task.id)
     guard scope.isCurrent(in: store), loadState.isActive(scope),
-      pending.insert(key).inserted else { return }
+      pending.insert(key).inserted
+    else { return }
     Task { @MainActor in
       defer { pending.remove(key) }
       guard scope.isCurrent(in: store), loadState.isActive(scope) else { return }
@@ -252,7 +262,8 @@ public struct MobileStoreTaskOverviewView: View {
     return Binding(
       get: {
         guard let sheet, sheet.id == presentedID, sheet.admission.scope == scope,
-          sheet.admission.isCurrent(in: store) else { return nil }
+          sheet.admission.isCurrent(in: store)
+        else { return nil }
         return sheet
       },
       set: { value in
@@ -320,48 +331,59 @@ private extension MobileTaskOverviewFilter {
 
 enum MobileTaskOverviewCopy {
   static var title: String {
-    String(localized: "hanlin.dashboard.title", defaultValue: "Task overview",
+    String(
+      localized: "hanlin.dashboard.title", defaultValue: "Task overview",
       table: "Localizable", bundle: MobileL10n.bundle)
   }
   static func sample(shown: Int, total: Int) -> String {
-    String(localized: "hanlin.dashboard.sample",
+    String(
+      localized: "hanlin.dashboard.sample",
       defaultValue: "Tasks shown: \(shown) of \(total)",
       table: "Localizable", bundle: MobileL10n.bundle)
   }
   static var partial: String {
-    String(localized: "hanlin.dashboard.partial", defaultValue: "Charts and groups use the tasks shown.",
+    String(
+      localized: "hanlin.dashboard.partial", defaultValue: "Charts and groups use the tasks shown.",
       table: "Localizable", bundle: MobileL10n.bundle)
   }
   static var refresh: String {
-    String(localized: "mobileCommand.refresh", defaultValue: "Refresh",
+    String(
+      localized: "mobileCommand.refresh", defaultValue: "Refresh",
       table: "Localizable", bundle: MobileL10n.bundle)
   }
   static var status: String {
-    String(localized: "settings.sync.status", defaultValue: "Status",
+    String(
+      localized: "settings.sync.status", defaultValue: "Status",
       table: "Localizable", bundle: MobileL10n.bundle)
   }
   static var priority: String {
-    String(localized: "task_detail.picker.priority", defaultValue: "Priority",
+    String(
+      localized: "task_detail.picker.priority", defaultValue: "Priority",
       table: "Localizable", bundle: MobileL10n.bundle)
   }
   static var tasks: String {
-    String(localized: "destination.tasks", defaultValue: "Tasks",
+    String(
+      localized: "destination.tasks", defaultValue: "Tasks",
       table: "Localizable", bundle: MobileL10n.bundle)
   }
   static var all: String {
-    String(localized: "tasks.scope.all", defaultValue: "All",
+    String(
+      localized: "tasks.scope.all", defaultValue: "All",
       table: "Localizable", bundle: MobileL10n.bundle)
   }
   static var noMatchingTasks: String {
-    String(localized: "dependency.no_matching_tasks", defaultValue: "No Matching Tasks",
+    String(
+      localized: "dependency.no_matching_tasks", defaultValue: "No Matching Tasks",
       table: "Localizable", bundle: MobileL10n.bundle)
   }
   static var complete: String {
-    String(localized: "action.complete", defaultValue: "Complete",
+    String(
+      localized: "action.complete", defaultValue: "Complete",
       table: "Localizable", bundle: MobileL10n.bundle)
   }
   static var reopen: String {
-    String(localized: "action.reopen", defaultValue: "Reopen",
+    String(
+      localized: "action.reopen", defaultValue: "Reopen",
       table: "Localizable", bundle: MobileL10n.bundle)
   }
 }

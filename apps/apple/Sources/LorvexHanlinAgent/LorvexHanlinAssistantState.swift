@@ -54,10 +54,11 @@ public final class LorvexHanlinAssistantState {
   @ObservationIgnored private var lastHistoryCheckpoint: ContinuousClock.Instant?
   @ObservationIgnored private var bundleFactory: BundleFactory?
 
-  typealias BundleFactory = @MainActor (
-    HanlinChatModelConfiguration, LorvexHanlinConversationScope, URL,
-    any HanlinConversationStore, @escaping LorvexHanlinHost.WriteAuthorizer
-  ) throws -> LorvexHanlinAgentBundle
+  typealias BundleFactory =
+    @MainActor (
+      HanlinChatModelConfiguration, LorvexHanlinConversationScope, URL,
+      any HanlinConversationStore, @escaping LorvexHanlinHost.WriteAuthorizer
+    ) throws -> LorvexHanlinAgentBundle
 
   @ObservationIgnored private let core: any LorvexCoreServicing
   @ObservationIgnored private let didWrite: @Sendable () async -> Void
@@ -81,16 +82,20 @@ public final class LorvexHanlinAssistantState {
     }
   }
 
-  public init(core: any LorvexCoreServicing,
-              conversationID: UUID = UUID(),
-              conversationDirectory: URL? = nil,
-              didWrite: @escaping @Sendable () async -> Void = {}) {
+  public init(
+    core: any LorvexCoreServicing,
+    conversationID: UUID = UUID(),
+    conversationDirectory: URL? = nil,
+    didWrite: @escaping @Sendable () async -> Void = {}
+  ) {
     self.core = core; self.conversationID = conversationID; self.didWrite = didWrite
     self.conversationDirectory = conversationDirectory
   }
 
-  convenience init(core: any LorvexCoreServicing, conversationDirectory: URL,
-                   bundleFactory: @escaping BundleFactory) {
+  convenience init(
+    core: any LorvexCoreServicing, conversationDirectory: URL,
+    bundleFactory: @escaping BundleFactory
+  ) {
     self.init(core: core, conversationDirectory: conversationDirectory)
     self.bundleFactory = bundleFactory
   }
@@ -125,10 +130,14 @@ public final class LorvexHanlinAssistantState {
     var selected: LorvexHanlinConversationHistory?
     do {
       let directory: URL
-      if let conversationDirectory { directory = conversationDirectory }
-      else {
-        guard let support = FileManager.default.urls(
-          for: .applicationSupportDirectory, in: .userDomainMask).first else {
+      if let conversationDirectory {
+        directory = conversationDirectory
+      } else {
+        guard
+          let support = FileManager.default.urls(
+            for: .applicationSupportDirectory, in: .userDomainMask
+          ).first
+        else {
           throw CocoaError(.fileNoSuchFile)
         }
         directory = support.appending(path: "LorvexHanlinConversations", directoryHint: .isDirectory)
@@ -167,7 +176,8 @@ public final class LorvexHanlinAssistantState {
       selected?.deactivate(owner: owner)
       guard restorationID == requestID else { return }
       if error is CancellationError || _Concurrency.Task<Never, Never>.isCancelled { return }
-      errorMessage = String(localized: "The saved conversation could not be read. Its existing data has been preserved.")
+      errorMessage = String(
+        localized: "The saved conversation could not be read. Its existing data has been preserved.")
     }
   }
 
@@ -179,17 +189,22 @@ public final class LorvexHanlinAssistantState {
 
   public func setActivityExpanded(_ expanded: Bool, messageID: UUID, activityID: String) {
     guard isConversationReady, ownsConversation,
-          let index = messages.firstIndex(where: { $0.id == messageID }),
-          messages[index].activities.contains(where: { $0.id == activityID }) else { return }
-    if expanded { messages[index].expandedActivityIDs.insert(activityID) }
-    else { messages[index].expandedActivityIDs.remove(activityID) }
+      let index = messages.firstIndex(where: { $0.id == messageID }),
+      messages[index].activities.contains(where: { $0.id == activityID })
+    else { return }
+    if expanded {
+      messages[index].expandedActivityIDs.insert(activityID)
+    } else {
+      messages[index].expandedActivityIDs.remove(activityID)
+    }
     contentRevision &+= 1
     _ = saveConversation()
   }
 
   public func setReasoningExpanded(_ expanded: Bool, messageID: UUID) {
     guard isConversationReady, ownsConversation,
-          let index = messages.firstIndex(where: { $0.id == messageID }) else { return }
+      let index = messages.firstIndex(where: { $0.id == messageID })
+    else { return }
     messages[index].reasoningExpanded = expanded
     contentRevision &+= 1
     _ = saveConversation()
@@ -201,9 +216,11 @@ public final class LorvexHanlinAssistantState {
     let saving = history.save(.init(messages: messages, draft: draft), owner: owner)
     _Concurrency.Task { @MainActor [weak self] in
       if case .failure = await saving.result,
-         let self, self.historyOwner == owner, history.isOwned(by: owner) {
+        let self, self.historyOwner == owner, history.isOwned(by: owner)
+      {
         self.isConversationReady = false
-        self.errorMessage = String(localized: "The conversation could not be saved. Its existing data has been preserved.")
+        self.errorMessage = String(
+          localized: "The conversation could not be saved. Its existing data has been preserved.")
       }
     }
     return saving
@@ -232,14 +249,16 @@ public final class LorvexHanlinAssistantState {
 
   private func approve(_ request: LorvexHanlinWriteRequest, session: UUID) async -> Bool {
     guard sessionID == session, activeRunID != nil, (history == nil || ownsConversation),
-          pendingApproval == nil, approval == nil,
-          !_Concurrency.Task<Never, Never>.isCancelled else { return false }
+      pendingApproval == nil, approval == nil,
+      !_Concurrency.Task<Never, Never>.isCancelled
+    else { return false }
     if LorvexHanlinWritePolicy.mayAutomaticallyAuthorize(request.tool) { return true }
     let requestID = UUID()
     let allowed = await withTaskCancellationHandler {
       await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
         guard sessionID == session, activeRunID != nil,
-              !_Concurrency.Task<Never, Never>.isCancelled else {
+          !_Concurrency.Task<Never, Never>.isCancelled
+        else {
           continuation.resume(returning: false)
           return
         }
@@ -273,8 +292,10 @@ public final class LorvexHanlinAssistantState {
     return retire(previous, saving: saveConversation())
   }
 
-  private func retire(_ previous: LorvexHanlinAgentBundle?,
-                      saving: _Concurrency.Task<Void, Error>? = nil) -> _Concurrency.Task<Void, Never> {
+  private func retire(
+    _ previous: LorvexHanlinAgentBundle?,
+    saving: _Concurrency.Task<Void, Error>? = nil
+  ) -> _Concurrency.Task<Void, Never> {
     // Keep the actual retirement even after bundle has been cleared. A rapid
     // A/B/C provider switch must await A before C may acquire live authority.
     let earlier = pendingRetirement
@@ -301,12 +322,14 @@ public final class LorvexHanlinAssistantState {
 
   func consume(_ event: HanlinAISDKStreamEvent, runID: UUID, responseID: UUID) {
     guard activeRunID == runID, activeResponseID == responseID, (history == nil || ownsConversation),
-          let index = messages.firstIndex(where: { $0.id == responseID }) else { return }
+      let index = messages.firstIndex(where: { $0.id == responseID })
+    else { return }
     messages[index].consume(event)
     if case .toolResult(_, let name, let text, _, let isError) = event,
-       !isError, name == "get_summary",
-       let bytes = text.data(using: .utf8),
-       let summary = try? JSONDecoder().decode(LorvexHanlinSummary.self, from: bytes) {
+      !isError, name == "get_summary",
+      let bytes = text.data(using: .utf8),
+      let summary = try? JSONDecoder().decode(LorvexHanlinSummary.self, from: bytes)
+    {
       dashboard = summary
     }
     contentRevision &+= 1
@@ -315,12 +338,14 @@ public final class LorvexHanlinAssistantState {
 
   func finishResponse(runID: UUID, responseID: UUID, failure: String? = nil) {
     guard activeRunID == runID, activeResponseID == responseID,
-          (history == nil || ownsConversation) else { return }
+      (history == nil || ownsConversation)
+    else { return }
     if let index = messages.firstIndex(where: { $0.id == responseID }) {
       let terminal: LorvexHanlinMessage.Status = failure == nil ? .completed : .failed
       messages[index].finish(terminal)
       if messages[index].text.isEmpty, messages[index].status != .cancelled {
-        messages[index].text = failure == nil
+        messages[index].text =
+          failure == nil
           ? String(localized: "No answer text. Check activity and retry.")
           : String(localized: "The request failed.")
       }
@@ -332,18 +357,22 @@ public final class LorvexHanlinAssistantState {
     _ = saveConversation()
   }
 
-  public func send(_ input: String, modelID: String, endpoint: String,
-                   credential: String, provider: String,
-                   scope: LorvexHanlinConversationScope? = nil) async {
+  public func send(
+    _ input: String, modelID: String, endpoint: String,
+    credential: String, provider: String,
+    scope: LorvexHanlinConversationScope? = nil
+  ) async {
     let prompt = input.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !isRunning, !prompt.isEmpty else { return }
     if let scope { await selectConversation(scope) }
     guard !_Concurrency.Task<Never, Never>.isCancelled,
-          isConversationReady, ownsConversation, let selectedScope = conversationScope,
-          scope == nil || scope == selectedScope,
-          selectedScope.provider == provider, selectedScope.endpoint == endpoint else { return }
+      isConversationReady, ownsConversation, let selectedScope = conversationScope,
+      scope == nil || scope == selectedScope,
+      selectedScope.provider == provider, selectedScope.endpoint == endpoint
+    else { return }
     guard !modelID.isEmpty, !credential.isEmpty,
-          let url = URL(string: endpoint), url.scheme == "https", url.host != nil else {
+      let url = URL(string: endpoint), url.scheme == "https", url.host != nil
+    else {
       errorMessage = String(localized: "Configure a model, HTTPS provider endpoint, and API key.")
       return
     }
@@ -355,8 +384,9 @@ public final class LorvexHanlinAssistantState {
       try await flushConversation()
       try _Concurrency.Task<Never, Never>.checkCancellation()
       guard activeRunID == runID, ownsConversation, conversationScope == selectedScope else { return }
-      let identity = ModelIdentity(provider: provider, endpoint: endpoint,
-                                   modelID: modelID, credential: credential)
+      let identity = ModelIdentity(
+        provider: provider, endpoint: endpoint,
+        modelID: modelID, credential: credential)
       if bundle == nil || modelIdentity != identity {
         let previous = bundle
         bundle = nil; sessionID = nil; modelIdentity = nil
@@ -366,9 +396,9 @@ public final class LorvexHanlinAssistantState {
         let fromChatGPTPlan = provider == "ChatGPT"
         let configuration = HanlinChatModelConfiguration(
           modelID: modelID, company: fromChatGPTPlan ? "OpenAI" : provider,
-          apiType: fromChatGPTPlan ? "openai-chatgpt-plan" :
-                   provider == "Anthropic" ? "Anthropic" :
-                   provider == "Google" ? "Gemini" : "OpenAI",
+          apiType: fromChatGPTPlan
+            ? "openai-chatgpt-plan"
+            : provider == "Anthropic" ? "Anthropic" : provider == "Google" ? "Gemini" : "OpenAI",
           endpoint: url, apiKey: credential,
           supportsToolUse: true)
         guard let scope = conversationScope, let history, ownsConversation else {

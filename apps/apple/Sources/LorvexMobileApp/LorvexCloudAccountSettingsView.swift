@@ -18,55 +18,65 @@ struct LorvexCloudAccountSettingsView: View {
     NavigationStack {
       Form {
         Section("Lorvex Cloud") {
-          Label(cloud.status, systemImage: cloud.accountID == nil
-                ? "person.crop.circle" : "checkmark.icloud")
-          Text("Tasks, projects, calendar and habits live in your Lorvex Cloud account. ChatGPT can manage them even if this device is switched off.")
-            .font(.callout).foregroundStyle(.secondary)
+          Label(
+            cloud.status,
+            systemImage: cloud.accountID == nil
+              ? "person.crop.circle" : "checkmark.icloud")
+          Text(
+            "Tasks, projects, calendar and habits live in your Lorvex Cloud account. ChatGPT can manage them even if this device is switched off."
+          )
+          .font(.callout).foregroundStyle(.secondary)
         }
 
         if cloud.accountID == nil {
           Section("Sign in or create an account") {
-            TextField("Email",text:$email)
+            TextField("Email", text: $email)
               .textContentType(.emailAddress)
               .accessibilityIdentifier("lorvex.cloud.email")
               .autocorrectionDisabled()
-            SecureField("Password (at least 12 characters)",text:$password)
+            SecureField("Password (at least 12 characters)", text: $password)
               .textContentType(.password)
               .accessibilityIdentifier("lorvex.cloud.password")
-            Button("Sign in") { authenticate(register:false) }
+            Button("Sign in") { authenticate(register: false) }
               .accessibilityIdentifier("lorvex.cloud.sign-in")
               .disabled(cloud.isSigningIn || email.isEmpty || password.isEmpty)
-            Button("Create Lorvex account") { authenticate(register:true) }
+            Button("Create Lorvex account") { authenticate(register: true) }
               .accessibilityIdentifier("lorvex.cloud.register")
-              .disabled(cloud.isSigningIn || email.isEmpty || password.count<12)
+              .disabled(cloud.isSigningIn || email.isEmpty || password.count < 12)
             if cloud.isSigningIn { ProgressView("Connecting…") }
           }
         } else {
           Section("Connected account") {
-            LabeledContent("Account",value:cloud.email)
-            if let lastSync=cloud.lastSync {
-              LabeledContent("Last synchronized",value:lastSync,
-                             format:.dateTime.day().month().hour().minute())
-              LabeledContent("Received",value:String(cloud.lastReceived))
-              LabeledContent("Sent",value:String(cloud.lastSent))
-              LabeledContent("Conflicts reconciled",value:String(cloud.lastConflicts))
+            LabeledContent("Account", value: cloud.email)
+            if let lastSync = cloud.lastSync {
+              LabeledContent(
+                "Last synchronized", value: lastSync,
+                format: .dateTime.day().month().hour().minute())
+              LabeledContent("Received", value: String(cloud.lastReceived))
+              LabeledContent("Sent", value: String(cloud.lastSent))
+              LabeledContent("Conflicts reconciled", value: String(cloud.lastConflicts))
             }
             Button {
               _Concurrency.Task { await cloud.syncNow() }
             } label: {
-              Label(cloud.isSyncing ? String(localized: "Synchronizing…") : String(localized: "Sync now"),
-                    systemImage:"arrow.triangle.2.circlepath")
+              Label(
+                cloud.isSyncing ? String(localized: "Synchronizing…") : String(localized: "Sync now"),
+                systemImage: "arrow.triangle.2.circlepath")
             }
             .disabled(cloud.isSyncing)
-            Button("Sign out",role:.destructive) { showSignOut=true }
+            Button("Sign out", role: .destructive) { showSignOut = true }
           }
         }
 
         Section("ChatGPT connection") {
-          Text("In ChatGPT connect the Lorvex Cloud MCP service. You will see this same Lorvex account login page. No pairing code or approval on this device is needed for ordinary task changes.")
-            .font(.callout)
-          Text("Your local database stays available offline. The first synchronization merges your existing tasks into this account. CloudKit sync is disabled while Lorvex Cloud is active to avoid competing sync transports.")
-            .font(.caption).foregroundStyle(.secondary)
+          Text(
+            "In ChatGPT connect the Lorvex Cloud MCP service. You will see this same Lorvex account login page. No pairing code or approval on this device is needed for ordinary task changes."
+          )
+          .font(.callout)
+          Text(
+            "Your local database stays available offline. The first synchronization merges your existing tasks into this account. CloudKit sync is disabled while Lorvex Cloud is active to avoid competing sync transports."
+          )
+          .font(.caption).foregroundStyle(.secondary)
         }
         if legacyBridge != nil {
           Section {
@@ -77,34 +87,38 @@ struct LorvexCloudAccountSettingsView: View {
       }
       .navigationTitle("Lorvex Cloud")
       .toolbar {
-        ToolbarItem(placement:.confirmationAction) {
-          Button("Done"){dismiss()}
+        ToolbarItem(placement: .confirmationAction) {
+          Button("Done") { dismiss() }
         }
       }
-      .confirmationDialog("Sign out of Lorvex Cloud?",
-                          isPresented:$showSignOut,titleVisibility:.visible) {
-        Button("Sign out",role:.destructive) {
-          _Concurrency.Task {await cloud.signOut()}
+      .confirmationDialog(
+        "Sign out of Lorvex Cloud?",
+        isPresented: $showSignOut, titleVisibility: .visible
+      ) {
+        Button("Sign out", role: .destructive) {
+          _Concurrency.Task { await cloud.signOut() }
         }
-        Button("Cancel",role:.cancel){}
+        Button("Cancel", role: .cancel) {}
       } message: {
-        Text("Your local tasks will remain. Another cloud account cannot take over this database without a separate export and reset.")
+        Text(
+          "Your local tasks will remain. Another cloud account cannot take over this database without a separate export and reset."
+        )
       }
       .sheet(isPresented: $showLegacyBridge) {
         if let legacyBridge { LorvexRemoteBridgeSettingsView(bridge: legacyBridge) }
       }
       .onAppear {
-        if email.isEmpty { email=cloud.email }
+        if email.isEmpty { email = cloud.email }
       }
     }
   }
 
-  private func authenticate(register:Bool) {
-    let enteredEmail=email
-    let enteredPassword=password
+  private func authenticate(register: Bool) {
+    let enteredEmail = email
+    let enteredPassword = password
     password = ""
     _Concurrency.Task {
-      await cloud.signIn(email:enteredEmail,password:enteredPassword,register:register)
+      await cloud.signIn(email: enteredEmail, password: enteredPassword, register: register)
     }
   }
 }

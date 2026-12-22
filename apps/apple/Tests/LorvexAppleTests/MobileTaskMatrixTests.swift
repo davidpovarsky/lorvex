@@ -26,10 +26,12 @@ struct MobileTaskMatrixTests {
     let dates: [Date?] = [try day("2026-12-01"), try day("2026-12-02"), try day("2026-12-03"), nil]
     for priority in LorvexTask.Priority.allCases {
       for (index, due) in dates.enumerated() {
-        let task = try await core.createTask(TaskCreateDraft(
-          title: "Priority \(priority.rawValue) date \(index)", listID: list.id, priority: priority,
-          dueDate: due, plannedDate: try day(index < 2 ? "2026-12-20" : "2026-12-01")))
-        expected[task.id] = priority == .p1
+        let task = try await core.createTask(
+          TaskCreateDraft(
+            title: "Priority \(priority.rawValue) date \(index)", listID: list.id, priority: priority,
+            dueDate: due, plannedDate: try day(index < 2 ? "2026-12-20" : "2026-12-01")))
+        expected[task.id] =
+          priority == .p1
           ? (index < 2 ? .highDue : .highLater)
           : (index < 2 ? .normalDue : .normalLater)
       }
@@ -57,9 +59,10 @@ struct MobileTaskMatrixTests {
     let core = try SwiftLorvexCoreService.inMemory()
     let store = self.store(core)
     let prerequisite = try await core.createTask(TaskCreateDraft(title: "Prepare"))
-    let original = try await core.createTask(TaskCreateDraft(
-      title: "Deliver", notes: "Original", dueDate: try day("2026-12-08"),
-      plannedDate: try day("2026-12-02"), plannedTime: 540..<600, dependsOn: [prerequisite.id]))
+    let original = try await core.createTask(
+      TaskCreateDraft(
+        title: "Deliver", notes: "Original", dueDate: try day("2026-12-08"),
+        plannedDate: try day("2026-12-02"), plannedTime: 540..<600, dependsOn: [prerequisite.id]))
     var priorityDraft = MobileTaskEditDraft(task: original)
     priorityDraft.priority = .p1
     priorityDraft.notes = "An unrelated stale draft must not write"
@@ -106,9 +109,10 @@ struct MobileTaskMatrixTests {
     let core = SwiftLorvexCoreService(databasePath: path.path, writeInitiatorDefault: "user")
     let store = self.store(core)
     let prerequisite = try await core.createTask(TaskCreateDraft(title: "Persisted prerequisite"))
-    let task = try await core.createTask(TaskCreateDraft(
-      title: "Persisted Matrix task", notes: "Keep metadata", dueDate: try day("2026-12-01"),
-      plannedDate: try day("2026-12-02"), plannedTime: 600..<660, dependsOn: [prerequisite.id]))
+    let task = try await core.createTask(
+      TaskCreateDraft(
+        title: "Persisted Matrix task", notes: "Keep metadata", dueDate: try day("2026-12-01"),
+        plannedDate: try day("2026-12-02"), plannedTime: 600..<660, dependsOn: [prerequisite.id]))
     try await store.setMatrixTaskPriority(taskID: task.id, priority: .p1)
     var plannedDraft = MobileTaskEditDraft(task: try await core.loadTask(id: task.id))
     plannedDraft.plannedDate = PlannedDayBridge.displayDate(forStorageDate: try day("2026-12-03"))

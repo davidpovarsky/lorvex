@@ -68,7 +68,7 @@ struct MobileTaskOverviewProjection: Equatable, Sendable {
     case .status:
       filters = [
         .status(.open), .status(.inProgress), .status(.someday),
-        .status(.completed), .status(.cancelled)
+        .status(.completed), .status(.cancelled),
       ]
     case .priority:
       filters = LorvexTask.Priority.allCases.map(MobileTaskOverviewFilter.priority)

@@ -17,27 +17,51 @@ public enum LorvexCloudAccountError: Error, LocalizedError, Sendable {
 
   public var errorDescription: String? {
     switch self {
-    case .notSignedIn: String(localized: "cloud.account.error.not_signed_in",
-             defaultValue: "Sign in to your Lorvex Cloud account first", table: "Localizable", bundle: MobileL10n.bundle)
+    case .notSignedIn:
+      String(
+        localized: "cloud.account.error.not_signed_in",
+        defaultValue: "Sign in to your Lorvex Cloud account first", table: "Localizable", bundle: MobileL10n.bundle)
     case .differentAccount:
-      String(localized: "cloud.account.error.different_account",
-             defaultValue: "This iPad database already belongs to another Lorvex Cloud account. Export a backup and reset this device before switching accounts.", table: "Localizable", bundle: MobileL10n.bundle)
-    case .sessionChanged: String(localized: "cloud.account.error.session_changed",
-             defaultValue: "The Lorvex Cloud account changed. Sync will resume with the current account.", table: "Localizable", bundle: MobileL10n.bundle)
-    case .service(let code): String(localized: "cloud.account.error.service_prefix",
-             defaultValue: "Lorvex Cloud HTTP ", table: "Localizable", bundle: MobileL10n.bundle) + String(code)
-    case .invalidResponse: String(localized: "cloud.account.error.invalid_response",
-             defaultValue: "Lorvex Cloud returned an invalid response", table: "Localizable", bundle: MobileL10n.bundle)
-    case .inaccessibleKeychain: String(localized: "cloud.account.error.keychain_unavailable",
-             defaultValue: "Unable to store credentials in the iPad Keychain", table: "Localizable", bundle: MobileL10n.bundle)
-    case .syncFailed: String(localized: "cloud.account.error.sync_failed",
-             defaultValue: "Lorvex Cloud could not finish this sync batch. Your local changes are retained.", table: "Localizable", bundle: MobileL10n.bundle)
+      String(
+        localized: "cloud.account.error.different_account",
+        defaultValue:
+          "This iPad database already belongs to another Lorvex Cloud account. Export a backup and reset this device before switching accounts.",
+        table: "Localizable", bundle: MobileL10n.bundle)
+    case .sessionChanged:
+      String(
+        localized: "cloud.account.error.session_changed",
+        defaultValue: "The Lorvex Cloud account changed. Sync will resume with the current account.",
+        table: "Localizable", bundle: MobileL10n.bundle)
+    case .service(let code):
+      String(
+        localized: "cloud.account.error.service_prefix",
+        defaultValue: "Lorvex Cloud HTTP ", table: "Localizable", bundle: MobileL10n.bundle) + String(code)
+    case .invalidResponse:
+      String(
+        localized: "cloud.account.error.invalid_response",
+        defaultValue: "Lorvex Cloud returned an invalid response", table: "Localizable", bundle: MobileL10n.bundle)
+    case .inaccessibleKeychain:
+      String(
+        localized: "cloud.account.error.keychain_unavailable",
+        defaultValue: "Unable to store credentials in the iPad Keychain", table: "Localizable",
+        bundle: MobileL10n.bundle)
+    case .syncFailed:
+      String(
+        localized: "cloud.account.error.sync_failed",
+        defaultValue: "Lorvex Cloud could not finish this sync batch. Your local changes are retained.",
+        table: "Localizable", bundle: MobileL10n.bundle)
     case .idempotencyReconciliationRequired:
-      String(localized: "cloud.account.error.reconciliation_required",
-             defaultValue: "Sync needs to verify an earlier upload. Your local changes are saved. Try Sync again; if this continues, contact support.", table: "Localizable", bundle: MobileL10n.bundle)
+      String(
+        localized: "cloud.account.error.reconciliation_required",
+        defaultValue:
+          "Sync needs to verify an earlier upload. Your local changes are saved. Try Sync again; if this continues, contact support.",
+        table: "Localizable", bundle: MobileL10n.bundle)
     case .idempotencyConflict:
-      String(localized: "cloud.account.error.idempotency_conflict",
-             defaultValue: "Sync found conflicting upload records. Your local changes are saved. Contact support to resume safely.", table: "Localizable", bundle: MobileL10n.bundle)
+      String(
+        localized: "cloud.account.error.idempotency_conflict",
+        defaultValue:
+          "Sync found conflicting upload records. Your local changes are saved. Contact support to resume safely.",
+        table: "Localizable", bundle: MobileL10n.bundle)
     }
   }
 }
@@ -49,8 +73,10 @@ public struct LorvexCloudAccountSession: Codable, Sendable {
   public var refreshToken: String
   public var expiresAt: Date
 
-  public init(accountID: String, email: String, accessToken: String,
-              refreshToken: String, expiresAt: Date) {
+  public init(
+    accountID: String, email: String, accessToken: String,
+    refreshToken: String, expiresAt: Date
+  ) {
     self.accountID = accountID
     self.email = email
     self.accessToken = accessToken
@@ -84,9 +110,12 @@ public actor LorvexCloudAccountTransport {
   private var isRunningCycle = false
   private static let maxSyncPages = 400
 
-  public init(core: any CloudSyncEngineStore,
-              endpoint: URL = URL(string:
-                "https://torah-social.tail0a6c7d.ts.net:10000/cloud")!) {
+  public init(
+    core: any CloudSyncEngineStore,
+    endpoint: URL = URL(
+      string:
+        "https://torah-social.tail0a6c7d.ts.net:10000/cloud")!
+  ) {
     self.core = core
     self.endpoint = endpoint
     self.session = LorvexCloudKeychain.load()
@@ -97,11 +126,13 @@ public actor LorvexCloudAccountTransport {
 
   /// The production transport is exercised against a deterministic HTTP peer
   /// and credential store without using a real user's Keychain or account.
-  init(core: any CloudSyncEngineStore, endpoint: URL,
-       session: LorvexCloudAccountSession?,
-       saveSession: @escaping @Sendable (LorvexCloudAccountSession) throws -> Void,
-       deleteSession: @escaping @Sendable () -> Void,
-       request: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse)) {
+  init(
+    core: any CloudSyncEngineStore, endpoint: URL,
+    session: LorvexCloudAccountSession?,
+    saveSession: @escaping @Sendable (LorvexCloudAccountSession) throws -> Void,
+    deleteSession: @escaping @Sendable () -> Void,
+    request: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse)
+  ) {
     self.core = core
     self.endpoint = endpoint
     self.session = session
@@ -160,7 +191,8 @@ public actor LorvexCloudAccountTransport {
     accessToken: String? = nil
   ) async throws -> Data {
     guard endpoint.scheme == "https", endpoint.host != nil,
-          let url = URL(string: endpoint.absoluteString + path) else {
+      let url = URL(string: endpoint.absoluteString + path)
+    else {
       throw LorvexCloudAccountError.invalidResponse
     }
     var outgoing = URLRequest(url: url)
@@ -170,7 +202,8 @@ public actor LorvexCloudAccountTransport {
     if path.hasPrefix("/v1/sync/") {
       // Released clients omit this header and receive the compatible v5 view.
       // Bind pull, push receipts and reconciliation to this core's real schema.
-      outgoing.setValue(String(LorvexVersion.payloadSchemaVersion),
+      outgoing.setValue(
+        String(LorvexVersion.payloadSchemaVersion),
         forHTTPHeaderField: "X-Lorvex-Payload-Schema-Version")
     }
     if let accessToken {
@@ -186,7 +219,8 @@ public actor LorvexCloudAccountTransport {
     }
     guard (200...299).contains(response.statusCode) else {
       if response.statusCode == 409, method == "POST", path == "/v1/sync/push",
-         let failure = try? JSONDecoder().decode(ServiceErrorWire.self, from: data) {
+        let failure = try? JSONDecoder().decode(ServiceErrorWire.self, from: data)
+      {
         switch failure.error {
         case "idempotency_reconciliation_required":
           throw LorvexCloudAccountError.idempotencyReconciliationRequired
@@ -208,7 +242,8 @@ public actor LorvexCloudAccountTransport {
   private func requireSession(_ revision: UInt64, accountID: String? = nil) throws {
     try _Concurrency.Task.checkCancellation()
     guard sessionRevision == revision, let session,
-          accountID == nil || accountID == session.accountID else {
+      accountID == nil || accountID == session.accountID
+    else {
       throw LorvexCloudAccountError.sessionChanged
     }
   }
@@ -234,7 +269,7 @@ public actor LorvexCloudAccountTransport {
     let revision = sessionRevision
     let bytes = try JSONSerialization.data(withJSONObject: [
       "email": email.trimmingCharacters(in: .whitespacesAndNewlines),
-      "password": password
+      "password": password,
     ])
     let response = try await sendRaw(
       method: "POST", path: register ? "/v1/auth/register" : "/v1/auth/login",
@@ -243,7 +278,8 @@ public actor LorvexCloudAccountTransport {
     guard revision == sessionRevision else { throw LorvexCloudAccountError.sessionChanged }
     let data = try JSONDecoder().decode(AccountWire.self, from: response)
     guard let user = data.user, !user.id.isEmpty,
-          !data.access_token.isEmpty, !data.refresh_token.isEmpty, data.expires_in > 0 else {
+      !data.access_token.isEmpty, !data.refresh_token.isEmpty, data.expires_in > 0
+    else {
       throw LorvexCloudAccountError.invalidResponse
     }
     try bindAccount(user.id)
@@ -268,8 +304,9 @@ public actor LorvexCloudAccountTransport {
     try requireSession(revision, accountID: existing.accountID)
     let updated = try JSONDecoder().decode(AccountWire.self, from: data)
     guard updated.user == nil || updated.user?.id == existing.accountID,
-          !updated.access_token.isEmpty, !updated.refresh_token.isEmpty,
-          updated.expires_in > 0 else {
+      !updated.access_token.isEmpty, !updated.refresh_token.isEmpty,
+      updated.expires_in > 0
+    else {
       throw LorvexCloudAccountError.invalidResponse
     }
     existing.accessToken = updated.access_token
@@ -368,23 +405,28 @@ public actor LorvexCloudAccountTransport {
     if try SyncMutationSemantics.isExactSemanticReplay(local, winner) {
       reconciliation.confirmedOutboxIds.append(item.outboxId)
     } else if winner.payloadSchemaVersion > LorvexVersion.payloadSchemaVersion {
-      reconciliation.deferredUnknownTypeRecords.append(RawEnvelopeFields(
-        entityType: winner.entityType.asString, entityId: winner.entityId,
-        operation: winner.operation.asString, version: winner.version.description,
-        payloadSchemaVersion: winner.payloadSchemaVersion,
-        payload: winner.payload, deviceId: winner.deviceId))
-      reconciliation.failures.append(OutboundFailureRecord(
-        outboxId: item.outboxId,
-        error: "waiting for a build that understands a newer server record", kind: .transient))
+      reconciliation.deferredUnknownTypeRecords.append(
+        RawEnvelopeFields(
+          entityType: winner.entityType.asString, entityId: winner.entityId,
+          operation: winner.operation.asString, version: winner.version.description,
+          payloadSchemaVersion: winner.payloadSchemaVersion,
+          payload: winner.payload, deviceId: winner.deviceId))
+      reconciliation.failures.append(
+        OutboundFailureRecord(
+          outboxId: item.outboxId,
+          error: "waiting for a build that understands a newer server record", kind: .transient))
     } else if local.entityType == .entityRedirect, winner.operation == .delete {
-      reconciliation.collisions.append(OutboundCollisionRecord(
-        outboxId: item.outboxId, kind: .entityRedirectDelete(serverEnvelope: winner)))
+      reconciliation.collisions.append(
+        OutboundCollisionRecord(
+          outboxId: item.outboxId, kind: .entityRedirectDelete(serverEnvelope: winner)))
     } else if let kind = try SemanticPushConflictRouting.classify(client: local, server: winner) {
-      reconciliation.collisions.append(OutboundCollisionRecord(
-        outboxId: item.outboxId, kind: .semanticMerge(kind: kind, serverEnvelope: winner)))
+      reconciliation.collisions.append(
+        OutboundCollisionRecord(
+          outboxId: item.outboxId, kind: .semanticMerge(kind: kind, serverEnvelope: winner)))
     } else if winner.version == local.version {
-      reconciliation.collisions.append(OutboundCollisionRecord(
-        outboxId: item.outboxId, kind: .equalVersion(serverEnvelope: winner)))
+      reconciliation.collisions.append(
+        OutboundCollisionRecord(
+          outboxId: item.outboxId, kind: .equalVersion(serverEnvelope: winner)))
     } else if winner.version > local.version {
       reconciliation.serverWinnerEnvelopes.append(winner)
       reconciliation.confirmedOutboxIds.append(item.outboxId)
@@ -414,11 +456,12 @@ public actor LorvexCloudAccountTransport {
     // A corrupt or newer checkpoint is unresolved work, never permission to
     // forget the old request and send the same mutations under another ID.
     guard let pending = try? JSONDecoder().decode(PendingPush.self, from: Data(value.utf8)),
-          pending.formatVersion == 1, !pending.body.request_id.isEmpty,
-          (1...50).contains(pending.outboxIDs.count),
-          pending.outboxIDs.count == pending.body.envelopes.count,
-          Set(pending.outboxIDs).count == pending.outboxIDs.count,
-          pending.outboxIDs.allSatisfy({ $0 > 0 }) else {
+      pending.formatVersion == 1, !pending.body.request_id.isEmpty,
+      (1...50).contains(pending.outboxIDs.count),
+      pending.outboxIDs.count == pending.body.envelopes.count,
+      Set(pending.outboxIDs).count == pending.outboxIDs.count,
+      pending.outboxIDs.allSatisfy({ $0 > 0 })
+    else {
       throw LorvexCloudAccountError.idempotencyReconciliationRequired
     }
     guard pending.accountID == accountID else {
@@ -471,8 +514,9 @@ public actor LorvexCloudAccountTransport {
           try requireSession(revision, accountID: pending.accountID)
           // No partial acknowledgement: otherwise the next outbox page could
           // silently create a new request for the unproven remainder.
-          _ = try core.reconcileOutbound(OutboundReconciliationRequest(
-            confirmedOutboxIds: pending.outboxIDs))
+          _ = try core.reconcileOutbound(
+            OutboundReconciliationRequest(
+              confirmedOutboxIds: pending.outboxIDs))
           // A crash between these transactions re-proves the same immutable
           // batch. Core ignores missing/already-synced IDs; IDs are never reused.
           try core.setCloudSyncEngineCheckpoint(.oracleCloudPendingPush, value: nil)
@@ -574,8 +618,9 @@ public actor LorvexCloudAccountTransport {
         }
         let saved = PendingPush(
           formatVersion: 1, accountID: outcome.accountID, outboxIDs: batch.map(\.outboxId),
-          body: PushBody(request_id: "ipad-" + UUID().uuidString,
-                         envelopes: batch.map(\.envelope), expected_versions: expected),
+          body: PushBody(
+            request_id: "ipad-" + UUID().uuidString,
+            envelopes: batch.map(\.envelope), expected_versions: expected),
           resolution: .awaitingResponse)
         // Durable before the first network await, including a lost response.
         try savePendingPush(saved)
@@ -627,7 +672,7 @@ private enum LorvexCloudKeychain {
     [
       kSecClass as String: kSecClassGenericPassword,
       kSecAttrService as String: service,
-      kSecAttrAccount as String: account
+      kSecAttrAccount as String: account,
     ]
   }
 
@@ -637,7 +682,8 @@ private enum LorvexCloudKeychain {
     lookup[kSecMatchLimit as String] = kSecMatchLimitOne
     var result: CFTypeRef?
     guard SecItemCopyMatching(lookup as CFDictionary, &result) == errSecSuccess,
-          let data = result as? Data else { return nil }
+      let data = result as? Data
+    else { return nil }
     return try? JSONDecoder().decode(LorvexCloudAccountSession.self, from: data)
   }
 
@@ -645,7 +691,7 @@ private enum LorvexCloudKeychain {
     let data = try JSONEncoder().encode(value)
     let attributes: [String: Any] = [
       kSecValueData as String: data,
-      kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+      kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
     ]
     let result = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
     if result == errSecSuccess { return }
