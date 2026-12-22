@@ -143,7 +143,7 @@ struct MCPResponseFencingSweepTests {
   private static let storedMarkers: Set<String> = [
     "listName", "listDescription", "listAiNotes", "listAiNotesAgain",
     "taskTitle", "taskNotes", "taskTag", "taskAiNotes", "rawInput", "checklistItem",
-    "appendedBody", "richSource", "richPlainText", "blockedTitle", "deferNote", "batchDeferNote",
+    "appendedBody", "richTitle", "richSource", "richPlainText", "blockedTitle", "deferNote", "batchDeferNote",
     "delegationRequest", "delegationResult",
     "habitName", "habitCue",
     "eventTitle", "eventNotes", "eventLocation", "eventPerson", "attendeeName",
@@ -268,10 +268,13 @@ struct MCPResponseFencingSweepTests {
         "task_id": .string(data.task), "expected_due_date": "2026-05-30", "due_date": "2026-06-05",
         "reference": Self.text("deadlineReference"), "reason": Self.text("deadlineReason"),
       ])
+    // On a task of its own: rich content makes a task's recorded change too
+    // large to undo, and the sweep undoes a change to the first task below.
+    let richTask = id(of: try await call("create_task", ["title": Self.text("richTitle")]))
     _ = try await call(
       "set_rich_content",
       [
-        "id": .string(data.task), "source": Self.text("richSource"),
+        "id": .string(richTask), "source": Self.text("richSource"),
         "plain_text": Self.text("richPlainText"),
       ])
     _ = try await call(

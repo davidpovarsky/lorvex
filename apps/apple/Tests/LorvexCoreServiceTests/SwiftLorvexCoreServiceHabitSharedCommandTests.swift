@@ -158,20 +158,24 @@ final class SwiftLorvexCoreServiceHabitSharedCommandTests: XCTestCase {
     XCTAssertEqual(try skipDates(service, id: habit.id), [day])
   }
 
-  func testAboveTargetValueNormalizesWithoutReplacingAuthoredMetadata() async throws {
+  func testAboveTargetValueKeepsEarnedCreditAndAuthoredMetadata() async throws {
     let service = try makeService()
     let habit = try await service.createHabit(
       name: "Reduced target habit", cue: nil, icon: nil, color: nil, targetCount: 3,
       cadence: .daily)
     try seed(service, id: habit.id, value: 5)
 
+    let before = try completion(service, id: habit.id)
+    let beforeCounts = try counts(service)
+
     _ = try await service.completeHabit(id: habit.id, date: day)
 
+    XCTAssertEqual(try completion(service, id: habit.id), before)
+    XCTAssertEqual(try counts(service), beforeCounts)
     let row = try object(completion(service, id: habit.id))
-    XCTAssertEqual(row["value"], .int(3))
+    XCTAssertEqual(row["value"], .int(5))
     XCTAssertEqual(row["note"], .string(authoredNote))
     XCTAssertEqual(row["created_at"], .string(created))
-    XCTAssertEqual(try counts(service).changelog, 1)
   }
 
   func testUncompletePublishesFullPriorPayloadAndKeepsSkip() async throws {

@@ -132,6 +132,7 @@ struct TaskNotesCompositionTests {
     #expect(spy.opened == [original])
     #expect(try await waitForUIState { address() == original.absoluteString })
     fixture.store.selectTaskFromList(fixture.second.id)
+    #expect(try await waitForUIState { fixture.store.selectedTaskID == fixture.second.id })
     try await fixture.settle()
     let second = try fixture.notesEditor()
     #expect(second.textStorage?.attribute(.link, at: 0, effectiveRange: nil) == nil)
@@ -146,6 +147,7 @@ struct TaskNotesCompositionTests {
 
     fixture.compose(in: previous)
     fixture.store.selectTaskFromList(fixture.second.id)
+    #expect(try await waitForUIState { fixture.store.selectedTaskID == fixture.second.id })
     try await fixture.settle()
 
     let editor = try fixture.notesEditor()
@@ -163,6 +165,7 @@ struct TaskNotesCompositionTests {
     let previous = try fixture.notesEditor()
     fixture.compose(in: previous)
     fixture.store.selectTaskFromList(fixture.second.id)
+    #expect(try await waitForUIState { fixture.store.selectedTaskID == fixture.second.id })
     try await fixture.settle()
 
     let editor = try fixture.notesEditor()
@@ -210,6 +213,7 @@ struct TaskNotesCompositionTests {
     #expect(fixture.store.taskDetailNotes == "第一条备注，补充")
 
     fixture.store.selectTaskFromList(fixture.second.id)
+    #expect(try await waitForUIState { fixture.store.selectedTaskID == fixture.second.id })
     try await fixture.settle()
     let editor = try fixture.notesEditor()
     #expect(try #require(editor.undoManager).canUndo == false)
