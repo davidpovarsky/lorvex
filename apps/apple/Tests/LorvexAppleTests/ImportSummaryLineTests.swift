@@ -123,8 +123,8 @@ struct ImportSummaryLineTests {
   func partNames() {
     #expect(
       LorvexImportIssue.Part.allCases.map(\.localizedName) == [
-        "planned time", "list", "checklist", "reminders", "repeat rule", "dependencies", "status",
-        "history",
+        "planned time", "list", "checklist", "rich content", "reminders", "repeat rule",
+        "dependencies", "status", "history",
       ])
   }
 }

@@ -68,7 +68,13 @@ func mobileTaskDetailConfirmsMenuDeletion() throws {
   #expect(rowText.contains("\"task.detail.delete\""))
   let detail = try String(
     contentsOf: sources.appending(path: "MobileStoreTaskDetailView.swift"), encoding: .utf8)
-  let dismiss = try #require(detail.range(of: "deleteTask: {\n        dismiss()"))
+  // Unsaved rich content is written, or the deletion stops, before the page closes.
+  let action = try #require(detail.range(of: "deleteTask: {"))
+  let save = try #require(
+    detail.range(
+      of: "guard await store.commitRichContentBeforeLeaving() else { return }",
+      range: action.upperBound..<detail.endIndex))
+  let dismiss = try #require(detail.range(of: "dismiss()", range: save.upperBound..<detail.endIndex))
   let delete = try #require(detail.range(of: "await store.permanentlyDeleteTask(task.id)"))
   #expect(dismiss.upperBound <= delete.lowerBound)
 }

@@ -182,18 +182,22 @@ struct TaskNotesCompositionTests {
     defer { fixture.close() }
     let previous = try fixture.notesEditor()
     fixture.compose(in: previous)
-    // The selection has moved and the draft is the second task's, but SwiftUI
-    // has not updated the inspector: the editor on screen is still the first
-    // task's when the input method commits.
+    // The second task is requested, but the inspector's rich editor saves
+    // before the selection moves, so the first task still owns the draft and
+    // the editor on screen when the input method commits.
     fixture.store.selectTaskFromList(fixture.second.id)
     previous.insertText("中文", replacementRange: previous.markedRange())
     fixture.type("x", in: previous)
 
-    #expect(fixture.store.taskDetailNotes == "第二条备注")
+    #expect(fixture.store.taskDetailDraftTaskID == fixture.first.id)
+    #expect(fixture.store.taskDetailNotes == "第一条备注中文x")
+    #expect(try await waitForUIState { fixture.store.selectedTaskID == fixture.second.id })
     try await fixture.settle()
     #expect(try fixture.notesEditor().string == "第二条备注")
     #expect(fixture.store.taskDetailNotes == "第二条备注")
     #expect(!fixture.store.taskDetailDraftHasChanges(for: fixture.second.id))
+    #expect(try await fixture.core.loadTask(id: fixture.second.id).notes == "第二条备注")
+    #expect(try await fixture.stored("第一条备注中文x", in: fixture.first))
   }
 
   @Test("Undo after selecting another task changes nothing, and the first task's typing is saved")

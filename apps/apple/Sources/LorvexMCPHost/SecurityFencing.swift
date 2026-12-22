@@ -117,7 +117,7 @@ enum SecurityFencing {
   /// must be fenced before inclusion in an MCP response.
   static let userContentKeys: Set<String> = [
     "title", "notes", "ai_notes", "name", "description", "content", "text",
-    "raw_input", "briefing", "summary", "body", "cue", "note",
+    "raw_input", "rich_content", "briefing", "summary", "body", "cue", "note",
     "wins", "blockers", "learnings", "quote", "defer_note",
     "comment", "location", "person_name", "habit_name", "email",
     "details",

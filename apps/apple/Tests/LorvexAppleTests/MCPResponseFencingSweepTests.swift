@@ -143,7 +143,7 @@ struct MCPResponseFencingSweepTests {
   private static let storedMarkers: Set<String> = [
     "listName", "listDescription", "listAiNotes", "listAiNotesAgain",
     "taskTitle", "taskNotes", "taskTag", "taskAiNotes", "rawInput", "checklistItem",
-    "appendedBody", "blockedTitle", "deferNote", "batchDeferNote",
+    "appendedBody", "richSource", "richPlainText", "blockedTitle", "deferNote", "batchDeferNote",
     "delegationRequest", "delegationResult",
     "habitName", "habitCue",
     "eventTitle", "eventNotes", "eventLocation", "eventPerson", "attendeeName",
@@ -267,6 +267,12 @@ struct MCPResponseFencingSweepTests {
       [
         "task_id": .string(data.task), "expected_due_date": "2026-05-30", "due_date": "2026-06-05",
         "reference": Self.text("deadlineReference"), "reason": Self.text("deadlineReason"),
+      ])
+    _ = try await call(
+      "set_rich_content",
+      [
+        "id": .string(data.task), "source": Self.text("richSource"),
+        "plain_text": Self.text("richPlainText"),
       ])
     _ = try await call(
       "set_task_ai_notes", ["task_id": .string(data.task), "notes": Self.text("taskAiNotes")])
@@ -581,6 +587,7 @@ struct MCPResponseFencingSweepTests {
       ("export_data", ["entities": ["all"], "format": "csv"]),
       ("get_ai_changelog", [:]),
       ("get_all_preferences", [:]),
+      ("get_rich_content_catalog", [:]),
       ("get_calendar_timeline", range),
       ("get_calendar_timeline", range.merging(["shape": "full"]) { $1 }),
       ("get_daily_review", ["date": .string(data.reviewDate)]),
