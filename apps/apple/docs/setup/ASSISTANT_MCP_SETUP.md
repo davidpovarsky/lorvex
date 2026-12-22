@@ -1,8 +1,27 @@
 # Connecting Your AI Assistant to Lorvex
 
+[Start with the illustrated Mac setup guide](https://lorvex.app/mcp/#local)
+
 Lorvex uses [MCP (Model Context Protocol)](https://modelcontextprotocol.io) over **stdio** to connect with AI assistants. Your assistant launches the Lorvex MCP host locally — no daemon, no network port.
 
-This is the best automation experience available. Lorvex remains a strong standalone app even when MCP is unavailable or not practical on a given device.
+On Mac, **Settings → Assistant** prepares a full-access prompt for a
+personal assistant. Keep trust decisions and per-tool confirmations in
+the client. For example, a client can allow reading the day while asking
+before deleting a task. [Codex supports approval settings per MCP tool](https://developers.openai.com/codex/config-reference/).
+Check your client's capabilities before relying on a confirmation.
+
+Every connection offers the same tools, including direct writes and
+deletions. **Advanced** contains the command path and manual setup.
+To disconnect, remove the entry in your assistant, check for duplicates
+such as plugins and restart the client. Each client is independent.
+
+If a previous test build configured a limited helper, it will fail to
+start after updating. Set your tool policy in the client first. Then
+replace the old launch settings with the current setup prompt.
+Only use clients you trust. A client may send what it reads to an external service.
+
+For phone control, SSH over Tailscale and OpenAI Secure MCP Tunnel,
+see [the illustrated setup guide](https://lorvex.app/mcp/).
 
 ## Quickest Setup
 
@@ -13,7 +32,7 @@ This is the best automation experience available. Lorvex remains a strong standa
 /plugin install lorvex@lorvex
 ```
 
-The plugin starts the MCP helper inside the installed app and adds five
+The plugin starts the **full-access** MCP helper inside the installed app and adds five
 skills: `/lorvex:plan-day`, `/lorvex:capture`, `/lorvex:daily-review`,
 `/lorvex:weekly-review`, and `/lorvex:tidy-memory`. Its README is
 [`plugins/lorvex/README.md`](../../../../plugins/lorvex/README.md). If you added
@@ -23,13 +42,13 @@ Lorvex to Claude Code by hand earlier, remove that entry with
 **Any client: from the app**
 
 1. Open **Lorvex** → **Settings** → **Assistant**
-2. Click **Copy** beside **Setup Prompt**
-3. Paste it into your AI assistant (Claude, Codex, etc.)
-4. The AI will configure itself automatically
+2. Click **Copy** beside **Setup Prompt**.
+3. Paste it into a trusted assistant and review the proposed configuration
+4. Restart if necessary. [Verify the connection](#verification) before sharing content.
 
 **Any client: manual config**
 
-In **Settings → Assistant**, expand the **Advanced** disclosure to reveal the manual MCP client config, then use **Copy Config** (or **Copy Command Path**) and paste the snippet into your specific client.
+In **Settings → Assistant**, expand the **Advanced** disclosure to reveal the manual MCP client config, then use **Copy Config** or **Copy Command Path** and paste the snippet into your specific client.
 
 ## Manual Setup
 
@@ -43,7 +62,7 @@ In **Settings → Assistant**, expand the **Advanced** disclosure to reveal the 
 
 ### Config Format Examples
 
-The command is the helper's inner executable, and it takes no arguments. For
+The examples below grant **full access** by launching the inner executable without restrictions. For
 an app installed in `/Applications` it is:
 
 ```
@@ -80,6 +99,16 @@ startup_timeout_sec = 20
 tool_timeout_sec = 120
 ```
 
+Optional example for the Codex client above. To ask for confirmation
+before permanently deleting a task, add this to the client's own config.
+Use the server name from your connection. Other tools keep their current
+policy. Lorvex has no corresponding permission switch.
+
+```toml
+[mcp_servers.lorvex.tools.permanent_delete_task]
+approval_mode = "prompt"
+```
+
 ### Verification
 
 After reloading the connection, ask the assistant in the chat where you plan
@@ -90,7 +119,109 @@ The check reads only that preference. Settings → Assistant lists
 the client under **Assistants on This Mac** with when it last used Lorvex. The
 helper records the name and version each client sends in the MCP handshake and
 refreshes the time at most every ten minutes while the client calls tools. The
-list stays on this Mac: it is never synced, exported, or shown to assistants.
+list stays on this Mac. It records up to eight recent clients. History cannot tell you whether an assistant is still running, if it
+checked a source or which client made a particular edit.
+
+## Ask for possible follow-ups on Mac
+
+Try “Review the notes I shared. Suggest the follow-ups I own, including
+recurring work. Leave the dates open where we didn't agree on one.”
+The assistant needs its own access to the material you authorize. Lorvex
+has no built-in mail reader or always-running agent.
+
+Use `propose_task` with a title, short paraphrased reason and stable opaque
+reference. Include only task content the user would want saved. Leave
+personal identifiers and source text out of the reference. The task can be
+undated. For a series, give its actual first day, for example
+
+```json
+{
+  "title": "Prepare the weekly demo",
+  "reference": "demo-prep-v1",
+  "reason": "The team reviews changes on Wednesdays.",
+  "planned_date": "2027-01-06",
+  "recurrence": {"freq":"WEEKLY", "byday":["WE"]},
+  "checklist": ["Choose examples", "Rehearse the walkthrough"]
+}
+```
+
+Pending suggestions stay on the Mac where the assistant proposed them.
+They do not appear on iPhone or iPad and do not trigger notifications.
+After you add a task, the task and its checklist sync normally when iCloud
+sync is enabled. The assistant's explanation stays out of the task notes.
+
+The Mac keeps up to 12 pending drafts, with a limit of 90 recent entries
+including decisions. A repeated reference or a matching title, list,
+occurrence, repeat and timed block is suppressed for 30 calendar days,
+renewed on a decision.
+
+A task the person has already captured can cover a suggestion. If a
+same-title task might be different, the Mac shows the existing list and
+timing alongside the proposal. A one-off task on Wednesday, for example,
+does not cover a new weekly series. **Keep existing** dismisses the
+proposal. **Add separately** saves a new task and leaves the existing one
+untouched. A new match during editing or sync can prompt another comparison.
+These choices are local to the person reviewing the draft.
+Treat `offered: false` as final. The helper exposes no acceptance tool.
+A standard connection can still create tasks. Only connect clients you trust.
+
+### Keep the pending suggestion current
+
+A successful `propose_task` returns `offered: true` and a private
+`revision_token` in structured content. Store the latest receipt and the
+reference together in the authorized client's private state. Use a fresh
+random idempotency key for each intended change. The local retry cache
+can replay the original response, including the receipt. Keep both keys
+out of task fields, shared files and conversation summaries.
+
+If the first demo moves to Friday and becomes a one-off, send a complete
+replacement to `propose_task`. Substitute the actual receipt for the
+placeholder.
+
+```json
+{
+  "reference": "demo-prep-v1",
+  "replaces_token": "<latest private receipt>",
+  "title": "Prepare the Friday demo",
+  "reason": "The team changed the demo to a single Friday session.",
+  "planned_date": "2027-01-08"
+}
+```
+
+Omitted fields clear, including the old repeat and checklist. Keep the new
+receipt. If the session is cancelled, use `withdraw_task_proposal` with
+`reference` and `revision_token`. The previous receipt no longer works.
+The Mac can show personal edits alongside the revised draft. Either
+choice opens the editor. Only Add creates a task. Personal edits stay
+in the open sheet until the person adds the task or discards the changes.
+A skipped replacement or withdrawal is final. Do not infer the user's
+decision or try to recover a receipt by submitting a new suggestion.
+If the latest receipt is lost or the helper predates this feature, leave
+the decision to the user. There is no tool to enumerate private drafts.
+
+### Suggest a change to an existing deadline
+
+Use `get_task` to check the task ID and current
+due date before proposing a deadline inferred from a new commitment. Use
+`propose_task_deadline` with the exact task ID. The reason should explain
+what changed without quoting private correspondence.
+
+```json
+{
+  "task_id": "<task ID from get_task>",
+  "expected_due_date": "2027-01-08",
+  "due_date": "2027-01-05",
+  "reference": "handouts-deadline",
+  "reason": "The printer needs the files by Tuesday."
+}
+```
+
+Both date fields are required. Use the string `"none"` for a missing date.
+Only an active, nonrecurring task can receive a suggestion. Use a new
+reference for this decision, separate from any original creation proposal.
+At most one deadline suggestion can be pending for a task. The same receipt
+and replacement rules apply within that decision. Never change targets,
+create a duplicate task or fall back to a direct edit on a skipped offer.
 
 ## What the Assistant Learns When It Connects
 
@@ -167,7 +298,30 @@ A call that sends an argument the tool's input schema does not declare still run
 
 ## MCP & AI Integration
 
+### Sync status
+
+A successful write is a local result. Only the main app syncs. Use
+`get_sync_status` for `sync_health`, the latest app report and cloud queue
+counts. A `sync_advisory` on a tool result is a current workspace observation,
+including when the tool replays an earlier receipt. Check it before relying
+on local data for cross-device planning. It never confirms phone delivery.
+
+| State | What to do |
+| --- | --- |
+| `recent` | A pass completed within 20 minutes and the observed queue is clear. |
+| `pending` | Some uploads or incoming changes are waiting. Check the reason and open Lorvex if needed. |
+| `stale` | Open the Mac app to refresh before relying on other devices' edits. |
+| `local_only` | The Mac app reported sync off. Local changes are expected. |
+| `unavailable`, `error` | Check Cloud Sync settings on the Mac. |
+| `unknown` | No reliable observation. Verify before claiming freshness. |
+
 ### Write Retry and Idempotency
+
+Omit the key for a deliberate unprotected write. An explicit key must be a
+nonblank string of at most 256 UTF-8 bytes. Null, empty and marker-bearing
+keys and alternate spellings such as `idempotencyKey` are rejected.
+Inspect current state after an uncertain unkeyed call or an expired retry
+window. Never generate a new key just because a response was lost.
 
 Retryable write tools expose an optional `idempotency_key`. Generate a fresh opaque key for each intended mutation. If the assistant loses its session, times out, or sees a transient failure after sending the request, retry the same tool call with the exact same payload and the same key.
 

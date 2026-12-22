@@ -13,8 +13,12 @@ public struct MobileStoreTasksView: View {
   let scope: MobileTasksScope
   let scopeTitle: String
   @Environment(\.horizontalSizeClass) var horizontalSizeClass
-  @State var query = ""
-  @State var page = MobileTaskWorkspacePage.empty
+  @Environment(\.dynamicTypeSize) private var typeSize
+  @Environment(\.scenePhase) var scenePhase
+  private let broadenSearch: (@MainActor (String) -> Void)?
+  @State var results = MobileScopedTaskResults()
+  var query: String { results.query }
+  var page: MobileTaskWorkspacePage { results.page }
   @State var isLoading = false
   @State var isLoadingMore = false
   /// A reload requested while a `loadMore` (or another `load`) was in flight,
@@ -32,17 +36,18 @@ public struct MobileStoreTasksView: View {
   /// touched stays where it is.
   @State var keyboardScrollTarget: LorvexTask.ID?
   @State var isBatchSelecting = false
-  @State var batchSelectedTaskIDs = Set<LorvexTask.ID>()
   @FocusState var isTaskListFocused: Bool
 
   public init(
     store: MobileStore,
     scope: MobileTasksScope = .all,
-    scopeTitle: String = MobileDestination.tasks.title
+    scopeTitle: String = MobileDestination.tasks.title,
+    broadenSearch: (@MainActor (String) -> Void)? = nil
   ) {
     self.store = store
     self.scope = scope
     self.scopeTitle = scopeTitle
+    self.broadenSearch = broadenSearch
   }
 
   public var body: some View {
@@ -61,6 +66,9 @@ public struct MobileStoreTasksView: View {
     // (Photos idiom) rather than stacking two bars at the bottom. `.tabBar`
     // placement is iOS-only (LorvexMobile also compiles on the macOS host).
     #if os(iOS)
+      // At accessibility sizes the large title clips a translated selection
+      // count. Keep a stable inline title through both sides of Select.
+      .navigationBarTitleDisplayMode(typeSize.isAccessibilitySize || !query.isEmpty ? .inline : .automatic)
       .toolbar(isBatchSelecting ? .hidden : .visible, for: .tabBar)
     #endif
     .toolbar {
@@ -97,24 +105,23 @@ public struct MobileStoreTasksView: View {
       // No ＋ either: the tab bar's round ＋ raises capture on every tab.
     }
     .modifier(
-      MobileListScopeChrome(store: store, listID: scope.listID, isBatchSelecting: isBatchSelecting))
+      MobileListScopeChrome(
+        store: store, listID: scope.listID, isBatchSelecting: isBatchSelecting,
+        isSearching: !query.isEmpty)
+    )
     .refreshable {
       await store.refresh()
       await load()
     }
-    .searchable(
-      text: $query,
-      prompt: String(
-        localized: "tasks.search.prompt", defaultValue: "Search tasks", table: "Localizable",
-        bundle: MobileL10n.bundle)
-    )
-    .task(id: loadKey) {
+    .mobileTaskSearch(text: $results.text)
+    .task(id: scenePhase == .active ? loadKey : nil) {
+      guard scenePhase == .active else { return }
       guard await LorvexSearchDebounce.shouldSearch(query) else { return }
       await load()
       #if DEBUG
         if MobileStore.debugAutoBatchSelectTasks, !isBatchSelecting, !page.tasks.isEmpty {
           isBatchSelecting = true
-          batchSelectedTaskIDs = Set(page.tasks.prefix(2).map(\.id))
+          results.selection = Set(page.tasks.prefix(2).map(\.id))
         }
       #endif
     }
@@ -126,7 +133,7 @@ public struct MobileStoreTasksView: View {
         MobileTaskBatchActionBar(
           canCompleteOrDefer: !batchActionIDs(done: false).isEmpty,
           canReopen: !batchActionIDs(done: true).isEmpty,
-          canMove: !batchSelectedTaskIDs.isEmpty,
+          canMove: !results.selection.isEmpty,
           moveTargets: batchMoveTargets,
           isMutating: store.isMutatingTask,
           complete: { Task { await performBatchComplete() } },
@@ -143,13 +150,13 @@ public struct MobileStoreTasksView: View {
   /// Title shown while batch selecting — the live count stands in for the
   /// "Tasks" title (Photos/Mail idiom), keeping the count out of the action bar.
   private var batchSelectionTitle: String {
-    batchSelectedTaskIDs.isEmpty
+    results.selection.isEmpty
       ? String(
         localized: "tasks.batch.title.empty", defaultValue: "Select Tasks", table: "Localizable",
         bundle: MobileL10n.bundle)
       : String(
         localized: "tasks.batch.title.count",
-        defaultValue: "\(batchSelectedTaskIDs.count) selected",
+        defaultValue: "\(results.selection.count) selected",
         table: "Localizable", bundle: MobileL10n.bundle)
   }
 
@@ -171,15 +178,22 @@ public struct MobileStoreTasksView: View {
     } detail: { id in
       MobileStoreRouteView(route: .task(id), store: store)
     } placeholder: {
-      MobileEmptyState(
-        icon: "sidebar.right", title: String(
-          localized: "tasks.detail.empty.title", defaultValue: "Select a Task",
-          table: "Localizable", bundle: MobileL10n.bundle),
-        message: String(
-          localized: "tasks.detail.empty.message",
-          defaultValue: "Choose a task to see its details.",
-          table: "Localizable", bundle: MobileL10n.bundle))
-      .detailPlaceholder()
+      if page.tasks.isEmpty || isBatchSelecting {
+        // Keep the pane width stable. No row can open details in either state.
+        Color.clear.accessibilityHidden(true)
+      } else {
+        MobileEmptyState(
+          icon: "sidebar.right",
+          title: String(
+            localized: "tasks.detail.empty.title", defaultValue: "Select a Task",
+            table: "Localizable", bundle: MobileL10n.bundle),
+          message: String(
+            localized: "tasks.detail.empty.message",
+            defaultValue: "Choose a task to see its details.",
+            table: "Localizable", bundle: MobileL10n.bundle)
+        )
+        .detailPlaceholder()
+      }
     }
   }
 
@@ -190,42 +204,23 @@ public struct MobileStoreTasksView: View {
   private var taskList: some View {
     ScrollViewReader { proxy in
       List(selection: horizontalSizeClass == .regular ? regularSelection : $selectedTaskID) {
-        Section {
-          if isLoading && page.tasks.isEmpty {
-            MobileSkeletonRows(count: 5)
-          } else if page.tasks.isEmpty {
-            MobileStoreTaskEmptyState(
-              store: store,
-              title: scope.emptyTitle,
-              message: scope.emptyMessage
-            )
-          } else {
-            let timeLabels = store.todayTimeLabels
-            ForEach(page.tasks) { task in
-              taskRow(task, timeLabel: timeLabels[task.id])
-                .id(task.id)
-            }
+        if scope == .scheduled, query.isEmpty, !page.tasks.isEmpty {
+          scheduledSections
+          if !results.failed, page.nextOffset != nil {
+            Section { loadingMore }
           }
-        } footer: {
-          // Reaching the end of the loaded rows fetches the next page, so the
-          // list scrolls on without a Load More button.
-          if page.nextOffset != nil {
-            ProgressView()
-              .frame(maxWidth: .infinity)
-              .accessibilityLabel(
-                String(
-                  localized: "tasks.results.loading_more", defaultValue: "Loading more tasks",
-                  table: "Localizable", bundle: MobileL10n.bundle)
-              )
-              .accessibilityIdentifier("mobileTasks.loadingMore")
-              .onAppear {
-                isLoadedEndVisible = true
-                loadMoreIfAtLoadedEnd()
-              }
-              .onDisappear { isLoadedEndVisible = false }
-          }
+        } else {
+          ungroupedSection
+        }
+        if results.failed {
+          Button(
+            String(
+              localized: "common.try_again", defaultValue: "Try Again",
+              table: "Localizable", bundle: MobileL10n.bundle)
+          ) { Task { await load() } }
         }
       }
+      .scrollDismissesKeyboard(.interactively)
       .focusable()
       .focused($isTaskListFocused)
       .onAppear(perform: seedTaskListFocusIfNeeded)
@@ -248,11 +243,83 @@ public struct MobileStoreTasksView: View {
     }
   }
 
-  /// What the rows quote a match against: the search text, or empty outside a search.
-  private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+  private var ungroupedSection: some View {
+    Section {
+      if !page.tasks.isEmpty {
+        taskRows(page.tasks)
+      } else if !results.failed {
+        if results.loadedKey == nil {
+          MobileSkeletonRows(count: query.isEmpty ? 5 : 3)
+        } else if !query.isEmpty {
+          MobileTaskSearchMiss(query: query, broaden: isBatchSelecting ? nil : broadenSearch)
+        } else {
+          MobileStoreTaskEmptyState(store: store, title: scope.emptyTitle, message: scope.emptyMessage)
+        }
+      }
+    } header: {
+      if !query.isEmpty {
+        HStack {
+          Text(verbatim: scopeTitle)
+          Spacer(minLength: LorvexDesign.Spacing.s)
+          if isBatchSelecting && !results.selection.isEmpty {
+            Text(batchSelectionTitle)
+          } else if !page.tasks.isEmpty {
+            Text(page.totalMatching, format: .number).monospacedDigit()
+          }
+        }
+        .textCase(nil)
+        .foregroundStyle(LorvexDesign.Palette.taskMetadata)
+        .accessibilityElement(children: .combine)
+      }
+    } footer: {
+      if !results.failed, page.nextOffset != nil { loadingMore }
+    }
+  }
+
+  private var scheduledSections: some View {
+    let groups = Dictionary(grouping: page.tasks) { task in
+      (task.plannedDate ?? task.dueDate).map(LorvexDateFormatters.ymdUTC.string(from:)) ?? ""
+    }
+    var dayStyle = Date.FormatStyle().weekday(.wide).month(.abbreviated).day().year()
+    dayStyle.timeZone = store.logicalTimeZone
+    return ForEach(groups.keys.sorted(), id: \.self) { day in
+      Section {
+        taskRows(groups[day] ?? [])
+      } header: {
+        if let date = PlannedDayBridge.displayDate(forLogicalDay: day, timeZone: store.logicalTimeZone) {
+          Text(date.formatted(dayStyle))
+        }
+      }
+    }
+  }
+
+  private func taskRows(_ tasks: [LorvexTask]) -> some View {
+    ForEach(tasks) { task in
+      taskRow(task)
+        .id(task.id)
+    }
+  }
+
+  /// Reaching the end of the loaded rows fetches the next page, so the list
+  /// scrolls on without a Load More button.
+  private var loadingMore: some View {
+    ProgressView()
+      .frame(maxWidth: .infinity)
+      .accessibilityLabel(
+        String(
+          localized: "tasks.results.loading_more", defaultValue: "Loading more tasks",
+          table: "Localizable", bundle: MobileL10n.bundle)
+      )
+      .accessibilityIdentifier("mobileTasks.loadingMore")
+      .onAppear {
+        isLoadedEndVisible = true
+        loadMoreIfAtLoadedEnd()
+      }
+      .onDisappear { isLoadedEndVisible = false }
+  }
 
   @ViewBuilder
-  private func taskRow(_ task: LorvexTask, timeLabel: String?) -> some View {
+  private func taskRow(_ task: LorvexTask) -> some View {
     if horizontalSizeClass == .regular || isBatchSelecting {
       MobileTaskWorkspaceSelectableRow(
         task: task,
@@ -265,11 +332,10 @@ public struct MobileStoreTasksView: View {
           }
         },
         isBatchSelecting: isBatchSelecting,
-        isBatchSelected: batchSelectedTaskIDs.contains(task.id),
+        isBatchSelected: results.selection.contains(task.id),
         actions: store.rowActions(for: task.id) { await load() },
-        timeLabel: timeLabel,
         isBlocked: page.blockedTaskIDs.contains(task.id),
-        searchQuery: trimmedQuery
+        searchQuery: query
       )
       .tag(task.id)
     } else {
@@ -278,10 +344,23 @@ public struct MobileStoreTasksView: View {
         isBlocked: page.blockedTaskIDs.contains(task.id),
         isMutating: store.taskIsMutating(task.id),
         actions: store.rowActions(for: task.id) { await load() },
-        timeLabel: timeLabel,
-        searchQuery: trimmedQuery
+        searchQuery: query
       )
     }
   }
 
+}
+
+extension View {
+  func mobileTaskSearch(text: Binding<String>, presentHomeSearch: Binding<Bool>? = nil) -> some View {
+    let prompt =
+      presentHomeSearch != nil
+      ? String(
+        localized: "tasks.home.search.prompt", defaultValue: "Search tasks and lists",
+        table: "Localizable", bundle: MobileL10n.bundle)
+      : String(
+        localized: "tasks.search.prompt", defaultValue: "Search tasks",
+        table: "Localizable", bundle: MobileL10n.bundle)
+    return mobileCatalogSearch(text: text, prompt: prompt, isPresented: presentHomeSearch)
+  }
 }

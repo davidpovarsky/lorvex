@@ -149,9 +149,10 @@ public enum CalendarNormalization {
     let dst = try checkCalendarEventDST(
       startDate: effective.startDate, startTime: effective.startTime,
       timezone: effective.timezone, allDay: effective.allDay,
-      preservingStart: inheritedStart ?? CalendarInheritedStart(
-        date: existing.startDate, time: existing.startTime,
-        timezone: existing.timezone, allDay: existing.allDay))
+      preservingStart: inheritedStart
+        ?? CalendarInheritedStart(
+          date: existing.startDate, time: existing.startTime,
+          timezone: existing.timezone, allDay: existing.allDay))
 
     return NormalizedCalendarUpdate(
       title: title, recurrence: recurrence, timezone: timezone,
@@ -180,7 +181,7 @@ public enum CalendarNormalization {
     _ value: String?, field: String, max: Int, escapedBudget: Int? = nil
   ) throws -> String? {
     guard let value else { return nil }
-    let normalized = UnicodeHygiene.sanitizeUserText(value)
+    let normalized = UnicodeHygiene.sanitizeMultilineText(value)
     try validateLength(normalized, field: field, max: max)
     if let escapedBudget,
       case let .failure(e) = PayloadByteBudget.validateEscapedBudget(
@@ -198,7 +199,7 @@ public enum CalendarNormalization {
     case .unset: return .unset
     case .clear: return .clear
     case .set(let raw):
-      let normalized = UnicodeHygiene.sanitizeUserText(raw)
+      let normalized = UnicodeHygiene.sanitizeMultilineText(raw)
       try validateLength(normalized, field: field, max: max)
       if let escapedBudget,
         case let .failure(e) = PayloadByteBudget.validateEscapedBudget(
@@ -343,7 +344,8 @@ public enum CalendarNormalization {
     }
     guard codes.contains(startCode) else {
       throw CalendarEventOpError.validation(
-        "recurrence.BYDAY must include start_date's weekday (\(startCode)); got \(codes.sorted().joined(separator: ","))")
+        "recurrence.BYDAY must include start_date's weekday (\(startCode)); got \(codes.sorted().joined(separator: ","))"
+      )
     }
   }
 
@@ -517,8 +519,9 @@ public enum CalendarNormalization {
       return .ambiguous(
         wallClock: "\(startDate) \(startTime)", timezone: tzName)
     case .skipped:
-      if preservingStart == CalendarInheritedStart(
-        date: startDate, time: startTime, timezone: timezone, allDay: allDay)
+      if preservingStart
+        == CalendarInheritedStart(
+          date: startDate, time: startTime, timezone: timezone, allDay: allDay)
       {
         return .ok
       }

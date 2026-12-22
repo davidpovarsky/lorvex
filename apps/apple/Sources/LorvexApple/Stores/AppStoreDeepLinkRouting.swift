@@ -3,17 +3,31 @@ import LorvexCore
 import LorvexSystemIntents
 
 extension AppStore {
-  func applyPendingIntentHandoff() {
-    navigateAfterSavingRichContent { [self] in
+  /// Goes where a stored request asks. The navigation is done on return unless
+  /// a rich document still has to save, in which case the task returned saves,
+  /// navigates, and loads. Otherwise the task, if any, loads what the
+  /// destination shows. A refresh waits for it, because it closes the detail
+  /// of a task no list holds.
+  @discardableResult
+  func applyPendingIntentHandoff() -> Task<Void, Never>? {
+    var load: (() async -> Void)?
+    // The request is consumed only once the save succeeds, so a failed save
+    // leaves it for the next activation.
+    let navigation = navigateAfterSavingRichContent { [self] in
+      let route: LorvexDeepLinkRoute
       if let taskID = LorvexIntentHandoff.consumeTaskID() {
-        setTaskWorkspaceListScope(nil)
-        selectedTaskID = taskID
-        selection = .tasks
-        syncSelectedTaskDraft()
+        route = .task(taskID)
+      } else if let destination = LorvexIntentHandoff.consumeDestination() {
+        route = .destination(destination)
+      } else {
         return
       }
-      guard let destination = LorvexIntentHandoff.consumeDestination() else { return }
-      applyRouteNavigation(.destination(destination))
+      load = applyRouteNavigation(route)
+    }
+    guard navigation != nil || load != nil else { return nil }
+    return Task {
+      await navigation?.value
+      await load?()
     }
   }
 
@@ -42,6 +56,11 @@ extension AppStore {
     case .destination(let destination):
       if destination == .tasks { setTaskWorkspaceListScope(nil) }
       selection = destination
+      return nil
+    case .calendarDay(let day):
+      searchText = ""
+      calendarPendingDayKey = day
+      selection = .calendar
       return nil
     case .task(let id):
       setTaskWorkspaceListScope(nil)

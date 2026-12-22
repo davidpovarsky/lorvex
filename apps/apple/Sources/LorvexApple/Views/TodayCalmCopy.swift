@@ -10,7 +10,7 @@ enum TodayCalmCopy {
 
   /// The facts under the date, in reading order: tasks left, the estimated
   /// work, and meetings still ahead ("7 tasks left", "about 5 hr of work",
-  /// "2 events"), drawn by ``LorvexFactsLine``. A day with nothing left says
+  /// "2 timed events left"), drawn by ``LorvexFactsLine``. A day with nothing left says
   /// so in one sentence instead. `workIsStated` leaves the estimated work out
   /// when the page states it elsewhere (the overbooked well's title), so one
   /// figure is not read twice.
@@ -29,7 +29,7 @@ enum TodayCalmCopy {
             localized: "today.list.work", defaultValue: "about \(length) of work",
             table: "Localizable", bundle: LorvexL10n.bundle))
       }
-      if meetings > 0 { parts.append(meetingsText(meetings)) }
+      if meetings > 0 { parts.append(timedEventsLeft(meetings)) }
       return parts
     }
   }
@@ -110,6 +110,12 @@ enum TodayCalmCopy {
         localized: "menubar.week.headline.one", defaultValue: "\(only) in the next 7 days.",
         table: "Localizable", bundle: LorvexL10n.bundle)
     }
+  }
+
+  private static func timedEventsLeft(_ count: Int) -> String {
+    String(
+      localized: "today.calm.facts.timed_events_left", defaultValue: "\(count) timed events left",
+      table: "Localizable", bundle: LorvexL10n.bundle)
   }
 
   private static func meetingsText(_ count: Int) -> String {
@@ -352,6 +358,18 @@ enum TodayCalmCopy {
       table: "Localizable", bundle: LorvexL10n.bundle)
   }
 
+  static var suggestions: String {
+    String(
+      localized: "today.task_suggestions.label", defaultValue: "Assistant suggestions",
+      table: "Localizable", bundle: LorvexL10n.bundle)
+  }
+
+  static var addTask: String {
+    String(
+      localized: "capture.add", defaultValue: "Add",
+      table: "Localizable", bundle: LorvexL10n.bundle)
+  }
+
   static var dismissSuggestion: String {
     String(
       localized: "today.schedule.suggestion.dismiss", defaultValue: "Dismiss",
@@ -359,14 +377,6 @@ enum TodayCalmCopy {
   }
 
   /// The time column of a task the suggestion could not place.
-  /// The tooltip of the suggestion's Move to Tomorrow button.
-  static func moveUnscheduledHelp(_ count: Int) -> String {
-    String(
-      localized: "today.suggestion.move_unscheduled.help",
-      defaultValue: "Move the \(count) tasks that don’t fit today to tomorrow",
-      table: "Localizable", bundle: LorvexL10n.bundle)
-  }
-
   static var wontFit: String {
     String(
       localized: "today.schedule.wont_fit", defaultValue: "Won’t fit", table: "Localizable",

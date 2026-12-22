@@ -58,12 +58,21 @@ day, works through Today's list, and drives keyboard-first workflows.
   both macOS and the iPhone/iPad habit surfaces. ✅
 - List and habit drag reordering with persistence. ✅
 - Global transient error toast. ✅
+- Main-window toolbar actions and search stay before the native inspector
+  tracking separator, which follows its live width. Calendar and Review mode
+  controls center within the workspace; search narrows and collapses natively
+  when that workspace has less room. The inspector toolbar stays empty. ✅
 - Calendar opens in Day, Week, or Month, chosen with the toolbar's mode control,
   stepped by the visible period, and reset with Today, This Week, or This Month.
   The View menu repeats the mode choice and holds the reset (⌘T) and the
   Unplanned Tasks column (⌥⌘U) while a window shows the Calendar. An event or
   task on the week and month grids opens its context menu on a right-click; a
   month day also offers Create Event. ✅
+- On the Mac Week and Month grids a continuous all-day event spans the
+  dates it occupies on each visible week. Arrows at the ends signal that it
+  continues beyond the row. Select anywhere on the strip to open the event.
+  Drop a task on it to plan for the date under the pointer. Week clears the
+  task's time in the all-day area. Month keeps its time. ✅
 - The Calendar day and week grids draw the day's timed tasks on the clock: each
   task's saved time sits in the day's lanes beside the calendar's events, in
   the accent tint (the block the clock is inside on today gets a heavier rail;
@@ -94,7 +103,17 @@ day, works through Today's list, and drives keyboard-first workflows.
   headers: started first, then the canonical order, a timed task with its
   time leading the metadata. Then the quick-add field, then Done, which folds
   on request. A row reveals its Start (or Pause) button and its Defer button
-  on hover. Arrow keys follow the column's rows in that on-screen order. ✅
+  on hover. Arrow keys follow the column's rows in that on-screen order.
+  A task completed on Today, by its circle, the Complete command or a batch,
+  shows done at once and keeps its place, in the list, at the top, or on the
+  schedule. Today's column stays as it stood at the click, its count of what
+  is left included, until 1.5 s after the latest completion; the finished rows
+  then move to Done together. A run of completions therefore moves no row
+  under the pointer, though a change from elsewhere to another task, such as
+  an assistant's edit or another device's, shows as it arrives. The hold is
+  Today's alone: the menu bar and the widgets show the task done as soon as
+  the write returns. Clicking a finished row's circle again, or ⌘Z, shows it
+  open where it stands. ✅
 - The rail (`TodayDayRail`) is the Calendar's day grid for today: calendar
   events and timed tasks drawn to scale under a "Schedule" label, a red line
   where the clock sits, and free time as the room between blocks. It opens
@@ -106,9 +125,12 @@ day, works through Today's list, and drives keyboard-first workflows.
   once the column has its 720 pt of text and its insets, between 320 and
   460 pt (`TodayPageLayout`). An all-day strip stands above the grid on a day
   with an all-day event. While the inspector is open it takes the rail's place
-  unless the window fits all three panes, so the column keeps its rows; the
-  rail returns scrolled to where the person left it when the inspector
-  closes. ✅
+  unless the pane beside it, at the inspector's own width (up to 500 pt for a
+  task), holds the column's full width and the narrowest rail, so the column
+  keeps its rows; the rail returns scrolled to where the person left it when
+  the inspector closes. Where the rail stays, it narrows as the inspector
+  slides in and widens as it slides out, and the column keeps its full width.
+  ✅
 - In a window too narrow for a 480 pt column beside the rail, the schedule
   stands in the column instead, under a "Schedule" label above the tasks
   without a time: events and timed tasks as rows in time order, a red line
@@ -127,7 +149,10 @@ day, works through Today's list, and drives keyboard-first workflows.
   order, takes the earliest free time that holds it, so a short task can fill
   a gap a longer one did not fit; a timed task already under way keeps its
   place, a task without an estimate takes 30 minutes, and a task whose time
-  passed unfinished is placed again. The suggestion waits in the column,
+  passed unfinished is placed again. When there is work to fit around
+  saved times, Today preserves upcoming blocks first and offers Keep
+  upcoming times only if turning it off changes the draft.
+  The suggestion waits in the column,
   above the task list beside the rail or above the in-column schedule, until
   accepted or dismissed. Once any task has a time,
   the control becomes a split button whose menu holds Clear Times, which
@@ -178,18 +203,12 @@ deep editing. Tab-first with `NavigationStack`.
   one undoable "Plan Task" action. A toolbar toggle shows a rail of the open
   tasks with no planned day beside the grid; each row drags onto a time, a day's
   all-day row, or a month cell. ✅
-- Today is one list read top to bottom: the date and a line of facts, the
-  day's briefing when the assistant wrote one (`set_daily_briefing`), in the
-  system face under the sparkles glyph — the same line the widgets show under
-  their title — and the day strip, which opens the schedule sheet (calendar
-  holds and the day's timed tasks). Then the list: started tasks first, then
-  the rest in the canonical order, with no section headers, the day's habits
-  as rings, and Done, which folds on request. Every task row swipes and
-  long-presses as it does anywhere in the app. On a phone on its side the page
-  is two lists side by side, the brief (date and facts, briefing, day strip)
-  on the left and the task list with the habits and Done on the right, each
-  scrolling on its own, so the first tasks are in view as the page opens; the
-  strip still opens the schedule sheet. ✅
+- Today opens with the date and a tappable summary of the remaining work.
+  The event count sits outside that button. The assistant's optional briefing
+  and the current or next appointment lead into the tasks, habits, and Done.
+  Open the full day from Schedule in the toolbar. On its side a phone can
+  show the brief and the tasks beside each other, with independent scrolling.
+  Task rows keep the same swipe and long-press actions as in lists. ✅
 - Habits are listed by what is open. A habit pinned to weekdays rests on
   its other days; a monthly habit appears from its day of the month until it
   is done; a times-per-week habit stays until the week's quota is met. Each
@@ -206,8 +225,9 @@ deep editing. Tab-first with `NavigationStack`.
   the same rule as on macOS (each task, in Today's order, takes the earliest
   free time that holds it; a timed task already under way keeps its place, an
   estimate-less task takes 30 minutes, and a task whose time passed
-  unfinished is placed again), and,
-  once a task has a time, Clear Times, which asks for confirmation and then
+  unfinished is placed again). Keep upcoming times compares the same two
+  drafts as on Mac. Once a task has a time, the menu also offers Clear
+  Times, which asks for confirmation and then
   removes the day's times without moving any task off the day. A suggestion
   waits above the schedule with its own Use and Dismiss controls. ✅
 - The calendar agenda's task rows state the day's time fact: the task's saved
@@ -245,7 +265,7 @@ larger canvas, not stretch the phone.
 - The same tab bar as iPhone (Today, Calendar, Tasks, Review, +), drawn as the
   floating bar at the top of the window. ✅
 - Today places the schedule beside tasks when both columns have room. Narrow
-  windows and accessibility text sizes open Schedule from the day strip. The
+  windows and accessibility text sizes open Schedule from the toolbar. The
   pane and sheet share timed tasks, calendar events, suggestions, and the
   actions to suggest or clear times. The sheet and task draft stay open
   through window size changes. ✅

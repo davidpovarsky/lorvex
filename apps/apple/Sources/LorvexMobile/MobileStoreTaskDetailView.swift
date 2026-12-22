@@ -4,6 +4,7 @@ import LorvexRichContent
 import SwiftUI
 
 struct MobileStoreTaskDetailView: View {
+  @State private var handoffTask: LorvexTask?
   @State private var editPresentation: MobileTaskEditPresentation?
   @State private var isEditingRecurrence = false
   /// The field being edited from its property row or the Add menu, with a
@@ -12,6 +13,8 @@ struct MobileStoreTaskDetailView: View {
   @Environment(\.mobileDetailPresentation) private var presentation
   @Environment(\.dismiss) private var dismiss
   @Environment(\.colorScheme) private var colorScheme
+  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
   @Bindable var store: MobileStore
   let task: LorvexTask
@@ -30,6 +33,12 @@ struct MobileStoreTaskDetailView: View {
   let tagSuggestions: [String]
   let searchDependencyCandidates: (String, Set<LorvexTask.ID>) async -> [LorvexTask]
   let resolveDependencyTasks: ([LorvexTask.ID]) async -> [LorvexTask]
+
+  private var showsStatusInContent: Bool {
+    // At regular widths the iPad tab bar competes for toolbar space.
+    // Keep Complete visible even when the system overflows toolbar items.
+    horizontalSizeClass == .regular || task.status == .someday || dynamicTypeSize.isAccessibilitySize
+  }
 
   var body: some View {
     MobileTaskDetailContent(
@@ -61,7 +70,14 @@ struct MobileStoreTaskDetailView: View {
       completeDependency: { dependency in _ = await store.completeTask(dependency.id) },
       isDependencyMutating: { store.taskIsMutating($0) },
       properties: MobileTaskProperties(task: task, listName: listName, logicalDay: store.logicalTodayString),
-      shareText: MobileShareText.task(task, listName: listName, logicalDay: store.logicalTodayString),
+      delegate: { action in
+        if action == .handToAssistant {
+          handoffTask = task
+        } else {
+          await actions.delegate(action, task)
+        }
+      },
+      listName: listName,
       editField: edit,
       // The page pops before the task leaves the lists, so it slides away
       // intact and its row then disappears from the list beneath it. A split's
@@ -76,48 +92,61 @@ struct MobileStoreTaskDetailView: View {
     ) { isHeldUp in
       MobileTaskActionSection(
         task: task,
+        statusBesideTitle: presentation == .pane || showsStatusInContent,
         isMutating: isMutating,
         isHeldUp: isHeldUp,
         actions: actions,
         markSomeday: markSomeday
       )
-      MobileTaskDelegationSection(task: task, isMutating: isMutating, delegate: actions.delegate)
-    } paneActions: {
-      paneStatusButton
-      editButton
-        .labelStyle(.iconOnly)
-        .buttonStyle(.bordered)
+    } headerActions: {
+      if presentation == .pane || showsStatusInContent { headerStatusButton }
+      if presentation == .pane {
+        editButton
+          .labelStyle(.iconOnly)
+          .buttonStyle(.bordered)
+      }
     }
     .toolbar {
       // A screen of its own carries the actions in its bar; a split's pane
-      // shows them in its header row instead (`paneActions` above).
+      // shows them in its header row instead (`headerActions` above).
       if presentation == .screen {
         ToolbarItem(placement: .primaryAction) {
           editButton
         }
-        // The status transition is the detail's one prominent control: a tinted
-        // filled capsule at the trailing edge, split from More and Edit
-        // so it reads as the primary action rather than one more icon.
-        if #available(iOS 26, macOS 26, *) {
-          ToolbarSpacer(.fixed, placement: .primaryAction)
-        }
-        ToolbarItem(placement: .primaryAction) {
-          primaryStatusButton
+        // Keep the longer Someday action and accessibility-size actions
+        // beside the task title, where the label has room to wrap.
+        if !showsStatusInContent {
+          if #available(iOS 26, macOS 26, *) {
+            ToolbarSpacer(.fixed, placement: .primaryAction)
+          }
+          ToolbarItem(placement: .primaryAction) {
+            primaryStatusButton
+          }
         }
       }
+    }
+    .sheet(item: $handoffTask) { reviewed in
+      TaskHandoffSheet(task: reviewed, action: MobileTaskActionCopy.delegationAction(.handToAssistant)) {
+        request, committed in
+        await store.handOffReviewedTask(reviewed, request: request, onCommitted: committed)
+      }
+      .mobileCompactEditorSheetPresentation(cardHeight: 310, allowsExpansion: false)
     }
     .sheet(item: $editPresentation) { presented in
       MobileTaskEditSession(
         initialDraft: presented.initialDraft,
+        today: store.logicalTodayPickerDate,
         isSaving: isMutating,
         tagSuggestions: tagSuggestions,
         searchDependencyCandidates: searchDependencyCandidates,
         resolveDependencyTasks: resolveDependencyTasks,
         save: { committedDraft in
-          guard editPresentation?.id == presented.id else { return }
-          if await saveEditDraft(committedDraft), editPresentation?.id == presented.id {
+          guard editPresentation?.id == presented.id else { return false }
+          let saved = await saveEditDraft(committedDraft)
+          if saved, editPresentation?.id == presented.id {
             editPresentation = nil
           }
+          return saved
         },
         cancel: {
           guard editPresentation?.id == presented.id else { return }
@@ -141,8 +170,7 @@ struct MobileStoreTaskDetailView: View {
           if await saveEditDraft(draft) { editingField = nil }
         },
         moveToList: { listID in
-          await store.moveTask(task.id, toListID: listID)
-          editingField = nil
+          if await store.moveTasks([task.id], toListID: listID) { editingField = nil }
         },
         cancel: { editingField = nil }
       )
@@ -217,14 +245,13 @@ struct MobileStoreTaskDetailView: View {
     .accessibilityIdentifier(action.accessibilityIdentifier)
   }
 
-  /// The same transition as `primaryStatusButton`, as the prominent button of
-  /// a split pane. Edit and More sit beside the full status action title.
-  private var paneStatusButton: some View {
+  /// The full status action beside the task title when it lives in the detail.
+  private var headerStatusButton: some View {
     let action = MobileTaskPrimaryStatusAction(status: task.status)
     return Button {
       perform(action)
     } label: {
-      Text(action.title)
+      Text(action.title).fixedSize(horizontal: false, vertical: true)
     }
     .buttonStyle(.borderedProminent)
     .tint(action.tint(labelIsDark: false))
@@ -252,23 +279,26 @@ private struct MobileTaskEditPresentation: Identifiable {
 /// Draft changes stay inside the presented hierarchy and never replace its item.
 private struct MobileTaskEditSession: View {
   @State private var draft: MobileTaskEditDraft
+  let today: Date
   let isSaving: Bool
   let tagSuggestions: [String]
   let searchDependencyCandidates: (String, Set<LorvexTask.ID>) async -> [LorvexTask]
   let resolveDependencyTasks: ([LorvexTask.ID]) async -> [LorvexTask]
-  let save: (MobileTaskEditDraft) async -> Void
+  let save: (MobileTaskEditDraft) async -> Bool
   let cancel: () -> Void
 
   init(
     initialDraft: MobileTaskEditDraft,
+    today: Date,
     isSaving: Bool,
     tagSuggestions: [String],
     searchDependencyCandidates: @escaping (String, Set<LorvexTask.ID>) async -> [LorvexTask],
     resolveDependencyTasks: @escaping ([LorvexTask.ID]) async -> [LorvexTask],
-    save: @escaping (MobileTaskEditDraft) async -> Void,
+    save: @escaping (MobileTaskEditDraft) async -> Bool,
     cancel: @escaping () -> Void
   ) {
     _draft = State(initialValue: initialDraft)
+    self.today = today
     self.isSaving = isSaving
     self.tagSuggestions = tagSuggestions
     self.searchDependencyCandidates = searchDependencyCandidates
@@ -280,6 +310,7 @@ private struct MobileTaskEditSession: View {
   var body: some View {
     MobileTaskEditSheet(
       draft: $draft,
+      today: today,
       isSaving: isSaving,
       tagSuggestions: tagSuggestions,
       searchDependencyCandidates: searchDependencyCandidates,

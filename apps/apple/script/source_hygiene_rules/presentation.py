@@ -21,6 +21,12 @@ RULES = [
     # the sheet traps. Sheets unwrap through Binding(unwrapping:) (MobileOptionalBinding.swift),
     # which answers late reads and ignores late writes.
     ('absent', ('dir', 'Sources', True), 'Binding($'),
+    # A scroll view of the Mac app or the shared views is a LorvexScrollView,
+    # whose always-shown scroll bar draws no opaque track over the page.
+    ('absent_except', ('dir', 'Sources/LorvexApple', True), ' ScrollView {', []),
+    ('absent_except', ('dir', 'Sources/LorvexApple', True), ' ScrollView(', []),
+    ('absent_except', ('dir', 'Sources/LorvexCore', True), ' ScrollView {', ['Sources/LorvexCore/Support/LorvexScrollView.swift']),
+    ('absent_except', ('dir', 'Sources/LorvexCore', True), ' ScrollView(', ['Sources/LorvexCore/Support/LorvexScrollView.swift']),
     # --- mobileWorkspaceLoadingStatesDoNotReuseEmptyStates ---
     ('contains', ('file', 'Sources/LorvexMobile/MobileStoreTasksHomeView.swift'), 'MobileSkeletonRows'),
     ('contains', ('file', 'Sources/LorvexMobile/MobileStoreHabitsView.swift'), 'MobileSkeletonRows'),
@@ -95,15 +101,18 @@ RULES = [
     # Every `.onTapGesture` in the Mac app is paired with a keyboard activation in
     # its file. The listed files hold one tap each that needs none: the month cell's
     # task chips sit inside a cell that is itself the focus stop, the week grid's
-    # empty-area tap creates an event (New Event is the keyboard path), the quick-add
-    # row's tap only focuses a field that Tab reaches, and the toast and the
-    # milestone card dismiss themselves.
+    # empty-area tap creates an event (New Event is the keyboard path), quick-add
+    # and checklist taps only focus fields that Tab reaches, the toast and the
+    # milestone card dismiss themselves, and the all-day strip's edge resets on a
+    # double-click while VoiceOver moves it as a slider, a row at a time.
     ('paired', ('dir', 'Sources/LorvexApple', True), '.onTapGesture', '.lorvexKeyboardActivation', {
         'Sources/LorvexApple/Views/CalendarMonthGridDayCell.swift': 1,
+        'Sources/LorvexApple/Views/CalendarWeekGridAllDayRows.swift': 1,
         'Sources/LorvexApple/Views/CalendarWeekGridView.swift': 1,
         'Sources/LorvexApple/Views/HabitMilestoneCelebrationView.swift': 1,
         'Sources/LorvexApple/Views/LorvexToast.swift': 1,
         'Sources/LorvexApple/Views/QuickAddRow.swift': 1,
+        'Sources/LorvexApple/Views/TaskDetailChecklistSection.swift': 1,
     }),
     # Delete and Forward Delete on a focused row or card go through
     # lorvexDeleteKey; each user of it asks before it removes anything.
@@ -140,7 +149,6 @@ RULES = [
     ('absent', ('file', 'Sources/LorvexApple/Views/LorvexEmptyStatePanel.swift'), '.frame(maxWidth: .infinity, maxHeight: .infinity)\n    .padding(outerPadding)'),
     ('contains', ('file', 'Sources/LorvexApple/Views/LorvexEmptyStatePanel.swift'), 'EmptyView()'),
     ('contains', ('file', 'Sources/LorvexApple/Views/TasksWorkspaceView.swift'), 'LorvexEmptyStatePanel('),
-    ('contains', ('file', 'Sources/LorvexApple/Views/HabitsWorkspaceView.swift'), 'LorvexEmptyStatePanel('),
     ('contains', ('file', 'Sources/LorvexApple/Views/ListsWorkspaceView.swift'), 'LorvexEmptyStatePanel('),
     ('contains', ('file', 'Sources/LorvexApple/Views/ListDetailPane.swift'), 'LorvexEmptyStatePanel('),
     ('absent', ('file', 'Sources/LorvexApple/Views/TodayView.swift'), 'ContentUnavailableView'),
@@ -173,7 +181,10 @@ RULES = [
     ('absent', ('file', 'Sources/LorvexApple/App/LorvexPrimaryScenes.swift'), 'LorvexWindowID.quickCapture'),
     ('absent', ('file', 'Sources/LorvexApple/App/LorvexPrimaryScenes.swift'), 'LorvexQuickCaptureWindowView'),
     ('contains', ('file', 'Sources/LorvexApple/Views/QuickAddRow.swift'), 'var focusToken: Int? = nil'),
-    ('contains', ('file', 'Sources/LorvexApple/Views/QuickAddRow.swift'), '.onChange(of: focusToken) { _, _ in isFocused = true }'),
+    ('contains', ('file', 'Sources/LorvexApple/Views/QuickAddRow.swift'), '.onChange(of: focusToken, initial: true)'),
+    ('contains', ('file', 'Sources/LorvexApple/Views/QuickAddRow.swift'), 'claimFocus?(token, draft) == true'),
+    ('contains', ('file', 'Sources/LorvexApple/Views/QuickAddRow.swift'), r'.focusedSceneValue(\.focusWindowQuickAdd, focusAtEnd)'),
+    ('contains', ('file', 'Sources/LorvexApple/App/LorvexAppCommands.swift'), 'if let focusWindowQuickAdd {'),
     # --- polishDocsDoNotCarryKnownStaleShellNotes ---
     ('absent', ('file', 'Sources/LorvexMobile/LorvexMobileStoreRootView.swift'), 'explicit refresh'),
     ('absent', ('file', 'Sources/LorvexMobile/LorvexMobileStoreRootView.swift'), 'third affordance was redundant'),
@@ -220,7 +231,6 @@ RULES = [
     # --- rowContextMenuExposesSomedayTransitions ---
     ('contains', ('file', 'Sources/LorvexApple/Views/WorkspaceTaskViews.swift'), '"task.action.move_to_someday"'),
     ('contains', ('file', 'Sources/LorvexApple/Views/WorkspaceTaskViews.swift'), '"task.action.move_to_open"'),
-    ('contains', ('file', 'Sources/LorvexApple/Views/WorkspaceTaskViews.swift'), 'store.markSelectedTaskSomeday()'),
     # --- macOSLorvexCardSurfaceUsesTheCardDesignTokens ---
     ('contains', ('file', 'Sources/LorvexCore/Support/LorvexCard.swift'), 'public func lorvexCard(padding: CGFloat = LorvexDesign.Spacing.cardPadding)'),
     ('contains', ('file', 'Sources/LorvexCore/Support/LorvexCard.swift'), 'public func lorvexInsetPanel(\n    padding: CGFloat = LorvexDesign.Spacing.m, hugsContent: Bool = false\n  )'),
@@ -234,9 +244,9 @@ RULES = [
     ('contains', ('file', 'Sources/LorvexApple/Views/MemoryComposerCard.swift'), 'struct MemoryCard<Content: View>: View'),
     ('contains', ('file', 'Sources/LorvexApple/Views/MemoryComposerCard.swift'), 'content.lorvexCard()'),
     # --- macOSDeterminateProgressUsesTheCapsuleTrack ---
-    ('contains', ('file', 'Sources/LorvexApple/Views/LorvexProgressBar.swift'), 'struct LorvexProgressBar: View'),
-    ('contains', ('file', 'Sources/LorvexApple/Views/LorvexProgressBar.swift'), 'Capsule()'),
-    ('contains', ('file', 'Sources/LorvexApple/Views/LorvexProgressBar.swift'), 'tint.gradient'),
+    ('contains', ('file', 'Sources/LorvexCore/Support/LorvexProgressBar.swift'), 'struct LorvexProgressBar: View'),
+    ('contains', ('file', 'Sources/LorvexCore/Support/LorvexProgressBar.swift'), 'Capsule()'),
+    ('contains', ('file', 'Sources/LorvexCore/Support/LorvexProgressBar.swift'), 'tint.gradient'),
     ('contains', ('file', 'Sources/LorvexApple/Views/HabitMilestoneProgressView.swift'), 'LorvexProgressBar('),
     ('contains', ('file', 'Sources/LorvexApple/Views/ListCatalogRow.swift'), 'LorvexProgressBar('),
     ('absent', ('file', 'Sources/LorvexApple/Views/HabitMilestoneProgressView.swift'), 'ProgressView(value:'),
@@ -252,7 +262,6 @@ RULES = [
     ('contains', ('file', 'Sources/LorvexApple/Views/MemoryWorkspaceView.swift'), 'LorvexSkeletonRows(count: 3)'),
     ('absent', ('file', 'Sources/LorvexApple/Views/MemoryWorkspaceView.swift'), 'ProgressView()'),
     ('contains', ('file', 'Sources/LorvexApple/Views/MemoryWorkspaceView.swift'), 'if showsComposer {'),
-    ('absent', ('file', 'Sources/LorvexApple/Views/MemoryWorkspaceView.swift'), '.accessibilityIdentifier("memory.empty.add")'),
     ('contains', ('file', 'Sources/LorvexApple/Views/MemoryComposerCard.swift'), 'maxHeight: 96'),
     ('contains', ('file', 'Sources/LorvexApple/Views/MemoryComposerCard.swift'), 'var cancelCreate: (() -> Void)?'),
     ('contains', ('file', 'Sources/LorvexApple/Views/MemoryComposerCard.swift'), '.accessibilityIdentifier("memory.create.cancel")'),
@@ -267,7 +276,6 @@ RULES = [
     ('contains', ('file', 'Sources/LorvexApple/Views/SettingsActivitySections.swift'), 'style: .inline'),
     ('count_eq', ('file', 'Sources/LorvexApple/Views/SettingsActivitySections.swift'), 'LorvexEmptyStatePanel(', 2),
     # --- macOSReopenPlaysItsFeedback ---
-    ('contains', ('file', 'Sources/LorvexApple/Stores/AppStoreSelectedTaskActions.swift'), 'updatedToday = try await core.reopenTask(id: task.id)\n        feedbackProvider.playFeedback(.taskReopened)'),
     ('contains', ('file', 'Sources/LorvexApple/Stores/AppStoreSelectedTaskActions.swift'), 'func reopenSelectedTask() async'),
     ('contains', ('file', 'Sources/LorvexApple/Stores/AppStoreSelectedTaskActions.swift'), 'let updatedToday = try await core.reopenTask(id: id)\n      feedbackProvider.playFeedback(.taskReopened)'),
     # --- pastItemsFadeTheirMarksNotTheirWords ---

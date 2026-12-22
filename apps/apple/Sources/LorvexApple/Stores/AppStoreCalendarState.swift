@@ -40,8 +40,14 @@ extension AppStore {
   /// the series' occurrence in the window once it is loaded
   /// (``adoptSelectedCalendarOccurrence()``).
   func selectCalendarEvent(_ event: CalendarTimelineEvent) {
+    if selectedTaskID != nil, selection == .today || selection == .calendar {
+      selectedTaskID = nil
+    }
+    let moved = calendarStorage.selectedCalendarEventID != event.id
     calendarStorage.selectedCalendarEventID = event.id
     calendarStorage.selectedCalendarEventReference = event
+    if moved { inspectorSelectionDidMove() }
+    inspectorDidOpen(.event(event.id))
     adoptSelectedCalendarOccurrence()
   }
 
@@ -73,40 +79,16 @@ extension AppStore {
     return reference.isSameEvent(as: event)
   }
 
-  /// Toggle the inspector for `event`: re-tapping the open event collapses it,
-  /// matching the inspector's ✕. Backs the event-block tap.
-  func toggleCalendarEventSelection(_ event: CalendarTimelineEvent) {
-    if event.containsDisplayCopy(id: calendarStorage.selectedCalendarEventID) {
-      clearSelectedCalendarEvent()
-    } else {
-      selectCalendarEvent(event)
-    }
-  }
-
   /// Close the calendar detail inspector.
   func clearSelectedCalendarEvent() {
     calendarStorage.selectedCalendarEventID = nil
   }
 
-  /// The event shown in the main window's trailing inspector: the selected
-  /// event while Today is showing, where its schedule rows open it. Nil on
-  /// every other workspace; Calendar shows its selected event in its own
-  /// panel beside the grid.
-  var todayInspectorEvent: CalendarTimelineEvent? {
-    selection == .today ? selectedCalendarEvent : nil
-  }
-
-  /// Opens `event` in Today's inspector, or closes it when it is already
-  /// open, as re-clicking an open task row does. The inspector shows one
-  /// subject, so an open task closes first.
-  func toggleTodayEventSelection(_ event: CalendarTimelineEvent) {
-    navigateAfterSavingRichContent { [self] in
-      if event.containsDisplayCopy(id: calendarStorage.selectedCalendarEventID) {
-        clearSelectedCalendarEvent()
-        return
-      }
-      selectedTaskID = nil
-      selectCalendarEvent(event)
+  /// Events can open in the shared main-window inspector from Today or Calendar.
+  var inspectorCalendarEvent: CalendarTimelineEvent? {
+    switch selection {
+    case .today, .calendar: selectedCalendarEvent
+    default: nil
     }
   }
 
@@ -116,7 +98,6 @@ extension AppStore {
   func showEventInToday(_ event: CalendarTimelineEvent) {
     navigateAfterSavingRichContent { [self] in
       selection = .today
-      selectedTaskID = nil
       selectCalendarEvent(event)
     }
   }
@@ -160,119 +141,5 @@ extension AppStore {
   /// Empty when the timeline has not loaded or the day is clear.
   var todayScheduleEvents: [CalendarTimelineEvent] {
     calendarTimeline?.eventsOccurring(on: logicalTodayDateString) ?? []
-  }
-
-  var draftCalendarTitle: String {
-    get { calendarDraftStorage.draftCalendarTitle }
-    set { calendarDraftStorage.draftCalendarTitle = newValue }
-  }
-
-  /// When the draft event starts and ends. The create and edit form's Start
-  /// and End rows edit it, so an event can run overnight or across days.
-  var draftCalendarTiming: CalendarEventTiming {
-    get { calendarDraftStorage.draftCalendarTiming }
-    set { calendarDraftStorage.draftCalendarTiming = newValue }
-  }
-
-  var draftCalendarLocation: String {
-    get { calendarDraftStorage.draftCalendarLocation }
-    set { calendarDraftStorage.draftCalendarLocation = newValue }
-  }
-
-  var draftCalendarNotes: String {
-    get { calendarDraftStorage.draftCalendarNotes }
-    set { calendarDraftStorage.draftCalendarNotes = newValue }
-  }
-
-  var draftCalendarColor: String? {
-    get { calendarDraftStorage.draftCalendarColor }
-    set { calendarDraftStorage.draftCalendarColor = newValue }
-  }
-
-  /// The draft event's typed repeat rule, or nil for a one-off event. Edited by
-  /// the create/edit form's Repeat row and serialized to canonical recurrence
-  /// JSON at the service boundary on create / update / scoped save.
-  var draftCalendarRecurrence: TaskRecurrenceRule? {
-    get { calendarDraftStorage.draftCalendarRecurrence }
-    set {
-      calendarDraftStorage.draftCalendarRecurrence = newValue
-      calendarDraftStorage.draftCalendarRecurrenceWasEdited = true
-    }
-  }
-
-  var draftCalendarRecurrenceIsOpaque: Bool {
-    guard !calendarDraftStorage.draftCalendarRecurrenceWasEdited else { return false }
-    if case .opaque = calendarDraftStorage.draftCalendarRecurrenceBaseline { return true }
-    return false
-  }
-
-  /// Weekdays and month days belong to the event's storage frame. New events
-  /// use the draft's pinned zone; all-day dates and floating clocks stay civil.
-  var draftCalendarRecurrenceTiming: CalendarEventTiming {
-    let timing = draftCalendarTiming
-    guard !timing.allDay,
-      let zone = calendarDraftStorage.draftCalendarEditBaseline?.sourceTimeZone
-    else { return timing }
-    return CalendarEventTiming(
-      start: timing.start, end: timing.end, allDay: false,
-      calendar: LorvexDateFormatters.gregorianCalendar(timeZone: zone))
-  }
-
-  var draftCalendarRecurrencePatch: CalendarEventRecurrencePatch {
-    switch calendarDraftStorage.draftCalendarRecurrenceBaseline {
-    case .opaque:
-      if let draftCalendarRecurrence { return .set(draftCalendarRecurrence) }
-      return calendarDraftStorage.draftCalendarRecurrenceWasEdited ? .clear : .unset
-    case .known(nil):
-      return draftCalendarRecurrence.map(CalendarEventRecurrencePatch.set) ?? .unset
-    case .known(let original?):
-      guard let draftCalendarRecurrence else { return .clear }
-      return draftCalendarRecurrence.isSemanticallyEquivalent(to: original)
-        ? .unset : .set(draftCalendarRecurrence)
-    }
-  }
-
-  var draftCalendarRecurrenceCanApplyToSingleOccurrence: Bool {
-    if case .set = draftCalendarRecurrencePatch { return false }
-    return true
-  }
-
-  /// Capture the live event draft before the create sheet resets and rewrites the
-  /// shared draft fields. The inline editor binds the same fields, so without this
-  /// an in-progress edit would be left holding the create form's values and Save
-  /// would write them onto the edited event. Restored by
-  /// ``restoreStashedCalendarDraft()`` when the create sheet dismisses.
-  func stashCalendarDraftForCreate() {
-    calendarDraftStorage.stashedDraft = AppStoreCalendarDraftStorage.CalendarDraftSnapshot(
-      title: draftCalendarTitle,
-      timing: draftCalendarTiming,
-      location: draftCalendarLocation,
-      notes: draftCalendarNotes,
-      color: draftCalendarColor,
-      recurrence: draftCalendarRecurrence,
-      recurrenceWasEdited: calendarDraftStorage.draftCalendarRecurrenceWasEdited,
-      recurrenceBaseline: calendarDraftStorage.draftCalendarRecurrenceBaseline,
-      editBaseline: calendarDraftStorage.draftCalendarEditBaseline,
-      targetCalendarID: draftCalendarTargetCalendarID,
-      targetCalendarWasEdited: calendarDraftStorage.targetCalendarWasEdited)
-  }
-
-  /// Restore the draft stashed by ``stashCalendarDraftForCreate()`` (a no-op when
-  /// nothing was stashed). Called when the create sheet dismisses so the inline
-  /// editor's draft is the edited event's again, not the create form's leftovers.
-  func restoreStashedCalendarDraft() {
-    guard let stashed = calendarDraftStorage.stashedDraft else { return }
-    calendarDraftStorage.stashedDraft = nil
-    draftCalendarTitle = stashed.title
-    draftCalendarTiming = stashed.timing
-    draftCalendarLocation = stashed.location
-    draftCalendarNotes = stashed.notes
-    draftCalendarColor = stashed.color
-    draftCalendarRecurrence = stashed.recurrence
-    calendarDraftStorage.draftCalendarRecurrenceWasEdited = stashed.recurrenceWasEdited
-    calendarDraftStorage.draftCalendarRecurrenceBaseline = stashed.recurrenceBaseline
-    calendarDraftStorage.draftCalendarEditBaseline = stashed.editBaseline
-    calendarDraftStorage.draftCalendarTargetCalendarID = stashed.targetCalendarID
-    calendarDraftStorage.targetCalendarWasEdited = stashed.targetCalendarWasEdited
   }
 }

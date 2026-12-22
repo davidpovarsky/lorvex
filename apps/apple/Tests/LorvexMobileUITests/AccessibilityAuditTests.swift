@@ -25,6 +25,7 @@ final class AccessibilityAuditTests: XCTestCase {
   private static let screens: [Screen] = [
     Screen(name: "today", url: "lorvex://tab/today"),
     Screen(name: "tasks", url: "lorvex://tab/tasks"),
+    Screen(name: "tasks-search", url: "lorvex://tab/tasks/search/work"),
     Screen(name: "calendar", url: "lorvex://tab/calendar"),
     Screen(name: "calendar-week", url: "lorvex://tab/calendar/week"),
     Screen(name: "calendar-month", url: "lorvex://tab/calendar/month"),
@@ -32,8 +33,10 @@ final class AccessibilityAuditTests: XCTestCase {
     Screen(name: "review", url: "lorvex://tab/review"),
     Screen(name: "review-week", url: "lorvex://tab/review/week"),
     Screen(name: "task-detail", url: "lorvex://firsttask"),
+    Screen(name: "task-detail-end", url: "lorvex://firsttask"),
     Screen(name: "task-edit", url: "lorvex://firsttask/edit"),
     Screen(name: "habit-detail", url: "lorvex://firsthabit"),
+    Screen(name: "habit-detail-end", url: "lorvex://firsthabit", arguments: ["-lorvexScrollHabitDetailToEnd"]),
     Screen(name: "capture", url: "lorvex://sheet/capture"),
     Screen(name: "event-detail", url: "lorvex://sheet/eventdetail"),
     Screen(name: "lists", url: "lorvex://dest/lists"),
@@ -89,6 +92,19 @@ final class AccessibilityAuditTests: XCTestCase {
     // The route opens after the first data load, and its scroll hooks settle
     // a few runloop turns later.
     Thread.sleep(forTimeInterval: screen.arguments.isEmpty ? 5 : 8)
+    if screen.name == "task-detail-end" {
+      // A returned task now puts the handoff actions above the fields.
+      let lastAction = app.buttons["task.detail.add"]
+      let bar = app.tabBars.firstMatch
+      for _ in 0..<4 {
+        if lastAction.isHittable && (!bar.exists || lastAction.frame.maxY <= bar.frame.minY) { break }
+        app.swipeUp()
+      }
+      guard lastAction.isHittable else {
+        print("AXAUDIT|task-detail-end|error|could not reveal Add Detail")
+        return
+      }
+    }
     if let screenshots {
       let file = URL(fileURLWithPath: screenshots).appendingPathComponent("\(screen.name).png")
       try? XCUIScreen.main.screenshot().pngRepresentation.write(to: file)

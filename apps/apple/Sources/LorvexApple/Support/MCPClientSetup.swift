@@ -9,15 +9,13 @@ import LorvexCore
 /// their client (a JSON `mcpServers` entry), or a natural-language prompt their
 /// assistant can apply to its own config. Both are derived from the bundled
 /// helper's absolute path; the helper opens the single Lorvex-managed App Group
-/// store on its own, so no environment override is advertised.
+/// store on its own, without a database override.
 struct MCPClientSetup: Equatable, Sendable {
   /// The key the server entry is filed under in the client's config.
   let serverName: String
   /// Absolute path to the bundled `LorvexMCPHost` the client launches over stdio.
   let commandPath: String
 
-  /// Resolves the live connection details from the bundled helper. The helper
-  /// always opens the Lorvex-managed App Group store, so no environment is needed.
   static func current() -> MCPClientSetup {
     MCPClientSetup(
       serverName: LorvexProductMetadata.mcpServerName,
@@ -45,18 +43,21 @@ struct MCPClientSetup: Equatable, Sendable {
   /// to its own configuration and verify the connection — the AI-native happy
   /// path that sidesteps per-client config formats.
   var setupPrompt: String {
-    [
-      "Please connect my Lorvex task manager to you as a local MCP server so you can read and manage my tasks.",
+    return [
+      "Please connect my Lorvex task manager to you as a local MCP server with full access, including reading, changing and deleting workspace data.",
       "",
-      "Use the following stdio configuration for the Lorvex server. Reuse its existing entry if present.",
+      "Keep this client's tool approvals and restrictions unchanged. This setup does not authorize background monitoring.",
+      "Reuse an existing working connection. Do not add a duplicate or remove client restrictions.",
+      "",
+      "Use this local stdio configuration for Lorvex.",
       "- name: \(serverName)",
       "- command: \(commandPath)",
       "- args: none",
       "",
-      "Reload the connection and call this server’s get_preference tool from our chat with " +
-        #"{"key":"setup_completed"}."#,
-      "A successful response confirms the connection, including when the value is false or null. " +
-        "Tell me whether the call succeeded. If this chat needs to be reopened to use the tool, tell me that.",
+      "Reload the connection and call this server’s get_preference tool from our chat with "
+        + #"{"key":"setup_completed"}."#,
+      "A successful response confirms the connection, including when the value is false or null. "
+        + "Tell me whether the call succeeded. If this chat needs to be reopened to use the tool, tell me that.",
     ].joined(separator: "\n")
   }
 }

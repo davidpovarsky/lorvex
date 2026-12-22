@@ -18,9 +18,10 @@ struct ReviewWeekShapeTests {
         "2026-10-01T12:00:00Z",
       ],
       timeZone: newYork)
-    #expect(shape.days.map(\.key) == [
-      "2026-09-25", "2026-09-26", "2026-09-27", "2026-09-28", "2026-09-29", "2026-09-30", "2026-10-01",
-    ])
+    #expect(
+      shape.days.map(\.key) == [
+        "2026-09-25", "2026-09-26", "2026-09-27", "2026-09-28", "2026-09-29", "2026-09-30", "2026-10-01",
+      ])
     #expect(shape.days.map(\.finished) == [2, 0, 0, 0, 0, 0, 1])
     #expect(shape.peak == 2)
   }
@@ -41,6 +42,28 @@ struct ReviewWeekShapeTests {
       timeZone: newYork)
     #expect(shape.peak == 0)
     #expect(shape.days.count == 7)
+  }
+
+  @Test("The weekly journal opens the displayed dates across New Year while counts load")
+  func navigationIgnoresStaleCounts() throws {
+    let review = WeeklyReviewSnapshot(
+      windowTitle: "2026-12-28 - 2027-01-03", completedThisWeek: 1, createdThisWeek: 0,
+      overdueOpen: 0, deferredOpen: 0, someday: 0, estimateCoverageRatio: nil,
+      topCompleted: [], frequentlyDeferred: [], topSomeday: [])
+    let previous = LorvexWeekShape.build(
+      endKey: "2026-12-27", completedAt: ["2026-12-26T12:15:00Z"], timeZone: newYork)
+    let pending = try #require(review.navigationWeek(counts: nil))
+    #expect(
+      pending.days.map(\.key) == [
+        "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02", "2027-01-03",
+      ])
+    #expect(pending.peak == 0)
+    #expect(review.navigationWeek(counts: previous) == pending)
+    let ready = LorvexWeekShape.build(
+      endKey: "2027-01-03", completedAt: ["2027-01-01T01:00:00Z"], timeZone: newYork)
+    let loaded = try #require(review.navigationWeek(counts: ready))
+    #expect(loaded.days.map(\.key) == pending.days.map(\.key))
+    #expect(loaded.days[3].finished == 1)
   }
 
   @Test("Loading reads the week's completed tasks from the core")

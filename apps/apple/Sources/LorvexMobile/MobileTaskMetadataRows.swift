@@ -30,7 +30,8 @@ struct MobileChecklistItemRow: View {
           table: "Localizable", bundle: MobileL10n.bundle)
         : String(
           localized: "task.row.completed.a11y", defaultValue: "Completed", table: "Localizable",
-          bundle: MobileL10n.bundle))
+          bundle: MobileL10n.bundle)
+    )
     .accessibilityIdentifier("task.detail.checklist.item.\(item.id)")
     .lorvexSensoryFeedback(.success, trigger: item.completedAt != nil) { _, isDone in isDone }
     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -75,7 +76,7 @@ private struct MobileDetailGlyphLabelStyle: LabelStyle {
     HStack(alignment: .firstTextBaseline, spacing: LorvexDesign.Spacing.m) {
       configuration.icon
         .font(LorvexDesign.Typography.primaryText)
-        .mobileTaskCircleFrame(isSquare: false)
+        .mobileTaskCircleFrame(alignsWithTitle: false)
         .accessibilityHidden(true)
       configuration.title
         .frame(maxWidth: .infinity, alignment: .leading)

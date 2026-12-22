@@ -2,81 +2,42 @@ import Foundation
 import LorvexCore
 
 extension AppStore {
-  var draftHabitTargetCountIsValid: Bool {
-    parsedDraftHabitTargetCount != nil
-  }
-
-  /// Whether an invalid per-day target count should block creating the habit
-  /// in the New Habit sheet or saving the inspector's Repeat editor. The
-  /// target field is shown — and parsed into `target_count` — only for Daily
-  /// and Weekly-specific-days cadences; `timesPerWeek` and `monthly` hide it
-  /// and pin the count to 1, so a stale invalid value there must not silently
-  /// block the save with no visible cause.
-  var draftHabitTargetCountBlocksConfirm: Bool {
-    guard draftHabitCadenceMode != .timesPerWeek, draftHabitCadenceMode != .monthly else {
-      return false
-    }
-    return !draftHabitTargetCountIsValid
-  }
-
-  var parsedDraftHabitTargetCount: Int? {
-    guard let value = LorvexNumberInput.integer(from: draftHabitTargetCountText), value > 0
-    else { return nil }
-    return value
-  }
-
-  /// Reset the shared habit draft to its defaults before presenting the create
-  /// sheet. The habit inspector's Repeat editor loads a saved habit's rhythm
-  /// into the same draft (``prepareHabitRhythmDraft(for:)``), so a create
-  /// sheet opened after it would otherwise inherit that habit's cadence.
-  func beginCreateHabitDraft() {
-    resetHabitDraft()
-  }
-
-  func createDraftHabit() async {
-    // Guard against a double Return/click during the create round-trip (write +
-    // reload), which would otherwise create duplicate habits.
-    guard !draftHabitTargetCountBlocksConfirm, !isCreating else { return }
-    isCreating = true
-    defer { isCreating = false }
-    let reminderTimes = draftHabitReminderTimes
-    let draft = draftHabitCadenceInput()
+  /// Creates the habit `draft` holds and shows the Habits workspace. Returns
+  /// whether it created one: not when the draft was not `.editing`, its
+  /// per-day count blocks the save, or the write failed (the error is then
+  /// in `errorMessage` and the draft is `.editing` again).
+  @discardableResult
+  func createHabit(from draft: HabitDraft) async -> Bool {
+    guard draft.saveState == .editing, !draft.targetCountBlocksConfirm else { return false }
+    draft.saveState = .saving
+    let reminderTimes = draft.reminderTimes
+    let rhythm = draft.cadenceInput()
     guard
       await performCanonicalMutation({
         try await core.createHabit(
-          name: draftHabitName.trimmingCharacters(in: .whitespacesAndNewlines),
-          cue: draftHabitCue.trimmedNilIfEmpty,
-          icon: draftHabitIcon,
-          color: draftHabitColor,
-          targetCount: draft.targetCount,
-          cadence: draft.cadence,
-          milestoneTarget: parsedDraftHabitMilestoneTarget,
+          name: draft.trimmedName,
+          cue: draft.cue.trimmedNilIfEmpty,
+          icon: draft.icon,
+          color: draft.color,
+          targetCount: rhythm.targetCount,
+          cadence: rhythm.cadence,
+          milestoneTarget: draft.parsedMilestoneTarget,
           reminderTimes: reminderTimes
         )
       }) != nil
-    else { return }
+    else {
+      draft.saveState = .editing
+      return false
+    }
 
-    resetHabitDraft()
+    draft.saveState = .saved
     selection = .habits
     await reconcileAfterCommittedMutation(source: "macos.habit.create.reconcile") {
       habits = try await core.loadHabits(date: logicalTodayDateString)
     }
     await loadAllHabitStats()
     if !reminderTimes.isEmpty { await rescheduleHabitReminders() }
-  }
-
-  private func resetHabitDraft() {
-    draftHabitName = ""
-    draftHabitCue = ""
-    draftHabitTargetCountText = "1"
-    draftHabitMilestoneTargetText = ""
-    draftHabitCadenceMode = .daily
-    draftHabitWeekdays = [0, 2, 4]
-    draftHabitTimesPerWeek = 3
-    draftHabitDayOfMonth = 1
-    draftHabitIcon = nil
-    draftHabitColor = nil
-    draftHabitReminderTimes = []
+    return true
   }
 
   /// Archived habits (hidden from the active catalog), surfaced by the Habits
@@ -89,6 +50,16 @@ extension AppStore {
   /// Habits workspace appears and refreshed after any archive/restore/delete.
   func loadArchivedHabits() async {
     await perform {
+      habitsStorage.archivedHabits =
+        try await core.loadArchivedHabits(date: logicalTodayDateString).habits
+      habitsStorage.archivedHabitsLoaded = true
+    }
+  }
+
+  /// ``loadArchivedHabits()`` after a habit write that committed: a failed
+  /// read is logged rather than presented, and the list keeps what it shows.
+  func loadArchivedHabitsAfterCommittedMutation() async {
+    await reconcileAfterCommittedMutation(source: "macos.habit.archived.reconcile") {
       habitsStorage.archivedHabits =
         try await core.loadArchivedHabits(date: logicalTodayDateString).habits
       habitsStorage.archivedHabitsLoaded = true
@@ -132,7 +103,7 @@ extension AppStore {
       await loadAllHabitStats()
       // A delete can target an archived habit (from the restore section), so keep
       // that list in sync too.
-      await loadArchivedHabits()
+      await loadArchivedHabitsAfterCommittedMutation()
       // Close the inspector if it was showing the deleted habit, so it doesn't
       // linger on a "Habit Not Found" placeholder.
       if selectedHabitID == habit.id {
@@ -148,11 +119,13 @@ extension AppStore {
       _ = try await core.updateHabit(
         id: habit.id, name: nil, cue: .unset, color: nil, icon: nil, targetCount: nil,
         archived: archived)
-      habits = try await core.loadHabits(date: logicalTodayDateString)
+      await reconcileAfterCommittedMutation(source: "macos.habit.archive.reconcile") {
+        habits = try await core.loadHabits(date: logicalTodayDateString)
+      }
       await loadAllHabitStats()
       // The habit moved between the active and archived lists; refresh the latter
       // so the restore section reflects it.
-      await loadArchivedHabits()
+      await loadArchivedHabitsAfterCommittedMutation()
       if archived, selectedHabitID == habit.id {
         selectedHabitID = nil
       }
@@ -231,7 +204,7 @@ extension AppStore {
   }
 
   /// Bump today's completion count for a habit by `delta` (e.g. +1/−1 on the
-  /// accumulative stepper), clamped to `[0, target_count]` by the core. `delta
+  /// accumulative stepper). The core stops additions at the target. `delta
   /// == 0` toggles the day. Backs the card's per-step controls so an
   /// accumulative habit can be corrected down without wiping the whole day.
   func adjustHabitCompletion(_ habit: LorvexHabit, delta: Int) async {
@@ -278,7 +251,9 @@ extension AppStore {
         case .none: break
         }
         feedbackProvider.playFeedback(action == .uncomplete ? .habitReset : .habitCompleted)
-        habits = try await core.loadHabits(date: logicalTodayDateString)
+        await reconcileAfterCommittedMutation(source: "macos.habit.checkIn.reconcile") {
+          habits = try await core.loadHabits(date: logicalTodayDateString)
+        }
         await refreshHabitDetailIfLoaded(id: habit.id)
         await loadAllHabitStats()
         await republishSurfacesAfterLocalMutation()
@@ -317,7 +292,7 @@ extension AppStore {
 
   private func readHabitDetail(id: LorvexHabit.ID) async throws -> HabitDetail {
     let to = logicalTodayDateString
-    let from = LorvexDateFormatters.ymdUTCAddingDays(to, days: -370) ?? to
+    let from = HabitHistoryWindow(today: to)?.first ?? to
     // A year-plus window has at most ~371 daily rows; the bound guards against
     // pathological data while covering the full heatmap window.
     async let completions = core.getHabitCompletions(
@@ -356,9 +331,22 @@ extension AppStore {
     selectedHabitID = nil
   }
 
+  /// Rereads habit `id`'s detail after a write to it committed, when the
+  /// detail is loaded (``reloadHabitDetailAfterCommittedMutation(id:)``).
   func refreshHabitDetailIfLoaded(id: LorvexHabit.ID) async {
     guard habitsStorage.detailsByHabitID[id] != nil else { return }
-    await loadHabitDetail(id: id)
+    await reloadHabitDetailAfterCommittedMutation(id: id)
+  }
+
+  /// Reads habit `id`'s detail after a write to it committed. A failed read
+  /// is logged, not presented: the write is stored, and the detail is read
+  /// again when it is next opened.
+  func reloadHabitDetailAfterCommittedMutation(id: LorvexHabit.ID) async {
+    await reconcileAfterCommittedMutation(source: "macos.habit.detail.reconcile") {
+      let readNumber = startHabitDetailRead(id: id)
+      let detail = try await readHabitDetail(id: id)
+      adoptHabitDetail(detail, id: id, readNumber: readNumber)
+    }
   }
 
   // MARK: - Reminder policies
@@ -371,7 +359,7 @@ extension AppStore {
     await perform {
       _ = try await core.upsertHabitReminderPolicy(
         id: habitID, policy: Self.newReminderPolicy(habitID: habitID, time: time))
-      await loadHabitDetail(id: habitID)
+      await reloadHabitDetailAfterCommittedMutation(id: habitID)
       await rescheduleHabitReminders()
     }
   }
@@ -381,7 +369,7 @@ extension AppStore {
   func removeHabitReminder(habitID: LorvexHabit.ID, policyID: String) async {
     await perform {
       _ = try await core.deleteHabitReminderPolicy(policyID: policyID)
-      await loadHabitDetail(id: habitID)
+      await reloadHabitDetailAfterCommittedMutation(id: habitID)
       await rescheduleHabitReminders()
     }
   }
@@ -401,7 +389,7 @@ extension AppStore {
       var retimed = policy
       retimed.reminderTime = time
       _ = try await core.upsertHabitReminderPolicy(id: policy.habitID, policy: retimed)
-      await loadHabitDetail(id: policy.habitID)
+      await reloadHabitDetailAfterCommittedMutation(id: policy.habitID)
       await rescheduleHabitReminders()
     }
   }
@@ -413,7 +401,7 @@ extension AppStore {
       var flipped = policy
       flipped.enabled.toggle()
       _ = try await core.upsertHabitReminderPolicy(id: policy.habitID, policy: flipped)
-      await loadHabitDetail(id: policy.habitID)
+      await reloadHabitDetailAfterCommittedMutation(id: policy.habitID)
       await rescheduleHabitReminders()
     }
   }
@@ -434,7 +422,7 @@ extension AppStore {
         _ = try await core.upsertHabitReminderPolicy(
           id: habitID, policy: Self.newReminderPolicy(habitID: habitID, time: time))
       }
-      await loadHabitDetail(id: habitID)
+      await reloadHabitDetailAfterCommittedMutation(id: habitID)
       await rescheduleHabitReminders()
     }
   }

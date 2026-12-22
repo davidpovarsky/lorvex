@@ -154,7 +154,8 @@ public struct LorvexWeekLoad: Equatable, Sendable {
   ) -> Move? {
     guard case .overbooked(let key, let over, _) = headline else { return nil }
     let candidates = (openTasks[key] ?? []).filter { task in
-      (task.estimatedMinutes ?? 0) > 0 && task.status != .inProgress && task.time(on: key) == nil
+      task.delegation?.state != .assistant && (task.estimatedMinutes ?? 0) > 0
+        && task.status != .inProgress && task.time(on: key) == nil
         && (dueKey(task).map { $0 > key } ?? true)
     }
     let ordered = candidates.sorted { lhs, rhs in
@@ -169,7 +170,8 @@ public struct LorvexWeekLoad: Equatable, Sendable {
     for task in ordered {
       let minutes = task.estimatedMinutes ?? 0
       let due = dueKey(task)
-      let target = days
+      let target =
+        days
         .filter { day in
           day.key != key && day.key >= todayKey && day.freeMinutes >= minutes
             && (due.map { day.key <= $0 } ?? true)
@@ -215,7 +217,7 @@ public struct LorvexWeekLoad: Equatable, Sendable {
     _ events: [CalendarTimelineEvent], key: String, workStart: Int, workEnd: Int
   ) -> [(start: Int, end: Int)] {
     let intervals: [(start: Int, end: Int)] = events.flatMap { event -> [(start: Int, end: Int)] in
-      guard !event.allDay, event.occurs(on: key) else { return [] }
+      guard event.occurrenceState != .cancelled, !event.allDay, event.occurs(on: key) else { return [] }
       if let projection = event.projection, let end = projection.end, end > projection.start {
         return event.clockSegments(on: key).compactMap { segment in
           let clipped = (start: max(segment.startMinutes, workStart), end: min(segment.endMinutes, workEnd))

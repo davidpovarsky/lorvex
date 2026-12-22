@@ -2,49 +2,31 @@ import Foundation
 import LorvexCore
 
 extension AppStore {
-  func prepareListDraft(for list: LorvexList) {
-    draftListName = list.displayName
-    draftListDescription = list.description ?? ""
-    draftListIcon = list.icon
-    draftListColor = list.color
-    listsStorage.draftListBaseline = AppStoreListsStorage.ListDraftBaseline(
-      storedName: list.name,
-      name: draftListName.trimmingCharacters(in: .whitespacesAndNewlines),
-      description: draftListDescription.trimmingCharacters(in: .whitespacesAndNewlines),
-      icon: draftListIcon,
-      color: draftListColor)
-  }
-
-  /// Reset the shared list draft to empty before presenting the create sheet.
-  /// The draft fields are reused by the edit flow (``prepareListDraft(for:)``),
-  /// so a create sheet opened after an edit would otherwise inherit the edited
-  /// list's name and description.
-  func beginCreateListDraft() {
-    resetListDraft()
-  }
-
+  /// Creates the list `draft` holds and selects it. Returns the new list's
+  /// identity, or nil when the draft was not `.editing` or the write failed
+  /// (the error is then in `errorMessage` and the draft is `.editing` again).
   @discardableResult
-  func createDraftList() async -> LorvexList.ID? {
-    // Guard against a double Return/click during the create round-trip (write +
-    // reload), which would otherwise create duplicate lists.
-    guard !isCreating else { return nil }
-    isCreating = true
-    defer { isCreating = false }
+  func createList(from draft: ListDraft) async -> LorvexList.ID? {
+    guard draft.saveState == .editing else { return nil }
+    draft.saveState = .saving
     guard
       let list = await performCanonicalMutation({
         try await core.createList(
-          name: draftListName.trimmingCharacters(in: .whitespacesAndNewlines),
-          description: draftListDescription.trimmedNilIfEmpty,
-          color: draftListColor,
-          icon: draftListIcon
+          name: draft.trimmedName,
+          description: draft.description.trimmedNilIfEmpty,
+          color: draft.color,
+          icon: draft.icon
         )
       })
-    else { return nil }
+    else {
+      draft.saveState = .editing
+      return nil
+    }
 
-    // The create is durable at this point. Close the draft and preserve the new
-    // identity even if a derived list/detail reload fails afterward.
+    // The create is durable at this point. Preserve the new identity even if a
+    // derived list/detail reload fails afterward.
+    draft.saveState = .saved
     selectedListID = list.id
-    resetListDraft()
     await reconcileAfterCommittedMutation(source: "macos.list.create.reconcile") {
       lists = try await core.loadLists()
       try await loadSelectedListDetail()
@@ -52,59 +34,71 @@ extension AppStore {
     return list.id
   }
 
-  func updateList(_ list: LorvexList) async {
-    // Guard against a double Return/click during the save round-trip.
-    guard !isCreating else { return }
-    isCreating = true
-    defer { isCreating = false }
-    await perform {
-      let baseline = listsStorage.draftListBaseline
-      let name = draftListName.trimmingCharacters(in: .whitespacesAndNewlines)
-      let description = draftListDescription.trimmingCharacters(in: .whitespacesAndNewlines)
-      // Only the fields the user changed from the baseline are sent; nil and
-      // `.unset` leave the others as stored, including a change another writer
-      // made while the sheet was open. A description the user emptied clears it.
-      _ = try await core.updateList(
-        id: list.id,
-        name: name == baseline?.name
-          ? nil
-          : LorvexListNaming.nameToStore(
-            id: list.id, storedName: baseline?.storedName ?? list.name, editedName: name),
-        description: description == baseline?.description
-          ? .unset : description.isEmpty ? .clear : .set(description),
-        color: draftListColor == baseline?.color ? nil : draftListColor,
-        icon: draftListIcon == baseline?.icon ? nil : draftListIcon
-      )
+  /// Saves the edit `draft` holds onto the list it was made from, and
+  /// returns whether it saved. Does nothing for a draft of a new list or one
+  /// that is not `.editing`; a failed save leaves the draft `.editing` again.
+  @discardableResult
+  func updateList(from draft: ListDraft) async -> Bool {
+    guard let list = draft.editedList, draft.saveState == .editing else { return false }
+    draft.saveState = .saving
+    let saved = await saveListEdit(draft, to: list)
+    draft.saveState = saved ? .saved : .editing
+    return saved
+  }
+
+  /// Writes the edit `draft` holds onto `list` and returns whether the write
+  /// committed. The reload after it is best effort.
+  private func saveListEdit(_ draft: ListDraft, to list: LorvexList) async -> Bool {
+    let baseline = draft.baseline
+    let name = draft.trimmedName
+    let description = draft.description.trimmingCharacters(in: .whitespacesAndNewlines)
+    // Only the fields the user changed from the baseline are sent; nil and
+    // `.unset` leave the others as stored, including a change another writer
+    // made while the sheet was open. A description the user emptied clears it.
+    guard
+      await performCanonicalMutation({
+        try await core.updateList(
+          id: list.id,
+          name: name == baseline?.name
+            ? nil
+            : LorvexListNaming.nameToStore(
+              id: list.id, storedName: baseline?.storedName ?? list.name, editedName: name),
+          description: description == baseline?.description
+            ? .unset : description.isEmpty ? .clear : .set(description),
+          color: draft.color == baseline?.color ? nil : draft.color,
+          icon: draft.icon == baseline?.icon ? nil : draft.icon
+        )
+      }) != nil
+    else { return false }
+    await reconcileAfterCommittedMutation(source: "macos.list.update.reconcile") {
       lists = try await core.loadLists()
       selectedListID = list.id
       try await loadSelectedListDetail()
-      resetListDraft()
     }
-  }
-
-  private func resetListDraft() {
-    draftListName = ""
-    draftListDescription = ""
-    draftListIcon = nil
-    draftListColor = nil
-    listsStorage.draftListBaseline = nil
+    return true
   }
 
   func deleteList(_ list: LorvexList) async {
     await perform {
       try await core.deleteList(id: list.id)
-      lists = try await core.loadLists()
-      archivedLists = try await core.loadArchivedLists()
+      await reconcileAfterCommittedMutation(source: "macos.list.delete.reconcile") {
+        lists = try await core.loadLists()
+        archivedLists = try await core.loadArchivedLists()
+      }
       if selectedListID == list.id {
-        selectedListID = lists?.lists.first?.id
-        try await loadSelectedListDetail()
+        // A catalog reload that failed leaves the removed list in `lists`, so
+        // the next selection is chosen from the lists that remain.
+        selectedListID = lists?.lists.first { $0.id != list.id }?.id
+        await reconcileAfterCommittedMutation(source: "macos.list.delete.detail.reconcile") {
+          try await loadSelectedListDetail()
+        }
       }
       // The Tasks workspace scope drives the sidebar selection and quick-add
       // routing; left pointing at a deleted list it shows a stale empty scope
       // and silently creates tasks into a list the core no longer has.
       if taskWorkspaceListScopeID == list.id {
         setTaskWorkspaceListScope(nil)
-        await loadTaskWorkspace()
+        await loadTaskWorkspaceAfterCommittedMutation()
       }
     }
   }
@@ -116,15 +110,21 @@ extension AppStore {
   func archiveList(_ list: LorvexList) async {
     await perform {
       _ = try await core.archiveList(id: list.id)
-      lists = try await core.loadLists()
-      archivedLists = try await core.loadArchivedLists()
+      await reconcileAfterCommittedMutation(source: "macos.list.archive.reconcile") {
+        lists = try await core.loadLists()
+        archivedLists = try await core.loadArchivedLists()
+      }
       if selectedListID == list.id {
-        selectedListID = lists?.lists.first?.id
-        try await loadSelectedListDetail()
+        // A catalog reload that failed leaves the archived list in `lists`, so
+        // the next selection is chosen from the lists that remain.
+        selectedListID = lists?.lists.first { $0.id != list.id }?.id
+        await reconcileAfterCommittedMutation(source: "macos.list.archive.detail.reconcile") {
+          try await loadSelectedListDetail()
+        }
       }
       if taskWorkspaceListScopeID == list.id {
         setTaskWorkspaceListScope(nil)
-        await loadTaskWorkspace()
+        await loadTaskWorkspaceAfterCommittedMutation()
       }
     }
   }
@@ -135,10 +135,14 @@ extension AppStore {
   func unarchiveList(_ list: LorvexList) async {
     await perform {
       _ = try await core.unarchiveList(id: list.id)
-      lists = try await core.loadLists()
-      archivedLists = try await core.loadArchivedLists()
+      await reconcileAfterCommittedMutation(source: "macos.list.unarchive.reconcile") {
+        lists = try await core.loadLists()
+        archivedLists = try await core.loadArchivedLists()
+      }
       if selectedListID == list.id {
-        try await loadSelectedListDetail()
+        await reconcileAfterCommittedMutation(source: "macos.list.unarchive.detail.reconcile") {
+          try await loadSelectedListDetail()
+        }
       }
     }
   }
@@ -153,7 +157,7 @@ extension AppStore {
     guard let taskID = selectedTask?.id, selectedTask?.listID != listID else { return }
     await perform {
       _ = try await core.moveTask(id: taskID, toListID: listID)
-      try await afterSelectedTaskMutation()
+      await afterSelectedTaskMutation()
     }
   }
 }

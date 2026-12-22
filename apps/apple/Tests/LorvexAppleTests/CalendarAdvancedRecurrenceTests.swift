@@ -21,20 +21,25 @@ struct CalendarAdvancedRecurrenceTests {
 
   @Test func selectionPositionsAreShownAfterTheMatchingWeekdays() {
     let summary = TaskRecurrenceRule(
-      freq: .monthly, byDay: ["MO", "FR"], bySetPos: [-1, 1]).localizedCadence
+      freq: .monthly, byDay: ["MO", "FR"], bySetPos: [-1, 1]
+    ).localizedCadence
     #expect(summary == "Every month · Mon, Fri · 1st matching day, last matching day")
   }
 
   @Test func everyConstraintSurvivesTheFullSummary() {
     let summary = TaskRecurrenceRule(
       freq: .yearly, interval: 2, byDay: ["1MO"], byMonth: [9, 3],
-      byMonthDay: [15, 1], bySetPos: [-2], wkst: "SU", count: 12).localizedDisplaySummary()
-    #expect(summary == "Every 2 years · Mar, Sep · 1st Mon · day 1, day 15 · 2nd-to-last matching day · week starts Sun · 12 times")
+      byMonthDay: [15, 1], bySetPos: [-2], wkst: "SU", count: 12
+    ).localizedDisplaySummary()
+    #expect(
+      summary
+        == "Every 2 years · Mar, Sep · 1st Mon · day 1, day 15 · 2nd-to-last matching day · week starts Sun · 12 times")
   }
 
   @Test func theWeekStartIsVisibleWhenItDefinesAnInterval() {
     let summary = TaskRecurrenceRule(
-      freq: .weekly, interval: 2, byDay: ["SU", "TU"], wkst: "SU").localizedCadence
+      freq: .weekly, interval: 2, byDay: ["SU", "TU"], wkst: "SU"
+    ).localizedCadence
     #expect(summary.hasSuffix(" · week starts Sun"))
   }
 
@@ -85,21 +90,32 @@ struct CalendarAdvancedRecurrenceTests {
     #expect(unchanged == custom)
     let replacement = CalendarEventRepeatField.ruleFor(
       frequency: .monthly, from: custom, referenceTiming: timing, replacingCustomPattern: true)
-    #expect(replacement == TaskRecurrenceRule(
-      freq: .monthly, interval: 2, byMonthDay: [6], until: "2028-12-31"))
+    #expect(
+      replacement
+        == TaskRecurrenceRule(
+          freq: .monthly, interval: 2, byMonthDay: [6], until: "2028-12-31"))
     #expect(!CalendarEventRepeatField.hasCustomPattern(replacement))
   }
 
   @MainActor
   @Test(arguments: [
-    (TaskRecurrenceRule(freq: .monthly, byMonthDay: [-1], count: 12),
-      ["2026-01-31", "2026-03-31", "2026-05-31"]),
-    (TaskRecurrenceRule(freq: .monthly, byMonthDay: [1, 15], count: 12),
-      ["2026-01-01", "2026-01-15", "2026-03-01", "2026-03-15", "2026-05-01", "2026-05-15"]),
-    (TaskRecurrenceRule(freq: .monthly, byDay: ["MO", "TU", "WE", "TH", "FR"],
-      bySetPos: [-1], wkst: "SU", count: 12), ["2026-01-30", "2026-03-31", "2026-05-29"]),
-    (TaskRecurrenceRule(freq: .yearly, byDay: ["1MO"], byMonth: [3, 9], until: "2028-12-31"),
-      ["2026-03-02"]),
+    (
+      TaskRecurrenceRule(freq: .monthly, byMonthDay: [-1], count: 12),
+      ["2026-01-31", "2026-03-31", "2026-05-31"]
+    ),
+    (
+      TaskRecurrenceRule(freq: .monthly, byMonthDay: [1, 15], count: 12),
+      ["2026-01-01", "2026-01-15", "2026-03-01", "2026-03-15", "2026-05-01", "2026-05-15"]
+    ),
+    (
+      TaskRecurrenceRule(
+        freq: .monthly, byDay: ["MO", "TU", "WE", "TH", "FR"],
+        bySetPos: [-1], wkst: "SU", count: 12), ["2026-01-30", "2026-03-31", "2026-05-29"]
+    ),
+    (
+      TaskRecurrenceRule(freq: .yearly, byDay: ["1MO"], byMonth: [3, 9], until: "2028-12-31"),
+      ["2026-03-02"]
+    ),
   ])
   func titleAndIntervalEditsPreserveThePatternAndItsFutureDates(
     rule: TaskRecurrenceRule, expectedDays: [String]
@@ -119,18 +135,18 @@ struct CalendarAdvancedRecurrenceTests {
       return try #require(timeline.events.first { $0.eventID == saved.id })
     }
     let first = try await firstOccurrence()
-    store.prepareCalendarDraft(for: first)
-    #expect(store.draftCalendarRecurrencePatch == .unset)
-    #expect(CalendarEventRepeatField.hasCustomPattern(try #require(store.draftCalendarRecurrence)))
-    store.draftCalendarTitle = "Retitled"
-    await store.saveScopedCalendarEvent(first, scope: .allEvents)
+    let retitling = store.calendarEventDraft(editing: first)
+    #expect(retitling.recurrencePatch == .unset)
+    #expect(CalendarEventRepeatField.hasCustomPattern(try #require(retitling.recurrence)))
+    retitling.title = "Retitled"
+    await store.saveScopedCalendarEvent(from: retitling, scope: .allEvents)
     #expect(store.errorMessage == nil)
     #expect(try #require(await core.getCalendarEvent(id: saved.id)).recurrenceRule == saved.recurrenceRule)
 
     let renamed = try await firstOccurrence()
-    store.prepareCalendarDraft(for: renamed)
-    store.draftCalendarRecurrence?.interval = 2
-    await store.saveScopedCalendarEvent(renamed, scope: .allEvents)
+    let reinterval = store.calendarEventDraft(editing: renamed)
+    reinterval.recurrence?.interval = 2
+    await store.saveScopedCalendarEvent(from: reinterval, scope: .allEvents)
     #expect(store.errorMessage == nil)
     let updated = try #require(await core.getCalendarEvent(id: saved.id))
     var expected = original

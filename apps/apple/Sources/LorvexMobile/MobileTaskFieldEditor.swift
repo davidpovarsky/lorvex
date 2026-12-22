@@ -28,13 +28,6 @@ struct MobileTaskFieldEditor: View {
   /// A tag typed into the tag field but not yet added with Return.
   @State private var pendingTag = ""
 
-  /// The widest a month grid is drawn, in points. The system's grid stops
-  /// growing at about 390 pt while its view keeps the full width of the row, so
-  /// in a wider row, such as a form sheet on iPad, the months before and after
-  /// the shown one appear in the margins on both sides. A grid held to this
-  /// width fills its view, and the row centers it.
-  private static let monthCalendarMaxWidth: CGFloat = 380
-
   var body: some View {
     NavigationStack {
       Form {
@@ -79,7 +72,11 @@ struct MobileTaskFieldEditor: View {
       .mobileSheetTitle(MobileTaskFieldCopy.title(field))
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
-          Button(MobileTaskFieldCopy.cancel, action: cancel)
+          MobileDraftCancelButton(
+            requiresConfirmation: { draft.requiresDiscardConfirmation(pendingTag: pendingTag) },
+            discard: cancel
+          )
+          .disabled(isSaving)
         }
         if field != .list {
           ToolbarItem(placement: .confirmationAction) {
@@ -90,7 +87,7 @@ struct MobileTaskFieldEditor: View {
         }
       }
     }
-    .interactiveDismissDisabled(draft.hasUnsavedChanges(pendingTag: pendingTag))
+    .interactiveDismissDisabled(isSaving || draft.hasUnsavedChanges(pendingTag: pendingTag))
     .mobileEditorSheetPresentation(opensFullHeight: field == .doOn || field == .due || field == .hideUntil)
   }
 
@@ -105,81 +102,9 @@ struct MobileTaskFieldEditor: View {
   }
 
   private func dayEditor(has: Binding<Bool>, date: Binding<Date>, hint: String) -> some View {
-    let calendar = Calendar.autoupdatingCurrent
-    let quick = LorvexTaskFieldChoices.quickDays(from: today, calendar: calendar)
-    return Section {
-      HStack(spacing: LorvexDesign.Spacing.s) {
-        ForEach(quick, id: \.offset) { offset, day in
-          let label =
-            offset == 0 ? MobileCaptureCopy.today
-            : offset == 1
-              ? MobileCaptureCopy.tomorrow
-              : day.formatted(Date.FormatStyle(capitalizationContext: .beginningOfSentence).weekday(.wide))
-          MobileFieldChip(
-            title: label,
-            isSelected: has.wrappedValue && calendar.isDate(date.wrappedValue, inSameDayAs: day)
-          ) {
-            has.wrappedValue = true
-            date.wrappedValue = day
-          }
-          .accessibilityIdentifier("task.field.day.\(offset)")
-        }
-      }
-      monthCalendar(has: has, date: date, calendar: calendar)
-        .frame(maxWidth: Self.monthCalendarMaxWidth)
-        .frame(maxWidth: .infinity)
-      if has.wrappedValue {
-        Button(MobileTaskFieldCopy.noDate, role: .destructive) { has.wrappedValue = false }
-          .mobileDestructiveRowStyle()
-      }
-    } footer: {
-      Text(hint)
-    }
-  }
-
-  /// The month grid for a field that may have no day. iPhone and iPad mark no
-  /// day while the field is empty and let a second tap on the marked day clear
-  /// it, because a single-date picker always shows a selection (today, for an
-  /// empty field) and tapping that selected day changes nothing.
-  @ViewBuilder
-  private func monthCalendar(has: Binding<Bool>, date: Binding<Date>, calendar: Calendar) -> some View {
-    #if os(iOS)
-      // native-picker-editor: A second tap on the selected day clears the optional date.
-      MultiDatePicker(
-        selection: Binding(
-          get: {
-            LorvexTaskFieldChoices.calendarSelection(
-              for: has.wrappedValue ? date.wrappedValue : nil, calendar: calendar)
-          },
-          set: { selection in
-            if let day = LorvexTaskFieldChoices.day(
-              afterSelecting: selection, replacing: has.wrappedValue ? date.wrappedValue : nil,
-              calendar: calendar)
-            {
-              has.wrappedValue = true
-              date.wrappedValue = day
-            } else {
-              has.wrappedValue = false
-            }
-          })
-      ) {
-        Text(MobileTaskFieldCopy.title(field))
-      }
-    #else
-      // native-picker-editor: Month grid in the desktop-hosted mobile field editor.
-      DatePicker(
-        MobileTaskFieldCopy.title(field),
-        selection: Binding(
-          get: { date.wrappedValue },
-          set: {
-            has.wrappedValue = true
-            date.wrappedValue = calendar.startOfDay(for: $0)
-          }),
-        displayedComponents: .date
-      )
-      .datePickerStyle(.graphical)
-      .labelsHidden()
-    #endif
+    MobileTaskDayPicker(
+      title: MobileTaskFieldCopy.title(field), hint: hint, today: today,
+      hasDay: has, date: date)
   }
 
   private var priorityEditor: some View {
@@ -238,8 +163,6 @@ struct MobileTaskTimeRows: View {
   /// How long a new time runs: the task's estimate when it has one.
   let length: Int?
 
-  private var calendar: Calendar { .autoupdatingCurrent }
-
   var body: some View {
     if let value = time {
       clockPicker(MobileTaskFieldCopy.startTime, minutes: value.lowerBound) { start in
@@ -271,23 +194,14 @@ struct MobileTaskTimeRows: View {
 
   /// An hour-and-minute picker for `minutes` since midnight on ``day``.
   private func clockPicker(
-    _ title: String, minutes: Int, onSet: @escaping (Int) -> Void
+    _ title: String, minutes: Int, onSet: @escaping @MainActor (Int) -> Void
   ) -> some View {
-    let midnight = calendar.startOfDay(for: day)
     // native-picker-editor: Minute-precision clock inside the time-block editor.
-    return DatePicker(
-      title,
-      selection: Binding(
-        get: {
-          calendar.date(
-            bySettingHour: (minutes / 60) % 24, minute: minutes % 60, second: 0, of: midnight)
-            ?? midnight
-        },
-        set: { date in
-          let parts = calendar.dateComponents([.hour, .minute], from: date)
-          onSet((parts.hour ?? 0) * 60 + (parts.minute ?? 0))
-        }),
-      displayedComponents: .hourAndMinute)
+    DatePicker(
+      title, selection: .lorvexClock(minutes: minutes, onSet: onSet),
+      displayedComponents: .hourAndMinute
+    )
+    .environment(\.timeZone, .gmt)
   }
 }
 
@@ -306,10 +220,14 @@ struct MobileTaskLengthEditor: View {
   var body: some View {
     Section {
       HStack(spacing: LorvexDesign.Spacing.xl) {
-        Button { set(Choices.length(minutes, steppedBy: -Choices.lengthStep)) } label: { Image(systemName: "minus").frame(width: 32, height: 32) }
-          .buttonStyle(.bordered).buttonBorderShape(.circle)
-          .disabled(minutes <= 0)
-          .accessibilityLabel(Choices.lengthStepAccessibilityLabel(delta: -Choices.lengthStep))
+        Button {
+          set(Choices.length(minutes, steppedBy: -Choices.lengthStep))
+        } label: {
+          Image(systemName: "minus").frame(width: 32, height: 32)
+        }
+        .buttonStyle(.bordered).buttonBorderShape(.circle)
+        .disabled(minutes <= 0)
+        .accessibilityLabel(Choices.lengthStepAccessibilityLabel(delta: -Choices.lengthStep))
         ZStack {
           Circle().stroke(
             LorvexDesign.Palette.accent.opacity(LorvexDesign.Palette.trackOpacity(for: colorScheme)), lineWidth: 7)
@@ -325,10 +243,14 @@ struct MobileTaskLengthEditor: View {
         }
         .frame(width: 112, height: 112)
         .reduceMotionAnimation(LorvexDesign.Motion.quick, value: minutes)
-        Button { set(Choices.length(minutes, steppedBy: Choices.lengthStep)) } label: { Image(systemName: "plus").frame(width: 32, height: 32) }
-          .buttonStyle(.bordered).buttonBorderShape(.circle)
-          .disabled(minutes >= Choices.lengthMax)
-          .accessibilityLabel(Choices.lengthStepAccessibilityLabel(delta: Choices.lengthStep))
+        Button {
+          set(Choices.length(minutes, steppedBy: Choices.lengthStep))
+        } label: {
+          Image(systemName: "plus").frame(width: 32, height: 32)
+        }
+        .buttonStyle(.bordered).buttonBorderShape(.circle)
+        .disabled(minutes >= Choices.lengthMax)
+        .accessibilityLabel(Choices.lengthStepAccessibilityLabel(delta: Choices.lengthStep))
       }
       .frame(maxWidth: .infinity)
       .padding(.vertical, LorvexDesign.Spacing.s)
@@ -358,51 +280,164 @@ struct MobileTaskLengthEditor: View {
 enum MobileTaskFieldCopy {
   static func title(_ field: MobileTaskField) -> String {
     switch field {
-    case .doOn: String(localized: "task_detail.picker.when", defaultValue: "When", table: "Localizable", bundle: MobileL10n.bundle)
-    case .due: String(localized: "task_detail.picker.due", defaultValue: "Due", table: "Localizable", bundle: MobileL10n.bundle)
-    case .hideUntil: String(localized: "task_detail.picker.hide_until", defaultValue: "Hide Until", table: "Localizable", bundle: MobileL10n.bundle)
-    case .estimate: String(localized: "task_detail.picker.length", defaultValue: "How Long", table: "Localizable", bundle: MobileL10n.bundle)
-    case .priority: String(localized: "task_detail.picker.priority", defaultValue: "Priority", table: "Localizable", bundle: MobileL10n.bundle)
-    case .list: String(localized: "task_detail.picker.list", defaultValue: "List", table: "Localizable", bundle: MobileL10n.bundle)
-    case .tags: String(localized: "task_detail.picker.tags", defaultValue: "Tags", table: "Localizable", bundle: MobileL10n.bundle)
-    case .waitsOn: String(localized: "task_detail.waits_on", defaultValue: "Waits On", table: "Localizable", bundle: MobileL10n.bundle)
+    case .doOn:
+      String(
+        localized: "task_detail.picker.when", defaultValue: "When", table: "Localizable", bundle: MobileL10n.bundle)
+    case .due:
+      String(localized: "task_detail.picker.due", defaultValue: "Due", table: "Localizable", bundle: MobileL10n.bundle)
+    case .hideUntil:
+      String(
+        localized: "task_detail.picker.hide_until", defaultValue: "Hide Until", table: "Localizable",
+        bundle: MobileL10n.bundle)
+    case .estimate:
+      String(
+        localized: "task_detail.picker.length", defaultValue: "How Long", table: "Localizable",
+        bundle: MobileL10n.bundle)
+    case .priority:
+      String(
+        localized: "task_detail.picker.priority", defaultValue: "Priority", table: "Localizable",
+        bundle: MobileL10n.bundle)
+    case .list:
+      String(
+        localized: "task_detail.picker.list", defaultValue: "List", table: "Localizable", bundle: MobileL10n.bundle)
+    case .tags:
+      String(
+        localized: "task_detail.picker.tags", defaultValue: "Tags", table: "Localizable", bundle: MobileL10n.bundle)
+    case .waitsOn:
+      String(
+        localized: "task_detail.waits_on", defaultValue: "Waits On", table: "Localizable", bundle: MobileL10n.bundle)
     case .recurrence: MobileTaskPropertyCopy.label(.recurrence)
     }
   }
   static var doOnHint: String {
-    String(localized: "task_detail.picker.when.hint", defaultValue: "The day you plan to work on it.", table: "Localizable", bundle: MobileL10n.bundle)
+    String(
+      localized: "task_detail.picker.when.hint", defaultValue: "The day you plan to work on it.", table: "Localizable",
+      bundle: MobileL10n.bundle)
   }
   static var dueHint: String {
-    String(localized: "task_detail.picker.due.hint", defaultValue: "The day it has to be finished by.", table: "Localizable", bundle: MobileL10n.bundle)
+    String(
+      localized: "task_detail.picker.due.hint", defaultValue: "The day it has to be finished by.", table: "Localizable",
+      bundle: MobileL10n.bundle)
   }
   static var waitsOnHint: String {
-    String(localized: "task_detail.picker.waits_on.hint", defaultValue: "Tasks that must be finished before this one.", table: "Localizable", bundle: MobileL10n.bundle)
+    String(
+      localized: "task_detail.picker.waits_on.hint", defaultValue: "Tasks that must be finished before this one.",
+      table: "Localizable", bundle: MobileL10n.bundle)
   }
   static var hideHint: String {
-    String(localized: "task_detail.picker.hide_until.hint", defaultValue: "Kept off your days until then.", table: "Localizable", bundle: MobileL10n.bundle)
+    String(
+      localized: "task_detail.picker.hide_until.hint", defaultValue: "Kept off your days until then.",
+      table: "Localizable", bundle: MobileL10n.bundle)
   }
   static var noDate: String {
-    String(localized: "task_detail.picker.no_date", defaultValue: "No Date", table: "Localizable", bundle: MobileL10n.bundle)
+    String(
+      localized: "task_detail.picker.no_date", defaultValue: "No Date", table: "Localizable", bundle: MobileL10n.bundle)
   }
   static var addTime: String {
-    String(localized: "task_detail.picker.add_time", defaultValue: "Add Time", table: "Localizable", bundle: MobileL10n.bundle)
+    String(
+      localized: "task_detail.picker.add_time", defaultValue: "Add Time", table: "Localizable",
+      bundle: MobileL10n.bundle)
   }
   static var removeTime: String {
-    String(localized: "task_detail.picker.remove_time", defaultValue: "Remove Time", table: "Localizable", bundle: MobileL10n.bundle)
+    String(
+      localized: "task_detail.picker.remove_time", defaultValue: "Remove Time", table: "Localizable",
+      bundle: MobileL10n.bundle)
   }
   static var startTime: String {
-    String(localized: "task_detail.picker.start_time", defaultValue: "Start Time", table: "Localizable", bundle: MobileL10n.bundle)
+    String(
+      localized: "task_detail.picker.start_time", defaultValue: "Start Time", table: "Localizable",
+      bundle: MobileL10n.bundle)
   }
   static var endTime: String {
-    String(localized: "task_detail.picker.end_time", defaultValue: "End Time", table: "Localizable", bundle: MobileL10n.bundle)
+    String(
+      localized: "task_detail.picker.end_time", defaultValue: "End Time", table: "Localizable",
+      bundle: MobileL10n.bundle)
   }
   static var noLength: String {
-    String(localized: "task_detail.picker.no_length", defaultValue: "No Estimate", table: "Localizable", bundle: MobileL10n.bundle)
+    String(
+      localized: "task_detail.picker.no_length", defaultValue: "No Estimate", table: "Localizable",
+      bundle: MobileL10n.bundle)
   }
   static var done: String {
     String(localized: "today.calm.schedule.done", defaultValue: "Done", table: "Localizable", bundle: MobileL10n.bundle)
   }
-  static var cancel: String {
-    String(localized: "common.cancel", defaultValue: "Cancel", table: "Localizable", bundle: MobileL10n.bundle)
+}
+
+/// The single-property sheet keeps its editor open while a date is
+/// adjusted. In Edit Task, choosing a day returns to the unsaved task.
+struct MobileTaskDayPicker: View {
+  let title: String
+  let hint: String
+  let today: Date
+  @Binding var hasDay: Bool
+  @Binding var date: Date
+  var didChoose: () -> Void = {}
+
+  /// The widest a month grid is drawn, in points. The system's grid stops
+  /// growing at about 390 pt while its view keeps the full width of the row, so
+  /// in a wider row, such as a form sheet on iPad, the months before and after
+  /// the shown one appear in the margins on both sides. A grid held to this
+  /// width fills its view, and the row centers it.
+  private static let monthCalendarMaxWidth: CGFloat = 380
+
+  var body: some View {
+    let calendar = Calendar.autoupdatingCurrent
+    let quick = LorvexTaskFieldChoices.quickDays(from: today, calendar: calendar)
+    return Section {
+      LorvexFlowLayout(spacing: LorvexDesign.Spacing.s, lineSpacing: LorvexDesign.Spacing.s, fillsWidth: true) {
+        ForEach(quick, id: \.offset) { offset, day in
+          let label =
+            offset == 0
+            ? MobileCaptureCopy.today
+            : offset == 1
+              ? MobileCaptureCopy.tomorrow
+              : day.formatted(Date.FormatStyle(capitalizationContext: .beginningOfSentence).weekday(.wide))
+          MobileFieldChip(
+            title: label,
+            isSelected: hasDay && calendar.isDate(date, inSameDayAs: day)
+          ) {
+            choose(day)
+          }
+          .accessibilityIdentifier("task.field.day.\(offset)")
+        }
+      }
+      monthCalendar(calendar: calendar)
+        .frame(maxWidth: Self.monthCalendarMaxWidth)
+        .frame(maxWidth: .infinity)
+      if hasDay {
+        Button(MobileTaskFieldCopy.noDate, role: .destructive) { choose(nil) }
+          .accessibilityIdentifier("task.field.day.clear")
+          .mobileDestructiveRowStyle()
+      }
+    } footer: {
+      Text(hint)
+    }
+  }
+
+  /// The month grid for a field that may have no day. iPhone and iPad mark no
+  /// day while the field is empty and let a second tap on the marked day clear
+  /// it, because a single-date picker always shows a selection (today, for an
+  /// empty field) and tapping that selected day changes nothing.
+  @ViewBuilder
+  private func monthCalendar(calendar: Calendar) -> some View {
+    #if os(iOS)
+      MobileOptionalDayGrid(
+        title: title, selection: hasDay ? date : nil, calendar: calendar, choose: choose)
+    #else
+      // native-picker-editor: Month grid in the desktop-hosted mobile field editor.
+      DatePicker(
+        title,
+        selection: Binding(get: { date }, set: { choose(calendar.startOfDay(for: $0)) }),
+        displayedComponents: .date
+      )
+      .datePickerStyle(.graphical)
+      .labelsHidden()
+    #endif
+  }
+
+  func choose(_ day: Date?) {
+    if let day { date = day }
+    hasDay = day != nil
+    didChoose()
   }
 }

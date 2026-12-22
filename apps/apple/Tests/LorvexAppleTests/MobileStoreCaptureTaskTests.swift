@@ -43,6 +43,47 @@ func mobileStoreCaptureWritesThroughCoreIntoTheInbox() async throws {
 }
 
 @MainActor
+@Test("Capture from a list uses that list, and a named list overrides it for its own line")
+func mobileCaptureUsesVisibleListByDefault() async throws {
+  let core = try await makeSeededInMemoryCore()
+  let reading = try await core.createList(name: "Reading", description: nil)
+  let errands = try await core.createList(name: "Errands", description: nil)
+  let store = MobileStore(core: core, todayString: { "2026-05-23" })
+  await store.refresh()
+  store.openListRouteOnCurrentStack(reading.id)
+  store.openCaptureFromCurrentScope()
+  store.captureDraft.title = "Pick a book\nReturn the parcel #Errands"
+
+  await store.submitCaptureDraft()
+
+  let open = try await core.listTasks(
+    status: "open", listID: nil, priority: nil, text: nil, limit: 50, offset: 0)
+  #expect(open.tasks.first { $0.title == "Pick a book" }?.listID == reading.id)
+  #expect(open.tasks.first { $0.title == "Return the parcel" }?.listID == errands.id)
+  #expect(store.captureDraft == MobileCaptureDraft())
+}
+
+@MainActor
+@Test("Home Screen capture starts in Inbox after dismissing an untouched list capture")
+func quickCaptureClearsUnusedListDestination() async throws {
+  let core = try await makeSeededInMemoryCore()
+  let list = try await core.createList(name: "Reading", description: nil)
+  let store = MobileStore(core: core)
+  await store.refresh()
+  store.openListRouteOnCurrentStack(list.id)
+  store.openCaptureFromCurrentScope()
+  #expect(store.captureDraft.defaultListID == list.id)
+
+  store.performQuickAction(.quickCapture)
+  #expect(store.captureDraft.defaultListID == list.id)
+
+  store.isPresentingCapture = false
+  store.performQuickAction(.quickCapture)
+  #expect(store.isPresentingCapture)
+  #expect(store.captureDraft.defaultListID == nil)
+}
+
+@MainActor
 @Test("A committed capture can be opened and the next draft started while Today is still loading")
 func mobileCaptureConfirmsBeforeReload() async throws {
   let core = StubCoreService(preview: try await makeSeededInMemoryCore())
@@ -214,7 +255,10 @@ func mobileStoreTracksMutatingTaskIDsDuringTaskActions() async throws {
 @Test
 func mobileStoreAllowsDifferentTaskMutationsWhileRejectingSameTaskReentry() async throws {
   let core = StubCoreService(preview: try await makeSeededInMemoryCore())
-  core.completeTaskDelayNanoseconds = 150_000_000
+  // Both completions wait at the gate until the test has looked, however
+  // slowly the run goes.
+  let gate = ReviewGate()
+  core.completeTaskGate = { await gate.hold() }
   let store = MobileStore(
     core: core,
     todayString: { "2026-05-23" }
@@ -225,13 +269,11 @@ func mobileStoreAllowsDifferentTaskMutationsWhileRejectingSameTaskReentry() asyn
   let second = try #require(store.snapshot.today.tasks.first { $0.id != first.id })
 
   let firstMutation = Task { await store.completeTask(first.id) }
-  for _ in 0..<30 where !store.taskIsMutating(first.id) {
-    try await Task.sleep(nanoseconds: 10_000_000)
-  }
+  await gate.waitUntilHeld()
 
   let duplicateMutation = Task { await store.completeTask(first.id) }
   let secondMutation = Task { await store.completeTask(second.id) }
-  for _ in 0..<30 where !store.taskIsMutating(second.id) {
+  for _ in 0..<600 where !store.taskIsMutating(second.id) {
     try await Task.sleep(nanoseconds: 10_000_000)
   }
 
@@ -239,6 +281,7 @@ func mobileStoreAllowsDifferentTaskMutationsWhileRejectingSameTaskReentry() asyn
   #expect(store.taskIsMutating(second.id))
   #expect(store.isMutatingTask)
 
+  await gate.release()
   let duplicateResult = await duplicateMutation.value
   let firstResult = await firstMutation.value
   let secondResult = await secondMutation.value
@@ -419,12 +462,42 @@ func mobileCaptureCanSaveOriginalTitlesAcrossABatch() async throws {
   #expect(store.captureDraft == MobileCaptureDraft())
 
   let rows = try await core.listTasks(
-    status: "open", listID: nil, priority: nil, text: nil, limit: 100, offset: 0).tasks
+    status: "open", listID: nil, priority: nil, text: nil, limit: 100, offset: 0
+  ).tasks
   for title in titles {
     let task = try #require(rows.first { $0.title == title })
     #expect(task.plannedDate == nil && task.dueDate == nil && task.plannedTime == nil)
     #expect(task.tags.isEmpty && task.notes == "Film club")
   }
+}
+
+@Test func captureReceiptDistinguishesWorkTimesFromDeadlines() throws {
+  let day = "2026-12-31"
+  let today = try #require(PlannedDayBridge.storageDate(forLogicalDay: day))
+  let tomorrow = try #require(PlannedDayBridge.storageDate(forLogicalDay: day, addingDays: 1))
+  var session = LorvexTask(
+    id: "one", title: "Studio session", notes: "", priority: .p2,
+    status: .open, dueDate: tomorrow, plannedDate: today, plannedTime: 555..<585, estimatedMinutes: nil, tags: [])
+  let single = try #require(MobileCaptureReceipt(tasks: [session], lists: []))
+  let schedule = try #require(single.entries[0].schedule(on: day))
+  let work = LorvexDayPhrase.phrase(for: today, logicalDay: day, position: .leading)
+  let due = LorvexTaskRowPlan.dueLabel(LorvexDayPhrase.phrase(for: tomorrow, logicalDay: day, position: .inline))
+  let slot = lorvexClockRangeLabel(startMinutes: 555, endMinutes: 585)
+  #expect(schedule == [work, slot, due].joined(separator: " · "))
+  let confirmation = try #require(single.detail(on: day))
+  #expect(confirmation.contains(schedule) && confirmation.contains(LorvexListNaming.localizedInboxName))
+  #expect(single.entries[0].schedule(on: "2027-01-01") != schedule)
+
+  session.plannedDate = tomorrow
+  let shared = MobileCaptureReceipt.Entry(session, listName: nil)
+  let both = LorvexTaskRowPlan.plannedAndDueLabel(
+    LorvexDayPhrase.phrase(for: tomorrow, logicalDay: day, position: .inline))
+  #expect(shared.schedule(on: day) == [both, slot].joined(separator: " · "))
+  session.plannedDate = nil
+  session.plannedTime = nil
+  #expect(MobileCaptureReceipt.Entry(session, listName: nil).schedule(on: day) == due)
+  session.dueDate = nil
+  #expect(MobileCaptureReceipt.Entry(session, listName: nil).schedule(on: day) == nil)
 }
 
 @MainActor
@@ -441,6 +514,10 @@ func captureReceiptOpensCommittedTasksOnTheCurrentTab() async throws {
 
   let batch = try #require(store.captureReceipt)
   #expect(batch.entries.map(\.title) == ["Call the cinema", "Pick seats"])
+  let first = try await core.loadTask(id: batch.entries[0].id)
+  #expect(batch.entries[0].plannedDate == first.plannedDate)
+  #expect(batch.entries[0].schedule(on: store.logicalTodayString) != nil)
+  #expect(batch.entries[1].schedule(on: store.logicalTodayString) == nil)
   #expect(batch.destinations == [list.displayName, LorvexListNaming.localizedInboxName])
   #expect(store.calendarRoutePath.isEmpty)
   store.openCaptureReceipt(batch)
@@ -462,4 +539,78 @@ func captureReceiptOpensCommittedTasksOnTheCurrentTab() async throws {
   store.openCaptureReceipt(single)
   #expect(store.routePath == [.task(single.id)])
   #expect(store.selectedTaskID == single.id)
+}
+
+@MainActor
+@Test("A list shortcut starts capture without navigating or moving an unfinished draft")
+func listShortcutCapturesInPlace() async throws {
+  let core = try await makeSeededInMemoryCore()
+  let store = MobileStore(core: core)
+  await store.refresh()
+  let list = try #require(store.lists?.lists.first { !$0.isInbox })
+  let inbox = try #require(store.lists?.lists.first { $0.isInbox })
+  store.openWorkspaceDestination(.tasks)
+  store.openCapture(in: list)
+  #expect(store.isPresentingCapture)
+  #expect(store.captureDraft.defaultListID == list.id)
+  #expect(store.tasksRoutePath.isEmpty)
+  store.captureDraft.title = "Sketch the cover"
+  await store.submitCaptureDraft()
+  let open = try await core.listTasks(
+    status: "open", listID: list.id, priority: nil, text: nil, limit: 50, offset: 0)
+  #expect(open.tasks.contains { $0.title == "Sketch the cover" })
+  #expect(store.tasksRoutePath.isEmpty)
+
+  store.captureDraft.notes = "Keep this note"
+  store.openCapture(in: list)
+  #expect(!store.isPresentingCapture)
+  #expect(store.captureDraft.defaultListID == nil)
+  #expect(store.captureDraft.notes == "Keep this note")
+  store.captureDraft = MobileCaptureDraft()
+  store.openCapture(in: list)
+  store.isPresentingCapture = false
+  store.openCapture(in: inbox)
+  #expect(store.isPresentingCapture)
+  #expect(store.captureDraft.defaultListID == nil)
+}
+
+@MainActor
+@Test("An obsolete list action cannot send the new task to Inbox")
+func archivedListShortcutRefusesCapture() async throws {
+  let store = MobileStore(core: try await makeSeededInMemoryCore())
+  await store.refresh()
+  let list = try #require(store.lists?.lists.first { !$0.isInbox })
+  #expect(await store.setListArchived(list, archived: true))
+  store.openCapture(in: list)
+  #expect(!store.isPresentingCapture)
+  #expect(store.captureDraft == MobileCaptureDraft())
+}
+
+@MainActor
+@Test("A closed capture sheet keeps showing its draft until it opens again")
+func mobileCaptureKeepsTheClosedDraftForTheSheet() async throws {
+  let core = try await makeSeededInMemoryCore()
+  let reading = try await core.createList(name: "Reading", description: nil)
+  let store = MobileStore(core: core, todayString: { "2026-05-23" })
+  await store.refresh()
+  store.openListRouteOnCurrentStack(reading.id)
+
+  // Cancel on an untouched sheet opened from a list.
+  store.openCaptureFromCurrentScope()
+  store.closeCaptureEmptyingDraft()
+  #expect(!store.isPresentingCapture)
+  #expect(store.captureDraft == MobileCaptureDraft())
+  #expect(store.closingCaptureDraft?.defaultListID == reading.id)
+
+  // Opening again starts from the list in view, with nothing kept.
+  store.openCaptureFromCurrentScope()
+  #expect(store.closingCaptureDraft == nil)
+  #expect(store.captureDraft.defaultListID == reading.id)
+
+  // Add.
+  store.captureDraft.title = "Pick a book"
+  await store.submitCaptureDraft()
+  #expect(store.captureDraft == MobileCaptureDraft())
+  #expect(store.closingCaptureDraft?.title == "Pick a book")
+  #expect(store.closingCaptureDraft?.defaultListID == reading.id)
 }

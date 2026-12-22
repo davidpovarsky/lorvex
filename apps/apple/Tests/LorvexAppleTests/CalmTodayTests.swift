@@ -194,10 +194,11 @@ func calmTodayOverbookedCandidates() throws {
 
 @Test("Today offers other flexible tasks without selecting them by default")
 func calmTodayOverflowAlternatives() throws {
-  let page = Fixture.page(tasks: [
-    Fixture.task("pinned", due: Fixture.day, estimate: 120),
-    Fixture.task("alternate", estimate: 40), Fixture.task("suggested", estimate: 90),
-  ], now: 9 * 60, workingHours: 9 * 60..<12 * 60)
+  let page = Fixture.page(
+    tasks: [
+      Fixture.task("pinned", due: Fixture.day, estimate: 120),
+      Fixture.task("alternate", estimate: 40), Fixture.task("suggested", estimate: 90),
+    ], now: 9 * 60, workingHours: 9 * 60..<12 * 60)
   let load = try #require(page.overbooked)
   #expect(load.candidates.map(\.id) == ["suggested"])
   #expect(load.alternatives.map(\.id) == ["alternate"])
@@ -228,8 +229,33 @@ func calmTodayBriefingIsTrimmedOrAbsent() {
 
 @Suite
 struct TodayWorkCueTests {
-  private func cue(_ tasks: [LorvexTask], _ events: [CalendarTimelineEvent], at minute: Int?,
-    blocked: Set<String> = []) -> TodayWorkCue? {
+  @Test func upcomingPersonalBlockYieldsToAnInterruptingMeeting() {
+    var handedOff = Fixture.task("assigned", time: 640..<650)
+    handedOff.delegation = .init(state: .assistant)
+    let tasks = [
+      Fixture.task("current", time: 585..<645), Fixture.task("later", time: 730..<760),
+      Fixture.task("completed", status: .completed, time: 619..<625), Fixture.task("untimed"),
+      Fixture.task("blocked", time: 630..<640), handedOff, Fixture.task("next", time: 655..<715),
+    ]
+    func cue(_ start: String? = nil) -> TodayWorkCue? {
+      let events = start.map { [Fixture.event("call", start: $0, end: "13:30")] } ?? []
+      return TodayWorkCue.resolve(
+        page: Fixture.page(tasks: tasks, events: events, now: 610),
+        blocked: ["blocked"], events: events, day: Fixture.day, nowMinutes: 610)
+    }
+    #expect(cue()?.action == .start)
+    #expect(cue()?.upcoming?.destination == .task("next"))
+    #expect(cue("13:00")?.upcoming?.minutesAway == 45)
+    #expect(cue("11:55")?.upcoming?.destination == .task("next"))
+    #expect(cue("11:00")?.upcoming?.destination == .event("call"))
+    #expect(cue("10:55")?.upcoming?.destination == .event("call"))
+    #expect(cue("10:45")?.upcoming?.destination == .event("call"))
+  }
+
+  private func cue(
+    _ tasks: [LorvexTask], _ events: [CalendarTimelineEvent], at minute: Int?,
+    blocked: Set<String> = []
+  ) -> TodayWorkCue? {
     TodayWorkCue.resolve(
       lead: Fixture.page(tasks: tasks, events: events, now: minute).lead,
       blocked: blocked, events: events, day: Fixture.day, nowMinutes: minute)
@@ -249,6 +275,27 @@ struct TodayWorkCueTests {
     #expect(cue([task], events, at: 635) == nil)
     #expect(cue([task], events, at: 660)?.upcoming == nil)
     #expect(cue([task], [], at: 690)?.action == .resume)
+  }
+
+  @Test func cancelledOccurrencesDoNotConsumeTimeOrDisplaceTheNextAppointment() {
+    let task = Fixture.task("draft", time: 600..<660)
+    var current = Fixture.event("Old call", start: "09:45", end: "11:00")
+    current.occurrenceState = .cancelled
+    var next = Fixture.event("Old review", start: "10:30", end: "11:00")
+    next.occurrenceState = .cancelled
+    let events = [current, next, Fixture.event("Catch up", start: "12:00", end: "12:20")]
+    let work = cue([task], events, at: 600)
+    #expect(work?.action == .start)
+    #expect(work?.upcoming?.title == "Catch up")
+    let page = Fixture.page(tasks: [task], events: events, now: 600, workingHours: 600..<660)
+    #expect(page.remainingMeetings == 1)
+    #expect(page.overbooked == nil)
+    let rows = LorvexTodayTimeline.build(day: Fixture.day, events: events, tasks: [], times: [:], nowMinutes: 600)
+    #expect(
+      rows.compactMap { row -> String? in
+        if case .event(let event) = row.kind { return event.id }
+        return nil
+      } == ["Catch up"])
   }
 
   @Test func showConflictsInPlaceAndStartOnlyAtUsableTimes() {
@@ -288,13 +335,44 @@ struct TodayWorkCueTests {
     var event = Fixture.event("Call", start: "01:15", end: "01:40")
     event.startDate = day
     event.endDate = day
-    event.projection = CalendarEventProjection(timezone: "America/Los_Angeles", start: second0115,
+    event.projection = CalendarEventProjection(
+      timezone: "America/Los_Angeles", start: second0115,
       end: second0115.addingTimeInterval(1500))
     let lead = LorvexCalmToday.Item(task: Fixture.task("notes", status: .inProgress))
-    let first = TodayWorkCue.resolve(lead: lead, blocked: [], events: [event], day: day,
+    let first = TodayWorkCue.resolve(
+      lead: lead, blocked: [], events: [event], day: day,
       nowMinutes: 90, now: first0130)
     #expect(first?.upcoming?.minutesAway == 45)
-    #expect(TodayWorkCue.resolve(lead: lead, blocked: [], events: [event], day: day,
-      nowMinutes: 75, now: second0115) == nil)
+    #expect(
+      TodayWorkCue.resolve(
+        lead: lead, blocked: [], events: [event], day: day,
+        nowMinutes: 75, now: second0115) == nil)
   }
+}
+
+@Test("Held estimates never cause an overflow move, saved time still counts until it ends")
+func personalLoadKeepsOnlyReservedAssistantTime() throws {
+  var held = Fixture.task("Waiting", estimate: 240)
+  held.delegation = .init(state: .assistant)
+  var timed = Fixture.task("Reserved", time: 540..<600, estimate: 180)
+  timed.delegation = .init(state: .assistant)
+  let waiting = Fixture.page(tasks: [held, timed], now: 570, workingHours: 540..<630)
+  #expect(waiting.items.count == 2)
+  #expect(waiting.workMinutes == 30)
+  #expect(waiting.overbooked == nil)
+  #expect(Fixture.page(tasks: [held, timed], now: 600).workMinutes == nil)
+  var reply = Fixture.task("Review result", estimate: 120)
+  reply.delegation = .init(state: .returned)
+  let tasks = [reply, held, timed]
+  let page = Fixture.page(tasks: tasks, now: 570, workingHours: 540..<630)
+  let plan = try #require(page.overbooked)
+  #expect(plan.workMinutes == 150)
+  #expect(plan.planningRows.map(\.id) == [reply.id])
+  let week = LorvexWeekLoad.build(
+    days: [
+      .init(key: Fixture.day, events: [], tasks: tasks),
+      .init(key: "2026-05-24", events: [], tasks: []),
+    ], todayKey: Fixture.day, workStart: 540, workEnd: 630, nowMinutes: 570)
+  #expect(week.days.first?.taskMinutes == page.workMinutes)
+  #expect(week.suggestion == nil)
 }

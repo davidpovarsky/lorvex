@@ -52,17 +52,33 @@ extension StubCoreService {
     await loadDailyReviewGate?()
     return review
   }
-  func planUnscheduledTask(id: String, on day: String) async throws -> ReviewTaskChange? {
-    try await preview.planUnscheduledTask(id: id, on: day)
+  func planCalendarTask(_ reviewed: LorvexTask, on day: String, time: Range<Int>?) async throws -> ReviewTaskChange? {
+    try await preview.planCalendarTask(reviewed, on: day, time: time)
   }
 
-  func arrangeReviewTasks(_ tasks: [ReviewTaskSummary], reviewedOn day: String,
-    destination: ReviewTaskDestination) async throws -> [ReviewTaskChange] {
+  func planUnscheduledTasks(ids: [String], on day: String) async throws -> [ReviewTaskChange] {
+    try await preview.planUnscheduledTasks(ids: ids, on: day)
+  }
+
+  func parkReviewTaskInSomeday(id: LorvexTask.ID) async throws -> LorvexTask? {
+    try await preview.parkReviewTaskInSomeday(id: id)
+  }
+
+  func arrangeReviewTasks(
+    _ tasks: [ReviewTaskSummary], reviewedOn day: String,
+    destination: ReviewTaskDestination
+  ) async throws -> [ReviewTaskChange] {
     try await preview.arrangeReviewTasks(tasks, reviewedOn: day, destination: destination)
   }
 
   func moveTodayOverflow(_ tasks: [ReviewTaskSummary], on day: String) async throws -> [ReviewTaskChange] {
     try await preview.moveTodayOverflow(tasks, on: day)
+  }
+
+  func rescheduleTasks(
+    _ ids: [LorvexTask.ID], to destination: ReviewTaskDestination
+  ) async throws -> TaskBatchLifecycleResult {
+    try await preview.rescheduleTasks(ids, to: destination)
   }
 
   func restoreReviewTasks(_ changes: [ReviewTaskChange], undo: Bool) async throws {

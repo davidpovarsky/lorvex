@@ -28,22 +28,27 @@ extension MobileCalendarDayColumn {
     let y = CGFloat(block.startMin) / 60 * hourHeight
     // The drawn end carries the model's minimum height; see `eventBlock`.
     let height = CGFloat(block.drawnEndMin - block.startMin) / 60 * hourHeight
-    let isTight = height < LorvexDesign.CalendarMetrics.tightBlockHeight
+    let isTight = compactTitleNeedsFullHeight(height)
     let isCompact =
       laneWidth < LorvexDesign.CalendarMetrics.compactLaneWidth + Self.taskRingAllowance
-    let isRunning = isRunningNow(block, day) && !block.isDone
+    let handoff = ScheduleHandoff(task: block.task, label: MobileTaskDisplayText.delegation)
+    let isRunning = handoff?.marker != .withAssistant && isRunningNow(block, day) && !block.isDone
     let toggleLabel = MobileTaskActionCopy.completionToggle(isDone: block.isDone)
+    let blockWidth = max(laneWidth - 2, 10)
+    let compactTitleWidth = blockWidth - 2 * LorvexDesign.Spacing.xxs - LorvexDesign.Spacing.hairline
     return Group {
       if isCompact {
-        LorvexCalendarCompactBlockTitle(block.task.title, isDone: block.isDone)
-          .padding(.leading, LorvexDesign.Spacing.hairline)
-          .padding(.vertical, isTight ? 0 : LorvexDesign.Spacing.xxs)
+        LorvexCalendarCompactBlockTitle(
+          block.task.title, width: compactTitleWidth, isDone: block.isDone, handoff: handoff
+        )
+        .padding(.leading, LorvexDesign.Spacing.hairline)
+        .padding(.vertical, isTight ? 0 : LorvexDesign.Spacing.xxs)
       } else {
         LorvexCalendarBlockText(
           title: block.task.title,
           time: lorvexClockTimeLabel(minutes: block.startMin),
           range: lorvexClockRangeLabel(startMinutes: block.startMin, endMinutes: block.endMin),
-          isDone: block.isDone,
+          isDone: block.isDone, handoff: handoff,
           verticalPadding: 3,
           accessorySpacing: 2
         ) {
@@ -57,13 +62,14 @@ extension MobileCalendarDayColumn {
     }
     .padding(.leading, LorvexDesign.Spacing.xxs)
     .padding(.trailing, isCompact ? LorvexDesign.Spacing.xxs : LorvexDesign.Spacing.xs)
-    .frame(width: max(laneWidth - 2, 10), height: height, alignment: .topLeading)
+    .frame(width: blockWidth, height: height, alignment: .topLeading)
     .clipped()
     .lorvexCalendarTaskSurface(
       isDone: block.isDone,
       isEmphasized: isRunning,
       cornerRadius: LorvexDesign.Radius.s,
-      hidesContentBeneath: true)
+      hidesContentBeneath: true
+    )
     .contentShape(Rectangle())
     .zIndex(1)
     // Placed by layout, not by an offset, so its context menu lifts from the
@@ -89,6 +95,7 @@ extension MobileCalendarDayColumn {
     .accessibilityElement(children: .ignore)
     .accessibilityAddTraits(.isButton)
     .accessibilityLabel(taskBlockAccessibilityLabel(block, namingDayOf: dayCount > 1 ? day : nil))
+    .accessibilityValue(handoff?.text ?? "")
     .accessibilityAction { onTapTask(block.task) }
     .accessibilityAction(named: Text(toggleLabel)) { onToggleTask(block.task) }
     .accessibilitySortPriority(Self.accessibilitySortPriority(startMin: block.startMin))

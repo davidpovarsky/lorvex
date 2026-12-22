@@ -1,16 +1,17 @@
 import LorvexCore
 import SwiftUI
 
-/// Month mode of the mobile calendar: six weeks of days, swiped by month,
+/// Month mode of the mobile calendar: whole weeks of days, swiped by month,
 /// over or beside the agenda of the chosen day.
 ///
-/// A phone held upright stacks the agenda under a grid of fixed-height rows
+/// A phone held upright can fold the month into the selected week. It
+/// stacks the agenda under a grid of fixed-height rows
 /// that mark each day's events and tasks with dots. A wide iPad and a phone
 /// on its side stand the agenda beside a grid that fills the height, and an
 /// iPad's narrower window stacks it under one; where a cell is tall and wide
 /// enough, it names its entries instead of marking them
-/// (``MobileCalendarMonthDayCell``). Every month keeps six rows, so the grid
-/// never changes height as the months page.
+/// (``MobileCalendarMonthDayCell``). The fixed-height rows on a phone show
+/// only the weeks that contain days in the displayed month.
 ///
 /// Tapping a day chooses it, and paging to another month chooses its first
 /// day, or today in today's month. Over the grid sit the header row (the
@@ -26,6 +27,8 @@ struct MobileCalendarMonthView: View {
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
   /// Compact on a phone on its side.
   @Environment(\.verticalSizeClass) private var verticalSizeClass
+  @Environment(\.dynamicTypeSize) private var typeSize
+  @State private var fullMonthChoice: Bool?
   /// The visible month, in months from today's.
   @State private var monthOffset = 0
   /// The chosen day, a local start of day.
@@ -43,8 +46,8 @@ struct MobileCalendarMonthView: View {
   /// Ten years each way: a bounded page range, so the pager never
   /// materializes an unbounded one.
   private let pageRange = -120...120
-  /// Every month's grid has six rows.
-  private static let gridWeeks = 6
+  /// A grid that fills the available height keeps six rows for consistent cells.
+  private static let fillGridWeeks = 6
 
   /// Opens on the day a switch from Day or Week mode handed over
   /// (``MobileStore/calendarPendingDay(in:)``), chosen in its month, or on
@@ -52,8 +55,9 @@ struct MobileCalendarMonthView: View {
   /// so the first window it loads is that month's.
   init(store: MobileStore) {
     self.store = store
-    let day = store.calendarPendingDay(in: .current) ?? store.calendarToday(in: .current)
-    _selectedDay = State(initialValue: day)
+    let today = store.calendarToday(in: calendar)
+    let day = store.calendarPendingDay(in: calendar) ?? today
+    _selectedDay = State(initialValue: Self.bounded(day, today: today, months: pageRange, calendar: calendar))
     _monthOffset = State(initialValue: offset(showing: day))
   }
 
@@ -109,14 +113,17 @@ struct MobileCalendarMonthView: View {
         switchMode: { switchMode(to: $0) },
         createEvent: { createEvent(on: selectedDay) })
     }
-    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+    .onGeometryChange(for: CGFloat.self) {
+      $0.size.width
+    } action: { width in
       calendarWidth = width
     }
     .task(id: monthOffset) { await loadWindow() }
     .onAppear {
-      // The view opened on the handed-over day (see init); the next mode to
-      // appear opens on its own.
-      store.calendarPendingDayKey = nil
+      if let day = store.consumeCalendarPendingDay(in: calendar) { choose(day) }
+    }
+    .onChange(of: store.calendarPendingDayKey) {
+      if let day = store.consumeCalendarPendingDay(in: calendar) { choose(day) }
     }
     .lorvexSensoryFeedback(.selection, trigger: chooseCount)
     .sheet(isPresented: $isShowingCreateEvent) {
@@ -143,38 +150,60 @@ struct MobileCalendarMonthView: View {
   /// cells have fixed geometry, so at accessibility sizes day numbers would
   /// overflow their circles. The agenda keeps growing.
   private func monthColumn(events: [CalendarTimelineEvent], fillsHeight: Bool) -> some View {
+    let minimumWeeks = fillsHeight ? Self.fillGridWeeks : 0
+    let visibleMonth = monthStart(forOffset: monthOffset)
+    let visibleWeeks =
+      CalendarMonthGridModel.gridRange(
+        forMonthContaining: visibleMonth, calendar: calendar, minimumWeeks: minimumWeeks
+      ).dayCount / 7
     let source = MobileCalendarMonthPageSource(
       events: events, tasks: store.calendarScheduledTasks, currentMonthStart: currentMonthStart,
-      weeks: Self.gridWeeks, todayKey: store.logicalTodayString, calendar: calendar)
+      weeks: minimumWeeks, todayKey: store.logicalTodayString, calendar: calendar)
     let actions = gridActions
     let currentMonthIndex = Self.monthIndex(of: currentMonthStart, calendar: calendar)
     let chosenMonthIndex = Self.monthIndex(of: selectedDay, calendar: calendar)
     let selectedKey = selectedKey
+    let disclosure: Binding<Bool>? =
+      fillsHeight
+      ? nil
+      : Binding(
+        get: { fullMonthChoice ?? !typeSize.isAccessibilitySize },
+        set: { fullMonthChoice = $0 })
     return VStack(spacing: 0) {
       MobileCalendarHeaderRow(
         title: LorvexDateFormatters.string(
-          monthStart(forOffset: monthOffset), template: "yMMMM", timeZone: calendar.timeZone,
-          position: .leading),
+          visibleMonth, template: typeSize.isAccessibilitySize ? "yMMM" : "yMMMM",
+          timeZone: calendar.timeZone, position: .leading),
         isOnToday: monthOffset == 0 && selectedKey == store.logicalTodayString,
-        goToToday: { choose(today) })
+        goToToday: { choose(today) }, showsFullMonth: disclosure)
       weekdayRow
-      MobileCalendarMonthPager(
-        monthOffset: Binding(get: { monthOffset }, set: { page(to: $0) }),
-        pageRange: pageRange, weeks: Self.gridWeeks, fillsHeight: fillsHeight
-      ) { offset in
-        let holdsGrid = MobileLivePages.holdsContent(offset: offset, visibleOffset: monthOffset)
-        MobileCalendarMonthPage(
-          offset: offset, source: holdsGrid ? source : nil,
-          selectedKey: holdsGrid
-            ? MobileCalendarMonthPage.selectedKey(
-              selectedKey, chosenMonthIndex: chosenMonthIndex, offset: offset,
-              currentMonthIndex: currentMonthIndex)
-            : "",
-          actions: actions
-        ).equatable()
+      // Only the seven fixed-width cells need a ceiling. Let the heading,
+      // weekday initials and the reading surface follow the full text size.
+      Group {
+        if disclosure?.wrappedValue == false {
+          MobileCalendarFoldedMonth(
+            source: source, actions: actions, selectedDay: selectedDay, today: today,
+            monthRange: pageRange, choose: choose)
+        } else {
+          MobileCalendarMonthPager(
+            monthOffset: Binding(get: { monthOffset }, set: { page(to: $0) }),
+            pageRange: pageRange, weeks: visibleWeeks, fillsHeight: fillsHeight
+          ) { offset in
+            let holdsGrid = MobileLivePages.holdsContent(offset: offset, visibleOffset: monthOffset)
+            MobileCalendarMonthPage(
+              offset: offset, source: holdsGrid ? source : nil,
+              selectedKey: holdsGrid
+                ? MobileCalendarMonthPage.selectedKey(
+                  selectedKey, chosenMonthIndex: chosenMonthIndex, offset: offset,
+                  currentMonthIndex: currentMonthIndex)
+                : "",
+              actions: actions
+            ).equatable()
+          }
+        }
       }
+      .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
-    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
   }
 
   /// The weekday names over the grid's columns, in the locale's week order.
@@ -184,12 +213,15 @@ struct MobileCalendarMonthView: View {
     return HStack(spacing: 0) {
       ForEach(0..<7, id: \.self) { index in
         let day = calendar.date(byAdding: .day, value: index, to: weekStart) ?? weekStart
-        Text(LorvexDateFormatters.string(day, template: "EEE", timeZone: calendar.timeZone))
-          .font(LorvexDesign.Typography.tertiaryText)
-          .foregroundStyle(.secondary)
-          .lineLimit(1)
-          .minimumScaleFactor(0.7)
-          .frame(maxWidth: .infinity)
+        Text(
+          LorvexDateFormatters.string(
+            day, template: typeSize.isAccessibilitySize ? "EEEEE" : "EEE", timeZone: calendar.timeZone)
+        )
+        .font(LorvexDesign.Typography.tertiaryText)
+        .foregroundStyle(Color.primary.opacity(0.68))
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .frame(maxWidth: .infinity)
       }
     }
     .padding(.top, LorvexDesign.Spacing.s)
@@ -254,8 +286,9 @@ struct MobileCalendarMonthView: View {
   /// previous month needs. A month within ``MobileLivePages/keptEachSide``
   /// slides there with the page animation; a farther one replaces the
   /// visible page at once.
-  private func choose(_ day: Date) {
-    selectedDay = calendar.startOfDay(for: day)
+  private func choose(_ requestedDay: Date) {
+    let day = Self.bounded(requestedDay, today: today, months: pageRange, calendar: calendar)
+    selectedDay = day
     let target = offset(showing: day)
     guard target != monthOffset else { return }
     if MobileLivePages.slides(from: monthOffset, to: target) {
@@ -273,6 +306,15 @@ struct MobileCalendarMonthView: View {
     let start = monthStart(forOffset: offset)
     guard !calendar.isDate(selectedDay, equalTo: start, toGranularity: .month) else { return }
     selectedDay = Self.defaultSelection(forMonthStarting: start, today: today, calendar: calendar)
+  }
+
+  /// A partial week at either end also displays days outside the pager.
+  /// Never move the selected date beyond the month its title can show.
+  private static func bounded(
+    _ day: Date, today: Date, months: ClosedRange<Int>, calendar: Calendar
+  ) -> Date {
+    let range = MobileCalendarFoldedMonth.days(around: today, months: months, calendar: calendar)
+    return min(max(calendar.startOfDay(for: day), range.lowerBound), range.upperBound)
   }
 
   /// The page of the month containing `day`, within the pager's range.
@@ -300,7 +342,7 @@ struct MobileCalendarMonthView: View {
     let visible = monthStart(forOffset: monthOffset)
     let loaded = store.calendarWindowToReload.map { (from: $0.from, to: $0.to) }
     switch Self.windowLoad(
-      loaded: loaded, visibleMonthStart: visible, weeks: Self.gridWeeks, calendar: calendar,
+      loaded: loaded, visibleMonthStart: visible, weeks: Self.fillGridWeeks, calendar: calendar,
       dayKey: { Self.keyFormatter.string(from: $0) })
     {
     case .none:
@@ -312,7 +354,7 @@ struct MobileCalendarMonthView: View {
       guard !Task.isCancelled else { return }
     }
     let window = Self.loadWindow(
-      forMonthStarting: visible, weeks: Self.gridWeeks, neighborMonths: 2, calendar: calendar)
+      forMonthStarting: visible, weeks: Self.fillGridWeeks, neighborMonths: 2, calendar: calendar)
     await store.refreshCalendarTimeline(
       from: Self.keyFormatter.string(from: window.from),
       to: Self.keyFormatter.string(from: window.through))

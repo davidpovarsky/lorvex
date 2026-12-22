@@ -46,13 +46,17 @@ public struct MobileStoreCalendarView: View {
     // choosing a mode leaves the search for that mode instead of changing a grid
     // the results cover.
     .onChange(of: store.calendarPresentationMode) { searchQuery = "" }
+    .onChange(of: store.calendarPendingDayKey) { _, day in
+      if day != nil { searchQuery = "" }
+    }
     // Event search finds events by title, location, or notes on any date, as
     // the macOS Calendar workspace's search does.
     .searchable(
       text: $searchQuery,
       prompt: String(
         localized: "calendar.search.prompt", defaultValue: "Search events", table: "Localizable",
-        bundle: MobileL10n.bundle))
+        bundle: MobileL10n.bundle)
+    )
     // Folded into a toolbar glyph until tapped: the grid already stacks its
     // header row (and in Day mode a week strip, in Month mode the weekday
     // names) under the navigation bar, and a full search field on top of them
@@ -65,14 +69,14 @@ public struct MobileStoreCalendarView: View {
 }
 
 #if os(iOS)
-private extension View {
-  @ViewBuilder
-  func minimizeCalendarSearchToolbar() -> some View {
-    if #available(iOS 26, *) {
-      searchToolbarBehavior(.minimize)
-    } else {
-      self
+  private extension View {
+    @ViewBuilder
+    func minimizeCalendarSearchToolbar() -> some View {
+      if #available(iOS 26, *) {
+        searchToolbarBehavior(.minimize)
+      } else {
+        self
+      }
     }
   }
-}
 #endif

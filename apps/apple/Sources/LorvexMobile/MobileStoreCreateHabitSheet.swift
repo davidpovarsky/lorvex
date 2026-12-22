@@ -3,6 +3,9 @@ import SwiftUI
 struct MobileStoreCreateHabitSheet: View {
   @Bindable var store: MobileStore
   @Binding var isPresented: Bool
+  /// Set when the save succeeds, so the sheet keeps its spinner and its
+  /// disabled button while it slides away instead of offering a second save.
+  @State private var saved = false
 
   var body: some View {
     NavigationStack {
@@ -20,10 +23,14 @@ struct MobileStoreCreateHabitSheet: View {
           frequencyType: store.habitDraft.frequencyType,
           idPrefix: "mobileCreateHabit")
       }
-      .mobileSheetTitle(String(localized: "sheet.new_habit", defaultValue: "New Habit", table: "Localizable", bundle: MobileL10n.bundle))
+      .mobileSheetTitle(
+        String(localized: "sheet.new_habit", defaultValue: "New Habit", table: "Localizable", bundle: MobileL10n.bundle)
+      )
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
-          Button(String(localized: "common.cancel", defaultValue: "Cancel", table: "Localizable", bundle: MobileL10n.bundle)) {
+          Button(
+            String(localized: "common.cancel", defaultValue: "Cancel", table: "Localizable", bundle: MobileL10n.bundle)
+          ) {
             isPresented = false
           }
           .accessibilityIdentifier("mobileCreateHabit.cancel")
@@ -33,14 +40,16 @@ struct MobileStoreCreateHabitSheet: View {
           Button {
             submit()
           } label: {
-            if store.isCreatingHabit {
+            if store.isCreatingHabit || saved {
               ProgressView().tint(.white)
             } else {
-              Text(String(localized: "common.create", defaultValue: "Create", table: "Localizable", bundle: MobileL10n.bundle))
+              Text(
+                String(
+                  localized: "common.create", defaultValue: "Create", table: "Localizable", bundle: MobileL10n.bundle))
             }
           }
           .mobileProminentToolbarButtonStyle()
-          .disabled(!store.canCreateHabitDraft)
+          .disabled(!store.canCreateHabitDraft || saved)
           .accessibilityIdentifier("mobileCreateHabit.confirm")
         }
       }
@@ -52,9 +61,11 @@ struct MobileStoreCreateHabitSheet: View {
   }
 
   private func submit() {
+    guard !saved else { return }
     Task {
       let created = await store.createDraftHabit()
       if created {
+        saved = true
         isPresented = false
       }
     }

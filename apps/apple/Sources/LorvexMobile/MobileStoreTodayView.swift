@@ -39,7 +39,7 @@ struct MobileStoreTodayView: View {
         compactHeight: verticalSizeClass == .compact, typeSize: typeSize)
       content(layout, width: geometry.size.width)
         #if DEBUG
-          .task { await suggestTimesForPreviewIfRequested(layout: layout) }
+          .task(id: layout) { await suggestTimesForPreviewIfRequested(layout: layout) }
         #endif
     }
     .modifier(chrome)
@@ -89,6 +89,7 @@ struct MobileStoreTodayView: View {
         )
         .frame(width: MobileTodayLayout.scheduleWidth)
         .background(alignment: .top) { skyWash }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("today.schedulePane")
       }
     }
@@ -108,7 +109,7 @@ struct MobileStoreTodayView: View {
   private func todayList(
     _ portion: MobileTodayPage.Portion = .whole, openSchedule: (() -> Void)?
   ) -> some View {
-    // Per-minute, so a running time and the strip's now line follow the clock
+    // Per-minute, so a running time follows the clock
     // without a reload.
     TimelineView(.everyMinute) { context in
       let tick = context.date
@@ -128,8 +129,6 @@ struct MobileStoreTodayView: View {
         // Completed timed tasks stay in the agenda after the last open task is done.
         openSchedule: page.items.isEmpty && schedule.isEmpty ? nil : openSchedule,
         chooseTask: { showsTaskPicker = true },
-        stripSegments: openSchedule == nil && portion != .tasks
-          ? store.todayStripSegments(in: schedule, now: minutes) : [],
         appointment: MobileTodayAppointment.firstGlance(in: schedule),
         openEvent: openEvent)
     }
@@ -160,8 +159,12 @@ struct MobileStoreTodayView: View {
       guard CommandLine.arguments.contains("-lorvexUIPreviewSuggestedTimes") else { return }
       await MobileSeedDebugState.waitUntilFinished()
       try? await Task.sleep(for: .seconds(0.5))
+      // GeometryReader may first propose zero width on an iPad. Only the
+      // settled layout should decide whether the preview needs a sheet.
+      guard !Task.isCancelled else { return }
       await store.suggestDayTimes()
-      if layout != .scheduleBesideTasks { isShowingSchedule = true }
+      guard !Task.isCancelled else { return }
+      isShowingSchedule = layout != .scheduleBesideTasks
     }
   #endif
 }
@@ -185,9 +188,7 @@ private struct MobileTodayPageChrome: ViewModifier {
       }
       .refreshable { await store.refresh() }
       .toolbar {
-        // Capture is the tab bar's round + on every tab, so the bar here holds
-        // only Settings: a typed route on the Today stack, so keyboard mnemonics
-        // and debug deep links push the same screen.
+        // Settings stays opposite the compact layout's Schedule button.
         NavigationLink(value: MobileRoute.workspace(.settings)) {
           Label(
             String(
@@ -207,14 +208,8 @@ private struct MobileTodayPageChrome: ViewModifier {
           )
         )
       }
-      .sheet(isPresented: $isShowingSchedule) {
-        MobileTodayScheduleSheet(
-          store: store,
-          openTask: { task in store.routePath.append(.task(task.id)) },
-          openEvent: { event in
-            store.prepareCalendarDraft(for: event)
-            editingCalendarEvent = event
-          })
+      .sheet(isPresented: $isShowingSchedule, onDismiss: { store.dismissSuggestedDayTimes() }) {
+        MobileTodayScheduleSheet(store: store)
       }
       .sheet(item: $editingCalendarEvent) { event in
         MobileStoreCalendarEventSheet(

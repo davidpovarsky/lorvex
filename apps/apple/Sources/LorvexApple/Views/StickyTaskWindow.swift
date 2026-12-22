@@ -52,13 +52,17 @@ private struct StickyTaskWindowContent: View {
       } else {
         DetachedWindowLoadingView(
           systemImage: "note.text",
-          title: String(localized: "sticky.loading", defaultValue: "Sticky", table: "Localizable", bundle: LorvexL10n.bundle))
+          title: String(
+            localized: "sticky.loading", defaultValue: "Sticky", table: "Localizable", bundle: LorvexL10n.bundle))
       }
     }
-    .navigationTitle(windowStore?.selectedTask?.title ?? String(
-      localized: "sticky.window_title", defaultValue: "Sticky",
-      table: "Localizable",
-      bundle: LorvexL10n.bundle))
+    .navigationTitle(
+      windowStore?.selectedTask?.title
+        ?? String(
+          localized: "sticky.window_title", defaultValue: "Sticky",
+          table: "Localizable",
+          bundle: LorvexL10n.bundle)
+    )
     .task(id: taskID) {
       let detachedStore = windowStore ?? store.makeDetachedWindowStore()
       windowStore = detachedStore
@@ -70,17 +74,7 @@ private struct StickyTaskWindowContent: View {
       detachedStore.startDetachedWindowObserversIfNeeded()
       await detachedStore.loadDetachedTaskWindow(taskID: taskID)
     }
-    // Autosave about 1.2 s after typing pauses, as the inspector does. A sticky
-    // can stay frontmost for hours, and losing focus is otherwise its only
-    // save, so a crash would take everything typed since.
-    .task(id: windowStore?.taskDetailDraftFingerprint ?? "") {
-      guard let windowStore, let id = windowStore.selectedTaskID,
-        windowStore.taskDetailDraftHasChanges(for: id)
-      else { return }
-      try? await Task.sleep(nanoseconds: 1_200_000_000)
-      guard !Task.isCancelled else { return }
-      await windowStore.saveSelectedTaskDraftIfNeeded()
-    }
+    .modifier(TaskDraftAutosave(store: windowStore))
     .onDisappear {
       guard let windowStore else { return }
       windowStore.stopDetachedWindowObservers()
@@ -190,7 +184,10 @@ private struct StickyTaskView: View {
   private var notes: some View {
     LorvexPlainTextEditor(
       text: $store.taskDetailNotes,
-      placeholder: String(localized: "sticky.notes_placeholder", defaultValue: "Jot a note…", table: "Localizable", bundle: LorvexL10n.bundle),
+      documentID: taskID,
+      placeholder: String(
+        localized: "sticky.notes_placeholder", defaultValue: "Jot a note…", table: "Localizable",
+        bundle: LorvexL10n.bundle),
       minHeight: 60,
       fontSize: 12
     )
@@ -230,7 +227,9 @@ private struct StickyTaskView: View {
         .foregroundStyle(.secondary)
         .accessibilityHidden(true)
       TextField(
-        String(localized: "sticky.add_subitem", defaultValue: "Add sub-item", table: "Localizable", bundle: LorvexL10n.bundle),
+        String(
+          localized: "sticky.add_subitem", defaultValue: "Add sub-item", table: "Localizable", bundle: LorvexL10n.bundle
+        ),
         text: $store.taskDetailNewChecklistText
       )
       .textFieldStyle(.plain)
@@ -245,10 +244,13 @@ private struct StickyTaskView: View {
 
   private var hoverControls: some View {
     HStack(spacing: LorvexDesign.Spacing.xs) {
-      stickyControl("xmark", help: String(
-        localized: "sticky.close", defaultValue: "Close sticky",
-        table: "Localizable",
-        bundle: LorvexL10n.bundle), id: "sticky.close") {
+      stickyControl(
+        "xmark",
+        help: String(
+          localized: "sticky.close", defaultValue: "Close sticky",
+          table: "Localizable",
+          bundle: LorvexL10n.bundle), id: "sticky.close"
+      ) {
         dismissWindow(id: LorvexWindowID.stickyTaskGroupID, value: StickyTaskRef(taskID: taskID))
       }
       stickyControl("arrow.up.forward.app", help: String(

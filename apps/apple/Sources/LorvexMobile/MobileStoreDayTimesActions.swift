@@ -1,10 +1,8 @@
 import Foundation
 import LorvexCore
 
-/// The schedule's actions on today's times: suggesting times, using or
-/// dismissing a suggestion, and clearing the day's times. Using and clearing
-/// replace the times of the day's unfinished tasks in one core write
-/// (``LorvexDayPlanningServicing/saveDayTimes(date:times:)``).
+/// The schedule's preview, acceptance and clearing actions. The core
+/// reconciles reviewed tasks and records the inverse in the same write.
 extension MobileStore {
   /// Suggested times for today's tasks, held in the schedule until the user
   /// uses or dismisses them. Nothing is stored.
@@ -27,12 +25,11 @@ extension MobileStore {
       await adoptToday(today)
       guard isCurrent() else { return }
       let date = logicalTodayString
-      let timed = try await core.unfinishedTaskTimes(on: date)
-      guard isCurrent() else { return }
-      let proposal = try await core.proposeDayTimes(date: date)
+      var proposal = try await core.proposeDayTimes(date: date)
+      proposal.keepScheduledTimes(true)
       guard isCurrent(), date == logicalTodayString else { return }
+      if undoOffer?.isSchedule == true { dismissUndoOffer() }
       proposedDayTimes = proposal
-      timesWhenDayTimesWereSuggested = timed
     } catch {
       guard isCurrent() else { return }
       await presentUserFacingError(error)
@@ -47,48 +44,56 @@ extension MobileStore {
   /// Clear a displayed proposal without cancelling a request for new times.
   func clearDayTimesProposal() {
     proposedDayTimes = nil
-    timesWhenDayTimesWereSuggested = [:]
   }
 
-  /// Defer the suggestion's tasks that did not fit to tomorrow, so a full
-  /// day never ends in a dead-end "Won't fit" row. The rest of the
-  /// suggestion stays under review; with nothing placed, it closes.
-  public func moveUnscheduledSuggestionToTomorrow() async {
-    guard let proposal = proposedDayTimes, !proposal.unscheduled.isEmpty else { return }
+  /// Resolve the entire remainder after confirmation. Unchecked tasks must
+  /// stay out of a later "Use These Times", which would clear their times.
+  public func moveUnscheduledSuggestionToTomorrow(
+    from proposal: DayTimesProposal,
+    selectedIDs: Set<String>, onCommitted: @MainActor () -> Void = {}
+  ) async {
+    guard !isSavingDayTimes, let tomorrow = proposal.tomorrowKey, proposedDayTimes == proposal,
+      let subset = proposal.selectingRemainder(selectedIDs)
+    else { return }
+    isSavingDayTimes = true
+    defer { isSavingDayTimes = false }
     do {
       guard try await currentDay(for: proposal) != nil else { return }
     } catch {
       await presentUserFacingError(error)
       return
     }
-    guard await deferTasksToTomorrow(proposal.unscheduled.map(\.id)) else { return }
-    if proposal.placements.isEmpty {
-      proposedDayTimes = nil
+    let committed = await mutateTaskReturningToday(affectedIDs: subset.unscheduled.map(\.id)) {
+      let result = try await core.deferUnscheduledTasks(in: subset)
+      if !result.planChanges.isEmpty {
+        offerPlanUndo(
+          result.planChanges, message: MobileReviewCalmCopy.plannedFact(tomorrow, tomorrowKey: tomorrow),
+          isSchedule: true)
+        feedbackProvider.playFeedback(.taskDeferred)
+      }
+      onCommitted()
+      if let skipped = ReviewTaskChange.unmovedNotice(for: subset.remainderRows, changes: result.planChanges) {
+        errorMessage = skipped
+      }
+      return result.snapshot
+    }
+    guard committed, proposedDayTimes == proposal else { return }
+    if !proposal.hasSuggestedTimes || logicalTodayString != proposal.date {
+      clearDayTimesProposal()
     } else {
-      proposedDayTimes?.unscheduled = []
+      proposedDayTimes?.resolveRemainder()
     }
   }
 
-  /// Save the suggestion under review as the day's times, for the day as it
-  /// stands now: a time set since the suggestion was drawn is kept, and a task
-  /// that has left the day's unfinished work is left out
-  /// (``DayTimesProposal/timesToStore(timedWhenSuggested:timedNow:unfinishedToday:)``).
-  /// A suggestion drawn for a day that has since ended is dropped.
   public func useSuggestedDayTimes() async {
-    guard let proposal = proposedDayTimes else { return }
-    let times: [LorvexTaskTime]
+    guard !isSavingDayTimes, let proposal = proposedDayTimes else { return }
     do {
-      guard let current = try await currentDay(for: proposal) else { return }
-      times = proposal.timesToStore(
-        timedWhenSuggested: timesWhenDayTimesWereSuggested,
-        timedNow: try await core.unfinishedTaskTimes(on: proposal.date),
-        unfinishedToday: Set((current.tasks + current.inProgressTasks).map(\.id)))
+      guard try await currentDay(for: proposal) != nil else { return }
     } catch {
       await presentUserFacingError(error)
       return
     }
-    guard proposedDayTimes == proposal else { return }
-    await replaceDayTimes(date: proposal.date, with: times)
+    await commitSchedule(.accept(proposal), date: proposal.date)
   }
 
   /// Check the day under review against a fresh workspace snapshot. A
@@ -104,34 +109,44 @@ extension MobileStore {
     return updated
   }
 
-  /// Take the times off today's unfinished tasks. The tasks stay on today.
-  public func clearDayTimes() async {
-    await replaceDayTimes(date: logicalTodayString, with: [])
+  public func clearDayTimes(_ selection: DayTimesClear? = nil) async {
+    let review = selection ?? DayTimesClear(today: snapshot.today, date: logicalTodayString)
+    guard !review.times.isEmpty else { return }
+    await commitSchedule(.clear(review), date: review.date)
   }
 
-  /// Replace the times of `date`'s unfinished tasks with `times`, then reload
-  /// Today and refresh every loaded copy of a task whose time changed, so the
-  /// calendar and the lists draw the new times. A suggestion under review is
-  /// dismissed: the day it was drawn against has changed. The saving flag is
-  /// released before the surface fan-out, which may wait on a sync cycle.
-  func replaceDayTimes(date: String, with times: [LorvexTaskTime]) async {
+  private func commitSchedule(_ edit: DayTimesEdit, date: String) async {
     guard !isSavingDayTimes else { return }
     isSavingDayTimes = true
-    // Loaded tasks timed on `date` before the save; any the save leaves out
-    // lose their time.
     let previouslyTimed = Set(
       (snapshot.today.tasks + calendarScheduledTasks).filter { $0.time(on: date) != nil }.map(\.id))
-    guard let timed = await performCanonicalMutation({ try await core.saveDayTimes(date: date, times: times) }) else {
+    guard let result = await performCanonicalMutation({ try await core.commitDayTimes(edit) }) else {
       isSavingDayTimes = false
       return
     }
     dismissSuggestedDayTimes()
+    let updated = result.timedTasks + result.clearedTasks
+    for task in updated { replaceKnownTask(task) }
     await reconcileAfterCommittedMutation(source: "today.schedule") {
       await adoptToday(try await core.loadToday())
     }
     isSavingDayTimes = false
-    for task in timed { replaceKnownTask(task) }
-    for id in previouslyTimed.subtracting(timed.map(\.id)) {
+    if let undo = result.undo {
+      let message: String?
+      switch edit {
+      case .accept: message = MobileUndoCopy.timesSaved
+      case .clear: message = MobileUndoCopy.timesCleared
+      case .restore: message = nil
+      }
+      if let message {
+        offerUndo(message, isSchedule: true) { [weak self] in
+          await self?.commitSchedule(.restore(undo), date: date)
+        }
+      }
+    }
+    // Tasks another writer moved outside this day's window won't be in
+    // the receipt. Refresh just those cached copies.
+    for id in previouslyTimed.subtracting(updated.map(\.id)) {
       if let task = try? await core.loadTask(id: id) { replaceKnownTask(task) }
     }
     invalidateTaskViews()

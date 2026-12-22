@@ -37,9 +37,14 @@ extension AppStore {
   /// Someday, then reload the viewed week so it leaves the pushed list.
   func parkReviewTaskInSomeday(_ id: LorvexTask.ID) async {
     await perform {
-      let updated = try await core.markTaskSomeday(id: id)
+      guard let updated = try await core.parkReviewTaskInSomeday(id: id) else {
+        await reloadViewedWeekActivity()
+        return
+      }
       replaceTask(updated)
-      today = try await core.loadToday()
+      await reconcileAfterCommittedMutation(source: "macos.review.parkSomeday.reconcile") {
+        today = try await core.loadToday()
+      }
       await reloadViewedWeekActivity()
     }
   }

@@ -34,7 +34,8 @@ extension SwiftLorvexCoreService {
   static func habitCompletionsSnapshot(
     _ db: Database, id: LorvexHabit.ID, from: String?, to: String?, limit: Int
   ) throws -> HabitCompletionsSnapshot {
-    var sql = "SELECT habit_id, completed_date, value, note, created_at, updated_at "
+    var sql =
+      "SELECT habit_id, completed_date, value, note, created_at, updated_at "
       + "FROM habit_completions WHERE habit_id = ?"
     var args: [DatabaseValueConvertible] = [id]
     if let from { sql += " AND completed_date >= ?"; args.append(from) }
@@ -102,10 +103,17 @@ extension SwiftLorvexCoreService {
           + "WHERE habit_id = ? AND completed_date = ?",
         arguments: [id, date])
       let current: Int = existing?["value"] ?? 0
-      // The result is clamped to [0, target], so a delta beyond that span lands
-      // where the clamp would put it; limiting it first keeps the sum from overflowing.
-      let step = min(max(delta, -target), target)
-      let next = delta == 0 ? (current >= target ? 0 : target) : min(max(current + step, 0), target)
+      // A lower goal does not rewrite history. Never trim earned credit on
+      // an increment or remove more than requested on a decrement. Bound
+      // the change before adding, even for Int.min and Int.max.
+      let next: Int
+      if delta == 0 {
+        next = current >= target ? 0 : target
+      } else if delta < 0 {
+        next = current + max(delta, -current)
+      } else {
+        next = current + min(delta, max(0, target - current))
+      }
       // A no-op adjustment leaves the row, sync outbox, and changelog untouched.
       guard next != current else { return try Self.loadHabitsSnapshot(db, date: date) }
 
@@ -265,11 +273,11 @@ extension SwiftLorvexCoreService {
             + "WHERE habit_id = ? AND completed_date = ?",
           arguments: [id, date])
         let current: Int = existing?["value"] ?? 0
-        let next = min(current + 1, targetCount)
-        guard next != current else {
+        guard current < targetCount else {
           alreadyCompleteIds.append(id)
           continue
         }
+        let next = current + 1
 
         let totalBefore = try Self.habitTotalCompletions(db, id: id)
         let prevMetric = try Self.habitMilestoneMetricValue(

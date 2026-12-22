@@ -19,7 +19,7 @@ public enum TaskAiNotes {
   /// Sanitize, trim, collapse visually-empty notes to nil, and enforce the
   /// canonical length limit before any task `ai_notes` write.
   public static func prepareAiNotes(_ notes: String) throws -> String? {
-    let sanitized = UnicodeHygiene.sanitizeUserText(notes)
+    let sanitized = UnicodeHygiene.sanitizeMultilineText(notes)
     let trimmed = sanitized.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty, !ValidationText.isVisuallyEmpty(trimmed) else { return nil }
     switch ValidationText.validateStringLength(
@@ -65,9 +65,10 @@ public enum TaskAiNotes {
         + "WHERE id = ? AND ? > version",
       arguments: [notes, version, version, now, taskId.rawValue, version])
     if db.changesCount == 0 {
-      let exists = try Row.fetchOne(
-        db, sql: "SELECT 1 FROM tasks WHERE id = ?",
-        arguments: [taskId.rawValue]) != nil
+      let exists =
+        try Row.fetchOne(
+          db, sql: "SELECT 1 FROM tasks WHERE id = ?",
+          arguments: [taskId.rawValue]) != nil
       if exists {
         throw StoreError.staleVersion(entity: EntityName.task, id: taskId.asString)
       } else {

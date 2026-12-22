@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The New Habit sheet's Reminders section. Collects the reminder times
 /// ("HH:mm") the habit is armed with the moment it is created; each becomes an
-/// enabled reminder policy in ``AppStore/createDraftHabit()``.
+/// enabled reminder policy in ``AppStore/createHabit(from:)``.
 ///
 /// One row per time, retimed in place through its time chip and removed by
 /// its trailing clear button; Add Reminder appends a row at the next free
@@ -11,10 +11,10 @@ import SwiftUI
 /// through the day needs a saved habit, so it lives in the habit inspector's
 /// ``HabitReminderEditor``.
 struct HabitDraftReminderField: View {
-  @Bindable var store: AppStore
+  @Bindable var draft: HabitDraft
 
   private var sortedTimes: [String] {
-    store.draftHabitReminderTimes.sorted {
+    draft.reminderTimes.sorted {
       (HabitReminderTime.minutesOfDay($0) ?? 0) < (HabitReminderTime.minutesOfDay($1) ?? 0)
     }
   }
@@ -25,18 +25,21 @@ struct HabitDraftReminderField: View {
         row(time)
       }
       Button {
-        add(HabitReminderTime.nextFreeClock(after: store.draftHabitReminderTimes))
+        add(HabitReminderTime.nextFreeClock(after: draft.reminderTimes))
       } label: {
         Label(
-          String(localized: "habits.reminders.add", defaultValue: "Add Reminder", table: "Localizable", bundle: LorvexL10n.bundle),
+          String(
+            localized: "habits.reminders.add", defaultValue: "Add Reminder", table: "Localizable",
+            bundle: LorvexL10n.bundle),
           systemImage: "plus")
       }
       .buttonStyle(.borderless)
       .accessibilityIdentifier("createHabit.reminders.add")
     } header: {
-      Text(LocalizedStringResource(
-        "habits.detail.reminders", defaultValue: "Reminders", table: "Localizable",
-        bundle: LorvexL10n.bundle))
+      Text(
+        LocalizedStringResource(
+          "habits.detail.reminders", defaultValue: "Reminders", table: "Localizable",
+          bundle: LorvexL10n.bundle))
     }
     .accessibilityIdentifier("createHabit.reminders")
   }
@@ -48,13 +51,22 @@ struct HabitDraftReminderField: View {
         accessibilityIdentifier: "createHabit.reminders.chip.timeChip"
       ) { retime(from: time, to: HabitReminderTime.clock(from: $0)) }
       Spacer(minLength: LorvexDesign.Spacing.s)
-      Button { remove(time) } label: {
+      Button {
+        remove(time)
+      } label: {
         Image(systemName: "xmark.circle.fill")
           .foregroundStyle(.secondary)
       }
       .buttonStyle(.borderless)
-      .help(String(localized: "habits.reminders.remove", defaultValue: "Remove Reminder", table: "Localizable", bundle: LorvexL10n.bundle))
-      .accessibilityLabel(String(localized: "habits.reminders.remove", defaultValue: "Remove Reminder", table: "Localizable", bundle: LorvexL10n.bundle))
+      .help(
+        String(
+          localized: "habits.reminders.remove", defaultValue: "Remove Reminder", table: "Localizable",
+          bundle: LorvexL10n.bundle)
+      )
+      .accessibilityLabel(
+        String(
+          localized: "habits.reminders.remove", defaultValue: "Remove Reminder", table: "Localizable",
+          bundle: LorvexL10n.bundle))
     }
     .accessibilityIdentifier("createHabit.reminders.chip")
   }
@@ -64,12 +76,12 @@ struct HabitDraftReminderField: View {
   /// Append a reminder time, deduping by clock string (stored order is
   /// irrelevant — the view sorts for display and the create action arms each).
   private func add(_ time: String) {
-    guard !store.draftHabitReminderTimes.contains(time) else { return }
-    store.draftHabitReminderTimes.append(time)
+    guard !draft.reminderTimes.contains(time) else { return }
+    draft.reminderTimes.append(time)
   }
 
   private func remove(_ time: String) {
-    store.draftHabitReminderTimes.removeAll { $0 == time }
+    draft.reminderTimes.removeAll { $0 == time }
   }
 
   /// Move a chip's time. Retiming onto a slot another chip already holds
@@ -77,12 +89,12 @@ struct HabitDraftReminderField: View {
   /// duplicate the create action would upsert twice.
   private func retime(from old: String, to new: String) {
     guard old != new else { return }
-    guard !store.draftHabitReminderTimes.contains(new) else {
+    guard !draft.reminderTimes.contains(new) else {
       remove(old)
       return
     }
-    if let index = store.draftHabitReminderTimes.firstIndex(of: old) {
-      store.draftHabitReminderTimes[index] = new
+    if let index = draft.reminderTimes.firstIndex(of: old) {
+      draft.reminderTimes[index] = new
     }
   }
 }

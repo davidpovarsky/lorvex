@@ -101,7 +101,7 @@ public enum LorvexTodayTimeline {
     var timed: [LorvexTodayTimelineItem] = []
     var allDay: [LorvexTodayTimelineItem] = []
 
-    for event in events {
+    for event in events where event.occurrenceState != .cancelled {
       let part = event.dayPart(on: day)
       guard let span = event.clockSpan(on: day) else {
         allDay.append(
@@ -148,7 +148,8 @@ public enum LorvexTodayTimeline {
       .map(\.element)
 
     if let nowMinutes, !timed.isEmpty {
-      let nowPosition = now.flatMap { clock.dayStart == nil ? nil : clock.position(instant: $0) }
+      let nowPosition =
+        now.flatMap { clock.dayStart == nil ? nil : clock.position(instant: $0) }
         ?? clock.position(minute: nowMinutes)
       let insertAt = timed.firstIndex { position($0) > nowPosition } ?? timed.count
       timed.insert(

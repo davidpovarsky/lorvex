@@ -31,7 +31,8 @@ func mobileStoreCreatesCalendarEventThroughCore() async throws {
   #expect(event.startTime != nil)
   #expect(event.endTime != nil)
   #expect(event.location == "Studio")
-  #expect(store.calendarDraft == MobileCalendarDraft(now: { date }))
+  // The draft keeps what the closing sheet shows; the next sheet sets it up again.
+  #expect(store.calendarDraft.title == "  Product Review  ")
   #expect(store.errorMessage == nil)
   #expect(store.isMutatingCalendarEvent == false)
 }
@@ -204,7 +205,8 @@ func mobileStoreUpdatesEditableCalendarEventThroughCore() async throws {
   #expect(updated)
   #expect(eventAfterUpdate.title == "Updated review")
   #expect(eventAfterUpdate.location == "Studio")
-  #expect(store.calendarDraft == MobileCalendarDraft(now: { date }))
+  // The draft keeps what the closing sheet shows; the next sheet sets it up again.
+  #expect(store.calendarDraft.title == "  Updated review  ")
   #expect(store.errorMessage == nil)
   #expect(store.isMutatingCalendarEvent == false)
 }
@@ -521,7 +523,8 @@ func reviewAgendaTracksEventEdits() async throws {
   let today = try #require(try await core.loadToday().logicalDay)
   let store = MobileStore(core: core, todayString: { today })
   let tomorrow = try #require(LorvexDateFormatters.ymdUTCAddingDays(today, days: 1))
-  _ = try await core.createCalendarEvent(title: "Rehearsal", startDate: tomorrow, endDate: nil,
+  _ = try await core.createCalendarEvent(
+    title: "Rehearsal", startDate: tomorrow, endDate: nil,
     startTime: "11:00", endTime: "12:00", allDay: false, location: nil, notes: nil)
   let event = try #require(await store.loadTomorrowAgenda()?.events.first)
   let dayRead = store.dayReviewReadKey

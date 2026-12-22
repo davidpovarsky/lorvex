@@ -91,9 +91,14 @@ import LorvexSystemIntents
     ) -> Bool {
       let center = UNUserNotificationCenter.current()
       center.delegate = self
-      registerLorvexNotificationCategories(center, titles: MobileTaskReminderStrings.actionTitles)
+      #if DEBUG
+        let reminders = lorvexNotificationCategories(titles: MobileTaskReminderStrings.actionTitles)
+        center.setNotificationCategories(reminders.union(MobileSuggestionNotification.categories))
+      #else
+        registerLorvexNotificationCategories(center, titles: MobileTaskReminderStrings.actionTitles)
+      #endif
 
-      #if canImport(MetricKit)
+      #if canImport(MetricKit) && !LORVEX_PROPOSAL_QA
         // Persist MetricKit crash/hang/CPU/disk diagnostics to the `error_logs`
         // ring so the Settings diagnostics feed can surface them read-only.
         MetricKitDiagnosticsSubscriber.register()
@@ -146,6 +151,9 @@ import LorvexSystemIntents
         completionHandler(.noData)
         return
       }
+      #if DEBUG
+        let suggestionWake = ProposalZoneWake(info)
+      #endif
       Task { @MainActor [weak self] in
         guard let store = self?.store ?? Self.launchStore else {
           completionHandler(.noData)
@@ -154,7 +162,12 @@ import LorvexSystemIntents
         // A silent push is delivered to a suspended app as readily as to an
         // active one, and the drain below writes to the App Group database.
         let result = await BackgroundDatabaseWork.run {
-          await store.handleCloudKitPush(
+          #if DEBUG
+            if let suggestionWake {
+              return await store.handleSuggestionWake(suggestionWake) { application.applicationState == .background }
+            }
+          #endif
+          return await store.handleCloudKitPush(
             applicationIsActive: application.applicationState == .active)
         }
         completionHandler(Self.backgroundFetchResult(for: result))
@@ -174,6 +187,16 @@ import LorvexSystemIntents
       }
     }
 
+    #if DEBUG
+      @MainActor
+      private static func handleOffer(id: String, category: String, action: String) async {
+        guard let store = launchStore else { return }
+        await BackgroundDatabaseWork.run {
+          _ = await store.handleSuggestionNotification(id: id, category: category, action: action)
+        }
+      }
+    #endif
+
     // MARK: - UNUserNotificationCenterDelegate
 
     nonisolated func userNotificationCenter(
@@ -182,15 +205,55 @@ import LorvexSystemIntents
     ) async -> UNNotificationPresentationOptions {
       // Include `.list` so a reminder delivered while the app is foregrounded still
       // leaves a Notification Center entry, not just a transient banner.
-      [.banner, .list, .sound]
+      #if DEBUG
+        if MobileSuggestionNotification.handles(notification.request.content.categoryIdentifier) { return [] }
+      #endif
+      return [.banner, .list, .sound]
     }
 
     nonisolated func userNotificationCenter(
       _ center: UNUserNotificationCenter,
-      didReceive response: UNNotificationResponse
-    ) async {
+      didReceive response: UNNotificationResponse,
+      withCompletionHandler completionHandler: @escaping @Sendable () -> Void
+    ) {
+      // The synthesized async delegate bridge can complete on a cooperative
+      // worker. UIKit may immediately restore the scene snapshot there,
+      // which aborts the background process. Finish on the main actor once
+      // the database lease and all action-specific work have returned.
+      let request = response.notification.request
+      let action = response.actionIdentifier
+      let info = request.content.userInfo
+      let task = info[LorvexNotificationRoute.taskIDUserInfoKey] as? String
+      let url = LorvexNotificationRoute(userInfo: info)?.url
+      let title = request.content.title
+      #if DEBUG
+        let id = request.identifier
+        let category = request.content.categoryIdentifier
+        let remote = request.trigger is UNPushNotificationTrigger
+      #endif
+      Task { @MainActor in
+        defer { completionHandler() }
+        #if DEBUG
+          if MobileSuggestionNotification.handles(category) {
+            if !remote { await Self.handleOffer(id: id, category: category, action: action) }
+            return
+          }
+        #endif
+        #if LORVEX_PROPOSAL_QA && DEBUG
+          return
+        #else
+          if action == UNNotificationDefaultActionIdentifier {
+            if let url { UIApplication.shared.open(url, options: [:], completionHandler: nil) }
+            return
+          }
+          await Self.respond(action: action, task: task, title: title)
+        #endif
+      }
+    }
+
+    nonisolated private static func respond(action: String, task: String?, title: String) async {
       await handleLorvexNotificationAction(
-        response: response,
+        actionID: action, taskID: task,
         completeTask: { taskID in
           let failure = await Self.runTaskWrite {
             _ = try await LorvexSystemIntentRunner.completeTask(
@@ -220,7 +283,6 @@ import LorvexSystemIntents
           Self.postNotificationActionFailure(failure)
         },
         snoozeTask: { taskID in
-          let title = response.notification.request.content.title
           let report = await SnoozeNotificationScheduler.schedule(
             taskID: taskID,
             title: title.isEmpty ? nil : title,
@@ -234,18 +296,6 @@ import LorvexSystemIntents
           }
         }
       )
-
-      // Route default taps via deep-link.
-      let actionID = response.actionIdentifier
-      guard actionID == UNNotificationDefaultActionIdentifier else { return }
-      guard
-        let route = LorvexNotificationRoute(
-          userInfo: response.notification.request.content.userInfo
-        )
-      else { return }
-      await MainActor.run {
-        UIApplication.shared.open(route.url)
-      }
     }
   }
 
@@ -255,6 +305,21 @@ import LorvexSystemIntents
       options connectionOptions: UIScene.ConnectionOptions
     ) {
       if let item = connectionOptions.shortcutItem { _ = perform(item) }
+    }
+
+    func sceneWillResignActive(_ scene: UIScene) {
+      // SwiftUI may coalesce the inactive phase with background entry. Start
+      // the draft write at UIKit's first interruption signal. The background
+      // flush joins this write and picks up any remaining keyboard changes.
+      guard let store = LorvexMobileAppDelegate.launchStore,
+        !store.dailyReviewDraftMatchesLoaded, !DatabaseSuspension.isSuspended
+      else { return }
+      BackgroundDatabaseWork.begin()
+      Task(priority: .userInitiated) {
+        defer { BackgroundDatabaseWork.end() }
+        guard !DatabaseSuspension.isSuspended else { return }
+        await store.flushAutosaveDraftsBeforeSuspension()
+      }
     }
 
     func windowScene(

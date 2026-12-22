@@ -6,7 +6,7 @@ import LorvexDomain
 public enum HabitCompletionQueries {
   public static let habitRowColumns =
     "id, name, icon, color, cue, frequency_type, per_period_target, day_of_month, "
-    + "target_count, milestone_target, archived, position"
+    + "target_count, milestone_target, archived, position, created_at"
 
   public static func habitColumnRow(_ db: Database, id: String) throws -> Row? {
     try Row.fetchOne(

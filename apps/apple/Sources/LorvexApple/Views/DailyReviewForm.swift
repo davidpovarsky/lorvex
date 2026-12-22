@@ -16,11 +16,11 @@ struct DailyReviewForm: View {
   @State private var fieldToResume: String?
   @State private var readingSavedEntry: Bool?
   @State private var finishingEdit = false
-  @State private var expandedPrompts: Bool?
+  @State private var promptVisibility: [Prompt: Bool] = [:]
   @State private var habits: [LorvexHabit] = []
   @State private var calendar: CalendarTimelineSnapshot?
   @State private var tomorrow: LorvexAgendaDay?
-  @State private var inspectedTask: ReviewTaskSheet.Selection?
+  @State private var inspectedTask: TaskEditorSheet.Selection?
   @State private var planningTomorrow = false
   @State private var loadingTomorrow = true
   private typealias Copy = ReviewCalmCopy
@@ -29,19 +29,27 @@ struct DailyReviewForm: View {
     GeometryReader { geometry in
       let dayEvents = events
       let tomorrowWithPlans = tomorrowPreview
-      let hasContext = !habits.isEmpty || !dayEvents.isEmpty || tomorrowWithPlans != nil
-      let wide = hasContext && geometry.size.width >= 860 && dynamicTypeSize < .xxLarge
-      let layout = wide
+      // The writing column must have its final position before any of the
+      // independent agenda or habit reads return.
+      let page = ReviewPageLayout(width: geometry.size.width, typeSize: dynamicTypeSize)
+      let wide = page.wide
+      // The scroll bar can appear while writing. Let it use the trailing
+      // page margin, without taking a line fragment away from the editor.
+      let pageWidth = page.width
+      let margin = max(0, (geometry.size.width - pageWidth) / 2)
+      let hasContext = wide || !habits.isEmpty || !dayEvents.isEmpty || tomorrowWithPlans != nil
+      let layout =
+        wide
         ? AnyLayout(HStackLayout(alignment: .top, spacing: LorvexDesign.Spacing.xl))
         : AnyLayout(VStackLayout(alignment: .leading, spacing: LorvexDesign.Spacing.xl))
-      ScrollView {
+      LorvexScrollView {
         VStack(alignment: .leading, spacing: LorvexDesign.Spacing.l) {
           header
           Divider()
           layout {
             VStack(alignment: .leading, spacing: LorvexDesign.Spacing.l) {
               if isReadOnly {
-                DailyReviewReadOnlyView(review: store.dailyReview?.date == date ? store.dailyReview : nil)
+                DailyReviewReadOnlyView(review: storedEntry, actions: storedEntry.map(journalActions))
               } else {
                 journal
                 if readingEntry == nil { ratings }
@@ -53,7 +61,8 @@ struct DailyReviewForm: View {
             if hasContext {
               VStack(alignment: .leading, spacing: LorvexDesign.Spacing.l) {
                 if !dayEvents.isEmpty {
-                  agenda(LorvexAgendaDay(key: date, events: dayEvents, tasks: []),
+                  agenda(
+                    LorvexAgendaDay(key: date, events: dayEvents, tasks: []),
                     label: String(localized: SidebarSelection.calendar.macOSLocalizedTitle),
                     identifier: "reviews.daily.calendar")
                 }
@@ -62,43 +71,45 @@ struct DailyReviewForm: View {
                   agenda(day, label: Copy.tomorrowLabel, identifier: "reviews.daily.tomorrow")
                 }
               }
-              .frame(width: wide ? min(338, geometry.size.width * 0.31) : nil, alignment: .leading)
+              .frame(width: page.contextWidth, alignment: .leading)
               .frame(maxWidth: wide ? nil : .infinity, alignment: .leading)
             }
           }
         }
-        .frame(maxWidth: wide ? 1020 : 660, alignment: .leading)
-        .padding(LorvexDesign.Spacing.xl)
-        .frame(maxWidth: .infinity)
+        .frame(width: pageWidth, alignment: .leading)
+        .padding(.vertical, LorvexDesign.Spacing.xl)
+        .padding(.leading, margin)
+        .frame(maxWidth: .infinity, alignment: .leading)
       }
     }
-    .sheet(item: $inspectedTask, onDismiss: {
-      Task {
-        await store.loadDayReviewEvidence(date: date)
-        if isReviewingToday { await loadTomorrow() }
+    .sheet(
+      item: $inspectedTask,
+      onDismiss: {
+        Task {
+          await store.loadDayReviewEvidence(date: date)
+          if isReviewingToday { await loadTomorrow() }
+        }
       }
-    }) { item in ReviewTaskSheet(selection: item) }
+    ) { item in TaskEditorSheet(selection: item) }
     .sheet(isPresented: $planningTomorrow) {
       if let key = tomorrowKey {
-        ReviewTomorrowPlanSheet(dayKey: key,
+        ReviewTomorrowPlanSheet(
+          dayKey: key,
           tasks: (evidence?.unfinishedTasks ?? []).filter { $0.canMoveToTomorrow(key) },
           agenda: groupedTomorrow, loading: loadingTomorrow,
-          workday: store.workdayWindow, retry: {
+          workday: store.workdayWindow,
+          retry: {
             await store.loadWorkdayWindow()
             await loadTomorrow()
           }
         ) { tasks, committed in
-          await store.arrangeReviewTasks(tasks, reviewedOn: date, destination: .day(key), undoManager: undoManager, onCommitted: committed)
+          await store.arrangeReviewTasks(
+            tasks, reviewedOn: date, destination: .day(key), undoManager: undoManager, onCommitted: committed)
         }
       }
     }
     .onChange(of: tomorrowKey) { planningTomorrow = false }
-    .background(alignment: .top) {
-      LinearGradient(colors: [LorvexDesign.Palette.Destination.review.opacity(0.065), .clear],
-        startPoint: .top, endPoint: .bottom)
-        .frame(height: 250).ignoresSafeArea(edges: .top)
-    }
-    .background(.background)
+    .reviewPaper()
     .onChange(of: focusedField != nil) { _, focused in onEditorFocusChange(focused) }
     .task(id: store.dayReviewReadKey) {
       if let loaded = await store.loadReviewHabits(date: date), !Task.isCancelled { habits = loaded }
@@ -125,8 +136,7 @@ struct DailyReviewForm: View {
   }
 
   private var tomorrowPreview: LorvexAgendaDay? {
-    guard isReviewingToday, let day = groupedTomorrow, !day.events.isEmpty || !day.tasks.isEmpty else { return nil }
-    return day
+    isReviewingToday ? groupedTomorrow : nil
   }
 
   private var isReviewingToday: Bool { date == store.logicalTodayDateString }
@@ -152,26 +162,17 @@ struct DailyReviewForm: View {
   }
 
   private var header: some View {
-    VStack(alignment: .leading, spacing: LorvexDesign.Spacing.s) {
+    ReviewHeading(date: TodayCalmCopy.dateLine(logicalDay: date), identifier: "reviews.daily.date") {
       if let returnToWeek, let review = store.weeklyReview {
         Button(action: returnToWeek) {
-          Label(review.windowRangeLabel(), systemImage: "chevron.backward")
+          Label(review.journalRangeLabel(today: store.logicalTodayDateString), systemImage: "chevron.backward")
         }
         .buttonStyle(.link)
         .keyboardShortcut("[", modifiers: .command)
         .accessibilityIdentifier("reviews.daily.backToWeek")
       } else {
-        Label {
-          Text(String(localized: SidebarSelection.reviews.macOSLocalizedTitle))
-        } icon: {
-          Image(systemName: "book.pages").foregroundStyle(LorvexDesign.Palette.Destination.review)
-        }
-        .font(LorvexDesign.Typography.primaryEmphasis)
-        .foregroundStyle(.secondary)
+        ReviewHeadingLabel(String(localized: SidebarSelection.reviews.macOSLocalizedTitle))
       }
-      Text(TodayCalmCopy.dateLine(logicalDay: date), serifVoice: .pageSentence)
-        .accessibilityAddTraits(.isHeader)
-        .accessibilityIdentifier("reviews.daily.date")
     }
   }
 
@@ -182,9 +183,11 @@ struct DailyReviewForm: View {
         label: Copy.movedLabel, tasks: summary.topCompleted,
         hiddenCount: summary.hiddenCompletedCount, moreLine: Copy.moreCount,
         identifier: "reviews.daily.moved",
-        expansion: .init(period: .day(summary.date), revision: store.taskDataGeneration,
-          core: store.core, onError: store.presentUserFacingError), openTask: inspectTask)
-        .id(summary.date)
+        expansion: .init(
+          period: .day(summary.date), revision: store.taskDataGeneration,
+          core: store.core, onError: store.presentUserFacingError), openTask: inspectTask
+      )
+      .id(summary.date)
     }
   }
 
@@ -194,6 +197,7 @@ struct DailyReviewForm: View {
   private var stillOpen: some View {
     if let summary = evidence, !summary.unfinishedTasks.isEmpty {
       LorvexReviewTaskList(
+        handoffLabel: TaskDisplayText.delegation,
         label: Copy.stillOpenLabel, tasks: summary.unfinishedTasks,
         hiddenCount: 0, previewLimit: 5,
         moreLine: Copy.moreCount, identifier: "reviews.daily.stillOpen",
@@ -203,15 +207,22 @@ struct DailyReviewForm: View {
           return [deadline, Copy.plannedFact(planned, tomorrowKey: tomorrowKey)].compactMap { $0 }
             .joined(separator: " · ")
         },
-        completion: isReadOnly ? nil : .init(label: TaskDisplayText.completionToggle(isDone: false)) { id in
-          await store.completeTask(id: id, undoManager: undoManager)
-        },
-        deferral: isReadOnly ? nil : tomorrowKey.map { key in
-          .init(tomorrowKey: key, sectionLabel: { _ in ReviewTomorrowPlanSheet.title + "…" }, rowLabel: Copy.moveRow,
-            preview: { planningTomorrow = true }) { tasks, destination in
-            await store.arrangeReviewTasks(tasks, reviewedOn: date, destination: destination, undoManager: undoManager)
+        completion: isReadOnly
+          ? nil
+          : .init(label: TaskDisplayText.completionToggle(isDone: false)) { id in
+            await store.completeTask(id: id, undoManager: undoManager)
+          },
+        deferral: isReadOnly
+          ? nil
+          : tomorrowKey.map { key in
+            .init(
+              tomorrowKey: key, sectionLabel: { _ in ReviewTomorrowPlanSheet.title + "…" }, rowLabel: Copy.moveRow,
+              preview: { planningTomorrow = true }
+            ) { tasks, destination in
+              await store.arrangeReviewTasks(
+                tasks, reviewedOn: date, destination: destination, undoManager: undoManager)
+            }
           }
-        }
       ) { inspectTask($0) }
     }
   }
@@ -235,11 +246,15 @@ struct DailyReviewForm: View {
   }
 
   private func agenda(_ day: LorvexAgendaDay, label: String, identifier: String) -> some View {
-    DailyReviewAgenda(day: day, title: label, identifier: identifier,
-      resolveSource: { await store.calendarEventSource(for: $0) }) { event in
+    DailyReviewAgenda(
+      day: day, title: label, identifier: identifier,
+      resolveSource: { await store.calendarEventSource(for: $0) }
+    ) { event in
       store.showEventInCalendar(event, onDayKey: day.key)
       openWindow(.main)
-    } openTask: { inspectTask($0) }
+    } openTask: {
+      inspectTask($0)
+    }
   }
 
   private func inspectTask(_ id: LorvexTask.ID) {
@@ -252,40 +267,69 @@ struct DailyReviewForm: View {
 
   private var readingEntry: DailyReviewEntry? {
     guard let entry = storedEntry, entry.hasJournalContent,
-      readingSavedEntry ?? store.dailyReviewDraftMatchesLoaded else { return nil }
+      readingSavedEntry ?? store.dailyReviewDraftMatchesLoaded
+    else { return nil }
     return entry
+  }
+
+  private func journalActions(_ entry: DailyReviewEntry) -> DailyJournalActions {
+    DailyJournalActions(
+      entry: entry,
+      followUp: .init(
+        logicalToday: store.logicalTodayDateString,
+        history: (store.core, store.taskDataGeneration, store.presentUserFacingError), create: store.createPlannedTask),
+      dayLabel: Copy.dayLabel, openTask: inspectTask)
   }
 
   private var journal: some View {
     let entry = readingEntry
     return VStack(alignment: .leading, spacing: LorvexDesign.Spacing.m) {
       HStack {
-        Label(Copy.reflection, systemImage: entry == nil ? "pencil.line" : "book.pages")
-          .font(LorvexDesign.Typography.detailTitle)
-          .accessibilityAddTraits(.isHeader)
-        Spacer()
+        Label {
+          Text(Copy.reflection)
+        } icon: {
+          Image(systemName: entry == nil ? "pencil.line" : "book.pages")
+            .foregroundStyle(LorvexDesign.Palette.Destination.review)
+        }
+        .font(LorvexDesign.Typography.detailTitle)
+        .accessibilityAddTraits(.isHeader)
+        Spacer(minLength: LorvexDesign.Spacing.s)
         if let entry {
-          Button(String(localized: "common.edit", defaultValue: "Edit", table: "Localizable", bundle: LorvexL10n.bundle)) {
+          Button(
+            String(localized: "common.edit", defaultValue: "Edit", table: "Localizable", bundle: LorvexL10n.bundle)
+          ) {
             resumeEditing(entry)
           }
           .accessibilityIdentifier("reviews.daily.editEntry")
         } else {
           if storedEntry != nil, store.dailyReviewDraftMatchesLoaded {
-            Label(Copy.saved, systemImage: "checkmark")
-              .font(LorvexDesign.Typography.tertiaryText)
-              .foregroundStyle(.secondary)
+            ViewThatFits(in: .horizontal) {
+              Label(Copy.saved, systemImage: "checkmark")
+              Image(systemName: "checkmark").accessibilityLabel(Copy.saved)
+            }
+            .font(LorvexDesign.Typography.secondaryText)
+            .foregroundStyle(.secondary)
           }
           if storedEntry?.hasJournalContent == true || !store.dailyReviewDraftMatchesLoaded {
-            Button(String(localized: "common.done", defaultValue: "Done", table: "Localizable",
-              bundle: LorvexL10n.bundle), action: finishEditing)
+            Button(
+              String(
+                localized: "common.done", defaultValue: "Done", table: "Localizable",
+                bundle: LorvexL10n.bundle), action: finishEditing
+            )
             .disabled(finishingEdit)
             .accessibilityIdentifier("reviews.daily.finishEditing")
           }
         }
       }
+      // Keep the first line at the same baseline as Done and Saved appear.
+      .buttonBorderShape(.capsule)
+      .frame(minHeight: 30)
       if let entry {
-        LorvexJournalEntryBody(review: entry, feeling: Copy.feelWord, energy: Copy.energyWord)
-          .onAppear { readingSavedEntry = true }
+        LorvexJournalEntryBody(
+          review: entry, feeling: Copy.feelWord, energy: Copy.energyWord,
+          actions: journalActions(entry)
+        )
+        .onAppear { readingSavedEntry = true }
       } else {
         journalFields
           .onAppear {
@@ -293,21 +337,26 @@ struct DailyReviewForm: View {
           }
       }
     }
-    .padding(LorvexDesign.Spacing.l)
+    .padding(.horizontal, LorvexDesign.Spacing.l)
+    .padding(.vertical, LorvexDesign.Spacing.m)
     .background(LorvexDesign.Palette.card, in: RoundedRectangle(cornerRadius: LorvexDesign.Radius.card))
     .overlay {
       RoundedRectangle(cornerRadius: LorvexDesign.Radius.card)
-        .strokeBorder(focusedField == nil ? LorvexDesign.Palette.separator : LorvexDesign.Palette.accent,
-          lineWidth: focusedField == nil ? 1 : 1.5)
+        .strokeBorder(
+          focusedField == nil ? LorvexDesign.Palette.separator : LorvexDesign.Palette.accent,
+          lineWidth: focusedField == nil ? 1 : 1.5
+        )
         .allowsHitTesting(false)
     }
   }
 
   private func resumeEditing(_ entry: DailyReviewEntry) {
-    let fields: [(id: String, text: String?)] = [("review.summary", entry.summary), ("review.wins", entry.wins),
-      ("review.blockers", entry.blockers), ("review.learnings", entry.learnings)]
+    let fields: [(id: String, text: String?)] = [
+      ("review.summary", entry.summary), ("review.wins", entry.wins),
+      ("review.blockers", entry.blockers), ("review.learnings", entry.learnings),
+    ]
     fieldToResume = fields.first { $0.text.trimmedNilIfEmpty != nil }?.id ?? "review.summary"
-    if fieldToResume != "review.summary" { expandedPrompts = true }
+    promptVisibility = [:]
     readingSavedEntry = false
   }
 
@@ -319,7 +368,8 @@ struct DailyReviewForm: View {
       guard store.selectedReviewDate == date else { return }
       await store.flushDailyReviewDraftIfNeeded()
       guard store.selectedReviewDate == date, store.dailyReviewDraftMatchesLoaded,
-        storedEntry?.hasJournalContent == true else { return }
+        storedEntry?.hasJournalContent == true
+      else { return }
       focusedField = nil
       readingSavedEntry = true
     }
@@ -327,92 +377,151 @@ struct DailyReviewForm: View {
 
   private var journalFields: some View {
     VStack(alignment: .leading, spacing: LorvexDesign.Spacing.m) {
-      editor(Copy.notePrompt, label: Copy.reflection, text: $store.dailyReviewSummaryDraft,
+      editor(
+        Copy.notePrompt, label: Copy.reflection, text: $store.dailyReviewSummaryDraft,
         minHeight: 96, id: "review.summary")
       Divider()
-      DisclosureGroup(isExpanded: Binding(
-        get: { expandedPrompts ?? hasMoreText },
-        set: { expandedPrompts = $0 }
-      )) {
-        VStack(alignment: .leading, spacing: LorvexDesign.Spacing.m) {
-          labeled(Copy.winsLabel) {
-            editor(Copy.winsPrompt, label: Copy.winsLabel, text: $store.dailyReviewWinsDraft,
+      LorvexFlowLayout(spacing: LorvexDesign.Spacing.xs, lineSpacing: LorvexDesign.Spacing.xs, fillsWidth: true) {
+        ForEach(Prompt.allCases, id: \.self) { prompt in
+          promptButton(prompt)
+        }
+      }
+      .accessibilityElement(children: .contain)
+      .accessibilityLabel(Copy.moreFields)
+      .accessibilityIdentifier("reviews.daily.more")
+      let visible = Prompt.allCases.filter(isOpen)
+      ForEach(visible, id: \.self) { prompt in
+        VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xs) {
+          if visible.count > 1 {
+            Text(prompt.label).font(LorvexDesign.Typography.pageLabel)
+          }
+          switch prompt {
+          case .wins:
+            editor(
+              Copy.winsPrompt, label: Copy.winsLabel, text: $store.dailyReviewWinsDraft,
               minHeight: 40, id: "review.wins")
-          }
-          labeled(Copy.blockersLabel) {
-            editor(Copy.blockersPrompt, label: Copy.blockersLabel, text: $store.dailyReviewBlockersDraft,
+          case .blockers:
+            editor(
+              Copy.blockersPrompt, label: Copy.blockersLabel, text: $store.dailyReviewBlockersDraft,
               minHeight: 40, id: "review.blockers")
-          }
-          labeled(Copy.learningsLabel) {
-            editor(Copy.learningsPrompt, label: Copy.learningsLabel, text: $store.dailyReviewLearningsDraft,
+          case .learnings:
+            editor(
+              Copy.learningsPrompt, label: Copy.learningsLabel, text: $store.dailyReviewLearningsDraft,
               minHeight: 40, id: "review.learnings")
           }
         }
-        .padding(.vertical, LorvexDesign.Spacing.s)
-      } label: {
-        Text(Copy.moreFields).font(LorvexDesign.Typography.secondaryText)
-      }
-      .accessibilityIdentifier("reviews.daily.more")
-      .onChange(of: hasMoreText, initial: true) { _, populated in
-        if populated, expandedPrompts == nil { expandedPrompts = true }
+        // Keep a loaded field mounted while replacing its last character.
+        .onAppear { promptVisibility[prompt] = true }
       }
     }
+  }
+
+  private enum Prompt: String, CaseIterable {
+    case wins, blockers, learnings
+
+    var label: String {
+      switch self {
+      case .wins: Copy.winsLabel
+      case .blockers: Copy.blockersLabel
+      case .learnings: Copy.learningsLabel
+      }
+    }
+
+    var id: String { "review.\(rawValue)" }
+  }
+
+  private func draft(_ prompt: Prompt) -> String {
+    switch prompt {
+    case .wins: store.dailyReviewWinsDraft
+    case .blockers: store.dailyReviewBlockersDraft
+    case .learnings: store.dailyReviewLearningsDraft
+    }
+  }
+
+  private func isOpen(_ prompt: Prompt) -> Bool {
+    promptVisibility[prompt] ?? (draft(prompt).trimmedNilIfEmpty != nil)
+  }
+
+  private func promptButton(_ prompt: Prompt) -> some View {
+    let open = isOpen(prompt)
+    let filled = draft(prompt).trimmedNilIfEmpty != nil
+    return Button {
+      guard store.selectedReviewDate == date else { return }
+      readingSavedEntry = false
+      fieldToResume = open ? nil : prompt.id
+      promptVisibility[prompt] = !open
+    } label: {
+      HStack(spacing: LorvexDesign.Spacing.xs) {
+        Image(systemName: open ? "chevron.down" : (filled ? "text.alignleft" : "plus"))
+          .imageScale(.small)
+          .frame(width: 14)
+        Text(prompt.label)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+      .font(LorvexDesign.Typography.secondaryText)
+      .frame(minHeight: 28)
+    }
+    .buttonStyle(WorkspaceToolbarButtonStyle(selected: open))
+    .accessibilityLabel(prompt.label)
+    .accessibilityAddTraits(open ? .isSelected : [])
+    .accessibilityIdentifier("\(prompt.id).toggle")
   }
 
   // The first local change owns the editor until Done, even after autosave.
-  private func journalBinding<Value>(_ value: Binding<Value>) -> Binding<Value> {
-    Binding(get: { value.wrappedValue }, set: {
-      readingSavedEntry = false
-      value.wrappedValue = $0
-    })
+  // The store holds one draft, for the selected day. A form for another day
+  // can still hold input for a moment after the selection moved, and its
+  // writes are refused.
+  private func editableDraft<Value>(_ value: Binding<Value>) -> Binding<Value> {
+    Binding(
+      get: { value.wrappedValue },
+      set: {
+        guard store.selectedReviewDate == date else { return }
+        readingSavedEntry = false
+        value.wrappedValue = $0
+      })
   }
 
   private var ratings: some View {
-    VStack(alignment: .leading, spacing: LorvexDesign.Spacing.m) {
-      scale(Copy.feelLabel, symbol: "face.smiling", value: $store.dailyReviewMood,
-        dotLabel: Copy.feelDot, word: Copy.feelWord, identifier: "review.mood")
-      scale(Copy.energyLabel, symbol: "bolt", value: $store.dailyReviewEnergy,
-        dotLabel: Copy.energyDot, word: Copy.energyWord, identifier: "review.energy")
+    JournalRatingLayout(largeText: dynamicTypeSize >= .xxLarge) {
+      question(Copy.feelLabel)
+      LorvexRatingScale(
+        value: editableDraft($store.dailyReviewMood),
+        levelLabel: Copy.feelWord, accessibilityLabel: Copy.feelDot,
+        identifierPrefix: "review.mood", illustration: .mood)
+      Divider()
+      question(Copy.energyLabel)
+      LorvexRatingScale(
+        value: editableDraft($store.dailyReviewEnergy),
+        levelLabel: Copy.energyWord, accessibilityLabel: Copy.energyDot,
+        identifierPrefix: "review.energy", illustration: .energy)
     }
   }
 
-  private var hasMoreText: Bool {
-    [store.dailyReviewWinsDraft, store.dailyReviewBlockersDraft, store.dailyReviewLearningsDraft]
-      .contains { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-  }
-
-  private func scale(
-    _ label: String, symbol: String, value: Binding<Int?>,
-    dotLabel: @escaping (Int) -> String, word: @escaping (Int) -> String, identifier: String
-  ) -> some View {
-    VStack(alignment: .leading, spacing: LorvexDesign.Spacing.s) {
-      Label(label, systemImage: symbol)
-        .font(LorvexDesign.Typography.primaryEmphasis)
-        .accessibilityAddTraits(.isHeader)
-      LorvexRatingScale(value: journalBinding(value), levelLabel: word, accessibilityLabel: dotLabel,
-        identifierPrefix: identifier, compact: true)
-    }
-  }
-
-  private func labeled(_ label: String, @ViewBuilder field: () -> some View) -> some View {
-    VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xs) {
-      Text(label).font(LorvexDesign.Typography.pageLabel)
-      field()
-    }
+  private func question(_ label: String) -> some View {
+    Text(label)
+      .font(LorvexDesign.Typography.primaryEmphasis)
+      .fixedSize(horizontal: false, vertical: true)
+      .accessibilityAddTraits(.isHeader)
   }
 
   private func editor(
     _ prompt: String, label: String, text: Binding<String>, minHeight: CGFloat, id: String
   ) -> some View {
-    LorvexPlainTextEditor(text: journalBinding(text), placeholder: prompt, minHeight: minHeight,
-      fontSize: 15, growsWithContent: true, focusAtEndOnMount: fieldToResume == id, onFocusChange: { focused in
+    LorvexPlainTextEditor(
+      text: editableDraft(text), documentID: "\(date)/\(id)",
+      placeholder: prompt, minHeight: minHeight,
+      fontSize: 15, growsWithContent: true, focusAtEndOnMount: fieldToResume == id,
+      onFocusChange: { focused in
         if focused {
           readingSavedEntry = false
           fieldToResume = nil
           focusedField = id
-        } else if focusedField == id { focusedField = nil }
-      })
-      .accessibilityLabel(label)
-      .accessibilityIdentifier(id)
+        } else if focusedField == id {
+          focusedField = nil
+        }
+      }
+    )
+    .accessibilityLabel(label)
+    .accessibilityIdentifier(id)
   }
 }

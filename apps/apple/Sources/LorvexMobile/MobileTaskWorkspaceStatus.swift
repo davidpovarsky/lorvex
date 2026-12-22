@@ -108,3 +108,59 @@ struct MobileTaskWorkspacePage: Equatable, Sendable {
     )
   }
 }
+
+/// Selection belongs to a search, including pages that have scrolled out
+/// of view. Invalidate it in the search field's setter, before the debounce.
+struct MobileScopedTaskResults {
+  struct Key: Equatable {
+    let scope: MobileTasksScope
+    let query: String
+    let revision: UInt64
+    let order: TaskListOrdering.Order
+  }
+
+  var text = "" {
+    didSet {
+      guard oldValue.trimmingCharacters(in: .whitespacesAndNewlines) != query else { return }
+      selection.removeAll()
+      page = .empty
+      loadedKey = nil
+      failed = false
+    }
+  }
+  var query: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+  var selection = Set<LorvexTask.ID>()
+  private(set) var page = MobileTaskWorkspacePage.empty
+  private(set) var loadedKey: Key?
+  private(set) var failed = false
+
+  mutating func replace(with result: MobileTaskWorkspacePage?, for key: Key) {
+    guard key.query == query else { return }
+    failed = result == nil
+    guard let result else { return }
+    loadedKey = key
+    page = result
+  }
+
+  /// How many rows a load for `key` replaces: those on screen when it reloads
+  /// the same list after a data change, none when it opens another one.
+  func reloadedCount(for key: Key) -> Int {
+    guard let loadedKey, loadedKey.scope == key.scope, loadedKey.query == key.query,
+      loadedKey.order == key.order
+    else { return 0 }
+    return page.tasks.count
+  }
+
+  func canAppend(offset: Int, for key: Key) -> Bool {
+    !failed && loadedKey == key && page.nextOffset == offset
+  }
+
+  mutating func append(_ result: MobileTaskWorkspacePage?, offset: Int, for key: Key) {
+    guard canAppend(offset: offset, for: key) else { return }
+    guard let result else {
+      failed = true
+      return
+    }
+    page = page.appending(result)
+  }
+}

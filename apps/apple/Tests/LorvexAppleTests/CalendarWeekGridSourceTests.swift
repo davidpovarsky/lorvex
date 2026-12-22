@@ -55,7 +55,10 @@ func calendarWeekGridDaySeparatorsDoNotConsumeColumnWidth() throws {
   #expect(source.contains("Draw the column separator as a trailing overlay"))
   #expect(source.contains(".overlay(alignment: .trailing)"))
   #expect(source.contains(".frame(width: 1)"))
-  #expect(!source.contains("ForEach(Array(columns.enumerated()), id: \\.element.id) { index, day in\n              dayColumn(day, dayIndex: index, totalDays: columns.count)\n              Divider()"))
+  #expect(
+    !source.contains(
+      "ForEach(Array(columns.enumerated()), id: \\.element.id) { index, day in\n              dayColumn(day, dayIndex: index, totalDays: columns.count)\n              Divider()"
+    ))
 }
 
 @Test
@@ -138,23 +141,6 @@ func calendarWeekGridBlocksGoCompactInNarrowLanes() throws {
   }
 }
 
-/// The previous and next buttons step with ⌘ and an arrow key, bound through
-/// `lorvexStepShortcut` so the key follows the chevron in a right-to-left
-/// layout (`LorvexLayoutDirectionTests` pins the mapping).
-@Test
-func calendarNavigationButtonsExposeCommandArrowShortcuts() throws {
-  let source = try String(
-    contentsOf: packageRoot()
-      .appending(path: "Sources/LorvexApple/Views/CalendarWorkspaceNavigationBar.swift"),
-    encoding: .utf8
-  )
-
-  #expect(source.contains(".lorvexStepShortcut(.backward)"))
-  #expect(source.contains(".lorvexStepShortcut(.forward)"))
-  #expect(!source.contains(".keyboardShortcut(.leftArrow"))
-  #expect(!source.contains(".keyboardShortcut(.rightArrow"))
-}
-
 @Test
 func calendarWorkspaceOffersDayWeekAndMonthModes() throws {
   let root = packageRoot()
@@ -187,7 +173,8 @@ func calendarWorkspaceOffersDayWeekAndMonthModes() throws {
   #expect(model.contains(#""calendar.mode.day""#))
   #expect(model.contains(#""calendar.mode.week""#))
   #expect(model.contains(#""calendar.mode.month""#))
-  #expect(nav.contains("ForEach(CalendarPresentationMode.allCases"))
+  #expect(
+    nav.containsSwiftFragment("WorkspaceModeControl(selection: $mode, options: CalendarPresentationMode.allCases"))
   #expect(!model.contains(#""calendar.mode.list""#))
   #expect(!nav.contains(#""calendar.mode.list""#))
 }
@@ -204,11 +191,9 @@ func calendarWeekGridOverflowBadgeOpensHiddenEventPopover() throws {
   #expect(source.contains("Button {"))
   #expect(source.contains("overflowPopoverDayID = day.id"))
   #expect(source.contains(".popover("))
-  #expect(source.contains("overflowPopover(blocks: hidden, taskBlocks: hiddenTasks)"))
-  #expect(source.contains("ForEach(blocks.sorted { $0.startMin < $1.startMin })"))
-  // A hidden-event row now opens the detail inspector (the 3-panel selection)
-  // rather than jumping straight to the edit sheet.
-  #expect(source.contains("selectEvent(block.event)"))
+  #expect(source.contains("CalendarDayAgenda.timedRows(day: day.dayKey, events: hidden, tasks: hiddenTasks)"))
+  #expect(source.contains("overflowPopoverDayID = nil\n            selectEvent(event)"))
+  #expect(source.contains("overflowPopoverDayID = nil\n            openTask(task)"))
   #expect(!source.contains(".allowsHitTesting(false)\n        .accessibilityLabel(\"\\(hidden.count) more events\")"))
 }
 
@@ -227,7 +212,7 @@ func calendarWeekGridShowsNowGuideAcrossEveryDayColumn() throws {
   #expect(grid.contains("nowLine(minutes: minutes, isToday: isToday(day.date))"))
   #expect(
     !grid.contains(
-      "if isToday(day.date) {\n          TimelineView(.periodic(from: .now, by: 60)) { context in\n            nowLine("
+      "if isToday(day.date) {\n          TimelineView(.everyMinute) { context in\n            nowLine("
     ))
   #expect(chrome.contains("func nowLine(minutes: Int, isToday: Bool)"))
   #expect(chrome.contains("Color.secondary.opacity(0.22)"))
@@ -306,7 +291,8 @@ func calendarWeekGridAllDayLabelSitsInsideTheGutterWidth() throws {
     source.range(of: ".frame(width: gutterWidth - CalendarWeekGridMetrics.gutterLabelInset, alignment: .trailing)"))
   #expect(source[label.upperBound...].prefix(40).contains(".frame(width: gutterWidth)"))
   // The hour gutter and the header spacer use the view's one gutter width.
-  #expect(source.contains("let gutter = gutterWidth"))
+  #expect(source.contains("Color.clear.frame(width: gutterWidth, height: CalendarWeekGridMetrics.headerGutterHeight)"))
+  #expect(source.contains("width: gutterWidth, inset: CalendarWeekGridMetrics.gutterLabelInset"))
 }
 
 @Test

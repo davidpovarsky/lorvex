@@ -28,9 +28,13 @@ extension AppStore {
         updated = try await core.setTaskRecurrence(taskID: selectedTask.id, rule: rule)
       }
       replaceTask(updated)
-      today = try await core.loadToday()
-      try await refreshListSurfaces()
-      await reloadTaskWorkspaceIfLoaded()
+      await reconcileAfterCommittedMutation(source: "macos.task.recurrence.today.reconcile") {
+        today = try await core.loadToday()
+      }
+      await reconcileAfterCommittedMutation(source: "macos.task.recurrence.surfaces.reconcile") {
+        try await refreshListSurfaces()
+      }
+      await reloadTaskWorkspaceAfterCommittedMutation()
       await republishSurfacesAfterLocalMutation()
       guard selectedTaskID == taskID, taskDetailDraftTaskID == taskID else { return }
       let currentDraft = taskDetailRecurrenceDraft
@@ -72,7 +76,9 @@ enum TaskDetailRecurrencePreset: CaseIterable, Identifiable {
   var title: String {
     switch self {
     case .weekdays:
-      String(localized: "recurrence.preset.weekdays", defaultValue: "Weekdays", table: "Localizable", bundle: LorvexL10n.bundle)
+      String(
+        localized: "recurrence.preset.weekdays", defaultValue: "Weekdays", table: "Localizable",
+        bundle: LorvexL10n.bundle)
     case .daily, .weekly, .biweekly, .monthly, .yearly:
       frequency.localizedEveryInterval(interval)
     }

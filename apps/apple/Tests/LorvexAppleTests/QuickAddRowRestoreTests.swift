@@ -89,8 +89,10 @@ struct QuickAddRowRestoreTests {
   func fieldFollowsDestination() async throws {
     let store = AppStore(core: try await makeSeededInMemoryCore())
     func row(_ destination: InlineCaptureDestination) -> QuickAddRow {
-      QuickAddRow(draft: store.inlineDraft(for: destination), placeholder: "Add a task",
-        preview: store.quickAddPreview) { _, _ in false }
+      QuickAddRow(
+        draft: store.inlineDraft(for: destination), placeholder: "Add a task",
+        openTask: store.inspectRelatedTask, store: store
+      ) { _ in false }
     }
     func editableField(in view: NSView) -> NSTextField? {
       if let field = view as? NSTextField, field.isEditable { return field }
@@ -103,12 +105,15 @@ struct QuickAddRowRestoreTests {
     store.inlineDraft(for: .inbox).title = "Inbox draft"
     store.inlineDraft(for: .today).title = "Today draft"
     let host = NSHostingView(rootView: row(.inbox))
-    let window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 500, height: 120),
+    let window = NSWindow(
+      contentRect: NSRect(x: -20000, y: -20000, width: 500, height: 120),
       styleMask: [.borderless], backing: .buffered, defer: false)
     window.contentView = host
     defer { window.contentView = nil }
-    for (destination, expected) in [(InlineCaptureDestination.inbox, "Inbox draft"),
-      (.today, "Today draft"), (.inbox, "Inbox draft")] {
+    for (destination, expected) in [
+      (InlineCaptureDestination.inbox, "Inbox draft"),
+      (.today, "Today draft"), (.inbox, "Inbox draft"),
+    ] {
       host.rootView = row(destination)
       host.layoutSubtreeIfNeeded()
       let field = try #require(editableField(in: host))
@@ -145,8 +150,9 @@ struct QuickAddRowRestoreTests {
     let write = ReviewGate()
     core.createTaskGate = { await write.hold() }
     core.createTaskError = .validation(field: "title", message: "Temporary failure")
-    let create: @MainActor (String, Bool) async -> Bool = { text, keep in
-      await store.createInlineTask(text, destination: destination, keepOriginalTitle: keep)
+    let create: @MainActor (InlineCaptureDraft.Line) async -> Bool = { line in
+      await store.createInlineTask(
+        line.text, destination: destination, keepOriginalTitle: line.keepOriginal, corrections: line.corrections)
     }
     let first = try #require(draft.submit(using: create))
     await write.waitUntilHeld()
@@ -157,14 +163,17 @@ struct QuickAddRowRestoreTests {
     await first.value
     let returned = store.inlineDraft(for: destination)
     #expect(returned === draft)
+    #expect(returned.receipt == nil)
     returned.resume(try #require(returned.unsent.first))
     core.createTaskGate = nil
     core.createTaskError = nil
     let retry = try #require(returned.submit(using: create))
     await retry.value
-    let tasks = try await core.preview.listTasks(status: "open", listID: list.id, priority: nil,
+    let tasks = try await core.preview.listTasks(
+      status: "open", listID: list.id, priority: nil,
       text: nil, limit: 100, offset: 0)
     #expect(tasks.tasks.filter { $0.title == title }.count == 1)
+    #expect(returned.receipt?.task.title == title)
     #expect(returned.unsent.map(\.text) == ["Write the next line"])
     #expect(elsewhere.title == "Today's draft")
   }

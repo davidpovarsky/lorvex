@@ -62,10 +62,9 @@ swift test --experimental-maximum-parallelization-width "${LORVEX_JOBS:-4}"
 # must pass on every full gate.
 ( cd core && swift test )
 # --- static tier: begin ---
-# Everything down to the end marker is a static gate: it starts no Swift build or test,
-# launches no app, and never reads or writes Lorvex data. script/verify_static_gates.sh
-# runs exactly this region on its own in under a minute, which is how to check the gates
-# before cutting a TestFlight build. Keep builds, launches, and packaging out of it.
+# verify_static_gates.sh also runs this region on machines with real data.
+# The MCP manifest probe runs the helper against a temporary database.
+# Keep app launches, packaging and access to the managed store outside this tier.
 python3 -m py_compile \
   script/bump_build.py \
   script/clean_test_defaults.py \
@@ -138,6 +137,7 @@ python3 -m unittest discover -s script -p 'test_*.py'
 # panels, inline header controls, retired capture surfaces). These are
 # repository-hygiene scans, kept out of `swift test` so the Apple suite never
 # walks source trees; the cross-tree token scan tolerates missing roots.
+./script/swift_style.py
 ./script/verify_source_hygiene.py
 # Every UI target composes from the LorvexDesign tokens (semantic colors, type
 # scale, radii); see docs/design/DESIGN_SYSTEM.md.

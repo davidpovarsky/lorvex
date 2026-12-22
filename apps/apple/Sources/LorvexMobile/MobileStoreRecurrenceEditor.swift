@@ -10,6 +10,10 @@ struct MobileStoreRecurrenceEditor: View {
   @Bindable var store: MobileStore
   let isSaving: Bool
   let dismiss: () -> Void
+  /// The task as it stood when Save was tapped, kept once the save succeeds.
+  /// The footer reads it from then on, so it keeps naming the rule it named
+  /// while the sheet slides away, and Save stays disabled.
+  @State private var savingTask: LorvexTask?
 
   var body: some View {
     NavigationStack {
@@ -21,14 +25,14 @@ struct MobileStoreRecurrenceEditor: View {
               table: "Localizable", bundle: MobileL10n.bundle), isOn: $store.taskDetailHasRecurrence
           )
         } footer: {
-          if let recurrence = store.selectedTask?.recurrence {
+          if let recurrence = shownTask?.recurrence {
             Text(
               String(
                 format: String(
                   localized: "recurrence.currently", defaultValue: "Currently %@",
                   table: "Localizable", bundle: MobileL10n.bundle),
                 recurrence.localizedDisplaySummary(
-                  exceptions: store.selectedTask?.recurrenceExceptions ?? [],
+                  exceptions: shownTask?.recurrenceExceptions ?? [],
                   anchorDay: anchorDay)))
           }
         }
@@ -62,7 +66,7 @@ struct MobileStoreRecurrenceEditor: View {
                 Text(frequency.localizedDisplayName).tag(frequency)
               }
             }
-            .pickerStyle(.menu)  // lorvex-design-token: allow — compact frequency choice inside the dedicated recurrence editor
+            .pickerStyle(.menu)  // lorvex-design-token: allow — frequency menu in the recurrence editor
 
             Stepper(
               value: intervalBinding,
@@ -83,8 +87,9 @@ struct MobileStoreRecurrenceEditor: View {
               MobileWeekdayPicker(
                 selection: weekdaySelection,
                 idPrefix: "task-recurrence",
-                allowsEmpty: true)
-                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                allowsEmpty: true
+              )
+              .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
             }
           }
         }
@@ -113,18 +118,23 @@ struct MobileStoreRecurrenceEditor: View {
                 bundle: MobileL10n.bundle)
           ) {
             Task {
+              savingTask = store.selectedTask
               if await store.saveSelectedTaskRecurrence() {
                 dismiss()
+              } else {
+                savingTask = nil
               }
             }
           }
           .mobileProminentToolbarButtonStyle()
-          .disabled(isSaving || !store.taskDetailRecurrenceCanSave)
+          .disabled(isSaving || savingTask != nil || !store.taskDetailRecurrenceCanSave)
         }
       }
     }
     .interactiveDismissDisabled(store.taskDetailRecurrenceDraft.hasChanges)
   }
+
+  private var shownTask: LorvexTask? { savingTask ?? store.selectedTask }
 
   private var frequencyBinding: Binding<TaskRecurrenceRule.Frequency> {
     Binding(
@@ -153,15 +163,17 @@ struct MobileStoreRecurrenceEditor: View {
   private var weekdaySelection: Binding<Set<Int>> {
     Binding(
       get: {
-        Set(store.taskDetailRecurrenceDraft.shownWeeklyDays(anchorDay: anchorDay).compactMap {
-          TaskRecurrenceWeekday.allCases.firstIndex(of: $0)
-        })
+        Set(
+          store.taskDetailRecurrenceDraft.shownWeeklyDays(anchorDay: anchorDay).compactMap {
+            TaskRecurrenceWeekday.allCases.firstIndex(of: $0)
+          })
       },
       set: { indices in
-        store.taskDetailRecurrenceDraft.weeklyDays = Set(indices.compactMap { index in
-          TaskRecurrenceWeekday.allCases.indices.contains(index)
-            ? TaskRecurrenceWeekday.allCases[index] : nil
-        })
+        store.taskDetailRecurrenceDraft.weeklyDays = Set(
+          indices.compactMap { index in
+            TaskRecurrenceWeekday.allCases.indices.contains(index)
+              ? TaskRecurrenceWeekday.allCases[index] : nil
+          })
       })
   }
 }

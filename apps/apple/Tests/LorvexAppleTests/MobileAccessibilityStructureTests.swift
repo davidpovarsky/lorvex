@@ -107,25 +107,27 @@ struct MobileAccessibilityStructureTests {
   func selectableRowReadsAsItsTask() throws {
     let task = LorvexTask(
       id: "task-2", title: "Review the planning doc", notes: "Prepare the agenda for Friday",
-      priority: .p1, status: .open, dueDate: nil, plannedDate: nil, plannedTime: nil,
+      priority: .p1, status: .open, dueDate: nil,
+      plannedDate: PlannedDayBridge.storageDate(forLogicalDay: "2030-01-09"), plannedTime: 585..<630,
       estimatedMinutes: 45, tags: ["work"])
     let zone = try #require(TimeZone(secondsFromGMT: 0))
-    let time = "9:45 – 10:30 AM"
+    let time = lorvexClockRangeLabel(startMinutes: 585, endMinutes: 630)
     let match = try #require(task.mobileSearchMatch(for: "agenda"))
 
     let label = MobileTaskWorkspaceSelectableRow.spokenLabel(
-      for: task, timeLabel: time, isBlocked: true, searchMatch: match, timeZone: zone)
+      for: task, isBlocked: true, searchMatch: match, timeZone: zone)
 
     #expect(
       label
         == taskAccessibilityLabel(
-          task, timeLabel: time, details: [match.text, MobileTaskDisplayText.blocked], timeZone: zone))
+          task, details: [match.text, MobileTaskDisplayText.blocked], timeZone: zone))
     #expect(label.hasPrefix("Review the planning doc: "))
     // What the row's text alone would leave out or speak badly: the priority, the estimate,
     // the metadata's separators.
     #expect(label.contains(task.priority.localizedPhrase))
     #expect(label.contains(LorvexDurationFormat.minutes(45, style: .spoken)))
     #expect(label.contains(MobileTaskDisplayText.blocked))
+    #expect(label.components(separatedBy: time).count == 2)
     #expect(!label.contains("·"))
   }
 
@@ -152,8 +154,6 @@ struct MobileAccessibilityStructureTests {
   @Test("the all-day strip hides empty days and names its pills as single elements")
   func allDayStripStructure() throws {
     let chrome = try Self.source("Sources/LorvexMobile/MobileCalendarDayChrome.swift")
-    #expect(
-      chrome.contains("let isFree = day.allDayEvents.isEmpty && day.scheduledTasks.isEmpty"))
     #expect(chrome.contains(".mobileCalendarPageReachability(hidden: isFree)"))
     #expect(
       Self.follows(
@@ -219,9 +219,11 @@ struct MobileAccessibilityStructureTests {
   @Test("decorative glyphs are not read")
   func decorativeGlyphsAreHidden() throws {
     let moved = try Self.source("Sources/LorvexCore/Support/LorvexReviewMovedList.swift")
-    #expect(Self.follows(".accessibilityHidden(true)", "Image(systemName: \"checkmark.circle.fill\")", in: moved, within: 300))
-    let habit = try Self.source("Sources/LorvexMobile/MobileHabitDetailPanel.swift")
-    #expect(Self.follows(".accessibilityHidden(true)", "Image(systemName: \"sparkles\")", in: habit, within: 200))
+    #expect(
+      Self.follows(".accessibilityHidden(true)", "Image(systemName: \"checkmark.circle.fill\")", in: moved, within: 300)
+    )
+    let tile = try Self.source("Sources/LorvexMobile/MobileIconTile.swift")
+    #expect(Self.follows(".accessibilityHidden(true)", "Image(systemName:", in: tile, within: 240))
   }
 
   @Test("a selectable task row's checkbox is not read, and each select button carries the label")
@@ -261,7 +263,9 @@ struct MobileAccessibilityStructureTests {
   @Test("the facts line is static text and the review's section action has a full-size tap target")
   func factsLineAndSectionAction() throws {
     let facts = try Self.source("Sources/LorvexCore/Support/LorvexFactsLine.swift")
-    #expect(Self.follows(".accessibilityAddTraits(.isStaticText)", ".accessibilityElement(children: .ignore)", in: facts, within: 100))
+    #expect(
+      Self.follows(
+        ".accessibilityAddTraits(.isStaticText)", ".accessibilityElement(children: .ignore)", in: facts, within: 100))
     let list = try Self.source("Sources/LorvexCore/Support/LorvexReviewTaskList.swift")
     #expect(list.contains(".padding(.vertical, -Self.actionTapPadding)"))
     #expect(list.contains("actionTapPadding: CGFloat = 13"))
@@ -269,10 +273,16 @@ struct MobileAccessibilityStructureTests {
 
   // MARK: Text sizes
 
-  @Test("the capture preview's first line wraps at the accessibility text sizes")
+  @Test("capture titles and recognized details can wrap at every text size")
   func capturePreviewLineWrapsAtAccessibilitySizes() throws {
     let preview = try Self.source("Sources/LorvexMobile/MobileCapturePreview.swift")
-    #expect(Self.follows(".lineLimitUnlessAccessibilitySize(1)", "Text(preview.addsLine)", in: preview, within: 200))
+    for label in ["Text(preview.addsLine)", "Text(userContent: result.title)", "Text(userContent: word.label)"] {
+      #expect(
+        Self.follows(".fixedSize(horizontal: false, vertical: true)", label, in: preview, within: 200), "\(label)")
+    }
+    #expect(!preview.contains(".lineLimit("))
+    #expect(preview.contains("Toggle(isOn: $keepsOriginalTitle)"))
+    #expect(preview.contains(".toggleStyle(.switch)"))
   }
 
   // MARK: Tap targets
@@ -464,14 +474,14 @@ struct MobileAccessibilityStructureTests {
     #expect(!briefing[toggle.upperBound...].contains(".accessibilityIdentifier("))
   }
 
-  @Test("the habit detail's Complete and Edit buttons are the large control size")
-  func habitDetailPrimaryButtonsAreLarge() throws {
+  @Test("habit detail keeps large touch targets for primary and lifecycle actions")
+  func habitDetailButtonsAreLarge() throws {
     let panel = try Self.source("Sources/LorvexMobile/MobileHabitDetailPanel.swift")
     // A bordered button at the regular size is 34 pt tall; the large size is a thumb-sized target.
-    #expect(Self.follows(".controlSize(.large)", "private var completeAction", in: panel, within: 1100))
-    #expect(Self.follows(".controlSize(.large)", "private var editAction", in: panel, within: 500))
-    // Archive and Delete are the page's rare actions and keep the regular size.
-    #expect(!Self.follows(".controlSize(.large)", "private var archiveAction", in: panel, within: 400))
-    #expect(!Self.follows(".controlSize(.large)", "private var deleteAction", in: panel, within: 400))
+    #expect(Self.follows(".controlSize(.large)", "private func completeAction", in: panel, within: 1100))
+    for control in ["editAction", "moreActions"] {
+      #expect(Self.follows(".frame(minWidth: 44, minHeight: 44)", "private var " + control, in: panel, within: 1150))
+    }
+    #expect(Self.follows(".mobileDeleteConfirmation(", "private var moreActions", in: panel, within: 1400))
   }
 }

@@ -96,6 +96,22 @@ Code, or Codex) to your Lorvex data. This connection:
   the assistant can also read an item you deleted while a backup still
   holds it; that is how it can bring the item back when you ask.
 
+Every connection offers the full set of Lorvex tools, including tools to
+delete data. Choose a client you trust. Configure tool permissions and
+confirmations in that client. Connecting alone does not start a recurring
+job or authorize access to email or other sources.
+
+If an assistant proposes a task, Lorvex keeps the draft and short explanation
+on that Mac. Drafts can include notes, list, dates, priority, recurrence,
+time, estimate, checklist, tags, dependencies and reminders. Pending drafts
+do not enter iCloud. Choosing Add creates an ordinary task with the fields
+you approve. The explanation stays out of the task. Accepting or dismissing
+removes the draft from the queue. Unanswered drafts expire after 30 calendar
+days. Local maintenance or a new successful offer removes expired data.
+Hashes of the reference and of the title with its list and occurrence suppress
+repeats for 30 days from the offer or your decision. The activity log records
+the offer without its title or reason.
+
 Any data your connected assistant sends elsewhere is governed by that
 assistant's own privacy practices and your configuration of it — Lorvex has
 no visibility into, and does not control, what a third-party client does with

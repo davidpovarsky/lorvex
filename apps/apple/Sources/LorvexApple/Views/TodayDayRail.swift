@@ -22,7 +22,7 @@ import SwiftUI
 struct TodayDayRail: View {
   @Bindable var store: AppStore
   @Environment(\.calendar) private var calendar
-  @Environment(\.todayEventActions) private var eventActions
+  @Environment(\.mainCalendarEventActions) private var eventActions
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -35,28 +35,25 @@ struct TodayDayRail: View {
         store: store,
         weekStart: today,
         visibleDayCount: 1,
-        selectEvent: { store.toggleTodayEventSelection($0) },
+        selectEvent: { store.toggleEventInspector($0) },
         editEvent: { event in
           guard let eventActions else { return }
           // The inspector shows one subject, so an open task closes first.
-          store.selectedTaskID = nil
-          eventActions.beginEditing(event, store: store)
+          store.navigateAfterSavingRichContent {
+            store.selectedTaskID = nil
+            eventActions.beginEditing(event, store: store)
+          }
         },
         requestDeleteEvent: { eventActions?.requestDelete($0) },
         openTask: { task in
-          if store.selectedTaskID == task.id {
-            store.selectedTaskID = nil
-          } else {
-            store.selectOnlyTodayTask(task.id)
-          }
+          store.toggleTaskInspector(task.id) { store.selectOnlyTodayTask(task.id) }
         },
         createAt: { date, minutes, duration in
           // The event sheet belongs to the main window, the only place the
           // rail is drawn; without it there is nothing to open.
           guard let eventActions else { return }
-          store.prepareCalendarCreateDraft(
+          eventActions.activeSheet = store.newCalendarEventDraft(
             date: date, minutes: minutes, durationMinutes: duration, dayCalendar: calendar)
-          eventActions.activeSheet = .create
         },
         showsDayHeader: false,
         hidesEmptyAllDayStrip: true,

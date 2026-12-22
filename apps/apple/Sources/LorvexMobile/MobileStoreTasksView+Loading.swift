@@ -2,12 +2,12 @@ import LorvexCore
 import SwiftUI
 
 extension MobileStoreTasksView {
-  var loadKey: String {
-    "\(String(describing: scope))|\(query.trimmingCharacters(in: .whitespacesAndNewlines))"
-      + "|\(store.taskWorkspaceRevision)"
+  var loadKey: MobileScopedTaskResults.Key {
+    .init(scope: scope, query: query, revision: store.taskWorkspaceRevision, order: store.listOrdering[scope.listID])
   }
 
   func load() async {
+    guard scenePhase == .active, !DatabaseSuspension.isSuspended else { return }
     // A concurrent `load`/`loadMore` would race on `page`; defer this reload
     // rather than dropping it, and drain it when the in-flight one settles.
     if isLoadingMore || isLoading {
@@ -15,10 +15,12 @@ extension MobileStoreTasksView {
       return
     }
     isLoading = true
-    let loaded = await store.taskWorkspacePage(scope: scope, query: query)
+    let key = loadKey
+    let loaded = await store.readTaskWorkspacePage(
+      scope: scope, query: query, covering: results.reloadedCount(for: key))
     // `.task(id: loadKey)` cancels this load when the status filter or query
     // changes; a superseded load must not overwrite the newer page.
-    guard !Task.isCancelled else {
+    guard !Task.isCancelled, scenePhase == .active, !DatabaseSuspension.isSuspended else {
       isLoading = false
       // A reload deferred behind this one (the superseding `.task` parked it
       // because we held `isLoading`) must still run. It can't run on THIS
@@ -31,13 +33,16 @@ extension MobileStoreTasksView {
       }
       return
     }
-    // Animate the row diff so a completed/deferred task glides out of the list
-    // after its completion moment instead of snapping away.
-    lorvexAnimated(LorvexDesign.Motion.standard) {
-      page = loaded
+    if key == loadKey {
+      // Animate a completed row leaving, but never animate skeletons over results.
+      if page.tasks.isEmpty {
+        results.replace(with: loaded, for: key)
+      } else {
+        lorvexAnimated(LorvexDesign.Motion.standard) { results.replace(with: loaded, for: key) }
+      }
+      pruneBatchSelection()
+      reconcileSelectionAfterLoad()
     }
-    pruneBatchSelection()
-    reconcileSelectionAfterLoad()
     isLoading = false
     if pendingReload {
       pendingReload = false
@@ -68,7 +73,8 @@ extension MobileStoreTasksView {
   }
 
   func loadMore(offset: Int) async {
-    guard !isLoading, !isLoadingMore else { return }
+    guard scenePhase == .active, !DatabaseSuspension.isSuspended, !isLoading, !isLoadingMore else { return }
+    guard results.canAppend(offset: offset, for: loadKey) else { return }
     isLoadingMore = true
     // Identity guard, NOT `Task.isCancelled`: the footer/keyboard launch this
     // from a bare `Task {}`, which is not a child of `.task(id: loadKey)` and so
@@ -76,9 +82,9 @@ extension MobileStoreTasksView {
     // re-check it after the await; appending a superseded continuation would mix
     // result sets (e.g. old-query rows under a cleared search field).
     let key = loadKey
-    let nextPage = await store.taskWorkspacePage(scope: scope, query: query, offset: offset)
-    if key == loadKey {
-      page = page.appending(nextPage)
+    let nextPage = await store.readTaskWorkspacePage(scope: scope, query: query, offset: offset)
+    if key == loadKey, scenePhase == .active, !DatabaseSuspension.isSuspended {
+      results.append(nextPage, offset: offset, for: key)
       pruneBatchSelection()
     }
     isLoadingMore = false
@@ -96,10 +102,10 @@ extension MobileStoreTasksView {
   /// whenever a load settles, so a page that adds too few rows to push the
   /// footer off screen (a narrowed scope can filter most of a page away) keeps
   /// loading until the screen fills or the scope has no more tasks. A failed
-  /// fetch returns an empty last page, which removes the footer and ends the
-  /// chain.
+  /// fetch stops paging until an explicit retry.
   func loadMoreIfAtLoadedEnd() {
-    guard isLoadedEndVisible, !isLoading, !isLoadingMore, let nextOffset = page.nextOffset
+    guard isLoadedEndVisible, !isLoading, !isLoadingMore, let nextOffset = page.nextOffset,
+      results.canAppend(offset: nextOffset, for: loadKey)
     else { return }
     Task { await loadMore(offset: nextOffset) }
   }
@@ -108,16 +114,17 @@ extension MobileStoreTasksView {
     lorvexAnimated(LorvexDesign.Motion.standard) {
       isBatchSelecting.toggle()
       if !isBatchSelecting {
-        batchSelectedTaskIDs.removeAll()
+        results.selection.removeAll()
       }
     }
   }
 
   func toggleBatchSelection(_ taskID: LorvexTask.ID) {
-    if batchSelectedTaskIDs.contains(taskID) {
-      batchSelectedTaskIDs.remove(taskID)
+    guard page.tasks.contains(where: { $0.id == taskID }) else { return }
+    if results.selection.contains(taskID) {
+      results.selection.remove(taskID)
     } else {
-      batchSelectedTaskIDs.insert(taskID)
+      results.selection.insert(taskID)
     }
   }
 
@@ -126,7 +133,7 @@ extension MobileStoreTasksView {
     // span pages the user scrolled through, and a reload can collapse `page`
     // back to the first window. Acting only on currently-visible rows would
     // silently skip selected tasks on the paged-out windows.
-    batchSelectedTaskIDs
+    results.selection
       .compactMap { store.resolveTask($0) }
       .filter { task in
         let isDone = task.status.isResolved
@@ -138,21 +145,21 @@ extension MobileStoreTasksView {
   func performBatchComplete() async {
     let ids = batchActionIDs(done: false)
     guard await store.completeTasks(ids) else { return }
-    batchSelectedTaskIDs.subtract(ids)
+    results.selection.subtract(ids)
     await load()
   }
 
   func performBatchDefer() async {
     let ids = batchActionIDs(done: false)
     guard await store.deferTasksToTomorrow(ids) else { return }
-    batchSelectedTaskIDs.subtract(ids)
+    results.selection.subtract(ids)
     await load()
   }
 
   func performBatchReopen() async {
     let ids = batchActionIDs(done: true)
     guard await store.reopenTasks(ids) else { return }
-    batchSelectedTaskIDs.subtract(ids)
+    results.selection.subtract(ids)
     await load()
   }
 
@@ -163,9 +170,9 @@ extension MobileStoreTasksView {
   }
 
   func performBatchMove(toListID listID: LorvexList.ID) async {
-    let ids = Array(batchSelectedTaskIDs)
+    let ids = Array(results.selection)
     guard await store.moveTasks(ids, toListID: listID) else { return }
-    batchSelectedTaskIDs.subtract(ids)
+    results.selection.subtract(ids)
     await load()
   }
 
@@ -175,10 +182,12 @@ extension MobileStoreTasksView {
     // drop multi-page selections the moment a reload collapses `page` to the
     // first window; here only tasks that genuinely left the scope (resolved out
     // of it, or no longer resolvable) are pruned.
-    batchSelectedTaskIDs = batchSelectedTaskIDs.filter { id in
+    results.selection = results.selection.filter { id in
       if page.tasks.contains(where: { $0.id == id }) { return true }
-      guard let task = store.resolveTask(id) else { return false }
-      return scopeIncludesTask(task)
+      // A complete result is authoritative, even if an older cached copy
+      // still matches. Only a partial page can have more selected matches.
+      guard page.nextOffset != nil, let task = store.resolveTask(id) else { return false }
+      return scopeIncludesTask(task) && (query.isEmpty || task.matchesSearch(query))
     }
   }
 
@@ -223,14 +232,17 @@ extension MobileStoreTasksView {
   }
 
   func loadMoreForKeyboard(offset: Int) async {
+    let key = loadKey
     let loadedCount = page.tasks.count
     await loadMore(offset: offset)
-    guard page.tasks.count > loadedCount else { return }
+    guard key == loadKey, page.tasks.count > loadedCount else { return }
     selectTaskForKeyboard(page.tasks[loadedCount].id)
   }
 
   func openSelectedTaskFromKeyboard() -> Bool {
-    guard let taskID = keyboardSelectedTaskID ?? page.tasks.first?.id else { return false }
+    guard let taskID = keyboardSelectedTaskID ?? page.tasks.first?.id,
+      page.tasks.contains(where: { $0.id == taskID })
+    else { return false }
     selectTaskForKeyboard(taskID)
     if isBatchSelecting {
       toggleBatchSelection(taskID)

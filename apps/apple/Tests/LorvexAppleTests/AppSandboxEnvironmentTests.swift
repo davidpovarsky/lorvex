@@ -11,10 +11,11 @@ import Testing
 struct AppSandboxEnvironmentTests {
   @Test("mobile Apple platforms are always treated as sandboxed")
   func mobileApplePlatformsFailClosed() {
-    #expect(AppSandboxEnvironment.isSandboxed(
-      environment: [:],
-      platformRequiresSandbox: true,
-      signedEntitlement: { false }))
+    #expect(
+      AppSandboxEnvironment.isSandboxed(
+        environment: [:],
+        platformRequiresSandbox: true,
+        signedEntitlement: { false }))
   }
 
   @Test("sandboxed when APP_SANDBOX_CONTAINER_ID is set (entitlement unreadable)")
@@ -31,16 +32,18 @@ struct AppSandboxEnvironmentTests {
 
   @Test("not sandboxed when the container id is present but empty")
   func notSandboxedWhenContainerIDEmpty() {
-    #expect(!AppSandboxEnvironment.isSandboxed(
-      environment: ["APP_SANDBOX_CONTAINER_ID": ""],
-      signedEntitlement: { nil }))
+    #expect(
+      !AppSandboxEnvironment.isSandboxed(
+        environment: ["APP_SANDBOX_CONTAINER_ID": ""],
+        signedEntitlement: { nil }))
   }
 
   @Test("ignores unrelated environment entries")
   func ignoresUnrelatedEntries() {
-    #expect(!AppSandboxEnvironment.isSandboxed(
-      environment: ["LORVEX_APPLE_DB_PATH": "/tmp/x.db"],
-      signedEntitlement: { nil }))
+    #expect(
+      !AppSandboxEnvironment.isSandboxed(
+        environment: ["LORVEX_APPLE_DB_PATH": "/tmp/x.db"],
+        signedEntitlement: { nil }))
   }
 
   @Test("a true signed entitlement is authoritative even with no container id")

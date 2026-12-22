@@ -8,6 +8,9 @@ struct TaskDetailView: View {
   @Environment(\.openWindow) var openWindow
 
   @FocusState var titleFieldFocused: Bool
+  @FocusState var newStepFocused: Bool
+  @State var handoffTask: LorvexTask?
+  @State var editHistoryTask: LorvexTask?
 
   var body: some View {
     Group {
@@ -41,6 +44,15 @@ struct TaskDetailView: View {
     // workspace (Today / Calendar / …). The standalone task-detail window (the
     // `.taskDetail` `Window` scene in `lorvexWorkspaceScenes`) supplies its own
     // static "Task Detail" title from the scene initializer, so this view adds none.
+    .sheet(item: $handoffTask) { reviewed in
+      TaskHandoffSheet(task: reviewed, action: TaskDisplayText.delegationAction(.handToAssistant)) {
+        request, committed in
+        await store.handOffReviewedTask(reviewed, request: request, onCommitted: committed)
+      }
+    }
+    .sheet(item: $editHistoryTask) { task in
+      AssistantTaskEdits(store: store, taskID: task.id)
+    }
     .onAppear {
       store.syncSelectedTaskDraft()
       Task { await store.loadSelectedTaskDetail() }
@@ -49,16 +61,7 @@ struct TaskDetailView: View {
       guard !isFocused else { return }
       Task { await store.saveSelectedTaskDraftIfNeeded() }
     }
-    // Autosave ~1.2s after the user stops editing any draft field. Blur and
-    // navigation saves still run; this covers the paths they miss — closing
-    // the window or quitting with focus still in a field. Each keystroke
-    // changes the fingerprint, cancelling the pending sleep (debounce).
-    .task(id: store.taskDetailDraftFingerprint) {
-      guard let id = store.selectedTaskID, store.taskDetailDraftHasChanges(for: id) else { return }
-      try? await Task.sleep(nanoseconds: 1_200_000_000)
-      guard !Task.isCancelled else { return }
-      await store.saveSelectedTaskDraftIfNeeded()
-    }
+    .modifier(TaskDraftAutosave(store: store))
     .onChange(of: store.selectedTaskID) { oldValue, newValue in
       Task {
         if let oldValue,
@@ -128,7 +131,9 @@ struct TaskDetailView: View {
 
   private var noTaskSelectedEmptyState: some View {
     LorvexEmptyStatePanel(
-      title: String(localized: "task_detail.empty.no_selection", defaultValue: "No Task Selected", table: "Localizable", bundle: LorvexL10n.bundle),
+      title: String(
+        localized: "task_detail.empty.no_selection", defaultValue: "No Task Selected", table: "Localizable",
+        bundle: LorvexL10n.bundle),
       message: String(
         localized: "task_detail.empty.no_selection_description",
         defaultValue: "Select a task from Today, Tasks, Lists, or Calendar to review its details here.",
@@ -140,7 +145,9 @@ struct TaskDetailView: View {
       style: .inline,
       chips: [
         LorvexEmptyStateChip(
-          title: String(localized: "task_detail.empty.inspector_chip", defaultValue: "Inspector", table: "Localizable", bundle: LorvexL10n.bundle),
+          title: String(
+            localized: "task_detail.empty.inspector_chip", defaultValue: "Inspector", table: "Localizable",
+            bundle: LorvexL10n.bundle),
           systemImage: "sidebar.right",
           tint: .accentColor
         )
@@ -189,24 +196,28 @@ struct TaskDetailView: View {
     var additions: [InspectorPropertyAddition] = []
     func field(
       _ id: String, _ systemImage: String, _ label: String, _ value: String?, tint: Color? = nil,
-      isUserContent: Bool = false
+      isUserContent: Bool = false, isPlaceholder: Bool = false
     ) {
       if let value {
         rows.append(
           .init(
             id: id, systemImage: systemImage, label: label, value: value, tint: tint,
-            isUserContent: isUserContent))
+            isUserContent: isUserContent, isPlaceholder: isPlaceholder))
       } else {
-        additions.append(.init(id: id, label: label))
+        additions.append(.init(id: id, systemImage: systemImage, label: label))
       }
     }
     let priority = displayPriority(for: task)
+    let plan = store.taskDetailDoOnSummary
     field(
       "doOn", "calendar", Copy.addWhen,
-      store.taskDetailDoOnSummary ?? (task.status.isActive ? String(
-        localized: "task_detail.metadata.set_date", defaultValue: "Set Date", table: "Localizable",
-        bundle: LorvexL10n.bundle) : nil),
-      tint: store.taskDetailPlannedIsAfterDeadline ? LorvexDesign.Palette.dueSoon : nil)
+      plan
+        ?? (task.status.isActive
+          ? String(
+            localized: "task_detail.metadata.set_date", defaultValue: "Set Date", table: "Localizable",
+            bundle: LorvexL10n.bundle) : nil),
+      tint: store.taskDetailPlannedIsAfterDeadline ? LorvexDesign.Palette.dueSoon : nil,
+      isPlaceholder: plan == nil)
     field("estimate", "hourglass", Copy.addLength, store.taskDetailEstimateSummary)
     field("due", "flag", Copy.addDue, store.taskDetailDueSummary.map { Self.sentenceCased($0) }, tint: dueTint)
     field("list", "list.bullet", Copy.addList, store.taskDetailListSummary(task: task))
@@ -332,6 +343,10 @@ struct TaskDetailView: View {
         get: { task.listID ?? "" },
         set: { id in Task { await store.moveSelectedTaskToList(id) } })
     ) {
+      if let archived = store.taskOwningList(task), archived.archivedAt != nil {
+        Label(store.taskListDisplayName(archived), systemImage: "archivebox")
+          .tag(archived.id)
+      }
       ForEach(lists.filter(\.isInbox) + lists.filter { !$0.isInbox }) { list in
         LorvexListMenuLabel(list: list).tag(list.id)
       }
@@ -361,7 +376,10 @@ struct TaskDetailView: View {
   @ViewBuilder
   private func repeatMenuItems(openEditor: @escaping () -> Void) -> some View {
     let current = store.taskDetailRecurrencePreset
-    Button(String(localized: "recurrence.preset.never", defaultValue: "Never", table: "Localizable", bundle: LorvexL10n.bundle)) {
+    Button(
+      String(
+        localized: "recurrence.preset.never", defaultValue: "Never", table: "Localizable", bundle: LorvexL10n.bundle)
+    ) {
       Task { await store.applyTaskDetailRecurrencePreset(nil) }
     }
     Divider()
@@ -377,8 +395,27 @@ struct TaskDetailView: View {
       }
     }
     Divider()
-    Button(String(localized: "recurrence.preset.custom", defaultValue: "Custom…", table: "Localizable", bundle: LorvexL10n.bundle)) {
+    Button(
+      String(
+        localized: "recurrence.preset.custom", defaultValue: "Custom…", table: "Localizable", bundle: LorvexL10n.bundle)
+    ) {
       openEditor()
+    }
+  }
+}
+
+/// Only the debounce needs to follow every keystroke. Keep its read out
+/// of the inspector and sticky window bodies, including their toolbars.
+/// Blur, navigation and quit still flush edits immediately.
+struct TaskDraftAutosave: ViewModifier {
+  let store: AppStore?
+
+  func body(content: Content) -> some View {
+    content.task(id: store?.taskDetailDraftFingerprint) {
+      guard let store, let id = store.selectedTaskID else { return }
+      try? await Task.sleep(for: .milliseconds(1200))
+      guard !Task.isCancelled, store.selectedTaskID == id else { return }
+      await store.saveSelectedTaskDraftIfNeeded()
     }
   }
 }

@@ -43,6 +43,31 @@ public enum TaskReadBuckets {
       + " AND (\(taskAlias).due_date IS NULL OR \(taskAlias).due_date >= \(datePlaceholder)))"
   }
 
+  /// Date and visibility rules for the Today list. The caller also filters
+  /// for actionable tasks outside Trash.
+  public static func todayListPredicate(taskAlias: String, datePlaceholder: String) -> String {
+    let overdue = overdueBucketPredicate(taskAlias: taskAlias, datePlaceholder: datePlaceholder)
+    let today = todayPoolBucketPredicate(taskAlias: taskAlias, datePlaceholder: datePlaceholder)
+    let visible = availableVisibilityPredicate(taskAlias: taskAlias, datePlaceholder: datePlaceholder)
+    return "(\(overdue) OR (\(today) AND \(visible)) OR \(taskAlias).status = '\(StatusName.inProgress)')"
+  }
+
+  /// Personal work that would join Today. With no planned date, a started
+  /// task or one due through today is already there. Bind the logical day
+  /// twice. Use this same predicate for counts, paging and the final write.
+  public static var todayAdditionPredicate: String {
+    """
+    tasks.archived_at IS NULL AND tasks.status = '\(StatusName.open)'
+    AND tasks.planned_date IS NULL
+    AND (tasks.due_date IS NULL OR tasks.due_date > ?)
+    AND (tasks.available_from IS NULL OR tasks.available_from <= ?)
+    AND NOT EXISTS (
+      SELECT 1 FROM task_delegations d WHERE d.task_id = tasks.id
+      AND d.assignee = '\(TaskDelegationAssignee.assistant)' AND d.state = '\(TaskDelegationState.assistant.rawValue)'
+    )
+    """
+  }
+
   /// Upcoming predicate: action date falls inside `(from, to]`.
   /// `fromPlaceholder` is exclusive (`> from`); `toPlaceholder` is inclusive
   /// (`<= to`). The deadline plays no part, so a task whose deadline has

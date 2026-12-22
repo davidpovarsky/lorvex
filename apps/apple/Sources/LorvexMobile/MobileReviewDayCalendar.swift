@@ -13,7 +13,9 @@ struct MobileReviewDayCalendar: View {
   var body: some View {
     DisclosureGroup(isExpanded: $isExpanded) {
       ForEach(events) { event in
-        Button { openEvent(event) } label: {
+        Button {
+          openEvent(event)
+        } label: {
           MobileCalendarAgendaRow(event: event, dayKey: date)
             .frame(minHeight: 44)
             .contentShape(Rectangle())
@@ -23,14 +25,24 @@ struct MobileReviewDayCalendar: View {
       }
     } label: {
       HStack(spacing: LorvexDesign.Spacing.s) {
-        Label(MobileTab.calendar.title, systemImage: "calendar")
+        Image(systemName: "calendar")
+          .foregroundStyle(LorvexDesign.Palette.Destination.calendar)
+          .accessibilityHidden(true)
+        Text(MobileTab.calendar.title)
           .font(LorvexDesign.Typography.primaryEmphasis)
+          .foregroundStyle(Color.primary)
+          .fixedSize(horizontal: false, vertical: true)
+        Spacer(minLength: 0)
         Text(events.count, format: .number)
           .font(LorvexDesign.Typography.secondaryText.monospacedDigit())
-          .foregroundStyle(.secondary)
+          .foregroundStyle(Color.primary.opacity(0.72))
+          .fixedSize()
       }
       .frame(minHeight: 44)
+      .contentShape(Rectangle())
     }
+    .padding(.horizontal, LorvexDesign.Spacing.s)
+    .lorvexCard(padding: LorvexDesign.Spacing.s)
     .accessibilityIdentifier("review.day.calendar")
   }
 }

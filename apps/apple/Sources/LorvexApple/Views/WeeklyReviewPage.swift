@@ -14,21 +14,22 @@ struct WeeklyReviewPage: View {
   @Environment(\.openWindow) private var openWindow
   @Environment(\.undoManager) private var undoManager
   @State private var weekAhead: [LorvexAgendaDay]?
-  @State private var inspectedTask: ReviewTaskSheet.Selection?
+  @State private var inspectedTask: TaskEditorSheet.Selection?
   @State private var shape: LorvexWeekShape?
 
   private typealias Copy = ReviewCalmCopy
 
   var body: some View {
     GeometryReader { geometry in
-      ScrollView {
+      LorvexScrollView {
         Group {
           if let review = store.weeklyReview {
             LorvexWeekReviewPage(
-              dateLine: review.windowRangeLabel(),
+              handoffLabel: TaskDisplayText.delegation,
+              dateLine: review.journalRangeLabel(today: store.logicalTodayDateString),
               review: review,
               days: store.weekReviewDigest,
-              words: Self.words(review),
+              words: Self.words(review, logicalToday: store.logicalTodayDateString),
               availableWidth: geometry.size.width,
               currentWeekEnding: store.isViewingCurrentWeek ? store.logicalTodayDateString : nil,
               openDay: openDay,
@@ -36,37 +37,50 @@ struct WeeklyReviewPage: View {
                 inspectedTask = .init(id: id, from: store, undoManager: undoManager)
               },
               decide: { id in Task { await store.parkReviewTaskInSomeday(id) } },
-              completedExpansion: .init(period: .week(endingOn: store.weeklyReviewAnchor ?? store.logicalTodayDateString),
+              completedExpansion: .init(
+                period: .week(endingOn: store.weeklyReviewAnchor ?? store.logicalTodayDateString),
                 revision: store.taskDataGeneration, core: store.core, onError: store.presentUserFacingError),
-              followUp: .init(logicalToday: store.logicalTodayDateString,
-                history: (store.core, store.taskDataGeneration, store.presentUserFacingError), create: store.createPlannedTask),
+              followUp: .init(
+                logicalToday: store.logicalTodayDateString,
+                history: (store.core, store.taskDataGeneration, store.presentUserFacingError),
+                create: store.createPlannedTask),
               completion: .init(label: TaskDisplayText.completionToggle(isDone: false)) { id in
                 await store.completeTask(id: id, undoManager: undoManager)
               },
               weekAhead: visibleAgenda.map { ($0, Self.weekAheadWords) },
               eventPreview: eventPreview,
               shape: shape.flatMap { loaded in
-                guard loaded.days.last?.key == (store.weeklyReviewAnchor ?? store.logicalTodayDateString) else { return nil }
+                guard loaded.days.last?.key == (store.weeklyReviewAnchor ?? store.logicalTodayDateString) else {
+                  return nil
+                }
                 return (loaded, Self.shapeWords)
               })
           } else {
             LorvexEmptyStatePanel(
-              title: String(localized: "reviews.weekly.empty.title", defaultValue: "No review yet", table: "Localizable", bundle: LorvexL10n.bundle),
-              message: String(localized: "reviews.weekly.empty.message", defaultValue: "The week appears here once Lorvex has task activity to summarize.", table: "Localizable", bundle: LorvexL10n.bundle),
+              title: String(
+                localized: "reviews.weekly.empty.title", defaultValue: "No review yet", table: "Localizable",
+                bundle: LorvexL10n.bundle),
+              message: String(
+                localized: "reviews.weekly.empty.message",
+                defaultValue: "The week appears here once Lorvex has task activity to summarize.", table: "Localizable",
+                bundle: LorvexL10n.bundle),
               systemImage: "chart.bar.doc.horizontal",
               tint: .secondary,
               style: .inline)
           }
         }
         .padding(.horizontal, LorvexDesign.Spacing.xl)
-        .padding(.vertical, LorvexDesign.Spacing.l)
+        .padding(.vertical, LorvexDesign.Spacing.xl)
         .frame(maxWidth: .infinity)
       }
     }
-    .sheet(item: $inspectedTask, onDismiss: {
-      Task { await store.reloadViewedWeekActivity() }
-    }) { item in ReviewTaskSheet(selection: item) }
-    .background(.background)
+    .sheet(
+      item: $inspectedTask,
+      onDismiss: {
+        Task { await store.reloadViewedWeekActivity() }
+      }
+    ) { item in TaskEditorSheet(selection: item) }
+    .reviewPaper()
     .accessibilityIdentifier("reviews.weekly")
     .task(id: store.weekReviewReadKey) {
       if let loaded = await store.loadWeekShape(), !Task.isCancelled { shape = loaded }
@@ -83,10 +97,11 @@ struct WeeklyReviewPage: View {
   }
 
   private func eventPreview(_ event: CalendarTimelineEvent, on day: String) -> AnyView {
-    AnyView(ReviewCalendarEventPreview(event: event, resolveSource: store.calendarEventSource(for:)) { copy in
-      store.showEventInCalendar(copy, onDayKey: day)
-      openWindow(.main)
-    })
+    AnyView(
+      ReviewCalendarEventPreview(event: event, resolveSource: store.calendarEventSource(for:)) { copy in
+        store.showEventInCalendar(copy, onDayKey: day)
+        openWindow(.main)
+      })
   }
 
   private struct AgendaReadKey: Equatable {
@@ -104,10 +119,11 @@ struct WeeklyReviewPage: View {
       dayLabel: Copy.dayLabel, moreLine: Copy.moreCount, timeRange: TodayCalmCopy.timeRange(start:end:))
   }
 
-  static func words(_ review: WeeklyReviewSnapshot) -> LorvexWeekReviewPage.Words {
+  static func words(_ review: WeeklyReviewSnapshot, logicalToday: String) -> LorvexWeekReviewPage.Words {
     let decision = LorvexWeekReviewSentence.decisionTask(review).map { task in
       LorvexWeekReviewPage.Decision(
-        taskID: task.id, title: Copy.decisionTitle(task), message: Copy.decisionMessage,
+        taskID: task.id, title: Copy.decisionTitle(task),
+        message: task.reviewDeadline(relativeTo: logicalToday),
         actionTitle: Copy.decisionAction)
     }
     return LorvexWeekReviewPage.Words(

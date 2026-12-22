@@ -297,9 +297,13 @@ func aTrailingSpaceInTheTitleIsNotAnEdit() async throws {
 
   // A word, a space, then a pause long enough for the autosave.
   store.taskDetailTitle = "Buy milk "
+  store.taskDetailNotes = "First line\n"
   await store.saveTaskDetailDraft(id: task.id, preserveSelection: task.id)
 
-  #expect(try await core.loadTask(id: task.id).title == "Buy milk")
+  let stored = try await core.loadTask(id: task.id)
+  #expect(stored.title == "Buy milk")
+  #expect(stored.notes == "First line\n")
+  #expect(store.taskDetailNotes == "First line\n")
   // The field keeps the space, so the next word does not join the last.
   #expect(store.taskDetailTitle == "Buy milk ")
   #expect(!store.selectedTaskHasUnsavedEditorState)
@@ -325,3 +329,106 @@ func aTrailingSpaceInAChecklistRowIsNotAnEdit() async throws {
   #expect(store.taskDetailChecklistDrafts[item.id] == "Pack both bags")
 }
 
+@MainActor
+@Test("A new checklist draft follows its own task until Return, including after closing the inspector")
+func checklistInputBelongsToItsTask() async throws {
+  let (store, core) = try await makeDraftHandOffStore()
+  let first = try #require(store.today.tasks.first)
+  let second = try #require(store.today.tasks.dropFirst().first)
+  store.selectTaskFromList(first.id)
+  store.taskDetailNewChecklistText = "First step"
+  store.taskDetailNotes = "An unrelated change"
+  store.selectTaskFromList(second.id)
+  await store.waitForLeftBehindDraftWrites()
+  #expect(store.taskDetailNewChecklistText.isEmpty)
+  store.taskDetailNewChecklistText = "Other step"
+  store.selectTaskFromList(nil)
+  store.selectTaskFromList(first.id)
+  #expect(store.taskDetailNewChecklistText == "First step")
+  await store.addChecklistItemToSelectedTask()
+  #expect(try await core.loadTask(id: first.id).checklistItems.last?.text == "First step")
+  store.selectTaskFromList(second.id)
+  #expect(store.taskDetailNewChecklistText == "Other step")
+  #expect(try await core.loadTask(id: second.id).checklistItems == second.checklistItems)
+  store.selectTaskFromList(first.id)
+  #expect(store.taskDetailNewChecklistText.isEmpty)
+  store.resetRuntimeState()
+  await store.refresh()
+  store.selectTaskFromList(second.id)
+  #expect(store.taskDetailNewChecklistText.isEmpty)
+}
+
+@MainActor
+@Test("Returning to previously saved wording after a peer edit is a new edit")
+func repeatingAnEditAfterAnotherWindowChangedTheNote() async throws {
+  let (store, core) = try await makeDraftHandOffStore()
+  let first = try #require(store.today.tasks.first)
+  let second = try #require(store.today.tasks.dropFirst().first)
+  store.selectTaskFromList(first.id)
+  await store.loadSelectedTaskDetail()
+  store.taskDetailNotes = "Meet outside"
+  await store.saveSelectedTaskDraftIfNeeded()
+  #expect(try await core.loadTask(id: first.id).notes == "Meet outside")
+
+  let peer = AppStore(core: core)
+  await peer.refresh()
+  peer.selectTaskFromList(first.id)
+  await peer.loadSelectedTaskDetail()
+  peer.taskDetailNotes = "Meet inside"
+  await peer.saveSelectedTaskDraftIfNeeded()
+  await store.loadSelectedTaskDetail()
+  try #require(store.taskDetailNotes == "Meet inside")
+  store.taskDetailNotes = "Meet outside"
+  store.selectTaskFromList(second.id)
+  await store.waitForLeftBehindDraftWrites()
+  #expect(try await core.loadTask(id: first.id).notes == "Meet outside")
+}
+
+@MainActor
+@Test("An add that fails after a switch returns to its own task, leaving the new input alone")
+func checklistRetryAfterSwitch() async throws {
+  let core = StubCoreService(preview: try await makeSeededInMemoryCore())
+  let store = AppStore(core: core)
+  await store.refresh()
+  let first = try #require(store.today.tasks.first)
+  let second = try #require(store.today.tasks.dropFirst().first)
+  store.selectTaskFromList(first.id)
+  store.taskDetailNewChecklistText = "A retry"
+  let gate = ReviewGate()
+  core.addTaskChecklistItemGate = { await gate.hold() }
+  core.addTaskChecklistItemError = .validation(field: "text", message: "Try again.")
+  let add = Task { await store.addChecklistItemToSelectedTask() }
+  await gate.waitUntilHeld()
+  store.selectTaskFromList(second.id)
+  store.taskDetailNewChecklistText = "Different draft"
+  await gate.release()
+  await add.value
+  #expect(store.taskDetailNewChecklistText == "Different draft")
+  store.selectTaskFromList(first.id)
+  #expect(store.taskDetailNewChecklistText == "A retry")
+}
+
+@MainActor
+@Test("Turning on dates in an undated task starts from today")
+func inspectorDateDefaultsBelongToTheirTask() async throws {
+  let (store, core) = try await makeDraftHandOffStore()
+  let first = try await core.createTask(.init(title: "Draft"))
+  let second = try await core.createTask(.init(title: "Copy"))
+  store.replaceTask(first)
+  store.replaceTask(second)
+  store.selectTaskFromList(first.id)
+  let date = store.taskDetailLogicalToday.addingTimeInterval(7 * 86400)
+  store.taskDetailPlannedDate = date
+  store.taskDetailDueDate = date
+  store.taskDetailAvailableFrom = date
+  store.taskDetailPlannedDate = nil
+  store.taskDetailDueDate = nil
+  store.taskDetailAvailableFrom = nil
+  #expect(store.taskDetailPlannedDay == date)
+  #expect(store.taskDetailDueDay == date)
+  #expect(store.taskDetailAvailableFromDay == date)
+  store.selectTaskFromList(second.id)
+  #expect(store.taskDetailPlannedDay == store.taskDetailLogicalToday)
+  #expect(store.taskDetailDueDay == store.taskDetailLogicalToday)
+  #expect(store.taskDetailAvailableFromDay == store.taskDetailLogicalToday)
+}

@@ -2,8 +2,8 @@ import SwiftUI
 
 /// A labeled list of tasks on a review page. Each row shows the task's title
 /// and an optional quiet fact about it ("Due 3 days ago"), and opens the task
-/// when tapped; under a pointer the row takes the hover fill, since a plain
-/// title on the page ground does not otherwise say it can be clicked. When
+/// when tapped. A disclosure chevron marks the destination on iPhone and iPad,
+/// and the row takes a hover fill under a pointer. When
 /// the list is a capped slice of a count the page's sentence states,
 /// `hiddenCount` is how many it leaves out, and a last line says so ("2 more")
 /// so the sentence and the list never seem to disagree.
@@ -68,6 +68,7 @@ public struct LorvexReviewTaskList: View {
   }
 
   private let label: String
+  private let handoffLabel: (LorvexTaskDelegationMarker) -> String
   private let tasks: [ReviewTaskSummary]
   private let previewLimit: Int?
   private let hiddenCount: Int
@@ -90,6 +91,7 @@ public struct LorvexReviewTaskList: View {
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   public init(
+    handoffLabel: @escaping (LorvexTaskDelegationMarker) -> String,
     label: String,
     tasks: [ReviewTaskSummary],
     hiddenCount: Int,
@@ -108,6 +110,7 @@ public struct LorvexReviewTaskList: View {
     self.moreLine = moreLine
     self.identifier = identifier
     self.detail = detail
+    self.handoffLabel = handoffLabel
     self.completion = completion
     self.deferral = deferral
     self.openTask = openTask
@@ -124,9 +127,11 @@ public struct LorvexReviewTaskList: View {
         Button {
           lorvexAnimated(LorvexDesign.Motion.quick) { expanded.toggle() }
         } label: {
-          Label(expanded ? ReviewPlanCopy.less : moreLine(tasks.count - previewLimit),
-            systemImage: expanded ? "chevron.up" : "chevron.down")
-            .font(LorvexDesign.Typography.secondaryText)
+          Label(
+            expanded ? ReviewPlanCopy.less : moreLine(tasks.count - previewLimit),
+            systemImage: expanded ? "chevron.up" : "chevron.down"
+          )
+          .font(LorvexDesign.Typography.secondaryText)
         }
         .buttonStyle(.borderless)
         .accessibilityIdentifier("\(identifier).expand")
@@ -141,13 +146,13 @@ public struct LorvexReviewTaskList: View {
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier(identifier)
     #if os(macOS) || os(iOS)
-    .sheet(item: $scheduling) { task in
-      if let deferral {
-        ReviewScheduleSheet(task: task, tomorrow: deferral.tomorrowKey) { day in
-          await arrange([task], for: .day(day), with: deferral)
+      .sheet(item: $scheduling) { task in
+        if let deferral {
+          ReviewScheduleSheet(task: task, tomorrow: deferral.tomorrowKey) { day in
+            await arrange([task], for: .day(day), with: deferral)
+          }
         }
       }
-    }
     #endif
   }
 
@@ -178,8 +183,8 @@ public struct LorvexReviewTaskList: View {
               .background(.quaternary, in: Capsule())
           }
         }
-          .padding(.vertical, Self.actionTapPadding)
-          .contentShape(Rectangle())
+        .padding(.vertical, Self.actionTapPadding)
+        .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
       .padding(.vertical, -Self.actionTapPadding)
@@ -203,7 +208,9 @@ public struct LorvexReviewTaskList: View {
   }
 
   private func row(_ task: ReviewTaskSummary) -> some View {
-    HStack(alignment: .firstTextBaseline, spacing: LorvexDesign.Spacing.s) {
+    let completion = task.handoff == .withAssistant ? nil : self.completion
+    let deferral = task.handoff == .withAssistant ? nil : self.deferral
+    return HStack(alignment: .firstTextBaseline, spacing: LorvexDesign.Spacing.s) {
       if let completion {
         circle(task, completion: completion)
       }
@@ -214,29 +221,29 @@ public struct LorvexReviewTaskList: View {
           }
         }
       #if os(macOS) || os(iOS)
-      if let deferral {
-        Menu {
-          planningActions(task, deferral: deferral)
-        } label: {
-          Image(systemName: "ellipsis.circle")
-            .foregroundStyle(.secondary)
-            #if os(iOS)
-              .frame(width: 44, height: 44)
-            #else
-              .padding(LorvexDesign.Spacing.xs)
-            #endif
-            .contentShape(Rectangle())
+        if let deferral {
+          Menu {
+            planningActions(task, deferral: deferral)
+          } label: {
+            Image(systemName: "ellipsis.circle")
+              .foregroundStyle(.secondary)
+              #if os(iOS)
+                .frame(width: 44, height: 44)
+              #else
+                .padding(LorvexDesign.Spacing.xs)
+              #endif
+              .contentShape(Rectangle())
+          }
+          #if os(macOS)
+            .menuStyle(.borderlessButton)
+          #else
+            .buttonStyle(.borderless)
+          #endif
+          .fixedSize()
+          .disabled(movingTaskIDs.contains(task.id))
+          .accessibilityLabel(ReviewPlanCopy.schedule + ", " + task.title)
+          .accessibilityIdentifier("\(identifier).\(task.id).plan")
         }
-        #if os(macOS)
-          .menuStyle(.borderlessButton)
-        #else
-          .buttonStyle(.borderless)
-        #endif
-        .fixedSize()
-        .disabled(movingTaskIDs.contains(task.id))
-        .accessibilityLabel(ReviewPlanCopy.schedule + ", " + task.title)
-        .accessibilityIdentifier("\(identifier).\(task.id).plan")
-      }
       #endif
     }
     // The fill reaches past the row on both sides, and the negative padding
@@ -278,15 +285,17 @@ public struct LorvexReviewTaskList: View {
       }
     }
     #if os(macOS) || os(iOS)
-    Button(ReviewPlanCopy.setDate, systemImage: "calendar") { scheduling = task }
+      Button(ReviewPlanCopy.setDate, systemImage: "calendar") { scheduling = task }
     #endif
     Button(LorvexTask.Status.someday.localizedName, systemImage: "tray") {
       Task { await arrange([task], for: .someday, with: deferral) }
     }
   }
 
-  private func arrange(_ tasks: [ReviewTaskSummary], for destination: ReviewTaskDestination,
-    with deferral: Deferral) async {
+  private func arrange(
+    _ tasks: [ReviewTaskSummary], for destination: ReviewTaskDestination,
+    with deferral: Deferral
+  ) async {
     let fresh = tasks.filter { !movingTaskIDs.contains($0.id) }
     guard !fresh.isEmpty else { return }
     let ids = fresh.map(\.id)
@@ -304,7 +313,8 @@ public struct LorvexReviewTaskList: View {
       Image(systemName: isCompleting ? "checkmark.circle.fill" : "circle")
         .font(LorvexDesign.Typography.primaryText)
         .foregroundStyle(
-          isCompleting ? AnyShapeStyle(LorvexDesign.Palette.done) : AnyShapeStyle(.secondary))
+          isCompleting ? AnyShapeStyle(LorvexDesign.Palette.done) : AnyShapeStyle(.secondary)
+        )
         .contentTransition(.symbolEffect(.replace))
         .padding(outset)
         .contentShape(.interaction, Circle())
@@ -327,25 +337,40 @@ public struct LorvexReviewTaskList: View {
   }
 
   private func openButton(_ task: ReviewTaskSummary) -> some View {
-    Button { openTask(task.id) } label: {
-      Group {
-        if dynamicTypeSize.isAccessibilitySize {
-          VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xxs) {
-            title(task)
-            if let fact = detail(task) {
-              factText(fact)
-            }
-          }
-          .frame(maxWidth: .infinity, alignment: .leading)
-        } else {
-          titleLine(task, fact: detail(task))
-        }
+    Button {
+      openTask(task.id)
+    } label: {
+      HStack(spacing: LorvexDesign.Spacing.s) {
+        taskLabel(task)
+        #if os(iOS)
+          Image(systemName: "chevron.forward")
+            .font(LorvexDesign.Typography.tertiaryText)
+            .foregroundStyle(.tertiary)
+            .accessibilityHidden(true)
+        #endif
       }
       .padding(.vertical, LorvexReviewRowMetrics.rowPadding(LorvexDesign.Spacing.xxs))
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
     .accessibilityIdentifier("\(identifier).\(task.id)")
+  }
+
+  @ViewBuilder
+  private func taskLabel(_ task: ReviewTaskSummary) -> some View {
+    let fact = detail(task)
+    VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xxs) {
+      if dynamicTypeSize.isAccessibilitySize {
+        title(task)
+        if let fact { factText(fact) }
+      } else {
+        titleLine(task, fact: fact)
+      }
+      if let marker = task.handoff {
+        ScheduleHandoff(marker: marker, label: handoffLabel).caption
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 
   /// The title with its fact, if any, at the trailing end of the line. On

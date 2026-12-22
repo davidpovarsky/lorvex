@@ -123,7 +123,20 @@ struct MobileStoreSettingsCloudSyncSection: View {
           localized: "settings.section.cloud_sync", defaultValue: "Cloud Sync",
           table: "Localizable", bundle: MobileL10n.bundle))
     } footer: {
-      Text(modeDetail)
+      if store.mobileCloudSyncStatusReport.isOperational, let warning = store.syncStatus?.incomingChangeWarning {
+        Label {
+          Text(warning)
+            .foregroundStyle(.primary)
+            .fixedSize(horizontal: false, vertical: true)
+        } icon: {
+          Image(systemName: "exclamationmark.icloud")
+            .foregroundStyle(LorvexDesign.Palette.warning)
+        }
+        .font(LorvexDesign.Typography.secondaryText)
+        .accessibilityIdentifier("mobileSettings.sync.incomingWarning")
+      } else {
+        Text(modeDetail)
+      }
     }
   }
 
@@ -169,12 +182,16 @@ struct MobileStoreSettingsCloudSyncSection: View {
         )
         .accessibilityIdentifier("mobileSettings.syncStatus")
       }
-      if let lastSuccess = syncLastSuccessValue {
-        LabeledContent(
-          String(
-            localized: "settings.cloud_sync.last_sync", defaultValue: "Last Sync",
-            table: "Localizable", bundle: MobileL10n.bundle), value: lastSuccess
-        )
+      if let date = store.lastCloudSyncRemoteChangeSucceededAt {
+        TimelineView(.periodic(from: .now, by: 1)) { clock in
+          LabeledContent(
+            String(
+              localized: "settings.cloud_sync.last_sync", defaultValue: "Last Sync",
+              table: "Localizable", bundle: MobileL10n.bundle),
+            value: LorvexDateFormatters.relative(
+              min(date, clock.date), to: clock.date,
+              unitsStyle: .abbreviated, dateTimeStyle: .named))
+        }
         .accessibilityIdentifier("mobileSettings.syncLastSuccess")
       }
       if let lastError = syncLastError {
@@ -314,7 +331,8 @@ struct MobileStoreSettingsCloudSyncSection: View {
       }
       .mobileDestructiveRowStyle()
       .disabled(
-        deleteCloudInProgress || store.isSettingCloudSyncMode || store.isDataImportRunning)
+        deleteCloudInProgress || store.isSettingCloudSyncMode || store.isDataImportRunning
+      )
       .overlay(alignment: .trailing) {
         if deleteCloudInProgress { ProgressView() }
       }
@@ -452,9 +470,4 @@ struct MobileStoreSettingsCloudSyncSection: View {
     store.lastCloudSyncRemoteChangeErrorMessage
   }
 
-  private var syncLastSuccessValue: String? {
-    guard let date = store.lastCloudSyncRemoteChangeSucceededAt else { return nil }
-    return LorvexDateFormatters.relative(
-      date, to: store.now(), unitsStyle: .abbreviated, dateTimeStyle: .numeric)
-  }
 }

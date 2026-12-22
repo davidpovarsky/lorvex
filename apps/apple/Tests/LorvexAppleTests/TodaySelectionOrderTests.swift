@@ -172,6 +172,50 @@ func todayKeepsTheInspectorOnAFinishedBlockOfTheDayRailWhileDoneIsFolded() async
 }
 
 @MainActor
+@Test func todayChangesOnlyTheDisplayedStepAndKeepsOtherEdits() async throws {
+  let fixture = try await TodayFixture.make()
+  defer { fixture.tearDown() }
+  let (store, core) = (fixture.store, fixture.core)
+  let other = try await core.createTask(title: "Pack", notes: "")
+  let packing = try await core.addTaskChecklistItem(taskID: other.id, text: "Cable")
+  let cable = try #require(packing.checklistItems.first)
+  let task = try await core.createTask(title: "Publish", notes: "")
+  _ = try await core.addTaskChecklistItem(taskID: task.id, text: "Proofread")
+  let draft = try await core.addTaskChecklistItem(taskID: task.id, text: "Send")
+  _ = try await core.startTask(id: task.id)
+  await store.refresh()
+  await store.loadTodaySchedule()
+  store.selectOnlyTodayTask(other.id)
+  store.taskDetailChecklistDrafts[cable.id] = "Charging cable"
+  var reversed = draft
+  reversed.checklistItems.reverse()
+  let first = try #require(TodayWorkCue.nextStep(in: reversed))
+  let last = try #require(draft.checklistItems.last)
+  #expect(first.text == "Proofread")
+  #expect(await store.changeTodayStep(last) == nil)
+  #expect(await store.changeTodayStep(cable) == nil)
+  let checked = try #require(await store.changeTodayStep(first))
+  #expect(checked.completedAt != nil)
+  #expect(await store.changeTodayStep(first) == nil)
+  let current = try #require(store.todayColumnContent.featured?.task)
+  #expect(TodayWorkCue.nextStep(in: current)?.id == last.id)
+  let reopened = try #require(await store.changeTodayStep(checked))
+  #expect(reopened.completedAt == nil)
+  #expect(await store.changeTodayStep(checked) == nil)
+  _ = await store.changeTodayStep(reopened)
+  let finalStep = try #require(await store.changeTodayStep(last))
+  #expect(finalStep.completedAt != nil)
+  let saved = try await core.loadTask(id: task.id)
+  #expect(saved.status == .inProgress)
+  #expect(TodayWorkCue.nextStep(in: saved) == nil)
+  #expect(store.selectedTaskID == other.id)
+  #expect(store.taskDetailChecklistDrafts[cable.id] == "Charging cable")
+  _ = try await core.completeTask(id: task.id)
+  await store.refresh()
+  #expect(await store.changeTodayStep(finalStep) == nil)
+}
+
+@MainActor
 @Test func todayContinueOpensTheOneFeaturedRowAndKeepsItsWorkStarted() async throws {
   let fixture = try await TodayFixture.make()
   defer { fixture.tearDown() }
@@ -202,19 +246,46 @@ func todayKeepsTheInspectorOnAFinishedBlockOfTheDayRailWhileDoneIsFolded() async
 }
 
 @MainActor
+@Test func upcomingTaskOpensWithoutStartingAndRejectsOutdatedTaps() async throws {
+  let fixture = try await TodayFixture.make()
+  defer { fixture.tearDown() }
+  let (store, core) = (fixture.store, fixture.core)
+  let day = store.logicalTodayDateString
+  let planned = try #require(LorvexDateFormatters.ymdUTC.date(from: day))
+  let first = try await core.createTask(TaskCreateDraft(title: "Draft", plannedDate: planned, plannedTime: 600..<630))
+  let next = try await core.createTask(TaskCreateDraft(title: "Send", plannedDate: planned, plannedTime: 645..<680))
+  await store.refresh()
+  store.calendarTimeline = CalendarTimelineSnapshot(from: day, to: day, events: [], truncated: false, nextOffset: nil)
+  let calendar = LorvexDateFormatters.gregorianCalendar(timeZone: store.logicalTimeZone)
+  let morning = try #require(calendar.date(bySettingHour: 10, minute: 0, second: 0, of: Date()))
+  let cue = try #require(store.todayColumnContent(at: morning).workCue)
+  #expect(cue.upcoming?.destination == .task(next.id))
+  store.openUpcomingWork(cue, at: morning.addingTimeInterval(2700))
+  #expect(store.selectedTaskID == nil)
+  store.openUpcomingWork(cue, at: morning)
+  #expect(store.selectedTaskID == next.id)
+  #expect(try await core.loadTask(id: first.id).status == .open)
+  #expect(try await core.loadTask(id: next.id).status == .open)
+}
+
+@MainActor
 @Test func todayStartUsesTheSavedSlotAndRejectsAStaleOfferDuringAMeeting() async throws {
   let fixture = try await TodayFixture.make()
   defer { fixture.tearDown() }
   let (store, core) = (fixture.store, fixture.core)
   let day = store.logicalTodayDateString
   let planned = try #require(LorvexDateFormatters.ymdUTC.date(from: day))
-  let task = try await core.createTask(TaskCreateDraft(title: "Edit outline",
-    plannedDate: planned, plannedTime: 600..<660))
+  let task = try await core.createTask(
+    TaskCreateDraft(
+      title: "Edit outline",
+      plannedDate: planned, plannedTime: 600..<660))
   await store.refresh()
-  let event = CalendarTimelineEvent(id: "call", title: "Call", source: "canonical", editable: true,
+  let event = CalendarTimelineEvent(
+    id: "call", title: "Call", source: "canonical", editable: true,
     startDate: day, startTime: "10:30", endDate: day, endTime: "11:00", allDay: false,
     location: nil, color: nil, eventType: "event", timezone: nil, isRecurring: false)
-  store.calendarTimeline = CalendarTimelineSnapshot(from: day, to: day, events: [event], truncated: false, nextOffset: nil)
+  store.calendarTimeline = CalendarTimelineSnapshot(
+    from: day, to: day, events: [event], truncated: false, nextOffset: nil)
   let calendar = LorvexDateFormatters.gregorianCalendar(timeZone: store.logicalTimeZone)
   let morning = try #require(calendar.date(bySettingHour: 10, minute: 0, second: 0, of: Date()))
   let meetingStart = morning.addingTimeInterval(1800)
@@ -229,4 +300,49 @@ func todayKeepsTheInspectorOnAFinishedBlockOfTheDayRailWhileDoneIsFolded() async
   #expect(saved.status == .inProgress)
   #expect(saved.time(on: day) == 600..<660)
   #expect(store.selectedTaskID == task.id)
+}
+
+@MainActor
+@Test func todayHandoffKeepsClockOrderButOffersOnlyPersonalWork() async throws {
+  let fixture = try await TodayFixture.make()
+  defer { fixture.tearDown() }
+  let (store, core) = (fixture.store, fixture.core)
+  let day = store.logicalTodayDateString
+  let planned = try #require(LorvexDateFormatters.ymdUTC.date(from: day))
+  let slot = try await core.createTask(
+    TaskCreateDraft(
+      title: "Prepare notes",
+      plannedDate: planned, plannedTime: 600..<660))
+  let own = try await core.createTask(TaskCreateDraft(title: "Choose a venue", plannedDate: planned))
+  _ = try await core.startTask(id: own.id)
+  await store.refresh()
+  await store.loadTodaySchedule()
+  let calendar = LorvexDateFormatters.gregorianCalendar(timeZone: store.logicalTimeZone)
+  let tick = try #require(calendar.date(bySettingHour: 10, minute: 5, second: 0, of: Date()))
+  let original = try #require(store.todayColumnContent(at: tick).workCue)
+  #expect(original.action == .start)
+  _ = try await core.delegateTask(id: slot.id, request: "  Summarize the meeting  ")
+  await store.refresh()
+  await store.loadTodaySchedule()
+  for placement in [TodaySchedulePlacement.inColumn, .besideColumn] {
+    let content = store.todayColumnContent(at: tick, placement: placement)
+    #expect(content.page.lead?.id == slot.id)
+    #expect(content.page.lead?.task.visibleHandoffRequest == "Summarize the meeting")
+    #expect(content.workCue?.action == .resume)
+    #expect(content.featured?.id == own.id)
+    let remainder = content.scheduleRowTasks.map(\.id) + content.listItems.map(\.id)
+    #expect(remainder == [slot.id])
+  }
+  await store.performTodayWorkAction(original, at: tick)
+  #expect(try await core.loadTask(id: slot.id).status == .open)
+
+  _ = try await core.returnDelegatedTask(id: slot.id, result: "Two venues are available.")
+  await store.refresh()
+  await store.loadTodaySchedule()
+  let reply = try #require(store.todayColumnContent(at: tick).workCue)
+  #expect(reply.action == .reviewReply)
+  await store.performTodayWorkAction(reply, at: tick)
+  #expect(store.selectedTaskID == slot.id)
+  #expect(try await core.loadTask(id: slot.id).status == .open)
+  #expect(try await core.loadTask(id: slot.id).delegation?.state == .returned)
 }

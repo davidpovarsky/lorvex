@@ -1,5 +1,6 @@
 import Foundation
 import LorvexCore
+import SwiftUI
 import Testing
 
 /// The values the task-detail pickers offer on macOS and iPhone
@@ -7,6 +8,17 @@ import Testing
 /// moves and ends, and the length and day choices.
 @Suite("Task field choices")
 struct LorvexTaskFieldChoicesTests {
+  @MainActor @Test func clockPickerKeepsWallMinutesThroughMidnight() {
+    var edited = -1
+    let clock = Binding<Date>.lorvexClock(minutes: 1440) { edited = $0 }
+    #expect(clock.wrappedValue == Date(timeIntervalSinceReferenceDate: 0))
+    clock.wrappedValue = clock.wrappedValue.addingTimeInterval(150 * 60)
+    #expect(edited == 150)
+    clock.wrappedValue = clock.wrappedValue.addingTimeInterval(86400)
+    #expect(edited == 0)
+    #expect(LorvexTaskFieldChoices.time(1380..<1410, settingEndTo: edited) == 1380..<1440)
+  }
+
   @Test("the length stepper buttons speak their sign and the spoken duration")
   func lengthStepButtonsSpeakTheirSignAndDuration() {
     let english = Locale(identifier: "en_US")
@@ -30,7 +42,8 @@ struct LorvexTaskFieldChoicesTests {
     // Counting from the device's clock names the device's day, a day behind.
     #expect(day(try #require(LorvexTaskFieldChoices.date(for: .today, from: now, calendar: device))).day == 9)
     #expect(day(try #require(LorvexTaskFieldChoices.date(for: .today, from: plannerToday, calendar: device))).day == 10)
-    #expect(day(try #require(LorvexTaskFieldChoices.date(for: .tomorrow, from: plannerToday, calendar: device))).day == 11)
+    #expect(
+      day(try #require(LorvexTaskFieldChoices.date(for: .tomorrow, from: plannerToday, calendar: device))).day == 11)
     #expect(
       LorvexTaskFieldChoices.quickDays(from: plannerToday, calendar: device).map { day($0.date).day }
         == [10, 11, 12])
@@ -74,9 +87,11 @@ struct LorvexTaskFieldChoicesTests {
     let tenth = try #require(PlannedDayBridge.storageDate(forLogicalDay: "2026-11-10"))
 
     // The same instant is 23:10 on the ninth in LA and 16:10 on the tenth in Tokyo.
-    #expect(LorvexTaskFieldChoices.newTime(length: 30, plannedDay: ninth, timeZone: losAngeles, now: instant) == 1410..<1440)
+    #expect(
+      LorvexTaskFieldChoices.newTime(length: 30, plannedDay: ninth, timeZone: losAngeles, now: instant) == 1410..<1440)
     #expect(LorvexTaskFieldChoices.newTime(length: 45, plannedDay: tenth, timeZone: tokyo, now: instant) == 990..<1035)
-    #expect(LorvexTaskFieldChoices.newTime(length: 45, plannedDay: tenth, timeZone: losAngeles, now: instant) == 540..<585)
+    #expect(
+      LorvexTaskFieldChoices.newTime(length: 45, plannedDay: tenth, timeZone: losAngeles, now: instant) == 540..<585)
     #expect(LorvexTaskFieldChoices.newTime(length: 45, plannedDay: ninth, timeZone: tokyo, now: instant) == 540..<585)
   }
 

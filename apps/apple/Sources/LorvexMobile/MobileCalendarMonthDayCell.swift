@@ -73,7 +73,9 @@ struct MobileCalendarMonthDayCell: View, Equatable {
         guard !refs.isEmpty else { return false }
         dropTasks(refs)
         return true
-      } isTargeted: { isDropTarget = $0 }
+      } isTargeted: {
+        isDropTarget = $0
+      }
       .contextMenu {
         Button(action: createEvent) {
           Label(Self.newEventTitle, systemImage: "calendar.badge.plus")
@@ -113,6 +115,8 @@ struct MobileCalendarMonthDayCell: View, Equatable {
       .background {
         if isSelected {
           Circle().fill(isToday ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+            // The default blue is too light for a small white numeral.
+            .overlay { if isToday { Circle().fill(.black.opacity(0.22)) } }
         }
       }
       .reduceMotionAnimation(LorvexDesign.Motion.quick, value: isSelected)
@@ -121,7 +125,7 @@ struct MobileCalendarMonthDayCell: View, Equatable {
   private var numberStyle: AnyShapeStyle {
     if isSelected { return isToday ? AnyShapeStyle(.white) : AnyShapeStyle(.background) }
     if isToday { return AnyShapeStyle(.tint) }
-    return day.isCurrentMonth ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary)
+    return day.isCurrentMonth ? AnyShapeStyle(.primary) : AnyShapeStyle(Color.primary.opacity(0.57))
   }
 
   // MARK: Marks
@@ -277,21 +281,6 @@ struct MobileCalendarMonthDayCell: View, Equatable {
   /// How many events and tasks the day has ("2 events and 1 task"), leaving
   /// out a count of none; empty for a free day.
   private var accessibilityCounts: String {
-    let eventCount = day.events.count
-    let taskCount = day.scheduledTasks.count + day.timedTasks.count
-    var counts: [String] = []
-    if eventCount > 0 {
-      counts.append(
-        String(
-          localized: "calendar.month.events.a11y", defaultValue: "\(eventCount) events",
-          table: "Localizable", bundle: MobileL10n.bundle))
-    }
-    if taskCount > 0 {
-      counts.append(
-        String(
-          localized: "calendar.month.tasks.a11y", defaultValue: "\(taskCount) tasks",
-          table: "Localizable", bundle: MobileL10n.bundle))
-    }
-    return counts.formatted(.list(type: .and).locale(LorvexClockFormat.displayLocale))
+    MobileCalendarCounts.label(events: day.events.count, tasks: day.scheduledTasks.count + day.timedTasks.count)
   }
 }

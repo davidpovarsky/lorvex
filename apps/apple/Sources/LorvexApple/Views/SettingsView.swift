@@ -20,6 +20,7 @@ struct SettingsView: View {
   @Bindable var store: AppStore
   // The app's language (General tab), as the app's own preference stores it.
   @State var selectedLanguage: AppLanguage = .current
+  @State var showingAssistantEdits = false
   @State var showingAcknowledgments = false
   @State var showingPrivacyPolicy = false
   @State var diagnosticsCopied = false
@@ -58,7 +59,9 @@ struct SettingsView: View {
       if LorvexUIPreview.toursWorkspaces,
         let raw = LorvexUIPreview.previewDefaults.string(forKey: LorvexUIPreview.settingsCategoryKey),
         SettingsCategory(rawValue: raw) != nil
-      { return raw }
+      {
+        return raw
+      }
     #endif
     return SettingsCategory.general.rawValue
   }
@@ -176,17 +179,21 @@ struct SettingsView: View {
           resumeSyncInProgress = false
         }
       }
-      Button(String(localized: "common.cancel", defaultValue: "Cancel", table: "Localizable", bundle: LorvexL10n.bundle), role: .cancel) {
+      Button(
+        String(localized: "common.cancel", defaultValue: "Cancel", table: "Localizable", bundle: LorvexL10n.bundle),
+        role: .cancel
+      ) {
         pendingCloudSyncResumeRequest = nil
       }
     } message: {
-      Text(LocalizedStringResource(
-        "settings.cloud_sync.resume.confirm.message",
-        defaultValue:
-          "Lorvex will upload the data stored on this Mac to the currently signed-in iCloud account and resume syncing.",
-        table: "Localizable",
-        bundle: LorvexL10n.bundle
-      ))
+      Text(
+        LocalizedStringResource(
+          "settings.cloud_sync.resume.confirm.message",
+          defaultValue:
+            "Lorvex will upload the data stored on this Mac to the currently signed-in iCloud account and resume syncing.",
+          table: "Localizable",
+          bundle: LorvexL10n.bundle
+        ))
     }
     .sheet(isPresented: $showCloudDeleteConfirmation) {
       SettingsDestructiveConfirmationSheet(
@@ -223,6 +230,9 @@ struct SettingsView: View {
     // inside the grouped Form (the Diagnostics tab's Acknowledgments button)
     // does not reliably present, the same failure mode as the destructive
     // confirmations above.
+    .sheet(isPresented: $showingAssistantEdits) {
+      AssistantTaskEdits(store: store, taskID: nil)
+    }
     .sheet(isPresented: $showingAcknowledgments) {
       AcknowledgmentsView()
     }

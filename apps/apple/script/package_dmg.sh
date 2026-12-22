@@ -199,6 +199,7 @@ reject_existing_release_outputs() {
 
 verify_final_app() {
   local app_bundle="$1"
+  bash "$ROOT_DIR/script/check_bundle_access.sh" --check "$app_bundle"
   codesign --verify --deep --strict --verbose=2 "$app_bundle"
   CODE_SIGN_IDENTITY="$CODE_SIGN_IDENTITY" \
     "$ROOT_DIR/script/verify_codesign_entitlements.py" \
@@ -375,7 +376,10 @@ if [[ "$MACHO_COUNT" -eq 0 ]]; then
   exit 1
 fi
 
+bash "$ROOT_DIR/script/check_bundle_access.sh" --prepare "$STAGED_APP"
 echo "==> Signing app, helper, and widget with production profiles"
+(
+umask 022
 CODE_SIGN_IDENTITY="$CODE_SIGN_IDENTITY" \
 SIGN_TIMESTAMP=secure \
 ENTITLEMENTS_PATH="$ENTITLEMENTS_DIR/app.plist" \
@@ -385,6 +389,7 @@ APP_PROVISIONING_PROFILE="$DEVELOPER_ID_APP_PROVISIONING_PROFILE" \
 HELPER_PROVISIONING_PROFILE="$DEVELOPER_ID_MCP_HOST_PROVISIONING_PROFILE" \
 WIDGET_PROVISIONING_PROFILE="$DEVELOPER_ID_WIDGET_PROVISIONING_PROFILE" \
   "$ROOT_DIR/script/sign_app_bundle.sh" "$STAGED_APP"
+)
 
 verify_final_app "$STAGED_APP" 2>&1 | tee "$EVIDENCE_DIR/pre-notary-app-verification.txt"
 
@@ -395,7 +400,9 @@ python3 "$ROOT_DIR/script/notary_submit_with_evidence.py" \
   --artifact "$APP_NOTARY_ZIP" \
   "${NOTARY_AUTH_ARGS[@]}" \
   --evidence-prefix "$EVIDENCE_DIR/app-notary"
-xcrun stapler staple "$STAGED_APP"
+# Stapling writes Contents/CodeResources after the signing subshell exits.
+# Give the ticket the same permissions as the rest of the app.
+(umask 022; xcrun stapler staple "$STAGED_APP")
 xcrun stapler validate "$STAGED_APP"
 spctl -a -vv "$STAGED_APP" 2>&1 | tee "$EVIDENCE_DIR/app-gatekeeper.txt"
 verify_final_app "$STAGED_APP" 2>&1 | tee "$EVIDENCE_DIR/stapled-app-verification.txt"
@@ -405,6 +412,9 @@ capture_bundle_evidence "helper" "$STAGED_APP/Contents/Helpers/$MCP_HOST_PRODUCT
 capture_bundle_evidence "widget" "$STAGED_APP/Contents/PlugIns/$WIDGET_APPEX_NAME"
 
 echo "==> Creating and signing final DMG: $DMG_OUT"
+# Keep public image permissions scoped to the staged download.
+(
+umask 022
 mkdir -p "$DMG_STAGE"
 ditto "$STAGED_APP" "$DMG_APP"
 ln -s /Applications "$DMG_STAGE/Applications"
@@ -414,6 +424,7 @@ hdiutil create \
   -fs HFS+ \
   -format UDZO \
   "$DMG_OUT" >/dev/null
+)
 codesign --force --sign "$CODE_SIGN_IDENTITY" --timestamp "$DMG_OUT"
 verify_final_dmg_signature "$DMG_OUT"
 codesign -dvvv "$DMG_OUT" >"$EVIDENCE_DIR/dmg-codesign.txt" 2>&1

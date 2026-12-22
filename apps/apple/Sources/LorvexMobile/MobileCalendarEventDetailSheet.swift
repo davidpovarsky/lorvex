@@ -22,14 +22,17 @@ struct MobileCalendarEventDetailSheet: View {
       ScrollView {
         VStack(alignment: .leading, spacing: LorvexDesign.Spacing.m) {
           if copies.count > 1 {
-            CalendarEventCopyPicker(copies: copies, selectedID: Binding(
-              get: { selectedEvent.id }, set: { selectedCopyID = $0 }))
-              .lorvexCard()
+            CalendarEventCopyPicker(
+              copies: copies,
+              selectedID: Binding(
+                get: { selectedEvent.id }, set: { selectedCopyID = $0 })
+            )
+            .lorvexCard()
           }
           MobileCalendarEventDetailContent(event: selectedEvent)
         }
-          .padding(.horizontal, LorvexDesign.Spacing.l)
-          .padding(.vertical, LorvexDesign.Spacing.m)
+        .padding(.horizontal, LorvexDesign.Spacing.l)
+        .padding(.vertical, LorvexDesign.Spacing.m)
       }
       .background(LorvexDesign.Palette.groupedBackground)
       .mobileSheetTitle(
@@ -78,6 +81,9 @@ struct MobileCalendarEventDetailContent: View {
       header
       VStack(alignment: .leading, spacing: LorvexDesign.Spacing.m) {
         whenRow
+        if let conferenceURL = event.conferenceURL {
+          LorvexConferenceLink(conferenceURL)
+        }
         if let location = nonBlank(event.location) {
           row(icon: "mappin.and.ellipse", label: MobileCalendarEventCopy.location) {
             valueText(location)

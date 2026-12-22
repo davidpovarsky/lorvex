@@ -11,12 +11,14 @@ import LorvexCloudSync
 @Observable
 final class AppStore {
   let richContentSaveCoordinator = LorvexRichContentSaveCoordinator()
-  // MARK: - Per-domain storage structs
+  // MARK: - Per-domain storage
 
-  var todayStorage = AppStoreTodayStorage()
-  var dailyReviewStorage = AppStoreDailyReviewStorage()
-  var listsStorage = AppStoreListsStorage()
-  var calendarStorage = AppStoreCalendarStorage()
+  // Frequently refreshed domains track individual fields. A selection,
+  // load token, or workday preference must not invalidate every task row.
+  let todayStorage = AppStoreTodayStorage()
+  let dailyReviewStorage = AppStoreDailyReviewStorage()
+  let listsStorage = AppStoreListsStorage()
+  let calendarStorage = AppStoreCalendarStorage()
   var calendarDuplicateGrouping: CalendarDuplicateGrouping {
     didSet {
       defaults.set(calendarDuplicateGrouping.rawValue, forKey: CalendarDuplicateGrouping.preferenceKey)
@@ -24,12 +26,11 @@ final class AppStore {
       calendarStorage.timelinePresentation?.regroup(calendarDuplicateGrouping)
     }
   }
-  var calendarDraftStorage = AppStoreCalendarDraftStorage()
-  var taskDetailStorage = AppStoreTaskDetailStorage()
-  var taskWorkspaceStorage = AppStoreTaskWorkspaceStorage()
-  var habitsStorage = AppStoreHabitsStorage()
-  var memoryStorage = AppStoreMemoryStorage()
-  var syncReportsStorage = AppStoreSyncReportsStorage()
+  let taskDetailStorage = AppStoreTaskDetailStorage()
+  let taskWorkspaceStorage = AppStoreTaskWorkspaceStorage()
+  let habitsStorage = AppStoreHabitsStorage()
+  let memoryStorage = AppStoreMemoryStorage()
+  let syncReportsStorage = AppStoreSyncReportsStorage()
 
   // MARK: - Navigation (persisted; kept flat — tied to UserDefaults)
 
@@ -38,6 +39,7 @@ final class AppStore {
 
   var selection: SidebarSelection = .today {
     didSet {
+      taskWorkspaceStorage.navigationCount &+= 1
       defaults.set(selection.rawValue, forKey: Key.selection)
       // Clear `selectedTaskID` when leaving Tasks-style workspaces — the
       // detail pane is meaningless on Habits / Memory, and a stale ID survives
@@ -58,6 +60,7 @@ final class AppStore {
       if selection != oldValue {
         // A query narrows only the workspace it was typed in.
         searchText = ""
+        pendingQuickAddFocus = nil
         if oldValue == .reviews { mainReviewMode = .daily }
         // An event's detail belongs to the workspace it was opened in.
         clearSelectedCalendarEvent()
@@ -71,11 +74,17 @@ final class AppStore {
   /// could wedge the pane open on a deleted item).
   var selectedHabitID: LorvexHabit.ID? {
     didSet {
+      if selectedHabitID != oldValue { inspectorSelectionDidMove() }
       if selectedHabitID != nil, selectedTaskID != nil {
         selectedTaskID = nil
       }
     }
   }
+  /// The selected task when it was opened by name from another task or a
+  /// suggestion (``inspectRelatedTask(_:)``) and may be on no row of the
+  /// workspace; nil once the selection moves.
+  var relatedInspectionTaskID: LorvexTask.ID?
+
   var selectedTaskID: LorvexTask.ID? {
     didSet {
       persistSelectedTaskID()
@@ -83,6 +92,8 @@ final class AppStore {
       // that fill it for the next task; unsaved edits to the task being left
       // are handed to the store first.
       if selectedTaskID != oldValue {
+        inspectorSelectionDidMove()
+        relatedInspectionTaskID = nil
         saveTaskDraftLeftBehind(for: oldValue)
       }
       if selectedTaskID == nil {
@@ -91,9 +102,8 @@ final class AppStore {
         if selectedHabitID != nil {
           selectedHabitID = nil
         }
-        // Today's inspector shows one subject: a task opened there replaces
-        // an open event.
-        if selection == .today, selectedCalendarEventID != nil {
+        // The task and event share the main inspector.
+        if (selection == .today || selection == .calendar), selectedCalendarEventID != nil {
           clearSelectedCalendarEvent()
         }
       }
@@ -108,22 +118,29 @@ final class AppStore {
   }
 
   /// Whether the main window's trailing inspector is open: for a selected
-  /// task, a selected habit, or an event opened from Today's schedule
-  /// (``todayInspectorEvent``).
+  /// task, habit, or event in Today or Calendar.
   var isMainInspectorOpen: Bool {
-    selectedTaskID != nil || selectedHabitID != nil || todayInspectorEvent != nil
+    selectedTaskID != nil || selectedHabitID != nil || inspectorCalendarEvent != nil
   }
 
-  /// Collapse whichever right-hand inspector is open (task, habit, or Today's
-  /// event), the same effect as its ✕ or re-clicking the open row. Returns
-  /// whether anything was dismissed so an Escape handler can let the key fall
-  /// through when no inspector is open.
+  /// What the selection asks the main window's inspector for: a task (true),
+  /// a habit or an event (false), or nothing (nil).
+  var mainInspectorShowsTask: Bool? {
+    if selectedTaskID != nil { return true }
+    return isMainInspectorOpen ? false : nil
+  }
+
+  /// Closes whichever right-hand inspector is open at once, clearing its
+  /// selection, for the split view dismissing the inspector itself. The
+  /// person's own close gestures, and a sidebar that takes the inspector's
+  /// place, go through ``closeInspector(on:)`` instead. Returns whether
+  /// anything was dismissed.
   @discardableResult
   func dismissOpenInspector() -> Bool {
     guard isMainInspectorOpen else { return false }
     selectedTaskID = nil
     selectedHabitID = nil
-    if todayInspectorEvent != nil {
+    if inspectorCalendarEvent != nil {
       clearSelectedCalendarEvent()
     }
     return true
@@ -155,13 +172,21 @@ final class AppStore {
   /// confirmation appears regardless of which window raised it.
   var pendingPermanentDeleteTask: LorvexTask?
 
+  /// Drops the second click of a double-click on a row that opens or closes
+  /// an inspector (`AppStoreInspectorClicks`).
+  @ObservationIgnored var inspectorClickGate = InspectorClickGate()
+
+  /// The main window's layout while that window is open, which lets the
+  /// inspector slide out showing what the person closed it on
+  /// (``closeInspector(on:)``).
+  @ObservationIgnored weak var mainWindowLayout: MainWindowLayout?
+
   // MARK: - Task capture
 
-  /// Monotonic counter the New Task command (⌘N) bumps via
-  /// `requestQuickAddFocus()`. Every `QuickAddRow` observes it and claims
-  /// keyboard focus when the value changes, so capture happens inline in the
-  /// current surface instead of in a popup window.
+  /// Commands routed through the main workspace can precede the field
+  /// mounting. A detached window has its own scene command instead.
   var quickAddFocusToken = 0
+  @ObservationIgnored var pendingQuickAddFocus: InlineCaptureDestination?
 
   // MARK: - Search (kept flat)
 
@@ -195,16 +220,6 @@ final class AppStore {
   /// Drives the ⌘K command-palette sheet presented from `ContentView`. Toggled
   /// by the menu command so a `Commands` button can drive a view-owned sheet.
   var showCommandPalette = false
-
-  /// True while a create action is writing through the core and reading the
-  /// surfaces that show the new row. The list, habit, and calendar sheets guard
-  /// their actions on it and disable their confirm button on it, so a double
-  /// Return cannot start a duplicate create. It is released before any
-  /// post-commit fan-out (Spotlight, reminders, badge, widget, sync), which can
-  /// take as long as a CloudKit cycle. Task capture never raises it: the inline
-  /// quick-add rows and the global capture serialize through
-  /// `inlineCaptureCommitTail` instead.
-  var isCreating = false
 
   /// The most recent task-capture commit (`createInlineTask(_:destination:)` or
   /// `captureLine(_:)`). Each commit is a write plus the reads that show the new
@@ -356,13 +371,7 @@ final class AppStore {
   /// cleared only by that acknowledgement or by the failure it reports
   /// recovering (``clearRefreshFailure()``): another action's success never
   /// clears it, so an alert is not dismissed before it is read.
-  var errorMessage: String? {
-    didSet { if errorMessage != nil { presentedErrorCount &+= 1 } }
-  }
-
-  /// How many errors have been presented, so an action's caller can tell
-  /// whether that action presented one (``finishesWithoutError(_:)``).
-  @ObservationIgnored var presentedErrorCount = 0
+  var errorMessage: String?
 
   /// The message of the refresh failure already shown in the blocking alert. A
   /// refresh runs on its own (activation, sync, database change), so the same
@@ -473,6 +482,7 @@ final class AppStore {
   var eventKitIntegrationEnabled: Bool
   let setBadge: @Sendable (Int) async -> Void
   let now: @Sendable () -> Date
+  let listOrdering: TaskListOrdering
   let defaults: UserDefaults
 
   /// True from the user's final restore confirmation through the post-import
@@ -538,6 +548,7 @@ final class AppStore {
       clearDeliveredNotificationsForFactoryReset
     self.setBadge = setBadge
     self.now = now
+    self.listOrdering = TaskListOrdering(defaults: defaults)
     self.defaults = defaults
     self.calendarDuplicateGrouping = CalendarDuplicateGrouping.remembered(in: defaults)
     self.isTodayDoneCollapsed = defaults.bool(forKey: Key.todayDoneCollapsed)

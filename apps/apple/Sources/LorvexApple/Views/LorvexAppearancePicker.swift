@@ -65,7 +65,9 @@ struct LorvexAppearancePicker: View {
           .font(LorvexDesign.Typography.secondaryText)
           .foregroundStyle(.secondary)
         TextField(
-          String(localized: "appearance.icon.search", defaultValue: "Search icons", table: "Localizable", bundle: LorvexL10n.bundle),
+          String(
+            localized: "appearance.icon.search", defaultValue: "Search icons", table: "Localizable",
+            bundle: LorvexL10n.bundle),
           text: $iconQuery
         )
         .textFieldStyle(.plain)
@@ -80,7 +82,7 @@ struct LorvexAppearancePicker: View {
           .fill(Color.secondary.opacity(0.10))
       )
 
-      ScrollView {
+      LorvexScrollView {
         LazyVGrid(columns: columns, spacing: LorvexDesign.Spacing.s) {
           iconButton(name: nil)
           ForEach(displayedIcons, id: \.self) { name in
@@ -107,22 +109,28 @@ struct LorvexAppearancePicker: View {
       }
       Spacer(minLength: LorvexDesign.Spacing.xs)
       ColorPicker(
-        String(localized: "appearance.color.custom", defaultValue: "Custom color", table: "Localizable", bundle: LorvexL10n.bundle),
+        String(
+          localized: "appearance.color.custom", defaultValue: "Custom color", table: "Localizable",
+          bundle: LorvexL10n.bundle),
         selection: customColorBinding,
         supportsOpacity: false
       )
       .labelsHidden()
       .controlSize(.small)
       .fixedSize()
-      .help(String(localized: "appearance.color.custom", defaultValue: "Custom color", table: "Localizable", bundle: LorvexL10n.bundle))
+      .help(
+        String(
+          localized: "appearance.color.custom", defaultValue: "Custom color", table: "Localizable",
+          bundle: LorvexL10n.bundle)
+      )
       .accessibilityIdentifier("\(idPrefix).color.custom")
     }
   }
 
   private func colorSwatch(hex: String?) -> some View {
-    let isSelected = color == hex
+    let isSelected = color?.uppercased() == hex
     let fill = Color(lorvexHex: hex) ?? .secondary
-    let label = hex ?? String(localized: "appearance.color.default", defaultValue: "Default color", table: "Localizable", bundle: LorvexL10n.bundle)
+    let label = LorvexColorField.swatchName(hex)
     return Button {
       color = hex
     } label: {
@@ -145,6 +153,7 @@ struct LorvexAppearancePicker: View {
     .buttonStyle(.plain)
     .help(label)
     .accessibilityLabel(label)
+    .accessibilityValue(hex ?? "")
     .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     .accessibilityIdentifier("\(idPrefix).color.\(hex ?? "default")")
   }
@@ -153,7 +162,9 @@ struct LorvexAppearancePicker: View {
     let isSelected = icon.map(LorvexIconCatalog.outlineName(of:)) == name.map(LorvexIconCatalog.outlineName(of:))
     let label =
       name.map { LorvexIconCatalog.name(for: $0) ?? $0 }
-      ?? String(localized: "appearance.icon.default", defaultValue: "Default icon", table: "Localizable", bundle: LorvexL10n.bundle)
+      ?? String(
+        localized: "appearance.icon.default", defaultValue: "Default icon", table: "Localizable",
+        bundle: LorvexL10n.bundle)
     return Button {
       icon = name
     } label: {
@@ -170,10 +181,12 @@ struct LorvexAppearancePicker: View {
             .strokeBorder(isSelected ? selectedTint : .clear, lineWidth: 1.5)
         )
         .contentShape(RoundedRectangle(cornerRadius: LorvexDesign.Radius.s, style: .continuous))
+        .accessibilityHidden(true)
     }
     .buttonStyle(.plain)
     .help(label)
     .accessibilityLabel(label)
+    .accessibilityRemoveTraits(isSelected ? [] : .isSelected)
     .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     .accessibilityIdentifier("\(idPrefix).icon.\(name ?? "default")")
   }

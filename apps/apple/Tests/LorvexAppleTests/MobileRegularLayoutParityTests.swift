@@ -130,13 +130,12 @@ struct MobileRegularLayoutParityTests {
       #expect(try mobileSource(file).contains(".mobileAccentRowStyle()"), "\(file)")
     }
 
-    // The task action tiles colour icon and name with one style, the tint or,
-    // on an unavailable tile, the tertiary gray, so a tile never renders in
-    // two colours; the tile button style leaves an unavailable tile's card
-    // as it is rather than fading the whole tile.
+    // The secondary actions share a single foreground across the icon and
+    // label. The work button has its own enabled and pressed states.
     let actions = try mobileSource("MobileTaskActionViews.swift")
-    #expect(
-      actions.contains(".foregroundStyle(isEnabled ? AnyShapeStyle(LorvexDesign.Palette.accent) : AnyShapeStyle(.tertiary))"))
+    #expect(actions.contains(".modifier(ActionContrast())"))
+    #expect(actions.contains(".buttonStyle(LorvexWorkButtonStyle())"))
+    #expect(actions.contains(".foregroundStyle(isEnabled ? Color.primary : Color.secondary)"))
     #expect(actions.contains(".buttonStyle(LorvexTileButtonStyle())"))
 
     // The busy spinner is an overlay on the row, never a replacement label:
@@ -152,13 +151,12 @@ struct MobileRegularLayoutParityTests {
     let palette = try coreSource("Support/LorvexDesignSystem.swift")
     #expect(palette.contains("func trackOpacity(for colorScheme: ColorScheme) -> Double"))
 
-    for file in [
-      "MobileHabitVisualizationSection.swift", "MobileHabitMilestoneProgressView.swift",
-    ] {
-      let source = try mobileSource(file)
-      #expect(source.contains("LorvexDesign.Palette.trackOpacity(for: colorScheme)"), "\(file)")
-      #expect(!source.contains("tint.opacity(0.18)"), "\(file)")
-      #expect(!source.contains("tint.opacity(0.16)"), "\(file)")
+    let chart = try mobileSource("MobileHabitVisualizationSection.swift")
+    let sharedBar = try coreSource("Support/LorvexProgressBar.swift")
+    for source in [chart, sharedBar] {
+      #expect(source.contains("LorvexDesign.Palette.trackOpacity(for: colorScheme)"))
+      #expect(!source.contains("tint.opacity(0.18)"))
+      #expect(!source.contains("tint.opacity(0.16)"))
     }
 
     // The check-in ring's track is the whole control until something is logged,
@@ -177,6 +175,6 @@ struct MobileRegularLayoutParityTests {
     // The bar belongs to the detail style alone. Sizing one from the width the
     // compact row's text left over showed it on some catalog rows and not the
     // next, which reads as a glitch rather than as a difference in the data.
-    #expect(milestone.components(separatedBy: "MobileMilestoneBar(").count == 2)
+    #expect(milestone.components(separatedBy: "LorvexProgressBar(").count == 2)
   }
 }

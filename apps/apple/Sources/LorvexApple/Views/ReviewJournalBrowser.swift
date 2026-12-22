@@ -4,6 +4,7 @@ import SwiftUI
 struct ReviewJournalBrowser: View {
   let store: AppStore
   let query: String
+  let clearSearch: () -> Void
   let opened: () -> Void
   let editorFocus: @MainActor @Sendable (Bool) -> Void
 
@@ -17,19 +18,29 @@ struct ReviewJournalBrowser: View {
   @State private var reading = false
 
   static var searchPrompt: String {
-    String(localized: "review.journal.search", defaultValue: "Search Journal", table: "Localizable", bundle: LorvexL10n.bundle)
+    String(
+      localized: "review.journal.search", defaultValue: "Search Journal", table: "Localizable",
+      bundle: LorvexL10n.bundle)
   }
 
   private static var resultsTitle: String {
-    String(localized: "review.journal.results", defaultValue: "Search Results", table: "Localizable", bundle: LorvexL10n.bundle)
+    String(
+      localized: "common.search_results", defaultValue: "Search Results", table: "Localizable",
+      bundle: LorvexL10n.bundle)
   }
 
   var body: some View {
     ZStack {
-      results
-        .opacity(reading ? 0 : 1)
-        .accessibilityHidden(reading)
-        .disabled(reading || dayRequest != nil)
+      Group {
+        if !loading, !failed, nextThrough == nil, matches.isEmpty {
+          WorkspaceSearchMiss(query: query, clear: clearSearch)
+        } else {
+          results
+        }
+      }
+      .opacity(reading ? 0 : 1)
+      .accessibilityHidden(reading)
+      .disabled(reading || dayRequest != nil)
       if reading {
         VStack(alignment: .leading, spacing: 0) {
           Button {
@@ -43,9 +54,11 @@ struct ReviewJournalBrowser: View {
           .padding(.horizontal, LorvexDesign.Spacing.xl)
           .padding(.vertical, LorvexDesign.Spacing.s)
           Divider()
-          DailyReviewForm(store: store, date: store.selectedReviewDate,
-            isReadOnly: !store.selectedReviewDayIsEditable, onEditorFocusChange: editorFocus)
-            .id(store.selectedReviewDate)
+          DailyReviewForm(
+            store: store, date: store.selectedReviewDate,
+            isReadOnly: !store.selectedReviewDayIsEditable, onEditorFocusChange: editorFocus
+          )
+          .id(store.selectedReviewDate)
         }
       }
     }
@@ -61,7 +74,7 @@ struct ReviewJournalBrowser: View {
   }
 
   private var results: some View {
-    ScrollView {
+    LorvexScrollView {
       VStack(alignment: .leading, spacing: 0) {
         Label(Self.resultsTitle, systemImage: "text.magnifyingglass")
           .font(LorvexDesign.Typography.primaryEmphasis)
@@ -74,7 +87,9 @@ struct ReviewJournalBrowser: View {
         Divider()
         LazyVStack(alignment: .leading, spacing: 0) {
           ForEach(matches) { match in
-            Button { dayRequest = match.date } label: {
+            Button {
+              dayRequest = match.date
+            } label: {
               VStack(alignment: .leading, spacing: LorvexDesign.Spacing.sm) {
                 let day = LorvexDateFormatters.ymdUTC.date(from: match.date)
                 ViewThatFits(in: .horizontal) {
@@ -102,20 +117,17 @@ struct ReviewJournalBrowser: View {
           if loading {
             ProgressView().controlSize(.small).padding(.vertical)
           } else if failed {
-            Button(String(localized: "common.try_again", defaultValue: "Try Again", table: "Localizable",
-              bundle: LorvexL10n.bundle)) { retry += 1 }.padding(.vertical)
+            Button(
+              String(
+                localized: "common.try_again", defaultValue: "Try Again", table: "Localizable",
+                bundle: LorvexL10n.bundle)
+            ) { retry += 1 }.padding(.vertical)
           } else if let nextThrough {
-            Button(String(localized: "tasks.results.load_more", defaultValue: "Load More", table: "Localizable",
-              bundle: LorvexL10n.bundle)) { through = nextThrough }.padding(.vertical)
-          } else if matches.isEmpty {
-            LorvexEmptyStatePanel(
-              title: String(localized: "command_palette.empty.no_results", defaultValue: "No results",
-                table: "Localizable", bundle: LorvexL10n.bundle),
-              message: String(localized: "calendar.search.empty_message",
-                defaultValue: "Check the spelling or try a different search.",
-                table: "Localizable", bundle: LorvexL10n.bundle),
-              systemImage: "magnifyingglass", tint: .secondary, style: .inline
-            ) { EmptyView() }
+            Button(
+              String(
+                localized: "tasks.results.load_more", defaultValue: "Load More", table: "Localizable",
+                bundle: LorvexL10n.bundle)
+            ) { through = nextThrough }.padding(.vertical)
           }
         }
       }
@@ -127,9 +139,11 @@ struct ReviewJournalBrowser: View {
   }
 
   private func dateLabel(_ day: Date?, fallback: String) -> some View {
-    Text(verbatim: day.map {
-      $0.formatted(Date.FormatStyle(date: .long, time: .omitted, timeZone: .gmt))
-    } ?? fallback)
+    Text(
+      verbatim: day.map {
+        $0.formatted(Date.FormatStyle(date: .long, time: .omitted, timeZone: .gmt))
+      } ?? fallback
+    )
     .font(LorvexDesign.Typography.detailTitle)
   }
 
@@ -207,7 +221,7 @@ struct DetachedReviewWorkspace: View {
   @FocusState private var searchFocused: Bool
 
   var body: some View {
-    ReviewsWorkspaceView(store: store, windowQuery: query, mode: $mode)
+    ReviewsWorkspaceView(store: store, windowQuery: $query, mode: $mode)
       .searchable(text: $query, placement: .toolbar, prompt: Text(ReviewJournalBrowser.searchPrompt))
       .searchFocused($searchFocused)
       .focusedSceneValue(\.findInDetachedReview, { searchFocused = true })

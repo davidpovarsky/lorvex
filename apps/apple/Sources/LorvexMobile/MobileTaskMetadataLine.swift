@@ -6,12 +6,8 @@ import SwiftUI
 /// tomorrow), a repeat glyph, then the estimate and up to two tags, joined by
 /// dots.
 ///
-/// At standard text sizes it keeps to one line: the marker, the time, and the
-/// due date always show, and the estimate and tags drop whole from the end
-/// when the line runs out of room. At accessibility sizes, where one line
-/// holds only a word or two, every item shows and the line wraps like a
-/// sentence, breaking between items after their dots, so a dot always follows
-/// the last word of its item and no line starts with one.
+/// At standard sizes, wrap the essential facts before giving space to tags.
+/// At accessibility sizes keep every fact, including the estimate and tags.
 struct MobileTaskMetadataLine: View {
   /// The task's hand-off to the assistant, leading the line: neutral while the
   /// assistant holds the task, in the accent once it replied.
@@ -31,6 +27,7 @@ struct MobileTaskMetadataLine: View {
   /// The estimate, then up to two tags, most important first: on one line the
   /// last of them give way first.
   let calmLabels: [String]
+  var searchList: String? = nil
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
   var body: some View {
@@ -38,73 +35,53 @@ struct MobileTaskMetadataLine: View {
       if dynamicTypeSize.isAccessibilitySize {
         wrappingLine
       } else {
-        oneLine
+        compactFacts
       }
     }
     .font(.footnote)
   }
 
-  private var oneLine: some View {
-    HStack(spacing: LorvexDesign.Spacing.xs) {
-      if let delegation {
-        // The hand-off leads: whether the assistant holds the task, or has
-        // replied and waits on the person, is the first thing to read. It
-        // keeps its whole width; the items after it give way first.
-        HStack(spacing: LorvexDesign.Spacing.xs) {
-          Image(systemName: LorvexTaskDelegationMarker.systemImage).accessibilityHidden(true)
-          Text(MobileTaskDisplayText.delegation(delegation))
+  private var compactFacts: some View {
+    let hasFacts = delegation != nil || timeLabel != nil || dueLabel != nil || repeats || searchList != nil
+    return HStack(alignment: .top, spacing: LorvexDesign.Spacing.xs) {
+      if hasFacts {
+        LorvexFlowLayout(spacing: LorvexDesign.Spacing.s, lineSpacing: LorvexDesign.Spacing.xxs) {
+          if let delegation {
+            glyphed(LorvexTaskDelegationMarker.systemImage, MobileTaskDisplayText.delegation(delegation))
+              .foregroundStyle(LorvexDesign.Palette.taskMetadataTint(delegation.tint))
+              .accessibilityIdentifier("mobile.task.row.delegation")
+          }
+          if let timeLabel { glyphed("clock", timeLabel).foregroundStyle(timeStyle) }
+          if let dueLabel { glyphed(dueSymbol, dueLabel).foregroundStyle(dueStyle) }
+          if let searchList {
+            glyphed("folder", searchList)
+              .foregroundStyle(LorvexDesign.Palette.taskMetadata)
+              .lineLimit(1)
+              .truncationMode(.middle)
+          }
+          if repeats {
+            Image(systemName: "repeat").foregroundStyle(LorvexDesign.Palette.taskMetadata).accessibilityHidden(true)
+          }
         }
-        .foregroundStyle(delegation.tint)
-        .fixedSize()
-        .layoutPriority(2)
-        .accessibilityIdentifier("mobile.task.row.delegation")
-      }
-      if let timeLabel {
-        if delegation != nil { separator }
-        // The time leads the task's own facts: on Today it is when the work
-        // happens.
-        HStack(spacing: LorvexDesign.Spacing.xs) {
-          Image(systemName: "clock").accessibilityHidden(true)
-          Text(verbatim: timeLabel).monospacedDigit()
-        }
-        .foregroundStyle(timeStyle)
+        .fixedSize(horizontal: false, vertical: true)
         .layoutPriority(1)
-      }
-      if let dueLabel {
-        if delegation != nil || timeLabel != nil { separator }
-        HStack(spacing: LorvexDesign.Spacing.xs) {
-          Image(systemName: dueSymbol).accessibilityHidden(true)
-          Text(verbatim: dueLabel).monospacedDigit()
-        }
-        .foregroundStyle(dueStyle)
-        // The deadline outranks the estimate and tags, which give way first.
-        .layoutPriority(1)
-      }
-      if repeats {
-        if delegation != nil || timeLabel != nil || dueLabel != nil { separator }
-        Image(systemName: "repeat").foregroundStyle(.secondary).accessibilityHidden(true)
       }
       if !calmLabels.isEmpty {
-        // Short of room, the last tags drop whole rather than truncating.
         LorvexWholeLabelsLine(
-          calmLabels,
-          leadingSeparator: delegation != nil || timeLabel != nil || dueLabel != nil || repeats,
-          spacing: LorvexDesign.Spacing.xs)
+          calmLabels, leadingSeparator: hasFacts, spacing: LorvexDesign.Spacing.xs)
       }
     }
-    .lineLimit(1)
   }
 
   /// Every item as one text. A no-break space ties each glyph to its label
-  /// and each dot to the item before it, and a label's own spaces do not
-  /// break, so the line breaks at the space after a dot, or inside a label
-  /// too long for a line of its own.
+  /// and each dot to the item before it. At large sizes let phrases wrap
+  /// between words rather than splitting the last word down the middle.
   private var wrappingLine: Text {
     var items: [Text] = []
     if let delegation {
       items.append(
         glyphed(LorvexTaskDelegationMarker.systemImage, MobileTaskDisplayText.delegation(delegation))
-          .foregroundStyle(delegation.tint))
+          .foregroundStyle(LorvexDesign.Palette.taskMetadataTint(delegation.tint)))
     }
     if let timeLabel {
       items.append(glyphed("clock", timeLabel).foregroundStyle(timeStyle))
@@ -113,21 +90,26 @@ struct MobileTaskMetadataLine: View {
       items.append(glyphed(dueSymbol, dueLabel).foregroundStyle(dueStyle))
     }
     if repeats {
-      items.append(Text(Image(systemName: "repeat")).foregroundStyle(.secondary))
+      items.append(Text(Image(systemName: "repeat")).foregroundStyle(LorvexDesign.Palette.taskMetadata))
     }
-    items += calmLabels.map { Text(verbatim: lorvexUnbreakable($0)).foregroundStyle(.secondary) }
+    if let searchList {
+      items.append(glyphed("folder", searchList).foregroundStyle(LorvexDesign.Palette.taskMetadata))
+    }
+    items += calmLabels.map { Text(verbatim: $0).foregroundStyle(LorvexDesign.Palette.taskMetadata) }
     guard let first = items.first else { return Text(verbatim: "") }
-    let dot = Text(verbatim: "\u{00A0}·").foregroundStyle(.tertiary)
+    let dot = Text(verbatim: "\u{00A0}·").foregroundStyle(LorvexDesign.Palette.taskMetadata)
     return items.dropFirst().reduce(first) { line, item in Text("\(line)\(dot) \(item)") }
   }
 
   private func glyphed(_ symbol: String, _ label: String) -> Text {
-    let label = Text(verbatim: lorvexUnbreakable(label)).monospacedDigit()
+    let label = Text(verbatim: dynamicTypeSize.isAccessibilitySize ? label : lorvexUnbreakable(label)).monospacedDigit()
     return Text("\(Image(systemName: symbol))\u{00A0}\(label)")
   }
 
   private var timeStyle: AnyShapeStyle {
-    timeIsRunning ? AnyShapeStyle(LorvexDesign.Palette.accent) : AnyShapeStyle(.secondary)
+    timeIsRunning
+      ? AnyShapeStyle(LorvexDesign.Palette.taskMetadataTint(LorvexDesign.Palette.accent))
+      : AnyShapeStyle(LorvexDesign.Palette.taskMetadata)
   }
 
   private var dueSymbol: String {
@@ -135,11 +117,9 @@ struct MobileTaskMetadataLine: View {
   }
 
   private var dueStyle: AnyShapeStyle {
-    if isOverdue { return AnyShapeStyle(LorvexDesign.Palette.overdue) }
-    return isDueSoon ? AnyShapeStyle(LorvexDesign.Palette.dueSoon) : AnyShapeStyle(.secondary)
-  }
-
-  private var separator: some View {
-    Text(verbatim: "·").foregroundStyle(.tertiary)
+    if isOverdue { return AnyShapeStyle(LorvexDesign.Palette.taskMetadataTint(LorvexDesign.Palette.overdue)) }
+    return isDueSoon
+      ? AnyShapeStyle(LorvexDesign.Palette.taskMetadataTint(LorvexDesign.Palette.dueSoon))
+      : AnyShapeStyle(LorvexDesign.Palette.taskMetadata)
   }
 }

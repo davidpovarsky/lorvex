@@ -9,12 +9,21 @@ struct MobileStoreRouteView: View {
   let route: MobileRoute
   @Bindable var store: MobileStore
   var parentHandlesTaskDismissal = false
+  /// Only the Tasks stack can return a scoped search to its own home.
+  var broadenSearch: (@MainActor (String) -> Void)? = nil
   @State private var failedRouteTaskIDs: Set<LorvexTask.ID> = []
   @State private var failedRouteHabitIDs: Set<LorvexHabit.ID> = []
   @State private var editingHabit: LorvexHabit?
   @State private var editingMemoryEntry: MemoryEntry?
   @Environment(\.dismiss) private var dismiss
   @Environment(\.mobileDetailPresentation) private var presentation
+  @Environment(\.scenePhase) private var scenePhase
+
+  private struct TaskReadKey: Equatable {
+    let taskID: LorvexTask.ID
+    let revision: UInt64
+    let isActive: Bool
+  }
 
   var body: some View {
     routeContent
@@ -55,7 +64,7 @@ struct MobileStoreRouteView: View {
     Group {
       switch route {
       case .capturedTasks(let receipt):
-        MobileCapturedTasksView(receipt: receipt, open: store.openTaskRouteOnCurrentStack)
+        MobileCapturedTasksView(receipt: receipt, store: store)
           .belowTaskNavigationBar()
       case .task(let id):
         Group {
@@ -92,9 +101,11 @@ struct MobileStoreRouteView: View {
             }
           } else if failedRouteTaskIDs.contains(id) {
             MobileEmptyState(
-              icon: "questionmark.circle", title: String(
+              icon: "questionmark.circle",
+              title: String(
                 localized: "route.task_not_found", defaultValue: "Task Not Found",
-                table: "Localizable", bundle: MobileL10n.bundle))
+                table: "Localizable", bundle: MobileL10n.bundle)
+            )
             .detailPlaceholder()
           } else {
             List {
@@ -107,7 +118,10 @@ struct MobileStoreRouteView: View {
         // not-found branch. A transient read failure or later peer recreation
         // therefore retries when the canonical task revision advances instead
         // of leaving this route permanently stuck on its error placeholder.
-        .task(id: "\(id)|\(store.taskWorkspaceRevision)") {
+        .task(id: TaskReadKey(taskID: id, revision: store.taskWorkspaceRevision, isActive: scenePhase == .active)) {
+          // Incoming links can push the route before the scene resumes its
+          // database. Becoming active retries from any visible route state.
+          guard scenePhase == .active, !DatabaseSuspension.isSuspended else { return }
           await loadRouteTask(id)
         }
       case .habit(let id):
@@ -133,9 +147,8 @@ struct MobileStoreRouteView: View {
                 dismiss()
                 return await store.setHabitArchived(habit, archived: true)
               },
-              complete: { await store.completeHabit(habit) },
-              reset: { await store.uncompleteHabit(habit) },
-              toggleSkip: { await store.toggleHabitSkip(habit) },
+              today: store.logicalTodayString,
+              changeDay: { day, change in await store.changeHabitDay(day, by: change) },
               addReminder: { time in await store.addHabitReminder(habitID: habit.id, time: time) },
               setReminderTime: { policy, time in
                 await store.setHabitReminderTime(policy: policy, to: time)
@@ -162,9 +175,11 @@ struct MobileStoreRouteView: View {
             // Shown only after an authoritative reload confirmed the habit is
             // absent — never as a first guess against a not-yet-loaded list.
             MobileEmptyState(
-              icon: "questionmark.circle", title: String(
+              icon: "questionmark.circle",
+              title: String(
                 localized: "route.habit_not_found", defaultValue: "Habit Not Found",
-                table: "Localizable", bundle: MobileL10n.bundle))
+                table: "Localizable", bundle: MobileL10n.bundle)
+            )
             .detailPlaceholder()
           } else {
             // The list hasn't loaded yet, or a reload is confirming the target:
@@ -199,13 +214,15 @@ struct MobileStoreRouteView: View {
           // The loaded catalog has no such list: it was deleted elsewhere, or a
           // stale link named it. Say so rather than show an empty task list.
           MobileEmptyState(
-            icon: "questionmark.circle", title: String(
+            icon: "questionmark.circle",
+            title: String(
               localized: "route.list_not_found", defaultValue: "List Not Found",
-              table: "Localizable", bundle: MobileL10n.bundle))
+              table: "Localizable", bundle: MobileL10n.bundle)
+          )
           .detailPlaceholder()
         } else {
           MobileStoreTasksView(
-            store: store, scope: scope, scopeTitle: scope.displayTitle(store: store))
+            store: store, scope: scope, scopeTitle: scope.displayTitle(store: store), broadenSearch: broadenSearch)
         }
       case .memoryEntry(let id):
         MobileStoreMemoryDetailDestination(
@@ -228,7 +245,9 @@ struct MobileStoreRouteView: View {
   }
 
   private func loadRouteTask(_ id: LorvexTask.ID) async {
-    if await store.refreshTaskForRoute(id) {
+    let isAvailable = await store.refreshTaskForRoute(id)
+    guard !Task.isCancelled, !DatabaseSuspension.isSuspended else { return }
+    if isAvailable {
       failedRouteTaskIDs.remove(id)
     } else {
       failedRouteTaskIDs.insert(id)

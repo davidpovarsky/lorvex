@@ -50,7 +50,8 @@ public struct WidgetRenderModelBuilder: Sendable {
     let upcomingCount = max(
       glance.rest.count, snapshot.stats.todayCount - (glance.lead == nil ? 0 : 1))
     let remainingCount = upcomingCount + (glance.lead == nil ? 0 : 1)
-    let events = Self.eventRows(snapshot.events, family: family, nowMinutes: nowMinutes)
+    let events = Self.eventRows(
+      snapshot.events, family: family, nowMinutes: nowMinutes, day: logicalDay)
     let state: WidgetRenderState =
       switch freshness {
       case .stale:
@@ -60,6 +61,9 @@ public struct WidgetRenderModelBuilder: Sendable {
       }
     let briefing = snapshot.briefing?.trimmingCharacters(in: .whitespacesAndNewlines)
 
+    let backgroundURL =
+      snapshot.scopeList.map { LorvexDeepLinkContract.listURL($0.id).absoluteString }
+      ?? Self.todayURLString
     return WidgetRenderModel(
       family: family,
       state: state,
@@ -75,20 +79,19 @@ public struct WidgetRenderModelBuilder: Sendable {
       eventRows: events,
       dayLeft: remainingCount > 0 ? Self.dayLeft(remainingCount) : nil,
       dayWork: remainingCount > 0 ? Self.dayWork(glance.workMinutes) : nil,
-      urlString: family == .accessoryInline
-        ? (lead?.urlString ?? Self.todayURLString) : Self.todayURLString
+      urlString: family == .accessoryInline ? (lead?.urlString ?? backgroundURL) : backgroundURL
     )
   }
 
   private static func eventRows(
-    _ events: [WidgetSnapshot.TodayEvent], family: WidgetFamilyKind, nowMinutes: Int
+    _ events: [WidgetSnapshot.TodayEvent], family: WidgetFamilyKind, nowMinutes: Int, day: String?
   ) -> [WidgetEventRenderRow] {
     guard family.maxEventRows > 0 else { return [] }
     let agenda = events.lazy.filter { !$0.hasEnded(at: nowMinutes) }
     if family == .systemMedium, let timed = agenda.first(where: { !$0.isAllDay }) {
-      return [eventRow(timed, nowMinutes: nowMinutes)]
+      return [eventRow(timed, nowMinutes: nowMinutes, day: day)]
     }
-    return agenda.prefix(family.maxEventRows).map { eventRow($0, nowMinutes: nowMinutes) }
+    return agenda.prefix(family.maxEventRows).map { eventRow($0, nowMinutes: nowMinutes, day: day) }
   }
 
   /// "4 left today".
@@ -237,7 +240,7 @@ public struct WidgetRenderModelBuilder: Sendable {
   /// An event under the tasks: "Until" and its end while it runs or when it
   /// began on an earlier day, else its start, else "All day".
   private static func eventRow(
-    _ event: WidgetSnapshot.TodayEvent, nowMinutes: Int
+    _ event: WidgetSnapshot.TodayEvent, nowMinutes: Int, day: String?
   ) -> WidgetEventRenderRow {
     let running = event.isRunning(at: nowMinutes)
     let timeLabel: String
@@ -254,7 +257,7 @@ public struct WidgetRenderModelBuilder: Sendable {
     }
     return WidgetEventRenderRow(
       id: event.id, title: event.title, timeLabel: timeLabel,
-      tone: running ? .running : .plain, color: event.color)
+      tone: running ? .running : .plain, color: event.color, day: day)
   }
 
   /// A due date before the snapshot's day. Both are `YYYY-MM-DD` keys, so they

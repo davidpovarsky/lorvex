@@ -86,34 +86,42 @@ extension MobileStore {
 
   func todayWorkCue(for page: LorvexCalmToday, at tick: Date) -> TodayWorkCue? {
     guard let agenda = todayAgenda, !agenda.truncated else { return nil }
-    return TodayWorkCue.resolve(lead: page.lead, blocked: snapshot.blockedTaskIDs,
+    return TodayWorkCue.resolve(
+      page: page, blocked: snapshot.blockedTaskIDs,
       events: agenda.eventsOccurring(on: logicalTodayString), day: logicalTodayString,
       nowMinutes: todayMinutes(at: tick), now: todayInstant(at: tick))
+  }
+
+  func changeTodayStep(_ step: TaskChecklistItem) async -> TaskChecklistItem? {
+    let tick = now()
+    let page = calmToday(at: tick)
+    guard selectedTab == .today, routePath.isEmpty, !taskIsMutating(step.taskID),
+      let cue = todayWorkCue(for: page, at: tick), let task = cue.featuredItem(in: page)?.task,
+      cue.allowsStepChange(step, in: task)
+    else { return nil }
+    return await toggleChecklistItem(step)
+  }
+
+  func openUpcomingTask(_ cue: TodayWorkCue) {
+    let tick = now()
+    guard selectedTab == .today, routePath.isEmpty,
+      case .task(let id) = cue.upcoming?.destination, !taskIsMutating(id),
+      let live = todayWorkCue(for: calmToday(at: tick), at: tick),
+      live.taskID == cue.taskID, live.upcoming?.destination == .task(id)
+    else { return }
+    openTaskRouteOnCurrentStack(id)
   }
 
   func openTodayWork(_ cue: TodayWorkCue) async {
     let tick = now()
     guard selectedTab == .today, routePath.isEmpty, !taskIsMutating(cue.taskID),
       let live = todayWorkCue(for: calmToday(at: tick), at: tick),
-      live.taskID == cue.taskID, live.action == cue.action else { return }
+      live.taskID == cue.taskID, live.action == cue.action
+    else { return }
     if cue.action == .start {
       guard await startTask(cue.taskID), selectedTab == .today, routePath.isEmpty else { return }
     }
     openTaskRouteOnCurrentStack(cue.taskID)
-  }
-
-  /// Each of today's timed tasks' time range ("9:45 – 10:45 AM"), keyed by
-  /// task id, so a task list outside Today shows when a task happens with the
-  /// same words Today uses. Built from one ``calmToday`` read; a list reads it
-  /// once per render and looks rows up in it.
-  var todayTimeLabels: [LorvexTask.ID: String] {
-    var labels: [LorvexTask.ID: String] = [:]
-    for item in calmToday.items {
-      guard let time = item.time else { continue }
-      labels[item.id] = MobileTodayCalmCopy.timeRange(
-        start: time.lowerBound, end: time.upperBound)
-    }
-    return labels
   }
 
   /// True once the lists have loaded and none holds an open task: an empty
@@ -123,36 +131,13 @@ extension MobileStore {
     return lists.allSatisfy { $0.openCount == 0 }
   }
 
-  /// The day strip's segments: timed meetings, and timed tasks (the one whose
-  /// time contains the clock in full accent, finished ones green).
-  func todayStripSegments(in schedule: [LorvexTodayTimelineItem], now: Int?) -> [LorvexDayStrip.Segment] {
-    schedule.compactMap { item in
-      guard let start = item.startMinutes, let end = item.endMinutes, end > start else {
-        return nil
-      }
-      switch item.kind {
-      case .event(let event):
-        return event.allDay ? nil : .init(kind: .meeting, start: start, end: end)
-      case .task(let task):
-        let kind: LorvexDayStrip.Kind =
-          task.status == .completed
-          ? .done : (now.map { (start..<end).contains($0) } == true ? .current : .task)
-        return .init(kind: kind, start: start, end: end)
-      case .now:
-        return nil
-      }
-    }
-  }
+  enum EmptyDayEntry { case quiet, firstTask, plan }
 
-  /// The span the day strip draws: the working hours (8:00–19:00 until they
-  /// load), widened to whole hours around anything timed outside them, so no
-  /// segment is cut off at the strip's ends.
-  func todayStripRange(for segments: [LorvexDayStrip.Segment]) -> ClosedRange<Int> {
-    let start = min(workdayWindow?.lowerBound ?? 8 * 60, segments.map(\.start).min() ?? .max)
-    let end = max(workdayWindow?.upperBound ?? 19 * 60, segments.map(\.end).max() ?? 0)
-    let lower = start / 60 * 60
-    let upper = min((end + 59) / 60 * 60, 24 * 60)
-    return lower...max(upper, lower + 60)
+  /// A free day gets a different entry point from an empty workspace.
+  /// While counts are loading, neither action has enough context.
+  var emptyDayEntry: EmptyDayEntry {
+    guard isSetupCompleted, doneTodayTasks.isEmpty, lists != nil else { return .quiet }
+    return hasNoOpenTasks ? .firstTask : .plan
   }
 
   /// Refresh the done-today tasks and count from the canonical completed-today
@@ -165,7 +150,7 @@ extension MobileStore {
     doneTodayTasks = tasks
   }
 
-  /// Load the working hours for Today's overbooked decision, the day strip,
+  /// Load the working hours for Today's overbooked decision
   /// and the Plan week's load.
   func loadWorkdayWindow() async {
     let hours = await loadWorkingHoursPreference()

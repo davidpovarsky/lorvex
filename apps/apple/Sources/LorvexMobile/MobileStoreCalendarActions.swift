@@ -40,9 +40,11 @@ extension MobileStore {
       }) != nil
     else { return false }
 
-    calendarDraft = MobileCalendarDraft(now: now)
-    await reloadCalendarWindowAfterMutation(fallback: CalendarTimelineWindow(
-      from: logicalTodayString, to: Self.calendarEndDateString(from: logicalTodayString)))
+    // The draft keeps what the sheet shows while it slides away; every way to
+    // open the event sheet sets the draft up first.
+    await reloadCalendarWindowAfterMutation(
+      fallback: CalendarTimelineWindow(
+        from: logicalTodayString, to: Self.calendarEndDateString(from: logicalTodayString)))
     return true
   }
 
@@ -62,8 +64,9 @@ extension MobileStore {
   /// edited or tapped-slot draft. Day-grid taps seed their own time slot and
   /// bypass this.
   public func beginCreateCalendarDraft() {
-    calendarDraft = MobileCalendarDraft(timing: .nextHourBlock(
-      after: now(), calendar: LorvexDateFormatters.gregorianCalendar(timeZone: logicalTimeZone)))
+    calendarDraft = MobileCalendarDraft(
+      timing: .nextHourBlock(
+        after: now(), calendar: LorvexDateFormatters.gregorianCalendar(timeZone: logicalTimeZone)))
   }
 
   @discardableResult
@@ -97,7 +100,6 @@ extension MobileStore {
         notes: draft.trimmedNotes == baseline?.notes ? nil : draft.trimmedNotes
       )
       await reloadCalendarWindowAfterMutation()
-      calendarDraft = MobileCalendarDraft(now: now)
       return true
     } catch {
       await presentUserFacingError(error)
@@ -182,7 +184,8 @@ extension MobileStore {
     let day = logicalTodayString
     let window = try await core.loadCalendarTimeline(from: from, to: to)
     guard !(window.from <= day && day <= window.to && !window.truncated),
-      !(from == day && to == day) else { return (window, nil) }
+      !(from == day && to == day)
+    else { return (window, nil) }
     let today = try? await core.loadCalendarTimeline(from: day, to: day)
     return (window, today)
   }

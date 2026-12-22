@@ -4,75 +4,79 @@ import SwiftUI
 struct MobileStoreCreateCalendarEventSheet: View {
   @Bindable var store: MobileStore
   @Binding var isPresented: Bool
-  @FocusState private var focusedField: Field?
   /// The draft the sheet opened with, which its opener seeded with a day and
   /// time; the sheet refuses a swipe-down while the draft differs from it.
   @State private var openingDraft: MobileCalendarDraft
+  /// Set when the save succeeds, so the sheet keeps its spinner and its
+  /// disabled button while it slides away instead of offering a second save.
+  @State private var saved = false
 
-  private enum Field {
-    case title
-    case location
-    case notes
-  }
+  @State private var taskMode = false
+  @State private var selected: LorvexTask?
+  @State private var slot: MobileCalendarTaskSlot
+  @State private var notice: String?
+  @State private var savingPlan = false
 
   init(store: MobileStore, isPresented: Binding<Bool>) {
     self.store = store
     _isPresented = isPresented
+    _slot = State(initialValue: MobileCalendarTaskSlot(store.calendarDraft.timing))
     _openingDraft = State(initialValue: store.calendarDraft)
+  }
+
+  private var initial: MobileCalendarTaskSlot { MobileCalendarTaskSlot(store.calendarDraft.timing) }
+  private var busy: Bool { savingPlan || saved || store.isMutatingCalendarEvent }
+  private var canSwitch: Bool {
+    let draft = store.calendarDraft
+    return draft.trimmedTitle.isEmpty && draft.trimmedLocation.isEmpty && draft.trimmedNotes.isEmpty
+  }
+  private var canSave: Bool {
+    if !taskMode { return store.canCreateCalendarDraft }
+    return selected?.canPlanInCalendar(on: slot.day, timed: slot.time != nil) == true
   }
 
   var body: some View {
     NavigationStack {
       Form {
-        Section(
-          String(
-            localized: "calendar.section.event", defaultValue: "Event", table: "Localizable",
-            bundle: MobileL10n.bundle)
-        ) {
-          TextField(
-            String(
-              localized: "calendar.field.title", defaultValue: "Title", table: "Localizable",
-              bundle: MobileL10n.bundle), text: $store.calendarDraft.title, axis: .vertical
-          )
-          .lineLimit(1...)
-          .focused($focusedField, equals: .title)
-          .submitLabel(.next)
-          .onSubmit { focusedField = .location }
-          .accessibilityIdentifier("mobileCreateCalendarEvent.title")
-          MobileCalendarEventTimingRows(
-            timing: $store.calendarDraft.timing, idPrefix: "mobileCreateCalendarEvent")
-          TextField(
-            String(
-              localized: "calendar.field.location", defaultValue: "Location", table: "Localizable",
-              bundle: MobileL10n.bundle), text: $store.calendarDraft.location
-          )
-          .focused($focusedField, equals: .location)
-          .submitLabel(.next)
-          .onSubmit { focusedField = .notes }
-          .accessibilityIdentifier("mobileCreateCalendarEvent.location")
+        Section {
+          Picker(MobileTodayCalmCopy.scheduleTitle, selection: $taskMode) {
+            Text(
+              String(
+                localized: "calendar.section.event", defaultValue: "Event",
+                table: "Localizable", bundle: MobileL10n.bundle)
+            ).tag(false)
+            Text(MobileSuggestionCopy.task).tag(true)
+          }
+          .pickerStyle(.segmented)
+          .labelsHidden()
+          .disabled(!canSwitch)
+          .accessibilityIdentifier("calendar.create.kind")
+          .onChange(of: taskMode) {
+            selected = nil
+            slot = initial
+            notice = nil
+          }
         }
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets())
 
-        Section(
-          String(
-            localized: "calendar.section.notes", defaultValue: "Notes", table: "Localizable",
-            bundle: MobileL10n.bundle)
-        ) {
-          TextField(
-            String(
-              localized: "calendar.field.notes", defaultValue: "Notes", table: "Localizable",
-              bundle: MobileL10n.bundle), text: $store.calendarDraft.notes, axis: .vertical
-          )
-          .lineLimit(3...6)
-          .focused($focusedField, equals: .notes)
-          .submitLabel(.done)
-          .onSubmit { submit() }
-          .accessibilityIdentifier("mobileCreateCalendarEvent.notes")
+        if taskMode {
+          MobileCalendarTaskPlan(
+            store: store, initial: initial, slot: $slot,
+            selected: $selected, notice: $notice)
+        } else {
+          MobileCalendarEventFields(
+            draft: $store.calendarDraft, idPrefix: "mobileCreateCalendarEvent",
+            submit: submit)
         }
       }
+      .disabled(busy)
       .mobileSheetTitle(
-        String(
-          localized: "sheet.new_event", defaultValue: "New Event", table: "Localizable",
-          bundle: MobileL10n.bundle)
+        taskMode
+          ? MobileTodayCalmCopy.scheduleTitle
+          : String(
+            localized: "sheet.new_event", defaultValue: "New Event", table: "Localizable",
+            bundle: MobileL10n.bundle)
       )
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
@@ -83,6 +87,7 @@ struct MobileStoreCreateCalendarEventSheet: View {
           ) {
             isPresented = false
           }
+          .disabled(busy)
           .accessibilityIdentifier("mobileCreateCalendarEvent.cancel")
         }
 
@@ -90,8 +95,13 @@ struct MobileStoreCreateCalendarEventSheet: View {
           Button {
             submit()
           } label: {
-            if store.isMutatingCalendarEvent {
+            if busy {
               ProgressView().tint(.white)
+            } else if taskMode {
+              Text(
+                String(
+                  localized: "today.plan", defaultValue: "Plan",
+                  table: "Localizable", bundle: MobileL10n.bundle))
             } else {
               Text(
                 String(
@@ -100,20 +110,39 @@ struct MobileStoreCreateCalendarEventSheet: View {
             }
           }
           .mobileProminentToolbarButtonStyle()
-          .disabled(!store.canCreateCalendarDraft)
-          .accessibilityIdentifier("mobileCreateCalendarEvent.confirm")
+          .disabled(!canSave || busy)
+          .accessibilityIdentifier(taskMode ? "calendar.plan.confirm" : "mobileCreateCalendarEvent.confirm")
         }
       }
     }
-    .interactiveDismissDisabled(store.calendarDraft.hasUnsavedChanges(opening: openingDraft))
+    .interactiveDismissDisabled(busy || selected != nil || store.calendarDraft.hasUnsavedChanges(opening: openingDraft))
     // The event form is a dense form, so it opens at full height.
     .mobileFullEditorSheetPresentation()
   }
 
   private func submit() {
+    guard !busy, canSave else { return }
+    if taskMode {
+      guard let task = selected else { return }
+      savingPlan = true
+      Task {
+        let moved = await store.saveCalendarPlan(task, slot: slot) {
+          saved = true
+          isPresented = false
+        }
+        if !moved {
+          savingPlan = false
+          notice = ReviewTaskChange.unmovedNotice(titles: [task.title])
+          selected = nil
+          slot = initial
+        }
+      }
+      return
+    }
     Task {
       let created = await store.createDraftCalendarEvent()
       if created {
+        saved = true
         isPresented = false
       }
     }

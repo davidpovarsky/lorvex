@@ -85,10 +85,32 @@ extension SwiftLorvexCoreService {
       ids: ids, operation: "batch_defer",
       deferDetail: DeferChangelogDetail(structuredReason: reason, note: note)
     ) { db, hlc, deviceId, id in
-      let result = try self.deferTaskInTransaction(db, hlc: hlc, deviceId: deviceId, id: id,
+      let result = try self.deferTaskInTransaction(
+        db, hlc: hlc, deviceId: deviceId, id: id,
         plannedDay: planned, reason: reason)
       return result.updated ? .changed : .skipped
     }
+  }
+
+  public func deferUnscheduledTasks(in proposal: DayTimesProposal) async throws -> TaskBatchLifecycleResult {
+    guard let tomorrow = LorvexDateFormatters.ymdUTCAddingDays(proposal.date, days: 1) else {
+      throw LorvexCoreError.validation(field: "date", message: "Invalid schedule date.")
+    }
+    var seen = Set<LorvexTask.ID>()
+    let ids = proposal.unscheduled.map(\.id).filter { seen.insert($0).inserted }
+    var changes: [ReviewTaskChange] = []
+    var batch = try batchLifecycle(
+      ids: ids, operation: "batch_defer",
+      eligibleIDs: { db in proposal.unchangedTasks(in: try Self.loadTodaySnapshot(db)) }
+    ) { db, hlc, deviceId, id in
+      guard let row = try TaskRepo.Read.getTask(db, taskId: TaskId(trusted: id)),
+        let change = try self.deferForPlan(db, hlc: hlc, deviceId: deviceId, row: row, day: tomorrow)
+      else { return .skipped }
+      changes.append(change)
+      return .changed
+    }
+    batch.planChanges = changes
+    return batch
   }
 
   private enum BatchLifecycleMutationOutcome {
@@ -100,13 +122,19 @@ extension SwiftLorvexCoreService {
     ids: [LorvexTask.ID],
     operation: String,
     deferDetail: DeferChangelogDetail? = nil,
+    eligibleIDs: ((Database) throws -> Set<LorvexTask.ID>)? = nil,
     _ mutate: (Database, HlcSession, String, LorvexTask.ID) throws -> BatchLifecycleMutationOutcome
   ) throws -> TaskBatchLifecycleResult {
     try withWrite { db, hlc, deviceId in
       var changedIds: [LorvexTask.ID] = []
       var changedTasks: [LorvexTask] = []
       var skipped: [LorvexTask.ID] = []
+      let eligible = try eligibleIDs?(db)
       for id in ids {
+        if let eligible, !eligible.contains(id) {
+          skipped.append(id)
+          continue
+        }
         switch try mutate(db, hlc, deviceId, id) {
         case .changed:
           changedIds.append(id)
@@ -200,7 +228,7 @@ extension SwiftLorvexCoreService {
             try self.createTaskRecordInTx(db, hlc: hlc, deviceId: deviceId, spec: spec)
           }
           outcomes.append(.created(task: task, advice: []))
-        } catch where Self.isWriteFunnelControlFlow(error) {
+        } catch  where Self.isWriteFunnelControlFlow(error) {
           // Not a per-row failure: the whole transaction is stale/refused and
           // `withWrite` owns the cutover/LWW retry. The same errors were
           // previously raised inside each row's own private transaction,
@@ -285,7 +313,7 @@ extension SwiftLorvexCoreService {
         try TaskResponse.loadEnrichedTaskJSON(db, taskId: TaskId(trusted: originalID)))
     }
 
-    var task = try createTaskInTx(
+    let task = try createTaskInTx(
       db, hlc: hlc, deviceId: deviceId,
       draft: TaskCreateDraft(
         title: spec.title,
@@ -325,7 +353,14 @@ extension SwiftLorvexCoreService {
       _ = try markTaskSomedayInTx(db, hlc: hlc, deviceId: deviceId, id: task.id)
     }
     try restoreSpecTimestampsInTx(db, hlc: hlc, deviceId: deviceId, id: task.id, spec: spec)
-    for text in spec.checklistTexts {
+    return try finishTaskChecklist(
+      db, hlc: hlc, deviceId: deviceId, task: task, texts: spec.checklistTexts)
+  }
+
+  func finishTaskChecklist(
+    _ db: Database, hlc: HlcSession, deviceId: String, task: LorvexTask, texts: [String]
+  ) throws -> LorvexTask {
+    for text in texts {
       _ = try checklistMutationInTx(
         db, hlc: hlc, deviceId: deviceId, operation: "checklist_add"
       ) { db, hlc in
@@ -334,9 +369,8 @@ extension SwiftLorvexCoreService {
           input: TaskChecklist.AddInput(taskId: TaskId(trusted: task.id), text: text))
       }
     }
-    task = try SwiftLorvexTaskDeserializers.task(
+    return try SwiftLorvexTaskDeserializers.task(
       try TaskResponse.loadEnrichedTaskJSON(db, taskId: TaskId(trusted: task.id)))
-    return task
   }
 
   /// Errors that are `withWrite`-funnel control flow (storage-cutover retry and

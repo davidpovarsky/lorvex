@@ -3,11 +3,8 @@ import SwiftUI
 
 /// The Habits screen's compact catalog: a row per active habit that matches
 /// the search, an empty state while no habit is active, and the search's
-/// no-results row while none match. The screen's navigation title names the
-/// list, so the section draws no header of its own. Each row can move one
-/// place in the manual order, except while a search narrows the list: the
-/// habits between the ones shown are hidden, so a move there would be
-/// ambiguous.
+/// no-results row while none match. The header totals each period outside search.
+/// Search hides intervening rows, so only the full list offers moves.
 struct MobileStoreHabitsSection: View {
   let habits: [LorvexHabit]
   let isMutating: Bool
@@ -30,9 +27,9 @@ struct MobileStoreHabitsSection: View {
       if activeHabits.isEmpty {
         MobileEmptyState(
           icon: "repeat",
-          title: String(localized: "habits.empty.no_active", defaultValue: "No Active Habits", table: "Localizable", bundle: MobileL10n.bundle),
-          message: String(localized: "habits.empty.no_active.message", defaultValue: "Tap ＋ to start a habit you want to build.", table: "Localizable", bundle: MobileL10n.bundle),
-          pointsAtToolbarAdd: true)
+          title: String(
+            localized: "habits.empty.no_active", defaultValue: "No Active Habits", table: "Localizable",
+            bundle: MobileL10n.bundle))
       } else if matchingHabits.isEmpty {
         MobileEmptyState.search(text: searchQuery)
       } else {
@@ -56,7 +53,10 @@ struct MobileStoreHabitsSection: View {
           )
         }
       }
-      // No inline "New Habit" row — the toolbar ＋ is the single add affordance.
+    } header: {
+      if !LorvexCatalogSearch.isFiltering(searchQuery) {
+        MobileHabitCatalogHeader(habits: habits)
+      }
     }
   }
 }
@@ -70,7 +70,7 @@ struct MobileHabitRowMoves {
   let moveDown: () -> Void
 }
 
-/// One habit in the Habits list: icon tile, name, today's progress, the
+/// One habit in the Habits list: icon tile, name, period progress, the
 /// milestone line, and the trailing completion ring. Tapping the row opens
 /// the habit's detail. Skip Today (Undo Skip once skipped) and Edit ride the
 /// leading swipe and Delete (confirmed) and Archive the trailing one; the
@@ -115,7 +115,9 @@ struct MobileHabitRow: View {
       Button {
         isConfirmingDelete = true
       } label: {
-        Label(String(localized: "common.delete", defaultValue: "Delete", table: "Localizable", bundle: MobileL10n.bundle), systemImage: "trash")
+        Label(
+          String(localized: "common.delete", defaultValue: "Delete", table: "Localizable", bundle: MobileL10n.bundle),
+          systemImage: "trash")
       }
       .mobileDestructiveSwipeStyle()
       .disabled(isMutating)
@@ -132,7 +134,9 @@ struct MobileHabitRow: View {
       Button {
         editHabit()
       } label: {
-        Label(String(localized: "common.edit", defaultValue: "Edit", table: "Localizable", bundle: MobileL10n.bundle), systemImage: "pencil")
+        Label(
+          String(localized: "common.edit", defaultValue: "Edit", table: "Localizable", bundle: MobileL10n.bundle),
+          systemImage: "pencil")
       }
       .tint(actionAccent)
       .disabled(isMutating)
@@ -144,7 +148,9 @@ struct MobileHabitRow: View {
           Task { _ = await complete() }
         } label: {
           Label(
-            String(localized: "habits.detail.complete", defaultValue: "Complete Today", table: "Localizable", bundle: MobileL10n.bundle),
+            String(
+              localized: "habits.detail.complete", defaultValue: "Complete Today", table: "Localizable",
+              bundle: MobileL10n.bundle),
             systemImage: "checkmark.circle")
         }
         .disabled(isMutating)
@@ -154,7 +160,9 @@ struct MobileHabitRow: View {
           Task { _ = await reset() }
         } label: {
           Label(
-            String(localized: "habits.detail.reset", defaultValue: "Reset Today", table: "Localizable", bundle: MobileL10n.bundle),
+            String(
+              localized: "habits.detail.reset", defaultValue: "Reset Today", table: "Localizable",
+              bundle: MobileL10n.bundle),
             systemImage: "arrow.counterclockwise")
         }
         .disabled(isMutating)
@@ -165,7 +173,9 @@ struct MobileHabitRow: View {
       Button {
         editHabit()
       } label: {
-        Label(String(localized: "common.edit", defaultValue: "Edit", table: "Localizable", bundle: MobileL10n.bundle), systemImage: "pencil")
+        Label(
+          String(localized: "common.edit", defaultValue: "Edit", table: "Localizable", bundle: MobileL10n.bundle),
+          systemImage: "pencil")
       }
       .disabled(isMutating)
 
@@ -182,13 +192,16 @@ struct MobileHabitRow: View {
       Button(role: .destructive) {
         isConfirmingDelete = true
       } label: {
-        Label(String(localized: "common.delete", defaultValue: "Delete", table: "Localizable", bundle: MobileL10n.bundle), systemImage: "trash")
+        Label(
+          String(localized: "common.delete", defaultValue: "Delete", table: "Localizable", bundle: MobileL10n.bundle),
+          systemImage: "trash")
       }
       .disabled(isMutating)
     }
     .mobileReorderActions(
       canMoveUp: moves?.canMoveUp ?? false, canMoveDown: moves?.canMoveDown ?? false,
-      moveUp: { moves?.moveUp() }, moveDown: { moves?.moveDown() })
+      moveUp: { moves?.moveUp() }, moveDown: { moves?.moveDown() }
+    )
     .mobileDeleteConfirmation(
       isPresented: $isConfirmingDelete,
       title: MobileHabitDeleteCopy.title(for: habit),

@@ -8,8 +8,7 @@ import SwiftUI
 /// away first; labels past the fourth are not shown, and with too little room
 /// for the first the line is empty. Only the labels shown are drawn, so
 /// nothing hidden sits in the row to throw off a list's separator alignment.
-/// The font comes from the environment; labels read `.secondary` and dots
-/// `.tertiary`.
+/// The font comes from the environment; use the task metadata tint for small labels.
 ///
 /// Every candidate line is built up front from plain text, with no `ForEach`:
 /// SwiftUI builds a `ViewThatFits` candidate it has not needed before during
@@ -28,6 +27,32 @@ public struct LorvexWholeLabelsLine: View {
   }
 
   public var body: some View {
+    #if os(macOS)
+      if spacing == LorvexDesign.Spacing.sm {
+        candidates(metadataText)
+      } else {
+        candidates(spacedLine)
+      }
+    #else
+      candidates(spacedLine)
+    #endif
+  }
+
+  #if os(macOS)
+    /// With the Mac metadata font, an en space gives the standard gap and
+    /// scales with the type. Measure a single run per candidate as a row
+    /// scrolls into view, instead of up to 16 separate labels and dots.
+    private func metadataText(_ count: Int) -> some View {
+      let space = "\u{2002}"
+      let prefix = leadingSeparator ? "·\(space)" : ""
+      let text = labels.prefix(count).joined(separator: "\(space)·\(space)")
+      return Text(verbatim: prefix + text)
+        .lineLimit(1)
+        .foregroundStyle(LorvexDesign.Palette.taskMetadata)
+    }
+  #endif
+
+  private func candidates<Line: View>(_ line: (Int) -> Line) -> some View {
     // Longest first; the first that fits whole wins, the empty line last.
     ViewThatFits(in: .horizontal) {
       if labels.count >= 4 { line(4) }
@@ -38,7 +63,7 @@ public struct LorvexWholeLabelsLine: View {
     }
   }
 
-  private func line(_ count: Int) -> some View {
+  private func spacedLine(_ count: Int) -> some View {
     HStack(spacing: spacing) {
       if count > 0 { label(0) }
       if count > 1 { label(1) }
@@ -51,8 +76,12 @@ public struct LorvexWholeLabelsLine: View {
   @ViewBuilder
   private func label(_ index: Int) -> some View {
     if index > 0 || leadingSeparator {
-      Text(verbatim: "·").foregroundStyle(.tertiary)
+      #if os(iOS)
+        Text(verbatim: "·").foregroundStyle(LorvexDesign.Palette.taskMetadata)
+      #else
+        Text(verbatim: "·").foregroundStyle(.tertiary)
+      #endif
     }
-    Text(verbatim: labels[index]).foregroundStyle(.secondary)
+    Text(verbatim: labels[index]).foregroundStyle(LorvexDesign.Palette.taskMetadata)
   }
 }

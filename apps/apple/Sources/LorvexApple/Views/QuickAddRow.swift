@@ -1,7 +1,18 @@
 import LorvexCore
 import SwiftUI
 
-/// Inline quick-add at the top of a task lane: type a line, press Return, and
+private struct WindowQuickAddKey: FocusedValueKey {
+  typealias Value = () -> Void
+}
+
+extension FocusedValues {
+  var focusWindowQuickAdd: (() -> Void)? {
+    get { self[WindowQuickAddKey.self] }
+    set { self[WindowQuickAddKey.self] = newValue }
+  }
+}
+
+/// Inline quick-add beside a task lane: type a line, press Return, and
 /// the task is created in place. The field is never disabled and keeps focus
 /// across a submit, so consecutive entries flow while the host commits and
 /// publishes the previous line; the host serializes those commits.
@@ -13,75 +24,170 @@ import SwiftUI
 /// whether the task was created; a line that was not comes back into the field
 /// when nothing has been typed since, or stays available in Unsent drafts.
 ///
-/// `focusToken` is the host's quick-add focus signal (`AppStore.quickAddFocusToken`):
-/// the New Task command (⌘N) and empty-state capture buttons bump it, and this
-/// row claims keyboard focus whenever the value changes. Pass `nil` to opt out
-/// (a surface where ⌘N should not steer here).
+/// An active window handles ⌘N directly. If the dispatcher had to bring
+/// up Tasks first, the main window can claim a pending focus request.
 struct QuickAddRow: View {
   @Bindable var draft: InlineCaptureDraft
   let placeholder: String
+  var edge: VerticalEdge = .top
   var focusToken: Int? = nil
-  let preview: (String) -> LorvexCapturePreview
-  let submit: @MainActor (String, Bool) async -> Bool
+  var claimFocus: ((Int, InlineCaptureDraft) -> Bool)? = nil
+  let openTask: (LorvexTask) -> Void
+  let store: AppStore
+  let submit: @MainActor (InlineCaptureDraft.Line) async -> Bool
 
+  @Environment(MainWindowLayout.self) private var mainLayout: MainWindowLayout?
   @FocusState private var isFocused: Bool
+  @State private var selection: TextSelection?
+  @State private var awaitingCaret = false
+
+  private var canAdd: Bool { draft.title.trimmedNilIfEmpty != nil }
+
+  private func focusAtEnd() {
+    if isFocused {
+      selection = TextSelection(insertionPoint: draft.title.endIndex)
+    } else {
+      // AppKit selects the whole draft while attaching the field editor.
+      // Wait for command focus to land. A mouse click keeps its own caret.
+      awaitingCaret = true
+      isFocused = true
+    }
+  }
 
   var body: some View {
-    let current = preview(draft.title)
+    let current = store.captureReading(draft.title, corrections: draft.corrections)
     VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xs) {
-      field
-      if !current.words.isEmpty || draft.keepsOriginalTitle {
-        QuickAddCaptureOptions(preview: current, keepsOriginalTitle: $draft.keepsOriginalTitle)
-          .padding(.leading, QuickAddRowMetrics.previewLeading)
-          .transition(.opacity)
+      // Details always grow toward the list, keeping the field under
+      // the pointer as a date, list, or duration is recognized.
+      if edge == .top { field }
+      if current.hasDetails || draft.keepsOriginalTitle {
+        QuickAddCaptureOptions(
+          reading: current, corrections: $draft.corrections, keepsOriginalTitle: $draft.keepsOriginalTitle,
+          previewLimit: QuickAddRowMetrics.previewLimit
+        )
+        .padding(.leading, QuickAddRowMetrics.previewLeading)
+        .transition(.opacity)
       }
       if !draft.unsent.isEmpty {
-        Menu {
-          ForEach(draft.unsent) { line in
-            Button {
-              draft.resume(line)
-              isFocused = true
-            } label: {
-              Text(verbatim: line.text)
-            }
-          }
-        } label: {
-          Label(String(localized: "capture.unsent_drafts", defaultValue: "Unsent drafts",
-            table: "Localizable", bundle: LorvexL10n.bundle), systemImage: "tray")
+        CaptureDraftMenu(lines: draft.unsent) { line in
+          draft.resume(line)
+          focusAtEnd()
         }
-        .fixedSize()
         .padding(.leading, QuickAddRowMetrics.previewLeading)
         .accessibilityIdentifier("workspace.quickAdd.unsent")
       }
+      if edge == .bottom { field }
     }
-    .reduceMotionAnimation(LorvexDesign.Motion.quick, value: current.words.isEmpty)
+    .reduceMotionAnimation(LorvexDesign.Motion.quick, value: current.hasDetails)
     // The panel's horizontal inset equals a task row's inner padding, so in a
     // lane of task rows the plus sits in their marker column and the typed
     // text starts on their title column.
-    .padding(.vertical, LorvexDesign.Spacing.xs)
-    .lorvexInsetPanel(padding: LorvexDesign.Spacing.s)
+    .padding(LorvexDesign.Spacing.s)
+    .workspaceWritingSurface(focused: isFocused)
     .contentShape(Rectangle())
     .onTapGesture { isFocused = true }
-    .onChange(of: focusToken) { _, _ in isFocused = true }
+    .focusedSceneValue(\.focusWindowQuickAdd, focusAtEnd)
+    .onChange(of: focusToken, initial: true) { _, token in
+      guard mainLayout != nil, let token, claimFocus?(token, draft) == true else { return }
+      focusAtEnd()
+    }
+    .onChange(of: isFocused) { _, focused in
+      if focused && awaitingCaret {
+        selection = TextSelection(insertionPoint: draft.title.endIndex)
+      }
+      awaitingCaret = false
+    }
+    .onChange(of: draft.title) { _, title in
+      draft.corrections.retainMatches(in: current.original)
+      if case .selection(let range)? = selection?.indices, range.upperBound > title.endIndex {
+        selection = TextSelection(insertionPoint: title.endIndex)
+      }
+    }
+    .accessibilityElement(children: .contain)
     .accessibilityIdentifier("workspace.quickAdd")
   }
 
   private var field: some View {
     HStack(spacing: WorkspaceTaskColumns.markerSpacing) {
-      Image(systemName: "plus.circle.fill")
-        .symbolRenderingMode(.hierarchical)
-        .foregroundStyle(.secondary)
-        .frame(width: WorkspaceTaskColumns.markerWidth)
+      Image(systemName: "plus")
+        .font(LorvexDesign.Typography.primaryText.weight(.semibold))
+        .foregroundStyle(LorvexDesign.Palette.accent)
+        .frame(width: WorkspaceTaskColumns.markerWidth, height: WorkspaceTaskColumns.markerWidth)
+        .background(LorvexDesign.Palette.accent.opacity(isFocused ? 0.16 : 0.09), in: Circle())
         .accessibilityHidden(true)
 
-      TextField(placeholder, text: $draft.title)
-        .textFieldStyle(.plain)
-        .font(LorvexDesign.Typography.primaryText)
-        .focused($isFocused)
-        .onSubmit(submitTitle)
-        .lorvexSingleLine($draft.title)
-        .accessibilityIdentifier("workspace.quickAdd.field")
+      TextField(
+        placeholder, text: $draft.title, selection: $selection,
+        prompt: Text(verbatim: placeholder).foregroundColor(LorvexDesign.Palette.taskMetadata)
+      )
+      .textFieldStyle(.plain)
+      .font(LorvexDesign.Typography.primaryText)
+      .focused($isFocused)
+      .onSubmit(submitTitle)
+      .lorvexSingleLine($draft.title)
+      .accessibilityIdentifier("workspace.quickAdd.field")
+
+      if canAdd {
+        CaptureSubmitButton(action: submitTitle)
+          .accessibilityIdentifier("workspace.quickAdd.submit")
+      } else if let receipt = draft.receipt {
+        confirmation(receipt)
+      } else {
+        Text(verbatim: "⌘N")
+          .font(LorvexDesign.Typography.secondaryText)
+          .foregroundStyle(.secondary)
+          .padding(.horizontal, LorvexDesign.Spacing.sm)
+          .padding(.vertical, LorvexDesign.Spacing.xxs)
+          .overlay {
+            RoundedRectangle(cornerRadius: LorvexDesign.Radius.s)
+              .strokeBorder(LorvexDesign.Palette.separator, lineWidth: 0.5)
+          }
+          .accessibilityHidden(true)
+      }
     }
+    .frame(minHeight: 30)
+  }
+
+  private func confirmation(_ receipt: InlineCaptureDraft.Receipt) -> some View {
+    let open = String(
+      localized: "calendar.task.open", defaultValue: "Open Task",
+      table: "Localizable", bundle: LorvexL10n.bundle)
+    let message =
+      receipt.listName.map { AppStore.captureToastMessage(count: 1, listName: $0) }
+      ?? receipt.task.title
+    return Button {
+      draft.dismissReceipt()
+      openTask(receipt.task)
+    } label: {
+      HStack(spacing: LorvexDesign.Spacing.xs) {
+        Image(systemName: "checkmark.circle.fill")
+          .foregroundStyle(LorvexDesign.Palette.done)
+        ViewThatFits(in: .horizontal) {
+          if let list = receipt.listName {
+            HStack(spacing: LorvexDesign.Spacing.xs) {
+              Text(verbatim: receipt.task.title)
+                .fontWeight(.semibold)
+              Text(verbatim: "·")
+              Text(verbatim: list)
+            }
+            .fixedSize()
+          }
+          Text(verbatim: receipt.listName ?? receipt.task.title)
+            .lineLimit(1)
+            .truncationMode(.middle)
+        }
+        .lineLimit(1)
+        Image(systemName: "chevron.forward")
+          .imageScale(.small)
+      }
+      .font(LorvexDesign.Typography.secondaryText)
+    }
+    .buttonStyle(WorkspaceToolbarButtonStyle())
+    .help(Text(verbatim: "\(open) · \(receipt.task.title)\n\(message)"))
+    .accessibilityLabel(Text(verbatim: "\(open) · \(receipt.task.title) · \(message)"))
+    .accessibilityIdentifier("workspace.quickAdd.receipt")
+    .id(receipt.task.id)
+    .onAppear { AccessibilityNotification.Announcement(message).post() }
   }
 
   /// Clears the field and keeps it focused before handing the line to the
@@ -96,6 +202,7 @@ struct QuickAddRow: View {
 }
 
 enum QuickAddRowMetrics {
+  static let previewLimit: CGFloat = 88
   /// Lines the preview up with the field's text, past the leading plus symbol.
   static let previewLeading = WorkspaceTaskColumns.markerWidth + WorkspaceTaskColumns.markerSpacing
 }

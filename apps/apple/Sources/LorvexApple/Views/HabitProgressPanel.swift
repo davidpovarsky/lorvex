@@ -22,7 +22,9 @@ struct HabitProgressPanel: View {
     InspectorPanel(accessibilityIdentifier: "habit.detail.progress.panel") {
       VStack(alignment: .leading, spacing: LorvexDesign.Spacing.m) {
         Label(
-          String(localized: "habit_detail.progress.title", defaultValue: "Progress", table: "Localizable", bundle: LorvexL10n.bundle),
+          String(
+            localized: "habit_detail.progress.title", defaultValue: "Progress", table: "Localizable",
+            bundle: LorvexL10n.bundle),
           systemImage: "chart.line.uptrend.xyaxis"
         )
         .labelStyle(.inspectorPanelTitle)
@@ -32,27 +34,35 @@ struct HabitProgressPanel: View {
         Grid(alignment: .leading, horizontalSpacing: LorvexDesign.Spacing.m, verticalSpacing: LorvexDesign.Spacing.m) {
           GridRow(alignment: .lastTextBaseline) {
             reading(
-              title: String(localized: "habit_detail.stat.current", defaultValue: "Current streak", table: "Localizable", bundle: LorvexL10n.bundle),
+              title: String(
+                localized: "habit_detail.stat.current", defaultValue: "Current streak", table: "Localizable",
+                bundle: LorvexL10n.bundle),
               systemImage: "flame.fill",
               iconTint: (stats?.currentStreak ?? 0) > 0 ? AnyShapeStyle(identity) : AnyShapeStyle(.tertiary),
               value: stats.map { lorvexHabitStreakLabel($0.currentStreak, frequencyType: habit.frequencyType) })
             reading(
-              title: String(localized: "habit_detail.stat.best", defaultValue: "Best streak", table: "Localizable", bundle: LorvexL10n.bundle),
+              title: String(
+                localized: "habit_detail.stat.best", defaultValue: "Best streak", table: "Localizable",
+                bundle: LorvexL10n.bundle),
               systemImage: "trophy.fill",
               iconTint: AnyShapeStyle(.tertiary),
               value: stats.map { lorvexHabitStreakLabel($0.bestStreak, frequencyType: habit.frequencyType) })
           }
           GridRow(alignment: .lastTextBaseline) {
             reading(
-              title: String(localized: "habit_detail.stat.total", defaultValue: "Check-ins", table: "Localizable", bundle: LorvexL10n.bundle),
+              title: String(
+                localized: "habit_detail.stat.total", defaultValue: "Check-ins", table: "Localizable",
+                bundle: LorvexL10n.bundle),
               systemImage: "checkmark.seal.fill",
               iconTint: AnyShapeStyle(.tertiary),
               value: stats.map { $0.totalCompletions.formatted() })
             reading(
-              title: String(localized: "habit_detail.stat.rate", defaultValue: "Last 30 days", table: "Localizable", bundle: LorvexL10n.bundle),
+              title: String(
+                localized: "habit_detail.stat.rate", defaultValue: "Last 30 days", table: "Localizable",
+                bundle: LorvexL10n.bundle),
               systemImage: "chart.bar.fill",
               iconTint: AnyShapeStyle(.tertiary),
-              value: stats.map { $0.completionRate30d.formatted(.percent.precision(.fractionLength(0))) })
+              value: stats?.rateText, units: stats?.rateUnits)
           }
         }
 
@@ -67,9 +77,9 @@ struct HabitProgressPanel: View {
 
   /// One reading: an icon and its name in small secondary text (up to two
   /// lines), over its value in large figures; a dash until the stats load.
-  private func reading(title: String, systemImage: String, iconTint: AnyShapeStyle, value: String?)
-    -> some View
-  {
+  private func reading(
+    title: String, systemImage: String, iconTint: AnyShapeStyle, value: String?, units: String? = nil
+  ) -> some View {
     VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xxs) {
       Label {
         Text(title)
@@ -82,16 +92,33 @@ struct HabitProgressPanel: View {
       .font(LorvexDesign.Typography.tertiaryText)
       .lineLimit(2)
       .fixedSize(horizontal: false, vertical: true)
-      Text(value ?? "—")
+      let number = Text(value ?? "—")
         .font(LorvexDesign.Typography.sectionHeader.monospacedDigit())
         .foregroundStyle(value == nil ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.primary))
         .contentTransition(.numericText())
         .lineLimit(1)
         .minimumScaleFactor(0.8)
+      if let units {
+        let count = Text(verbatim: units)
+          .font(LorvexDesign.Typography.tertiaryText.monospacedDigit())
+          .foregroundStyle(.secondary)
+        ViewThatFits(in: .horizontal) {
+          HStack(alignment: .firstTextBaseline, spacing: LorvexDesign.Spacing.xs) {
+            number.fixedSize()
+            count.fixedSize()
+          }
+          VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xxs) {
+            number
+            count
+          }
+        }
+      } else {
+        number
+      }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(title)
-    .accessibilityValue(value ?? "")
+    .accessibilityValue([value, units].compactMap { $0 }.joined(separator: ", "))
   }
 }

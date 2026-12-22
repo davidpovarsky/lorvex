@@ -42,6 +42,8 @@ extension LorvexCaptureVocabulary {
   static let japanese = LorvexCaptureVocabulary(
     priority: [Rule(pattern: #"大?至急|急ぎ(?:の|で)?"#) { _ in .p1 }],
     dateRange: [Rule(pattern: japaneseDateRangePattern, read: japaneseDateRange)],
+    // A length counted from now ("30分後", "2時間後", "1時間以内") is no length.
+    keptInTitle: [Rule(pattern: #"(?:\#(japaneseLengthPattern))(?:後|以内)"#) { _ in true }],
     length: [Rule(pattern: japaneseLengthPattern, read: japaneseLength)],
     time: [
       Rule(pattern: japaneseRangePattern, read: japaneseRange),
@@ -66,6 +68,7 @@ extension LorvexCaptureVocabulary {
       Rule(pattern: #"[1１一]週間おき(?:に)?"#) { _ in weekly(every: 2, on: []) },
       Rule(pattern: #"(\d{1,2})(日|週間?|[かヶカケ箇]月)(?:ごと|毎)(?:に)?"#, read: japaneseIntervalRepeat),
     ],
+    dueEndsRepeat: { $0.hasSuffix("まで") },
     due: [Rule(pattern: japaneseDuePattern, read: japaneseDue)],
     when: [Rule(pattern: japaneseWhenPattern, read: japaneseWhen)])
 

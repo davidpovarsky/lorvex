@@ -1,4 +1,5 @@
 import Foundation
+import LorvexDomain
 
 /// When a calendar event happens, as the event forms hold it.
 ///
@@ -27,11 +28,9 @@ public struct CalendarEventTiming: Equatable, Sendable {
     didSet {
       guard allDay != oldValue else { return }
       if allDay {
-        if hasEndTime { endAllDaySpanBeforeMidnightEnd() }
-        else { end = start }
+        if hasEndTime { endAllDaySpanBeforeMidnightEnd() } else { end = start }
       } else {
-        if hasEndTime { restoreEndAfterStart() }
-        else { end = Self.timed(startingAt: start, calendar: calendar).end }
+        if hasEndTime { restoreEndAfterStart() } else { end = Self.timed(startingAt: start, calendar: calendar).end }
       }
     }
   }
@@ -64,8 +63,11 @@ public struct CalendarEventTiming: Equatable, Sendable {
     let calendar = gregorian(calendar)
     let (day, minute) = dayAndMinute(start, in: calendar)
     return CalendarEventTiming(
-      start: start, end: minutes == 0 ? start : instant(
-        on: day, minute: minute + minutes, in: calendar, preservingOffsetOf: start), allDay: false,
+      start: start,
+      end: minutes == 0
+        ? start
+        : instant(
+          on: day, minute: minute + minutes, in: calendar, preservingOffsetOf: start), allDay: false,
       calendar: calendar)
   }
 
@@ -218,7 +220,8 @@ public struct CalendarEventTiming: Equatable, Sendable {
       // A picker edits minutes. When it selects the minute containing the
       // start, use the exact start instant, including any hidden seconds.
       let earliest = calendar.dateInterval(of: .minute, for: start)?.start ?? start
-      let selected = [preferred, first, last].first { $0 >= earliest }
+      let selected =
+        [preferred, first, last].first { $0 >= earliest }
         ?? Self.instant(on: startDay, minute: minute + 24 * 60, in: calendar)
       end = max(start, selected)
     }
@@ -277,7 +280,9 @@ public struct CalendarEventTiming: Equatable, Sendable {
       let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
       if let original,
         parts == target.dateComponents([.year, .month, .day, .hour, .minute], from: original)
-      { return original }
+      {
+        return original
+      }
       return target.date(from: parts) ?? date
     }
     return CalendarEventTiming(
@@ -292,6 +297,33 @@ public struct CalendarEventTiming: Equatable, Sendable {
       ?? calendar.timeZone.identifier
   }
 
+  /// A duration selected in minutes measures elapsed time even if the clocks
+  /// change. It replaces the entire end, including the day and UTC offset.
+  public var elapsedMinutes: Int? {
+    guard !allDay, hasEndTime, end >= start else { return nil }
+    return Int((end.timeIntervalSince(start) / 60).rounded())
+  }
+
+  /// A stored local clock resolves to the first reading of a repeated
+  /// minute. Offer a preset only if both endpoints will round-trip through
+  /// the event's own zone, which can differ from the displayed one.
+  public func withElapsedMinutes(
+    _ minutes: Int, storingFor event: CalendarTimelineEvent? = nil
+  ) -> Self? {
+    guard !allDay, minutes >= 0 else { return nil }
+    let storage = event.map { storing(for: $0).calendar } ?? calendar
+    func representable(_ date: Date) -> Bool {
+      let zone = storage.timeZone
+      guard CalendarWallClockSegment.isRepeatedClock(date, in: zone) else { return true }
+      let (day, minute) = Self.dayAndMinute(date, in: storage)
+      let first = Self.instant(on: day, minute: minute, in: storage)
+      return zone.secondsFromGMT(for: first) == zone.secondsFromGMT(for: date)
+    }
+    let newEnd = start.addingTimeInterval(TimeInterval(minutes) * 60)
+    guard representable(start), representable(newEnd) else { return nil }
+    return Self(start: start, end: newEnd, allDay: false, calendar: calendar)
+  }
+
   /// An explicit timed end may equal the start for a point event. An all-day event's last day
   /// cannot precede its first. A timed event may have no end.
   public var isValid: Bool {
@@ -303,7 +335,8 @@ public struct CalendarEventTiming: Equatable, Sendable {
   /// Days from the start day to the end day: 0 for an event within one day, 1
   /// for an overnight one.
   public var daySpan: Int {
-    !allDay && !hasEndTime ? 0
+    !allDay && !hasEndTime
+      ? 0
       : days(from: calendar.startOfDay(for: start), to: calendar.startOfDay(for: end))
   }
 
@@ -352,9 +385,10 @@ public struct CalendarEventTiming: Equatable, Sendable {
   ) -> (startDate: String?, endDate: String?) {
     let stored = sourceFields(for: occurrence)
     let original = Self(event: occurrence, fallbackDay: start).sourceFields(for: occurrence)
-    guard stored.startDate != original.startDate
-      || Self.daySpan(startDate: stored.startDate, endDate: stored.endDate)
-        != Self.daySpan(startDate: original.startDate, endDate: original.endDate)
+    guard
+      stored.startDate != original.startDate
+        || Self.daySpan(startDate: stored.startDate, endDate: stored.endDate)
+          != Self.daySpan(startDate: original.startDate, endDate: original.endDate)
     else {
       return (nil, nil)
     }

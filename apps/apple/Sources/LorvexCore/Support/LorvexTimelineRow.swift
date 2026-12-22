@@ -37,6 +37,10 @@ public struct LorvexTimelineRow<Marker: View>: View {
   /// duration would fall under 2:1.
   public var isPast: Bool
   public var isCombinedEvent: Bool
+  private let handoff: ScheduleHandoff?
+  private let expandedPreview: Bool
+  private let previousTime: String?
+  private let isSuggested: Bool
   @ViewBuilder public var marker: () -> Marker
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   /// ``LorvexDesign/TextColumn/clockTime`` scaled with the text, as in the now
@@ -48,16 +52,21 @@ public struct LorvexTimelineRow<Marker: View>: View {
 
   public init(
     time: String, title: String, duration: String?, isCurrent: Bool, isQuiet: Bool,
-    isPast: Bool = false, isCombinedEvent: Bool = false,
+    isPast: Bool = false, isCombinedEvent: Bool = false, expandedPreview: Bool = false,
+    handoff: ScheduleHandoff? = nil, previousTime: String? = nil, isSuggested: Bool = false,
     @ViewBuilder marker: @escaping () -> Marker
   ) {
     self.time = time
+    self.handoff = handoff
+    self.previousTime = previousTime
+    self.isSuggested = isSuggested
     self.title = title
     self.duration = duration
     self.isCurrent = isCurrent
     self.isQuiet = isQuiet
     self.isPast = isPast
     self.isCombinedEvent = isCombinedEvent
+    self.expandedPreview = expandedPreview
     self.marker = marker
   }
 
@@ -65,6 +74,8 @@ public struct LorvexTimelineRow<Marker: View>: View {
     Group {
       if dynamicTypeSize.stacksTimeColumn {
         stacked
+      } else if expandedPreview {
+        previewRow
       } else {
         inline
       }
@@ -97,6 +108,25 @@ public struct LorvexTimelineRow<Marker: View>: View {
         durationText(duration)
       }
     }
+  }
+
+  /// A suggestion is read before committing the entire day. Put the
+  /// duration below its start to leave the full remaining width for the
+  /// title. The marker stays beside the first line even for long titles.
+  private var previewRow: some View {
+    HStack(alignment: .top, spacing: LorvexDesign.Spacing.s) {
+      VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xxs) {
+        timeText
+        if let duration { durationText(duration) }
+      }
+      .frame(width: timeWidth, alignment: .leading)
+      .fixedSize(horizontal: false, vertical: true)
+      markerView.frame(width: 16)
+      titleText
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .padding(.vertical, LorvexDesign.Spacing.s)
   }
 
   /// The marker, then the time and duration over the title.
@@ -139,10 +169,16 @@ public struct LorvexTimelineRow<Marker: View>: View {
     }
   }
 
+  private var secondaryInk: Color {
+    expandedPreview ? LorvexDesign.Palette.taskMetadata : .secondary
+  }
+
   private var timeText: some View {
     Text(time)
       .font(LorvexDesign.Typography.secondaryText.monospacedDigit())
-      .foregroundStyle(isCurrent ? AnyShapeStyle(LorvexDesign.Palette.accent) : AnyShapeStyle(.secondary))
+      .fontWeight(isSuggested ? .semibold : nil)
+      .foregroundStyle(
+        isCurrent || isSuggested ? AnyShapeStyle(LorvexDesign.Palette.accent) : AnyShapeStyle(secondaryInk))
   }
 
   private var markerView: some View {
@@ -150,11 +186,29 @@ public struct LorvexTimelineRow<Marker: View>: View {
       .opacity(isPast ? LorvexDesign.Palette.pastMarkOpacity : 1)
   }
 
-  private var titleText: some View {
+  @ViewBuilder private var titleText: some View {
+    if handoff != nil || previousTime != nil {
+      VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xxs) {
+        titleLine
+        if let previousTime {
+          Text(previousTime)
+            .font(LorvexDesign.Typography.tertiaryText.monospacedDigit())
+            .foregroundStyle(secondaryInk)
+            .lineLimit(nil)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        if let handoff { handoff.caption }
+      }
+    } else {
+      titleLine
+    }
+  }
+
+  private var titleLine: some View {
     HStack(alignment: .firstTextBaseline, spacing: LorvexDesign.Spacing.xs) {
       Text(userContent: title)
         .font(isCurrent ? LorvexDesign.Typography.primaryEmphasis : LorvexDesign.Typography.primaryText)
-        .foregroundStyle(isQuiet || isPast ? Color.secondary : Color.primary)
+        .foregroundStyle(isQuiet || isPast ? secondaryInk : Color.primary)
       if isCombinedEvent { CalendarCombinedEventMark() }
     }
   }
@@ -162,7 +216,7 @@ public struct LorvexTimelineRow<Marker: View>: View {
   private func durationText(_ duration: String) -> some View {
     Text(duration)
       .font(LorvexDesign.Typography.tertiaryText.monospacedDigit())
-      .foregroundStyle(.secondary)
+      .foregroundStyle(secondaryInk)
   }
 }
 

@@ -10,7 +10,8 @@ private func task(minutes: Int) -> LorvexTask {
     estimatedMinutes: minutes, tags: [])
 }
 
-@Test("The week header fills a bar with a day's planned share, words only an overrun, and says nothing under an empty day")
+@Test(
+  "The week header fills a bar with a day's planned share, words only an overrun, and says nothing under an empty day")
 func weekHeaderCaptionNamesOnlyPlannedTime() throws {
   let load = LorvexWeekLoad.build(
     days: [
@@ -24,8 +25,17 @@ func weekHeaderCaptionNamesOnlyPlannedTime() throws {
   #expect(busy == .busy(minutes: 90, freeMinutes: 390))
   #expect(busy.fill == 90.0 / 480.0)
   #expect(busy.visibleText == nil)
+  #expect(busy.scopedSentence(isToday: true).hasPrefix("Remaining day hours, "))
+  #expect(busy.scopedSentence(isToday: false).hasPrefix("Day Hours, "))
   let over = try #require(CalendarWeekDayLoadCaption(load.days[2]))
   #expect(over == .over(minutes: 120))
   #expect(over.fill == 1)
   #expect(over.visibleText != nil)
+  #expect(over.shortText == over.visibleText)
+  #expect(
+    CalendarWeekDayLoadCaption.over(minutes: 810).shortText
+      == CalendarWeekDayLoadCaption.over(minutes: 840).visibleText)
+  #expect(
+    CalendarWeekDayLoadCaption.over(minutes: 45).shortText
+      == CalendarWeekDayLoadCaption.over(minutes: 45).visibleText)
 }

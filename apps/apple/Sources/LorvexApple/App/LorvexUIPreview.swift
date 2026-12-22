@@ -15,6 +15,21 @@
       CommandLine.arguments.contains("--ui-preview")
     }
 
+    /// Keeps App Nap away for the rest of the process. A preview run starts in
+    /// the background with no window and drives itself with timers (the tour's
+    /// settle delays, the frame probe's steps); App Nap may throttle exactly
+    /// those timers in an app that is neither visible nor frontmost, so a
+    /// driver waiting for the first marker can time out. The activity is never
+    /// ended: the run exits when it is done.
+    @MainActor
+    static func preventAppNap() {
+      guard heldActivity == nil else { return }
+      heldActivity = ProcessInfo.processInfo.beginActivity(
+        options: .userInitiated, reason: "Lorvex UI preview run")
+    }
+
+    @MainActor private static var heldActivity: NSObjectProtocol?
+
     /// `-uiPreviewAppearance dark|light` selects the app's own Appearance
     /// setting for the preview run, so both modes can be captured without
     /// touching the system setting. It goes through the setting because the
@@ -66,20 +81,6 @@
       return URL(fileURLWithPath: arguments[index + 1])
     }
 
-    /// `-uiPreviewWindowSize <width>x<height>` sizes the tour's main window, in
-    /// points, instead of the default 1440 x 900 (never larger than the roomiest
-    /// display). `1000x600`, the main window's minimum content size, captures
-    /// the smallest layout a person can resize the window to.
-    static var tourWindowSize: NSSize? {
-      let arguments = CommandLine.arguments
-      guard let index = arguments.firstIndex(of: "-uiPreviewWindowSize"),
-        index + 1 < arguments.count
-      else { return nil }
-      let parts = arguments[index + 1].split(separator: "x").compactMap { Double($0) }
-      guard parts.count == 2, parts.allSatisfy({ $0 > 0 }) else { return nil }
-      return NSSize(width: parts[0], height: parts[1])
-    }
-
     /// How long a stop waits to be acknowledged before it gives up on the
     /// driver and advances anyway.
     private static let captureAckTimeout = Duration.seconds(30)
@@ -105,13 +106,30 @@
     @MainActor
     static func runTourIfRequested(store: AppStore, settings: AppSettingsStore) {
       guard toursWorkspaces else { return }
+      emit("LORVEX_UI_PREVIEW_START")
       Task { @MainActor in
         try? await Task.sleep(for: .seconds(2))
+        simulatedScreenWidth = screenLimit(CommandLine.arguments)
+        if CommandLine.arguments.contains("-uiPreviewTodayChoices") {
+          await seedTodayChoices(store: store)
+        }
         let window = makeTourWindow(store: store, settings: settings)
-        window.orderFrontRegardless()
-        try? await Task.sleep(for: .seconds(3))
+        if CommandLine.arguments.contains("-uiPreviewResponse") {
+          window.order(.below, relativeTo: 0)
+          await previewResponse(window: window, store: store)
+          exit(0)
+        }
+        await settleTourWindow(window)
         emit("LORVEX_UI_PREVIEW_WINDOW=\(window.windowNumber)")
-        for selection in SidebarSelection.allCases {
+        if let flag = CommandLine.arguments.firstIndex(of: "-uiPreviewSearchMiss"),
+          let query = CommandLine.arguments.dropFirst(flag + 1).first
+        {
+          await emitSearchStops(store: store, query: query)
+          emit("LORVEX_UI_PREVIEW_TOUR_DONE")
+          exit(0)
+        }
+        let assistantOnly = CommandLine.arguments.contains("-uiPreviewAssistantOnly")
+        for selection in SidebarSelection.allCases where !assistantOnly && includesWorkspace(selection) {
           if selection == .reviews { store.mainReviewMode = .weekly }
           store.selection = selection
           store.selectedTaskID = nil
@@ -129,6 +147,9 @@
             try? await Task.sleep(for: .seconds(2.5))
           }
           await emitStop(selection.rawValue)
+          if selection == .memory, CommandLine.arguments.contains("-uiPreviewMemoryOnly") {
+            await emitMemoryStops(store: store)
+          }
           if selection == .today {
             // Times suggested at the pinned clock, so the capture shows the
             // suggestion starting from "now" rather than from the morning.
@@ -139,12 +160,15 @@
             try? await Task.sleep(for: .seconds(0.5))
             // An event opened from the schedule, in the inspector.
             if let event = store.todayScheduleEvents.last(where: { !$0.allDay }) {
-              store.toggleTodayEventSelection(event)
+              store.toggleEventInspector(event)
               try? await Task.sleep(for: .seconds(2))
               await emitStop("today-event")
               store.clearSelectedCalendarEvent()
               try? await Task.sleep(for: .seconds(0.5))
             }
+          }
+          if selection == .today {
+            await emitTodaySelectionStops(store: store)
           }
           if selection == .tasks {
             await emitTaskStops(store: store)
@@ -153,34 +177,26 @@
             await emitCalendarStops(store: store)
           }
           if selection == .habits {
-            // The seeded habits' inspectors: the first is done today, the
-            // second still open.
-            let stops = ["habits-inspector", "habits-inspector-open"]
-            for (habit, stop) in zip(store.habits?.habits ?? [], stops) {
-              store.selectedHabitID = habit.id
-              try? await Task.sleep(for: .seconds(2.5))
-              await emitStop(stop)
-            }
-            if LorvexStressSeed.isRequested,
-              let long = store.habits?.habits.first(where: {
-                $0.name.hasPrefix(LorvexStressSeed.longHabitNamePrefix)
-              })
-            {
-              store.selectedHabitID = long.id
-              try? await Task.sleep(for: .seconds(2.5))
-              await emitStop("habits-inspector-long")
-            }
-            store.selectedHabitID = nil
+            await emitHabitStops(store: store)
           }
+        }
+        if CommandLine.arguments.contains("-uiPreviewCalendarOnly")
+          || CommandLine.arguments.contains("-uiPreviewReviewsOnly")
+          || CommandLine.arguments.contains("-uiPreviewTasksOnly")
+          || CommandLine.arguments.contains("-uiPreviewHabitsOnly")
+          || CommandLine.arguments.contains("-uiPreviewMemoryOnly")
+        {
+          emit("LORVEX_UI_PREVIEW_TOUR_DONE")
+          exit(0)
         }
         // Settings is its own window, and its view reads the category it
         // opens on once, from the preview defaults: each category gets a
         // fresh window, announced before its stop so the driver shoots it.
         store.selection = .today
-        for category in SettingsCategory.allCases {
+        for category in SettingsCategory.allCases where !assistantOnly || category == .mcpHost {
           previewDefaults.set(category.rawValue, forKey: settingsCategoryKey)
           let settingsWindow = makeSettingsWindow(store: store, settings: settings, beside: window)
-          settingsWindow.orderFrontRegardless()
+          settingsWindow.showForTour()
           try? await Task.sleep(for: .seconds(2.5))
           emit("LORVEX_UI_PREVIEW_WINDOW=\(settingsWindow.windowNumber)")
           await emitStop("settings-\(category.rawValue)")
@@ -196,7 +212,7 @@
         ] {
           previewDefaults.set(scope.rawValue, forKey: "menubar.scope")
           let panel = makeMenuBarPanelWindow(store: store, typed: typed, beside: window)
-          panel.orderFrontRegardless()
+          panel.showForTour()
           try? await Task.sleep(for: .seconds(2.5))
           emit("LORVEX_UI_PREVIEW_WINDOW=\(panel.windowNumber)")
           await emitStop(stop)
@@ -208,7 +224,7 @@
         let quickCaptureModel = QuickCaptureModel(store: store)
         quickCaptureModel.text = Self.tourCaptureLine(in: store)
         let quickCapture = makeQuickCaptureWindow(model: quickCaptureModel, store: store, beside: window)
-        quickCapture.orderFrontRegardless()
+        quickCapture.showForTour()
         try? await Task.sleep(for: .seconds(2.5))
         emit("LORVEX_UI_PREVIEW_WINDOW=\(quickCapture.windowNumber)")
         await emitStop("quick-capture")
@@ -217,7 +233,7 @@
         // to, announced like the other windows of its own.
         if let list = Self.tourList(in: store) {
           let listWindow = makeDetachedListWindow(store: store, listID: list.id, beside: window)
-          listWindow.orderFrontRegardless()
+          listWindow.showForTour()
           try? await Task.sleep(for: .seconds(2.5))
           emit("LORVEX_UI_PREVIEW_WINDOW=\(listWindow.windowNumber)")
           await emitStop("list-window")
@@ -229,14 +245,15 @@
         // notes hold, where the task rows quote them, a word that tasks, a
         // habit, and events share, and a capture line with details, where the
         // capture row names the task and its details.
-        let jumpQuery = Self.tourList(in: store)
+        let jumpQuery =
+          Self.tourList(in: store)
           .map { String($0.displayName.prefix(4)) } ?? "Hab"
         for (stop, query) in [
           ("palette-jump", jumpQuery), ("palette-search", "offsite"), ("palette-notes", "team"),
           ("palette-habits", "review"), ("palette-capture", Self.tourCaptureLine(in: store)),
         ] {
           let palette = makeCommandPaletteWindow(store: store, query: query, beside: window)
-          palette.orderFrontRegardless()
+          palette.showForTour()
           try? await Task.sleep(for: .seconds(2.5))
           emit("LORVEX_UI_PREVIEW_WINDOW=\(palette.windowNumber)")
           await emitStop(stop)
@@ -252,7 +269,7 @@
         if let waiting = store.selectedTask, !waiting.dependsOn.isEmpty {
           for field in ["doOn", "due", "estimate", "repeat", "reminders", "tags", "dependencies"] {
             let editor = makeTaskEditorWindow(store: store, task: waiting, field: field, beside: window)
-            editor.orderFrontRegardless()
+            editor.showForTour()
             try? await Task.sleep(for: .seconds(2))
             emit("LORVEX_UI_PREVIEW_WINDOW=\(editor.windowNumber)")
             await emitStop("task-editor-\(field)")
@@ -277,7 +294,7 @@
           if let habit = store.orderedHabits.first(where: { $0.id == seeded.id }) {
             for field in ["repeat", "reminder", "goal"] {
               let editor = makeHabitEditorWindow(store: store, habit: habit, field: field, beside: window)
-              editor.orderFrontRegardless()
+              editor.showForTour()
               try? await Task.sleep(for: .seconds(2))
               emit("LORVEX_UI_PREVIEW_WINDOW=\(editor.windowNumber)")
               await emitStop("habit-editor-\(field)")
@@ -293,23 +310,35 @@
         // a seeded list; a habit is edited in its inspector.
         var sheetStops: [(String, AnyView)] = []
         let closed = Binding.constant(false)
-        sheetStops.append(("sheet-createList", AnyView(CreateListSheet(store: store, isPresented: closed))))
+        sheetStops.append(
+          ("sheet-createList", AnyView(CreateListSheet(store: store, draft: ListDraft(), isPresented: closed))))
         if let list = Self.tourList(in: store) {
-          sheetStops.append(("sheet-editList", AnyView(EditListSheet(list: list, store: store, isPresented: closed)
-            .onAppear { store.prepareListDraft(for: list) })))
+          sheetStops.append(
+            (
+              "sheet-editList",
+              AnyView(EditListSheet(store: store, draft: ListDraft(editing: list), isPresented: closed))
+            ))
         }
-        sheetStops.append(("sheet-createHabit", AnyView(CreateHabitSheet(store: store, isPresented: closed))))
-        sheetStops.append(("sheet-createEvent", AnyView(
-          CalendarEventSheet(store: store, mode: .create, dismiss: {})
-            .onAppear { store.beginCreateCalendarDraft() })))
+        sheetStops.append(
+          ("sheet-createHabit", AnyView(CreateHabitSheet(store: store, draft: HabitDraft(), isPresented: closed))))
+        sheetStops.append(
+          (
+            "sheet-createEvent",
+            AnyView(
+              CalendarEventSheet(store: store, draft: store.newCalendarEventDraft(), dismiss: {}))
+          ))
         if let event = store.calendarTimeline?.events.first(where: { $0.editable && !$0.allDay }) {
-          sheetStops.append(("sheet-editEvent", AnyView(
-            CalendarEventSheet(store: store, mode: .edit(event), dismiss: {})
-              .onAppear { store.prepareCalendarDraft(for: event) })))
+          sheetStops.append(
+            (
+              "sheet-editEvent",
+              AnyView(
+                CalendarEventSheet(
+                  store: store, draft: store.calendarEventDraft(editing: event), dismiss: {}))
+            ))
         }
         for (stop, sheet) in sheetStops {
           let sheetWindow = makeSheetWindow(sheet, beside: window)
-          sheetWindow.orderFrontRegardless()
+          sheetWindow.showForTour()
           try? await Task.sleep(for: .seconds(2))
           emit("LORVEX_UI_PREVIEW_WINDOW=\(sheetWindow.windowNumber)")
           await emitStop(stop)
@@ -319,9 +348,9 @@
         // task landed in. Last among the task-bearing stops, since it adds a task.
         let writtenModel = QuickCaptureModel(store: store)
         writtenModel.text = "Renew the passport"
-        await writtenModel.submit()
+        await writtenModel.submit()?.value
         let written = makeQuickCaptureWindow(model: writtenModel, store: store, beside: window)
-        written.orderFrontRegardless()
+        written.showForTour()
         try? await Task.sleep(for: .seconds(2))
         emit("LORVEX_UI_PREVIEW_WINDOW=\(written.windowNumber)")
         await emitStop("quick-capture-done")
@@ -330,7 +359,7 @@
         let wizardState = SetupWizardState()
         let wizard = makeSetupWizardWindow(
           store: store, settings: settings, state: wizardState, beside: window)
-        wizard.orderFrontRegardless()
+        wizard.showForTour()
         try? await Task.sleep(for: .seconds(2))
         emit("LORVEX_UI_PREVIEW_WINDOW=\(wizard.windowNumber)")
         for step in SetupWizardStep.allCases {
@@ -351,14 +380,15 @@
       }
     }
 
+    /// Where a preview window's content goes: the tour's size, or as much of
+    /// it as fits, centered on the roomiest display. The roomiest display,
+    /// not `NSScreen.main`: the app never activates, so "main" is whichever
+    /// screen happens to hold the key window. On a display narrower than the
+    /// three columns (sidebar, workspace, and inspector) the inspector takes
+    /// the sidebar's place, as it does for anyone on that display
+    /// (`MainWindowLayout`); the roomiest display shows all three when it can.
     @MainActor
-    private static func makeTourWindow(store: AppStore, settings: AppSettingsStore) -> NSWindow {
-      // Place the tour on the roomiest display, not `NSScreen.main`: the app
-      // never activates, so "main" is whichever screen happens to hold the key
-      // window. On a display narrower than the three columns (sidebar,
-      // workspace, and inspector), the inspector captures show the inspector
-      // in the sidebar's place, as the app does for anyone on that display
-      // (`MainWindowLayout`); the roomiest display shows all three when it can.
+    static var tourWindowContentRect: NSRect {
       let preferred = tourWindowSize ?? NSSize(width: 1440, height: 900)
       let screen =
         NSScreen.screens
@@ -366,23 +396,28 @@
         .max { $0.width * $0.height < $1.width * $1.height }
         ?? NSRect(origin: .zero, size: preferred)
       let size = NSSize(
-        width: min(preferred.width, screen.width),
+        width: min(preferred.width, screen.width, simulatedScreenWidth ?? screen.width),
         height: min(preferred.height, screen.height))
-      let origin = NSPoint(x: screen.midX - size.width / 2, y: screen.midY - size.height / 2)
+      return NSRect(
+        origin: NSPoint(x: screen.midX - size.width / 2, y: screen.midY - size.height / 2), size: size)
+    }
+
+    @MainActor
+    static func makeTourWindow(store: AppStore, settings: AppSettingsStore) -> NSWindow {
       // The Tasks workspace keeps completed and cancelled tasks under a
       // History disclosure that is collapsed by default. The tour never points
       // at anything, so opening it here is the only way a capture shows the
       // completed row treatment at all.
       previewDefaults.set(true, forKey: "tasks.workspace.showHistory")
       let window = NSWindow(
-        contentRect: NSRect(origin: origin, size: size),
+        contentRect: tourWindowContentRect,
         styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
         backing: .buffered,
         defer: false)
       window.titleVisibility = .hidden
       window.titlebarAppearsTransparent = true
       window.isReleasedWhenClosed = false
-      window.contentMinSize = LorvexWindowID.main.minimumContentSize
+      window.contentMinSize.height = LorvexWindowID.main.minimumContentSize.height
       window.toolbarStyle = .unified
       let hostingView = NSHostingView(
         rootView: LorvexMainWindowView(store: store, settings: settings, openMainWindow: {}).lorvexClockLocale()
@@ -411,8 +446,11 @@
         rootView: MenuBarStatusView(store: store, initialQuickAdd: typed)
           .defaultAppStorage(previewDefaults).lorvexClockLocale()
           .lorvexProductTimeZone(from: store))
-      hostingView.sizingOptions = []
+      // Measure before disabling constraints. Reversing these steps reports
+      // zero by zero on some systems, leaving no panel for the tour to capture.
       let size = hostingView.fittingSize
+      hostingView.sizingOptions = []
+      hostingView.setFrameSize(size)
       let screen = main.screen?.visibleFrame ?? main.frame
       let origin = NSPoint(
         x: screen.maxX - size.width - LorvexDesign.Spacing.l,
@@ -662,7 +700,8 @@
     @MainActor
     private static func makeSheetWindow(_ sheet: AnyView, beside main: NSWindow) -> NSWindow {
       let hostingView = NSHostingView(
-        rootView: sheet
+        rootView:
+          sheet
           .background(.windowBackground)
           .defaultAppStorage(previewDefaults))
       let size = hostingView.fittingSize
@@ -705,6 +744,7 @@
     /// driver says it is done shooting — or until ``captureAckTimeout`` passes
     /// when no driver is listening.
     static func emitStop(_ name: String) async {
+      await logTourSize(name)
       emit("LORVEX_UI_PREVIEW_STOP=\(name)")
       await MacAccessibilityDump.dump(stop: name)
       guard let directory = captureAckDirectory else {
@@ -723,47 +763,6 @@
     private static func emit(_ line: String) {
       print(line)
       fflush(stdout)
-    }
-  }
-
-  extension LorvexAppleBootstrap {
-    /// The full app store, but over a seeded in-memory core, or under
-    /// `-uiPreviewEmptyStore` an empty one: the app as someone sees it before
-    /// they have added anything. `AppStore(core:)` defaults every other
-    /// dependency to a no-op — no CloudKit coordinator, no EventKit, no-op
-    /// schedulers/publishers — which is exactly what the snapshot dump uses;
-    /// here the scene body renders the live windows instead of exiting. The
-    /// sample content is written in the language the interface runs in, so a
-    /// tour launched with `-AppleLanguages (zh-Hans)` captures Chinese tasks.
-    @MainActor
-    static func makeUIPreviewStore() -> AppStore {
-      if LorvexUIPreview.usesEmptyStore {
-        return AppStore(core: LorvexPreviewCoreFactory.makeUIPreviewEmptyBlocking())
-      }
-      return AppStore(core: LorvexPreviewCoreFactory.makeUIPreviewSeededBlocking(
-        todaySchedule: true,
-        plannedDay: CommandLine.arguments.contains("-uiPreviewPlannedDay"),
-        untimed: CommandLine.arguments.contains("-uiPreviewUntimed"),
-        dayState: LorvexPreviewDayState.requested,
-        stress: LorvexStressSeed.isRequested,
-        text: LorvexSampleText(language: .running)))
-    }
-
-    /// Ephemeral settings for `--ui-preview`: ``LorvexUIPreview/previewDefaults``
-    /// wiped on each launch, so the preview never reads or writes the user's
-    /// real settings, with onboarding pre-completed so the setup wizard doesn't
-    /// block the workspace under capture.
-    @MainActor
-    static func makeUIPreviewSettings() -> AppSettingsStore {
-      let suite = LorvexUIPreview.previewDefaultsSuiteName
-      let defaults = LorvexUIPreview.previewDefaults
-      defaults.removePersistentDomain(forName: suite)
-      let settings = AppSettingsStore(defaults: defaults)
-      settings.setupCompleted = true
-      if let appearance = LorvexUIPreview.forcedAppearance {
-        settings.appearance = appearance
-      }
-      return settings
     }
   }
 #endif

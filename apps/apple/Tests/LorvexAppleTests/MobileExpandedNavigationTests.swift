@@ -253,9 +253,9 @@ struct MobileStoreWorkspaceViewsTests {
 
     // No second list route: every entry point pushes `.tasksScope(.list(id))`.
     #expect(!navigationSource.contains("case list("))
-    #expect(
-      tasksSource.contains(
-        "MobileListScopeChrome(store: store, listID: scope.listID, isBatchSelecting: isBatchSelecting)"))
+    #expect(tasksSource.contains("MobileListScopeChrome("))
+    #expect(tasksSource.contains("listID: scope.listID, isBatchSelecting: isBatchSelecting"))
+    #expect(chromeSource.contains("store.listOrdering[list.id]"))
     #expect(chromeSource.contains(".navigationSubtitle(list?.description ?? \"\")"))
     // The core never deletes the Inbox, so its menu has no Delete List.
     #expect(chromeSource.contains("if !list.isInbox {"))
@@ -329,7 +329,7 @@ struct MobileStoreWorkspaceViewsTests {
     #expect(!taskContentSource.contains(".navigationTitle("))
     #expect(taskContentSource.contains("if presentation == .pane {"))
     #expect(taskDetailSource.contains("if presentation == .screen {"))
-    #expect(taskDetailSource.contains("} paneActions: {"))
+    #expect(taskDetailSource.contains("} headerActions: {"))
   }
 
   @Test("Mobile Tasks workspace queries completed deferred and cancelled tasks from core")
@@ -395,7 +395,9 @@ struct MobileStoreWorkspaceViewsTests {
     let loadingSource = try appleSourceFile("Sources/LorvexMobile/MobileStoreTasksView+Loading.swift")
 
     #expect(source.contains("guard await LorvexSearchDebounce.shouldSearch(query) else { return }"))
-    #expect(loadingSource.contains("guard !Task.isCancelled else {"))
+    #expect(source.contains(".task(id: scenePhase == .active ? loadKey : nil)"))
+    #expect(
+      loadingSource.contains("guard !Task.isCancelled, scenePhase == .active, !DatabaseSuspension.isSuspended else {"))
   }
 
   @Test("Mobile root view init does not reset store-selected tab")
@@ -517,7 +519,7 @@ struct MobileStoreWorkspaceViewsTests {
     #expect(taskCase.contains("Group {"))
     #expect(
       taskCase.contains(
-        ".task(id: \"\\(id)|\\(store.taskWorkspaceRevision)\")"),
+        ".task(id: TaskReadKey(taskID: id, revision: store.taskWorkspaceRevision, isActive: scenePhase == .active))"),
       "the revision-keyed reload must wrap loading, content, and not-found branches")
     #expect(
       String(taskCase).components(separatedBy: "taskWorkspaceRevision").count == 2,

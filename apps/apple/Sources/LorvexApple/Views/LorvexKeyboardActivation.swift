@@ -1,3 +1,4 @@
+import LorvexCore
 import SwiftUI
 
 extension View {
@@ -9,16 +10,29 @@ extension View {
   /// could not reach the row, pill, or card at all. VoiceOver is separate: a
   /// focus stop gives it no action, so the view still needs its own
   /// `accessibilityAction`.
-  func lorvexKeyboardActivation(_ action: @escaping () -> Void) -> some View {
-    focusable(true)
-      .onKeyPress(.return) {
-        action()
-        return .handled
+  ///
+  /// Supply a corner radius to draw keyboard focus around the interactive surface.
+  /// A key press is never taken for the second click of a double-click
+  /// (``InspectorClickGate``), so pressing the key again closes what it opened.
+  func lorvexKeyboardActivation(
+    focusRingCornerRadius: CGFloat? = nil,
+    _ action: @escaping () -> Void
+  ) -> some View {
+    overlay {
+      if let focusRingCornerRadius {
+        LorvexKeyboardFocusRing(cornerRadius: focusRingCornerRadius)
       }
-      .onKeyPress(.space) {
-        action()
-        return .handled
-      }
+    }
+    .focusable(true)
+    .focusEffectDisabled(focusRingCornerRadius != nil)
+    .onKeyPress(.return) {
+      InspectorClickGate.pressingKey(action)
+      return .handled
+    }
+    .onKeyPress(.space) {
+      InspectorClickGate.pressingKey(action)
+      return .handled
+    }
   }
 
   /// Runs `action` when Delete or Forward Delete is pressed while the view
@@ -58,5 +72,21 @@ extension View {
       .onKeyPress(.downArrow) { move(.next) }
       .onKeyPress(.home) { move(.first) }
       .onKeyPress(.end) { move(.last) }
+  }
+}
+
+/// Reads the enclosing focus stop without introducing a second FocusState binding.
+private struct LorvexKeyboardFocusRing: View {
+  let cornerRadius: CGFloat
+  @Environment(\.isFocused) private var isFocused
+
+  var body: some View {
+    if isFocused {
+      RoundedRectangle(cornerRadius: cornerRadius)
+        .strokeBorder(LorvexDesign.Palette.accent.opacity(0.65), lineWidth: 1.5)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .transition(.identity)
+    }
   }
 }

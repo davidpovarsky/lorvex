@@ -1,3 +1,6 @@
+#if DEBUG
+  import LorvexCloudSync
+#endif
 import LorvexSystemIntents
 import SwiftUI
 
@@ -9,6 +12,9 @@ struct LorvexAppleApp: App {
   @State private var store: AppStore
 
   init() {
+    #if DEBUG
+      SharedProposalProbe.runIfRequested()
+    #endif
     // First, before anything lays out: AppKit reads the text direction once.
     LorvexAppleTextDirection.alignWithRunningLanguage()
     #if DEBUG
@@ -25,12 +31,15 @@ struct LorvexAppleApp: App {
       // workspaces headlessly (ImageRenderer can't render List/Table; the dump
       // only does atoms). It never touches the user's real store or settings.
       if LorvexUIPreview.isActive {
+        LorvexUIPreview.preventAppNap()
         let settings = LorvexAppleBootstrap.makeUIPreviewSettings()
         let previewStore = LorvexAppleBootstrap.makeUIPreviewStore()
         _settings = State(initialValue: settings)
         _store = State(initialValue: previewStore)
         LorvexWorkspaceSearchCheck.runIfRequested(store: previewStore)
         LorvexUIPreview.runTourIfRequested(store: previewStore, settings: settings)
+        LorvexUIPreview.runFrameProbeIfRequested(store: previewStore)
+        LorvexUIPreview.runSlideCaptureIfRequested(store: previewStore, settings: settings)
       } else {
         let settings = LorvexAppleBootstrap.makeSettings()
         _settings = State(initialValue: settings)

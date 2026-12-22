@@ -37,6 +37,9 @@ struct LorvexMobileApp: App {
   #endif
 
   init() {
+    #if DEBUG && os(macOS)
+      DevelopmentMobileInbox.runPeerIfRequested()
+    #endif
     #if canImport(UIKit)
       // The system runs App Intents in this process while it is in the
       // background, where the store's connections may still be suspended from
@@ -218,6 +221,7 @@ struct LorvexMobileApp: App {
         #if DEBUG
           #if os(iOS)
             DebugLaunchOrientation.applyIfRequested()
+            DebugSlowAnimations.applyIfRequested()
           #endif
           // iOS 27 reports a foreground launch as backgrounded until its scene
           // connects, so the store starts suspended and resumes as the scene
@@ -271,21 +275,14 @@ struct LorvexMobileApp: App {
         cloudAccount?.stopPolling()
       }
       #if os(iOS)
-        if previousPhase == .active, phase == .inactive {
-          // Save the focused field as soon as editing is interrupted. iOS may
-          // grant no additional execution time once the app is in the background.
-          Task {
-            guard !DatabaseSuspension.isSuspended else { return }
-            await store.flushAutosaveDraftsBeforeSuspension()
-          }
-        }
         if phase == .background, previousPhase != .background {
           // Ask iOS for a periodic background wake to re-arm the rolling reminder
           // window while the app is suspended (see ``ReminderBackgroundRefresh``).
           ReminderBackgroundRefresh.schedule()
           // Send what this device queued, then give up the App Group
           // database's locks before the system suspends this process.
-          BackgroundSyncFlush.flushThenSuspend(store: store, cloudAccount: cloudAccount)
+          BackgroundSyncFlush.flushThenSuspend(
+            store: store, delegate: appDelegate, cloudAccount: cloudAccount)
         }
       #endif
     }
@@ -358,7 +355,7 @@ private extension Scene {
         Divider()
 
         Button(MobileCommandTitles.newCapture) {
-          store.isPresentingCapture = true
+          store.openCaptureFromCurrentScope()
         }
         .keyboardShortcut("n", modifiers: .command)
       }

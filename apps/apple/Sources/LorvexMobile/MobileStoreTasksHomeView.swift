@@ -1,8 +1,9 @@
 import LorvexCore
 import SwiftUI
 
-/// The Tasks tab home: a grid of smart collections over the user's lists.
-/// Drilling into any of them pushes the scoped task list
+/// The Tasks tab groups smart collections above Habits and Memory, so
+/// the number of lists never changes how far away either workspace is.
+/// Opening a collection pushes the scoped task list
 /// (``MobileStoreTasksView``). The grid's four cards stand in one row where
 /// four fit (a phone on its side, an iPad) and in two rows of two where they
 /// do not, never three over one; at accessibility text sizes they stack in
@@ -12,9 +13,15 @@ import SwiftUI
 @MainActor
 public struct MobileStoreTasksHomeView: View {
   @Bindable var store: MobileStore
+  @Environment(\.scenePhase) private var scenePhase
+  @State private var suggestion: TaskSuggestion?
+  #if DEBUG
+    @State private var previewOpened = false
+  #endif
   @State private var searchQuery = ""
-  @State private var searchResults = MobileTaskWorkspacePage.empty
-  @State private var isSearching = false
+  @State private var presentingSearch = false
+  @State private var search = MobileHomeTaskSearch()
+  @State private var expandedListQuery: String?
   /// Counts for the smart-collection cards and the Completed / Cancelled rows,
   /// keyed by the scope's description.
   @State private var smartCounts: [String: Int] = [:]
@@ -26,6 +33,7 @@ public struct MobileStoreTasksHomeView: View {
   /// The grid's width, which decides how many cards share a row.
   @State private var gridWidth: CGFloat = 0
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
   public init(store: MobileStore) {
     self.store = store
@@ -39,8 +47,13 @@ public struct MobileStoreTasksHomeView: View {
 
   private var hasQuery: Bool { !trimmedQuery.isEmpty }
 
+  private var searchKey: MobileHomeTaskSearch.Key {
+    .init(query: trimmedQuery, revision: store.taskWorkspaceRevision)
+  }
+
   public var body: some View {
-    Group {
+    let request = search.request(for: searchKey)
+    return Group {
       if hasQuery {
         searchResultsList
       } else {
@@ -48,7 +61,17 @@ public struct MobileStoreTasksHomeView: View {
       }
     }
     .navigationTitle(MobileDestination.tasks.title)
-    .searchable(text: $searchQuery, prompt: String(localized: "tasks.search.prompt", defaultValue: "Search tasks", table: "Localizable", bundle: MobileL10n.bundle))
+    #if os(iOS)
+      // A large title can linger at the leading screen edge behind the
+      // search toolbar, or reserve a blank line after returning from a list.
+      .navigationBarTitleDisplayMode(hasQuery ? .inline : .automatic)
+    #endif
+    .mobileTaskSearch(text: $searchQuery, presentHomeSearch: $presentingSearch)
+    .onAppear {
+      // The outgoing list can dismiss its own search controller as we pop.
+      // Restore the field on return so a visible result always has a query.
+      if hasQuery { presentingSearch = true }
+    }
     #if DEBUG
       .onAppear {
         if let query = MobileSearchDebugState.takeInitialQuery(for: .tasks) {
@@ -74,34 +97,60 @@ public struct MobileStoreTasksHomeView: View {
     // `tasksRoutePath` as task-detail routes; both resolve through the one
     // MobileRoute destination below.
     .navigationDestination(for: MobileRoute.self) { route in
-      MobileStoreRouteView(route: route, store: store)
+      MobileStoreRouteView(route: route, store: store) { words in
+        searchQuery = words
+        presentingSearch = true
+        store.tasksRoutePath.removeAll()
+      }
     }
     .refreshable {
       await store.refresh()
       await reloadSmartCounts()
     }
-    .task(id: store.taskWorkspaceRevision) {
+    // Background decisions can change the revision after the database
+    // lease closes. Cancel those reads and restart on activation.
+    .task(id: scenePhase == .active ? store.taskWorkspaceRevision : nil) {
+      guard scenePhase == .active, !DatabaseSuspension.isSuspended else { return }
       if store.lists == nil {
         await store.refresh()
       }
       await reloadSmartCounts()
+      guard !Task.isCancelled, !DatabaseSuspension.isSuspended else { return }
       await store.loadArchivedLists()
     }
-    .task(id: "\(searchQuery)|\(store.taskWorkspaceRevision)") {
-      guard hasQuery else {
-        searchResults = .empty
-        isSearching = false
-        return
-      }
-      isSearching = true
-      guard await LorvexSearchDebounce.shouldSearch(searchQuery) else { return }
-      let results = await store.taskWorkspacePage(scope: .all, query: searchQuery)
-      // A newer query or revision cancels this search without awaiting it; its
-      // late reply must not replace the newer results.
-      guard !Task.isCancelled else { return }
-      searchResults = results
-      isSearching = false
+    .onChange(of: trimmedQuery) { _, query in
+      expandedListQuery = nil
+      if query.isEmpty { search = MobileHomeTaskSearch() }
     }
+    .task(id: request) {
+      guard let request else { return }
+      if request.offset == 0 {
+        guard await LorvexSearchDebounce.shouldSearch(request.key.query) else { return }
+      }
+      let result = await store.homeTaskSearchPage(query: request.key.query, offset: request.offset)
+      guard !Task.isCancelled else { return }
+      search.receive(result, for: request, current: searchKey)
+    }
+    .suggestionReview(store: store, selection: $suggestion)
+    #if DEBUG
+      .onChange(of: store.notificationReviewID, initial: true) { _, id in
+        guard let id, suggestion == nil else { return }
+        store.notificationReviewID = nil
+        suggestion = store.reviewCards.first { $0.reviewID == id }
+      }
+      .task(id: store.reviewCards.first?.id) {
+        if !previewOpened, CommandLine.arguments.contains("-lorvexPreviewSuggestionReview"),
+          let first = store.reviewCards.first
+        {
+          previewOpened = true
+          if CommandLine.arguments.contains("-lorvexPreviewDeadline") {
+            suggestion = store.reviewCards.first { $0.proposal == nil } ?? first
+          } else {
+            suggestion = store.reviewCards.first { $0.proposal?.draft.recurrence != nil } ?? first
+          }
+        }
+      }
+    #endif
     .sheet(isPresented: $isShowingCreateList) {
       MobileStoreCreateListSheet(store: store, isPresented: $isShowingCreateList)
     }
@@ -117,6 +166,31 @@ public struct MobileStoreTasksHomeView: View {
 
   // MARK: - List row actions
 
+  private func captureButton(_ list: LorvexList) -> some View {
+    Button {
+      store.openCapture(in: list)
+    } label: {
+      Label(
+        String(
+          localized: "capture.capture_task.a11y", defaultValue: "Capture task",
+          table: "Localizable", bundle: MobileL10n.bundle), systemImage: "plus")
+    }
+    .disabled(!store.canStartScopedCapture)
+    .accessibilityIdentifier("mobileTasks.capture.\(list.id)")
+  }
+
+  private func editButton(_ list: LorvexList) -> some View {
+    Button {
+      store.prepareListDraft(for: list)
+      editingList = list
+    } label: {
+      Label(
+        String(
+          localized: "common.edit", defaultValue: "Edit", table: "Localizable",
+          bundle: MobileL10n.bundle), systemImage: "pencil")
+    }
+  }
+
   private func archiveListButton(_ list: LorvexList) -> some View {
     Button {
       Task { await store.setListArchived(list, archived: true) }
@@ -130,7 +204,9 @@ public struct MobileStoreTasksHomeView: View {
     Button(role: role) {
       Task { await store.deleteList(list) }
     } label: {
-      Label(String(localized: "common.delete", defaultValue: "Delete", table: "Localizable", bundle: MobileL10n.bundle), systemImage: "trash")
+      Label(
+        String(localized: "common.delete", defaultValue: "Delete", table: "Localizable", bundle: MobileL10n.bundle),
+        systemImage: "trash")
     }
     .disabled(store.isDeletingList)
   }
@@ -167,15 +243,18 @@ public struct MobileStoreTasksHomeView: View {
         if holdsTasks == false {
           firstTaskInvitation
         } else {
-          // No side insets: row insets count from the section's edge, so the
-          // cards line up with the list groups below rather than sitting
-          // inside them.
           smartGrid
-            .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets())
+            .listRowSeparator(.hidden, edges: .top)
         }
+        workspaceLinks
+          .listRowInsets(EdgeInsets())
+          .alignmentGuide(.listRowSeparatorLeading) { _ in LorvexDesign.Spacing.m }
+          .alignmentGuide(.listRowSeparatorTrailing) { $0.width - LorvexDesign.Spacing.m }
       }
+      .mobileListSectionSpacing(LorvexDesign.Spacing.xs)
+
+      MobileSuggestionEntry(store: store, selection: $suggestion)
 
       Section {
         if store.lists == nil {
@@ -185,21 +264,21 @@ public struct MobileStoreTasksHomeView: View {
           // at it instead of repeating the action.
           MobileEmptyState(
             icon: "folder",
-            title: String(localized: "lists.empty.no_lists", defaultValue: "No Lists", table: "Localizable", bundle: MobileL10n.bundle),
-            message: String(localized: "tasks.lists.empty.message", defaultValue: "Tap ＋ to group related tasks into a list — or ask your assistant to.", table: "Localizable", bundle: MobileL10n.bundle))
+            title: String(
+              localized: "lists.empty.no_lists", defaultValue: "No Lists", table: "Localizable",
+              bundle: MobileL10n.bundle),
+            message: String(
+              localized: "tasks.lists.empty.message",
+              defaultValue: "Tap ＋ to group related tasks into a list — or ask your assistant to.",
+              table: "Localizable", bundle: MobileL10n.bundle))
         } else {
           ForEach(userLists) { list in
             NavigationLink(value: MobileRoute.tasksScope(.list(list.id))) {
               MobileListCatalogRow(list: list)
             }
             .swipeActions(edge: .leading, allowsFullSwipe: false) {
-              Button {
-                store.prepareListDraft(for: list)
-                editingList = list
-              } label: {
-                Label(String(localized: "common.edit", defaultValue: "Edit", table: "Localizable", bundle: MobileL10n.bundle), systemImage: "pencil")
-              }
-              .tint(.accentColor)
+              captureButton(list).tint(.accentColor)
+              editButton(list).mobileNeutralSwipeStyle()
             }
             // The core never deletes or archives the Inbox, and refuses to
             // delete a list that still holds tasks, so the Inbox has neither
@@ -216,12 +295,8 @@ public struct MobileStoreTasksHomeView: View {
               }
             }
             .contextMenu {
-              Button {
-                store.prepareListDraft(for: list)
-                editingList = list
-              } label: {
-                Label(String(localized: "common.edit", defaultValue: "Edit", table: "Localizable", bundle: MobileL10n.bundle), systemImage: "pencil")
-              }
+              captureButton(list)
+              editButton(list)
               Divider()
               MobileReorderMenuItems(
                 canMoveUp: canMove(list, .up), canMoveDown: canMove(list, .down),
@@ -236,28 +311,41 @@ public struct MobileStoreTasksHomeView: View {
             }
             .mobileReorderActions(
               canMoveUp: canMove(list, .up), canMoveDown: canMove(list, .down),
-              moveUp: { move(list, .up) }, moveDown: { move(list, .down) })
+              moveUp: { move(list, .up) }, moveDown: { move(list, .down) }
+            )
             .accessibilityIdentifier("mobileTasks.list.\(list.id)")
           }
         }
-
-        // New List closes the user's lists, where a new one will appear. Its
-        // label stands in the tiles' columns, so the title starts where the
-        // list titles above it start.
-        Button {
-          isShowingCreateList = true
-        } label: {
-          Label(String(localized: "lists.new", defaultValue: "New List", table: "Localizable", bundle: MobileL10n.bundle), systemImage: "plus.circle.fill")
-            .labelStyle(MobileTileColumnLabelStyle())
-        }
-        .accessibilityIdentifier("mobileTasks.newList")
       } header: {
-        // At the cards' edge in the page-label face, as Today's headings are,
-        // so the title, search field, grid, and heading share one edge.
-        Text(String(localized: "destination.lists", defaultValue: "Lists", table: "Localizable", bundle: MobileL10n.bundle))
+        HStack(spacing: LorvexDesign.Spacing.s) {
+          Text(
+            String(
+              localized: "destination.lists", defaultValue: "Lists", table: "Localizable", bundle: MobileL10n.bundle)
+          )
           .font(LorvexDesign.Typography.pageLabel)
-          .textCase(nil)
-          .mobileFlushHorizontalRowInsets()
+          .foregroundStyle(LorvexDesign.Palette.taskMetadata)
+          .layoutPriority(1)
+          Spacer(minLength: 0)
+          Button {
+            isShowingCreateList = true
+          } label: {
+            let title = String(
+              localized: "lists.new", defaultValue: "New List", table: "Localizable", bundle: MobileL10n.bundle)
+            ViewThatFits(in: .horizontal) {
+              Label(title, systemImage: "plus").fixedSize()
+              Image(systemName: "plus.circle")
+            }
+            .font(LorvexDesign.Typography.secondaryText.weight(.medium))
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+            .accessibilityLabel(title)
+          }
+          .buttonStyle(.plain)
+          .foregroundStyle(.tint)
+          .accessibilityIdentifier("mobileTasks.newList")
+        }
+        .textCase(nil)
+        .mobileFlushHorizontalRowInsets()
       }
 
       MobileListArchivedSection(
@@ -274,7 +362,9 @@ public struct MobileStoreTasksHomeView: View {
         // every destination states its size.
         NavigationLink(value: MobileRoute.tasksScope(.completed)) {
           MobileNavigationRow(
-            title: String(localized: "tasks.scope.completed", defaultValue: "Completed", table: "Localizable", bundle: MobileL10n.bundle),
+            title: String(
+              localized: "tasks.scope.completed", defaultValue: "Completed", table: "Localizable",
+              bundle: MobileL10n.bundle),
             systemImage: "checkmark",
             tint: LorvexDesign.Palette.done,
             count: smartCounts[String(describing: MobileTasksScope.completed)])
@@ -283,55 +373,81 @@ public struct MobileStoreTasksHomeView: View {
 
         NavigationLink(value: MobileRoute.tasksScope(.cancelled)) {
           MobileNavigationRow(
-            title: String(localized: "tasks.scope.cancelled", defaultValue: "Cancelled", table: "Localizable", bundle: MobileL10n.bundle),
+            title: String(
+              localized: "tasks.scope.cancelled", defaultValue: "Cancelled", table: "Localizable",
+              bundle: MobileL10n.bundle),
             systemImage: "xmark",
             tint: LorvexDesign.Palette.cancelled,
             count: smartCounts[String(describing: MobileTasksScope.cancelled)])
         }
         .accessibilityIdentifier("mobileTasks.cancelled")
       }
-
-      // Habits and Memory have no place in the tab bar, so they open from here.
-      Section {
-        NavigationLink(value: MobileRoute.workspace(.habits)) {
-          MobileNavigationRow(
-            title: String(
-              localized: "tasksHome.habits", defaultValue: "Habits", table: "Localizable",
-              bundle: MobileL10n.bundle),
-            systemImage: MobileDestination.habits.systemImage,
-            tint: MobileDestination.habits.tileTint
-          )
-        }
-        .accessibilityIdentifier("mobileTasks.habits")
-        NavigationLink(value: MobileRoute.workspace(.memory)) {
-          MobileNavigationRow(
-            title: String(
-              localized: "tasksHome.memory", defaultValue: "Memory", table: "Localizable",
-              bundle: MobileL10n.bundle),
-            systemImage: MobileDestination.memory.systemImage,
-            tint: MobileDestination.memory.tileTint
-          )
-        }
-        .accessibilityIdentifier("mobileTasks.memory")
-      }
     }
+  }
+
+  // These workspaces have no tab. Keep them reachable before the first
+  // user list even when the list catalog is many screens long.
+  private var workspaceLinks: some View {
+    ViewThatFits(in: .horizontal) {
+      workspaceButtons(columns: 2)
+      workspaceButtons(columns: 1)
+    }
+  }
+
+  private func workspaceButtons(columns: Int) -> some View {
+    CollectionGrid(columns: columns) {
+      workspaceButton(
+        .habits,
+        title: String(
+          localized: "tasksHome.habits", defaultValue: "Habits", table: "Localizable",
+          bundle: MobileL10n.bundle)
+      )
+      .accessibilityIdentifier("mobileTasks.habits")
+      workspaceButton(
+        .memory,
+        title: String(
+          localized: "tasksHome.memory", defaultValue: "Memory", table: "Localizable",
+          bundle: MobileL10n.bundle)
+      )
+      .accessibilityIdentifier("mobileTasks.memory")
+    }
+  }
+
+  private func workspaceButton(_ destination: MobileDestination, title: String) -> some View {
+    Button {
+      store.tasksRoutePath.append(.workspace(destination))
+    } label: {
+      HStack(spacing: LorvexDesign.Spacing.s) {
+        MobileIconTile(symbol: destination.systemImage, tint: destination.tileTint, size: 30)
+        Text(title)
+          .font(LorvexDesign.Typography.secondaryText.weight(.medium))
+          .fixedSize(horizontal: false, vertical: true)
+        Spacer(minLength: 0)
+        Image(systemName: "chevron.forward")
+          .font(.footnote.weight(.semibold))
+          .foregroundStyle(.tertiary)
+      }
+      .padding(.horizontal, LorvexDesign.Spacing.m)
+      .padding(.vertical, LorvexDesign.Spacing.m)
+      .frame(maxWidth: .infinity, minHeight: 44, maxHeight: .infinity)
+      .contentShape(Rectangle())
+      .accessibilityLabel(title)
+    }
+    .buttonStyle(.plain)
   }
 
   /// The grid's columns: as many as ``MobileStoreTasksHomeView/smartGridColumnCount(width:itemCount:)``
   /// fits, or one at accessibility text sizes, where a half-width card has no
   /// room for "Scheduled" and breaks it mid-word (Reminders stacks its smart
   /// lists the same way).
-  private var smartGridColumns: [GridItem] {
-    let count =
-      dynamicTypeSize.isAccessibilitySize
+  private var smartGridColumns: Int {
+    dynamicTypeSize.isAccessibilitySize
       ? 1
       : Self.smartGridColumnCount(width: gridWidth, itemCount: MobileTaskSmartCollection.grid.count)
-    return Array(repeating: GridItem(.flexible(), spacing: LorvexDesign.Spacing.m), count: count)
   }
 
-  /// The narrowest a card can be and still hold its count beside its tile
-  /// and its name on one line ("Запланированные", the longest name, at the
-  /// default text size).
+  /// Choose the number of columns before counts arrive. If a translation
+  /// or count needs extra room, the name moves below the icon and count.
   nonisolated static let smartGridMinimumCardWidth: CGFloat = 150
 
   /// How many cards share a row in `width` points: every card in one row
@@ -341,62 +457,192 @@ public struct MobileStoreTasksHomeView: View {
   /// width is known, the phone's layout.
   nonisolated static func smartGridColumnCount(width: CGFloat, itemCount: Int) -> Int {
     guard width > 0 else { return 2 }
-    let spacing = LorvexDesign.Spacing.m
-    let capacity = max(1, Int(((width + spacing) / (smartGridMinimumCardWidth + spacing)).rounded(.down)))
+    let capacity = max(1, Int((width / smartGridMinimumCardWidth).rounded(.down)))
     return LorvexBalancedGrid.columnCount(itemCount: itemCount, capacity: capacity)
   }
 
   private var smartGrid: some View {
-    LazyVGrid(columns: smartGridColumns, spacing: LorvexDesign.Spacing.m) {
-      ForEach(MobileTaskSmartCollection.grid) { collection in
-        // A Button (pushing the route programmatically) rather than a
-        // NavigationLink, so the grid cards don't carry List disclosure chevrons.
-        Button {
-          store.tasksRoutePath.append(.tasksScope(collection.scope))
-        } label: {
-          MobileTaskCollectionCard(
-            collection: collection,
-            count: smartCounts[String(describing: collection.scope)]
-          )
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("mobileTasks.collection.\(collection.id)")
-      }
+    ViewThatFits(in: .horizontal) {
+      collectionCards(inline: true)
+      collectionCards(inline: false)
     }
-    // The column count follows the width but never changes it, so measuring
-    // the grid itself cannot feed back into its own layout.
-    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = $0 }
+    .padding(.vertical, LorvexDesign.Spacing.sm)
+    .onGeometryChange(for: CGFloat.self) {
+      $0.size.width
+    } action: {
+      gridWidth = $0
+    }
   }
 
-  /// Text only, like every empty state here: the tab bar's ＋ already owns
-  /// capture, so the row points at it instead of repeating the action.
+  private func collectionCards(inline: Bool) -> some View {
+    CollectionGrid(columns: smartGridColumns) {
+      // Keep the four destinations static. ViewThatFits can skip dynamic
+      // children when it remeasures a candidate after counts arrive.
+      collectionButton(.all, inline: inline)
+      collectionButton(.scheduled, inline: inline)
+      collectionButton(.priority, inline: inline)
+      collectionButton(.someday, inline: inline)
+    }
+  }
+
+  private func collectionButton(_ collection: MobileTaskSmartCollection, inline: Bool) -> some View {
+    // A Button (pushing the route programmatically) rather than a
+    // NavigationLink, so the grid cards don't carry List disclosure chevrons.
+    Button {
+      store.tasksRoutePath.append(.tasksScope(collection.scope))
+    } label: {
+      MobileTaskCollectionCard(
+        collection: collection,
+        count: smartCounts[String(describing: collection.scope)], inline: inline
+      )
+    }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier("mobileTasks.collection.\(collection.id)")
+  }
+
   private var firstTaskInvitation: some View {
-    MobileEmptyState(
-      icon: MobileDestination.tasks.systemImage,
-      title: String(localized: "tasks.home.empty.title", defaultValue: "No Tasks Yet", table: "Localizable", bundle: MobileL10n.bundle),
-      message: String(localized: "tasks.home.empty.message", defaultValue: "Tap ＋ to capture your first task — or ask your assistant to add some.", table: "Localizable", bundle: MobileL10n.bundle))
+    let offersExample = store.captureDraft == MobileCaptureDraft()
+    let action =
+      offersExample
+      ? String(
+        localized: "tasks.empty.try_example", defaultValue: "Try This Example",
+        table: "Localizable", bundle: MobileL10n.bundle)
+      : String(
+        localized: "capture.capture_task.a11y", defaultValue: "Capture task",
+        table: "Localizable", bundle: MobileL10n.bundle)
+    let invitation = VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xs) {
+      Text(
+        offersExample
+          ? MobileCaptureDraft.example.title
+          : String(
+            localized: "tasks.home.empty.title", defaultValue: "No Tasks Yet",
+            table: "Localizable", bundle: MobileL10n.bundle), serifVoice: .panelSentence
+      )
+      .fixedSize(horizontal: false, vertical: true)
+      Label(action, systemImage: "square.and.pencil")
+        .font(LorvexDesign.Typography.primaryEmphasis)
+        .foregroundStyle(LorvexDesign.Palette.accent)
+    }
+    return Button(action: store.openFirstTaskCapture) {
+      HStack(spacing: LorvexDesign.Spacing.m) {
+        invitation
+        Spacer(minLength: 0)
+        if horizontalSizeClass == .regular && !dynamicTypeSize.isAccessibilitySize {
+          LorvexDayLandscape(minutes: store.nowMinutesInProductDay ?? 720)
+            .frame(width: 90, height: 34)
+            .accessibilityHidden(true)
+        }
+      }
+      .frame(minHeight: 44)
+      .padding(.vertical, LorvexDesign.Spacing.xs)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
     .accessibilityIdentifier("mobileTasks.firstTask")
   }
 
   // MARK: - Search results
 
   private var searchResultsList: some View {
-    List {
-      if isSearching && searchResults.tasks.isEmpty {
-        MobileSkeletonRows(count: 5)
-      } else if searchResults.tasks.isEmpty {
-        MobileEmptyState.search(text: searchQuery)
-      } else {
-        ForEach(searchResults.tasks) { task in
-          MobileActionTaskRow(
-            task: task,
-            isBlocked: searchResults.blockedTaskIDs.contains(task.id),
-            isMutating: store.taskIsMutating(task.id),
-            actions: store.rowActions(for: task.id),
-            searchQuery: trimmedQuery
-          )
+    let lists = MobileHomeTaskSearch.matchingLists(userLists, query: trimmedQuery)
+    let page = search.results(for: searchKey)
+    // Two destinations leave the first task in reach above the keyboard.
+    let previewCount = 2
+    let showAll = expandedListQuery == trimmedQuery
+    return List {
+      if !lists.isEmpty {
+        Section {
+          ForEach(lists.prefix(showAll ? lists.count : previewCount)) { list in
+            NavigationLink(value: MobileRoute.tasksScope(.list(list.id))) {
+              MobileListCatalogRow(list: list, searchQuery: trimmedQuery)
+            }
+            .swipeActions(edge: .leading, allowsFullSwipe: false) {
+              captureButton(list).tint(.accentColor)
+            }
+            .contextMenu { captureButton(list) }
+            .accessibilityIdentifier("mobileTasks.search.list.\(list.id)")
+          }
+        } header: {
+          if lists.count > previewCount {
+            Button {
+              lorvexAnimated(LorvexDesign.Motion.quick) {
+                expandedListQuery = showAll ? nil : trimmedQuery
+              }
+            } label: {
+              HStack {
+                Text(MobileDestination.lists.title)
+                Text(lists.count, format: .number).monospacedDigit()
+                Spacer()
+                Text(showAll ? MobileTodayCalmCopy.briefingLess : MobileTodayCalmCopy.briefingMore)
+                  .foregroundStyle(.tint)
+                MobileFoldChevron(isExpanded: showAll)
+              }
+              .frame(minHeight: 44)
+              .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(LorvexDesign.Palette.taskMetadata)
+            .lorvexFoldState(isExpanded: showAll)
+            .accessibilityIdentifier("mobileTasks.search.moreLists")
+          } else {
+            Text(MobileDestination.lists.title)
+              .foregroundStyle(LorvexDesign.Palette.taskMetadata)
+          }
         }
       }
+      if let page {
+        ForEach(MobileTaskWorkspaceStatus.allCases) { status in
+          let rows = page.tasks.filter(status.includes)
+          if !rows.isEmpty {
+            Section {
+              ForEach(rows) { task in
+                MobileActionTaskRow(
+                  task: task,
+                  isBlocked: page.blockedTaskIDs.contains(task.id),
+                  isMutating: store.taskIsMutating(task.id),
+                  actions: store.rowActions(for: task.id),
+                  searchQuery: trimmedQuery, searchList: store.owningListName(for: task)
+                )
+              }
+            } header: {
+              Text(searchSectionTitle(status))
+                .foregroundStyle(LorvexDesign.Palette.taskMetadata)
+            }
+          }
+        }
+      }
+      if search.failed(for: searchKey) {
+        Button(
+          String(
+            localized: "common.try_again", defaultValue: "Try Again",
+            table: "Localizable", bundle: MobileL10n.bundle)
+        ) { search.retry() }
+      } else if search.request(for: searchKey) != nil {
+        if page == nil && lists.isEmpty {
+          MobileSkeletonRows(count: 3)
+        } else {
+          ProgressView().frame(maxWidth: .infinity)
+        }
+      } else if page?.nextOffset != nil {
+        Button(
+          String(
+            localized: "tasks.results.load_more", defaultValue: "Load More",
+            table: "Localizable", bundle: MobileL10n.bundle)
+        ) { search.loadMore() }
+        .accessibilityIdentifier("mobileTasks.search.moreTasks")
+      } else if lists.isEmpty && page?.tasks.isEmpty == true && store.lists != nil {
+        MobileTaskSearchMiss(query: trimmedQuery)
+      }
+    }
+    .scrollDismissesKeyboard(.interactively)
+  }
+
+  private func searchSectionTitle(_ status: MobileTaskWorkspaceStatus) -> String {
+    switch status {
+    case .open: MobileDestination.tasks.title
+    case .someday: MobileTasksScope.someday.displayTitle(store: store)
+    case .completed: MobileTasksScope.completed.displayTitle(store: store)
+    case .cancelled: MobileTasksScope.cancelled.displayTitle(store: store)
     }
   }
 
@@ -408,57 +654,97 @@ public struct MobileStoreTasksHomeView: View {
 
   /// Each scope counts its full matching set in the store. Read just one row.
   private func reloadSmartCounts() async {
-    for collection in MobileTaskSmartCollection.grid {
-      let page = await store.taskWorkspacePage(scope: collection.scope, query: "", limit: 1)
-      smartCounts[String(describing: collection.scope)] = page.totalMatching
-    }
-    for scope in [MobileTasksScope.completed, .cancelled] {
+    // Publish one coherent set. A superseded refresh must not overwrite
+    // the counts from the workspace revision that followed a capture.
+    let revision = store.taskWorkspaceRevision
+    var counts: [String: Int] = [:]
+    for scope in MobileTaskSmartCollection.grid.map(\.scope) + [.completed, .cancelled] {
+      guard !Task.isCancelled, !DatabaseSuspension.isSuspended else { return }
       let page = await store.taskWorkspacePage(scope: scope, query: "", limit: 1)
-      smartCounts[String(describing: scope)] = page.totalMatching
+      guard !Task.isCancelled, !DatabaseSuspension.isSuspended, revision == store.taskWorkspaceRevision else { return }
+      counts[String(describing: scope)] = page.totalMatching
     }
-    let holds = smartCounts.values.contains { $0 > 0 } ? true : await store.holdsAnyTask()
+    let holds = counts.values.contains { $0 > 0 } ? true : await store.holdsAnyTask()
+    guard !Task.isCancelled, !DatabaseSuspension.isSuspended, revision == store.taskWorkspaceRevision else { return }
+    smartCounts = counts
     if holds != holdsTasks {
       lorvexAnimated(LorvexDesign.Motion.standard) { holdsTasks = holds }
     }
   }
 }
 
-/// A smart-collection card: the collection's tinted icon tile, its open count,
-/// and its name. The tile is the same ``MobileIconTile`` the list rows below
-/// the grid lead with, so the four collections and the lists read as one
-/// catalog in one vocabulary rather than a bright strip of badges over a
-/// quieter list; the count stays the card's largest element because it is the
-/// one fact the card exists to show.
+/// Give ViewThatFits the *widest* card's ideal width for every column.
+/// One long translation or large count switches the whole grid together.
+private struct CollectionGrid: Layout {
+  let columns: Int
+
+  func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    guard !subviews.isEmpty else { return .zero }
+    let rows = (subviews.count + columns - 1) / columns
+    let width =
+      proposal.width ?? CGFloat(columns)
+      * (subviews.map {
+        $0.sizeThatFits(.unspecified).width
+      }.max() ?? 0)
+    let cellWidth = width / CGFloat(columns)
+    let height = subviews.map { $0.sizeThatFits(.init(width: cellWidth, height: nil)).height }.max() ?? 0
+    return CGSize(width: width, height: CGFloat(rows) * height)
+  }
+
+  func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    guard !subviews.isEmpty else { return }
+    let rows = (subviews.count + columns - 1) / columns
+    let dx = bounds.width / CGFloat(columns)
+    let dy = bounds.height / CGFloat(rows)
+    for (index, child) in subviews.enumerated() {
+      child.place(
+        at: CGPoint(x: bounds.minX + CGFloat(index % columns) * dx, y: bounds.minY + CGFloat(index / columns) * dy),
+        anchor: .topLeading, proposal: .init(width: dx, height: dy))
+    }
+  }
+}
+
+/// Match the title and count in a single scan. If either needs more
+/// room, keep the count with the symbol and give the name a full line.
 struct MobileTaskCollectionCard: View {
   let collection: MobileTaskSmartCollection
   let count: Int?
+  let inline: Bool
+
+  private var icon: some View {
+    MobileIconTile(symbol: collection.systemImage, tint: collection.tint, size: 30)
+  }
+
+  private var number: some View {
+    Text(verbatim: count?.formatted() ?? "—")
+      .font(LorvexDesign.Typography.primaryEmphasis.monospacedDigit())
+      .contentTransition(.numericText())
+  }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: LorvexDesign.Spacing.m) {
-      HStack(alignment: .top) {
-        MobileIconTile(symbol: collection.systemImage, tint: collection.tint, size: 30)
-        Spacer()
-        Group {
-          if let count {
-            Text(count, format: .number)
-          } else {
-            Text(verbatim: "—")
-          }
+    let title = Text(collection.title).font(LorvexDesign.Typography.secondaryText.weight(.medium))
+    Group {
+      if inline {
+        HStack(spacing: LorvexDesign.Spacing.s) {
+          icon
+          title.fixedSize()
+          Spacer(minLength: 0)
+          number.fixedSize()
         }
-        .font(.title2.weight(.semibold).monospacedDigit())
-        .foregroundStyle(.primary)
-        .contentTransition(.numericText())
-        .accessibilityHidden(true)
+      } else {
+        VStack(alignment: .leading, spacing: LorvexDesign.Spacing.s) {
+          HStack {
+            icon; Spacer(); number
+          }
+          title.fixedSize(horizontal: false, vertical: true)
+        }
       }
-      Text(collection.title)
-        .font(LorvexDesign.Typography.secondaryText.weight(.medium))
-        .foregroundStyle(.secondary)
     }
-    .padding(LorvexDesign.Spacing.m)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .background(LorvexDesign.Palette.card, in: RoundedRectangle(cornerRadius: LorvexDesign.Radius.card, style: .continuous))
-    .accessibilityElement(children: .combine)
-    .accessibilityLabel(
-      count.map { "\(collection.title), \($0.formatted())" } ?? collection.title)
+    .padding(.horizontal, LorvexDesign.Spacing.m)
+    .padding(.vertical, LorvexDesign.Spacing.s)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    .contentShape(Rectangle())
+    .accessibilityElement(children: .ignore)
+    .accessibilityLabel(count.map { "\(collection.title), \($0.formatted())" } ?? collection.title)
   }
 }

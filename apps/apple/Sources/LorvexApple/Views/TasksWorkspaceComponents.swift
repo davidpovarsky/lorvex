@@ -8,9 +8,12 @@ struct TasksInitialLoadingState: View {
     HStack(spacing: LorvexDesign.Spacing.s) {
       ProgressView()
         .controlSize(.small)
-      Text(LocalizedStringResource("tasks.loading.title", defaultValue: "Loading Tasks", table: "Localizable", bundle: LorvexL10n.bundle))
-        .font(LorvexDesign.Typography.secondaryText)
-        .foregroundStyle(.secondary)
+      Text(
+        LocalizedStringResource(
+          "tasks.loading.title", defaultValue: "Loading Tasks", table: "Localizable", bundle: LorvexL10n.bundle)
+      )
+      .font(LorvexDesign.Typography.secondaryText)
+      .foregroundStyle(.secondary)
       Spacer(minLength: 0)
     }
     .padding(.horizontal, LorvexDesign.Spacing.l)
@@ -24,23 +27,37 @@ struct TasksInitialLoadingState: View {
 /// quick-add field. They carry no header: the field above them already says
 /// this is the list being worked, and a title would only add an indent level.
 ///
-/// The body emits the rows themselves rather than a stack holding them, so in
-/// ``WorkspaceReviewList``'s lazy stack each row is a lazy child of its own
-/// and a long list builds only the rows on screen. The gap above the rows is a
-/// child of its own for the same reason.
+/// Emit individual rows so the parent can measure the capped preview
+/// immediately and load long lists a row at a time.
 struct TaskOpenRows: View {
   let tasks: [LorvexTask]
   @Bindable var store: AppStore
   /// False while the rows are a preview whose overflow folds into Backlog,
   /// which then owns paging.
   var showsLoadMore = true
+  @Environment(\.tracksTaskPreview) private var tracksTaskPreview
+
+  // Anchor preferences are only consumed by the measured preview. Leave
+  // scoped lists and search results to the lazy stack.
+  @ViewBuilder
+  private func row(_ task: LorvexTask) -> some View {
+    let target = TaskRowDropTarget(task: task, store: store)
+    if tracksTaskPreview {
+      target.anchorPreference(key: PreviewTaskBounds.self, value: .bounds) {
+        .init(rows: [(task.id, $0)])
+      }
+    } else {
+      target
+    }
+  }
 
   var body: some View {
-    let timeLabels = store.todayTimeLabels
-    Color.clear
-      .frame(height: LorvexDesign.Spacing.xs)
     ForEach(tasks) { task in
-      TaskRowDropTarget(task: task, store: store, timeLabel: timeLabels[task.id])
+      // Keep the gap below quick add on the first real row. A clear
+      // spacer counts as a very short task in LazyVStack's estimate.
+      row(task)
+        .padding(.top, task.id == tasks.first?.id ? LorvexDesign.Spacing.xs : 0)
+        .taskReadingRule(visible: task.id != tasks.last?.id)
         .padding(.horizontal, LorvexDesign.Spacing.m)
     }
     if showsLoadMore && store.taskWorkspaceHasMore(status: .open) {
@@ -60,10 +77,11 @@ struct TaskOpenRows: View {
 /// More appears while any of them has another page, and fetches the next page
 /// of each one that does.
 ///
-/// Like ``TaskOpenRows``, the body emits the fold row and the task rows
-/// themselves rather than a stack holding them, so an unfolded group of
-/// hundreds of rows builds only the rows on screen.
+/// Keep the first ten tasks in place when the person opens a section.
+/// In All Tasks each group virtualizes its own rows below the header.
+/// Search and scoped lists already have one lazy stack for the whole page.
 struct TaskFoldSection: View {
+  @Environment(\.tracksTaskPreview) private var tracksTaskPreview
   @Binding var isExpanded: Bool
   let title: String
   let tasks: [LorvexTask]
@@ -89,11 +107,18 @@ struct TaskFoldSection: View {
       .padding(.horizontal, WorkspaceTaskColumns.markerLeading)
       .padding(.top, LorvexDesign.Spacing.m)
       .padding(.bottom, LorvexDesign.Spacing.xs)
+      // Measure the actual start of lazy content, including header
+      // padding. There is no need to observe every task as it appears.
+      .anchorPreference(key: PreviewTaskBounds.self, value: .bounds) { bounds in
+        guard tracksTaskPreview, isExpanded, pagedSections == [.open], !tasks.isEmpty else { return .init() }
+        return .init(backlog: bounds)
+      }
 
       if isExpanded {
-        ForEach(tasks) { task in
-          TaskRowDropTarget(task: task, store: store)
-            .padding(.horizontal, LorvexDesign.Spacing.m)
+        if tracksTaskPreview {
+          LazyVStack(alignment: .leading, spacing: 0) { rows }
+        } else {
+          rows
         }
         if !sectionsWithMore.isEmpty {
           WorkspaceTaskLoadMoreButton(
@@ -109,13 +134,20 @@ struct TaskFoldSection: View {
       }
     }
   }
+
+  private var rows: some View {
+    ForEach(tasks) { task in
+      TaskRowDropTarget(task: task, store: store)
+        .taskReadingRule(visible: task.id != tasks.last?.id)
+        .padding(.horizontal, LorvexDesign.Spacing.m)
+    }
+  }
 }
 
 struct TaskRowDropTarget: View {
+  @Environment(\.measuringSearchOrigin) private var measuringSearchOrigin
   let task: LorvexTask
   @Bindable var store: AppStore
-  /// When the task happens today, if it is timed (``AppStore/todayTimeLabels``).
-  var timeLabel: String? = nil
 
   private var isBatchSelected: Bool {
     store.taskWorkspaceSelectedTaskIDs.contains(task.id)
@@ -136,8 +168,29 @@ struct TaskRowDropTarget: View {
       // already named in the header — the same reason a list's own detail pane
       // never shows it.
       showsOwningList: store.taskWorkspaceListScopeID == nil,
-      timeLabel: timeLabel,
-      searchQuery: store.trimmedSearchText
+      searchQuery: store.taskWorkspaceResultQuery ?? ""
     )
+    .background {
+      if measuringSearchOrigin {
+        Color.clear.anchorPreference(key: TaskSearchBounds.self, value: .bounds) { [(task.id, $0)] }
+      }
+    }
+  }
+}
+
+private extension View {
+  /// Carry the eye to the owning list on wide screens without boxing the
+  /// completion targets or drawing a rule between unrelated groups.
+  func taskReadingRule(visible: Bool) -> some View {
+    overlay(alignment: .bottom) {
+      if visible {
+        Divider()
+          .opacity(0.48)
+          .padding(.leading, LorvexTaskRow.titleInset)
+          .padding(.trailing, LorvexDesign.Spacing.s)
+          .accessibilityHidden(true)
+          .allowsHitTesting(false)
+      }
+    }
   }
 }

@@ -57,21 +57,23 @@ struct MobileTodayScheduleTimelineSection: View {
     switch item.kind {
     case .task(let task):
       let isDone = task.status == .completed
-      let isCurrent = !isDone && isRunning(item)
+      let handoff = ScheduleHandoff(task: task, label: MobileTaskDisplayText.delegation)
+      let isCurrent = !isDone && handoff?.marker != .withAssistant && isRunning(item)
       let isBlocked = store.snapshot.blockedTaskIDs.contains(task.id)
       LorvexTimelineRow(
         time: item.timeLabel, title: task.title,
         duration: duration(item, task: task),
         isCurrent: isCurrent,
         isQuiet: isDone || isBlocked,
-        isPast: item.isPast
+        isPast: item.isPast, handoff: handoff
       ) {
         Button {
           Task { await store.toggleTaskCompletion(task) }
         } label: {
           Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
             .foregroundStyle(
-              isDone ? AnyShapeStyle(LorvexDesign.Palette.done) : AnyShapeStyle(.secondary))
+              isDone ? AnyShapeStyle(LorvexDesign.Palette.done) : AnyShapeStyle(.secondary)
+            )
             .padding(Self.completionTapOutset)
             .contentShape(Rectangle())
         }
@@ -86,7 +88,8 @@ struct MobileTodayScheduleTimelineSection: View {
       // the circle, the tint, and a quiet title show; the default action
       // opens the task; the circle's completion is a named action.
       .accessibilityValue(
-        Self.accessibilityState(isDone: isDone, isCurrent: isCurrent, isBlocked: isBlocked))
+        Self.accessibilityState(isDone: isDone, isCurrent: isCurrent, isBlocked: isBlocked)
+      )
       .accessibilityAddTraits(.isButton)
       .accessibilityAction { openTask(task) }
       .accessibilityAction(named: Text(MobileTaskActionCopy.completionToggle(isDone: isDone))) {

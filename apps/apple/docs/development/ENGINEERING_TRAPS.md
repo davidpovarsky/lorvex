@@ -83,6 +83,23 @@ Contents: [Crashes and isolation](#crashes-and-isolation) ·
   End the flag after the write and the reads that show its result, then run
   the fan-out (`publishAfterTaskCreate()` on macOS; a detached
   `publishMobileSyncSurfaces()` or `habitSurfacesFlight` on iOS).
+- **A save reports its own write.** An action whose caller acts on whether
+  it saved (a sheet closes, Undo is offered) returns whether its write
+  committed. The write runs in `performCanonicalMutation`; the reloads after
+  it run in `reconcileAfterCommittedMutation`, which logs a failure instead of
+  presenting it, and the database-change signal reloads again. The same holds
+  for an action that returns nothing: a read that fails after its write is
+  logged, and what follows the read (Undo registration, a toast, the
+  selection, the editor's sync) still runs, so a stored change neither raises
+  an alert nor loses its Undo (`afterSelectedTaskMutation`,
+  `reloadTaskWorkspaceAfterCommittedMutation`). A refresh that is not part of
+  the person's action, such as the reload after a sync, keeps presenting. A committed
+  write reported as failed because a reload threw brings Save back for a
+  change already stored, and a second press writes it again: a second
+  check-in, or a "This and Following Events" edit of a series the first press
+  already split. Never infer the outcome from the store's error state either:
+  an error presented meanwhile by other work, or one not yet read, says
+  nothing about this action.
 - **Never block a cooperative-pool thread on something only async work can
   end.** Swift's cooperative thread pool has one thread per core (three on a
   hosted CI runner) and does not add a thread when one blocks. A blocking read
@@ -229,6 +246,194 @@ Contents: [Crashes and isolation](#crashes-and-isolation) ·
   modifier.** Wrap it in another modifier, such as `.onGeometryChange`, and
   the split view ignores it and gives the column its default width. Measure
   inside it.
+- **The main window's width is read from the window, not from the split view
+  in it.** As the inspector starts to open and as it finishes closing, the
+  split view asks for more width than the window has (the workspace's pane at
+  its full width with the inspector beside it), and for a frame or two SwiftUI
+  lays the `NavigationSplitView` out that wide: 1461 to 1924 points were
+  measured in a 1440 point window whose own frame never changed. A geometry
+  reading of the split view carried those widths into everything computed
+  from the window's width, among them the task inspector's ideal width, which
+  moved between 492 and 500 points during one opening.
+  `WindowMinWidthEnforcer` reports the `NSWindow`'s content width to
+  `MainWindowLayout` instead.
+- **Measure an overlay inspector relative to the workspace.** On macOS
+  27 the first pane of the native split can span the whole window, including
+  the sidebar and the inspector. In a 1440 pt window with a 180 pt sidebar
+  the workspace measured 1260 pt closed and 768 pt beside a 492 pt inspector.
+  Counting the sidebar made every settled frame look oversized. The layout
+  then held the next click until its one-second fallback and Today briefly
+  squeezed its column to 321 pt on close. `InspectorSplitObserver` uses its
+  own content width plus the overlay width. A conventional split keeps its
+  divider. `InspectorSplitObserverTests.fullWindowOverlay` replays both ends
+  of two cycles without advancing a clock.
+  A background debug preview with sample data alternated open and close
+  every 900 ms. SwiftUI reported detail appearance 69, 409 and 746 ms after
+  selection. The fourth open had no appearance callback before the next
+  close. After the fix the four callbacks took 79, 51, 52 and 40 ms.
+  These timings exclude mouse handling and display presentation.
+- **A workspace that is costly to lay out is laid out once for the
+  inspector's slide, not once for each of its frames.** AppKit resizes the
+  workspace's pane on every frame of the slide, and a page whose text wraps
+  or whose rows choose among layouts by width does that work again each time.
+  `MainWindowLayout.inspectorSlideWidths(inspectorOpen:showsTask:)` gives
+  the width the pane has once the slide is over, from the update that opens
+  or closes the inspector; Today lays its column out for that width
+  (`TodayPageFrame`) and has its pane's width again when the layout reports
+  the slide over. The move to that width must not be animated, or the column
+  is laid out on every frame of the animation instead: an animation keyed to
+  a value that changes in the same update reaches the column through its
+  container, and a `.transaction` on the container that clears the animation
+  while the page has a frame keeps it out. Where Today's rail stays beside
+  the inspector, the rail's width follows the pane's on each frame instead,
+  and the `Layout` that places the column and the rail works it out from its
+  own bounds (`TodayPageLayout.railWidth(inRow:share:)`): a width that
+  changes on each frame, passed in as a view's input, builds that view's
+  body again on each frame. The page's body is then built once for the
+  slide; the rail's own content, whose grid reads its width, is laid out
+  again on the frames where its width changes, which are those where the
+  pane is narrower than the full column and the widest rail.
+- **The inspector's width at the end of its slide is read from the split
+  view, not worked out.** The widths come from the AppKit split view that
+  holds the workspace's pane and the inspector (`InspectorSplitObserver`).
+  On macOS 27.2, while the inspector slides in, its column's frame grows
+  frame by frame (0, 83, 228, 284, 320 points in one opening), and the view
+  the column holds, the split view item's view, has its final width from the
+  first of those frames. That is the width to lay a workspace out for, and
+  the frame in which the column has reached it is the end of the slide.
+  Until a frame shows that width, an opening uses an expected one: the ideal
+  width the column is given then, at which six of six measured openings
+  stood, two of them after the divider had been moved and the inspector
+  closed. Changing the column's ideal width while it
+  stands open does not move it; changing its range brings it inside the new
+  range. Closing, the column slides out and the pane fills the split view
+  on the last frame. An opening that gives a workspace no widths reads the
+  view's width in the same way, for its own end alone: the width the
+  column was expected to open at does not hold where the window grows for
+  the inspector.
+  Other versions of macOS are not measured. `MainWindowLayout` therefore
+  takes the view's width only once a frame has shown the view wider than its
+  column. Where a frame shows the view as wide as a column that has only
+  started to slide in, that opening keeps the expected width, and no later
+  opening in the window has widths: a workspace follows its pane through
+  them. Where the split view shows no such view at all, every opening keeps
+  the expected width, and a slide no frame ends is over after
+  `MainWindowLayout.inspectorSlideAllowance`.
+- **Use both endpoints when a panel takes another panel's place.** A
+  conventional split loses its width prediction when the sidebar moves.
+  A full-window overlay can use the window and sidebar widths directly.
+  In a 1080 pt window, Today gets 760 pt beside a 320 pt inspector and
+  848 pt beside the returning 232 pt sidebar. Keep the overlay measurement
+  when both panels are hidden. Counting a divider there can move the
+  Calendar plan rail below the week grid at the 940 pt breakpoint.
+  Calendar restores the rail while the outgoing event is still selected.
+  Otherwise the grid briefly takes the extra 320 pt. Run
+  `LORVEX_MEASURE_CALENDAR_RAIL=1 script/verify_swift.sh --filter CalendarPlanRailTimingTests`
+  to check the actual month cells in both window types.
+- **The inspector is told to show or hide only while it is at rest.** On
+  macOS 27.2, `.inspector(isPresented:)` told to close while its column
+  still slides in leaves that column on screen, part of the way in and
+  empty, with the binding reading false; told to open while the column
+  slides out, it finishes closing and sets the binding to false. So the
+  binding does not read the selection. It reads
+  `MainWindowLayout.presentsInspector(wanted:)`, which follows the selection
+  while the inspector is at rest and holds where the slide is heading
+  until the slide is over: the column is at its whole width, or closed, in
+  a frame the split view reports or in a reading the layout takes of it, or
+  `MainWindowLayout.inspectorSlideAllowance` has passed. A view that needs
+  to know whether the inspector is on screen reads the same, not
+  `AppStore.isMainInspectorOpen`, which says what the selection asks for.
+  A close the person makes (`AppStore.closeInspector(on:)`) is the one
+  time the two differ at rest: the inspector is held closed while its
+  subject stays selected, so it slides out still showing the subject, and
+  the selection clears when the slide is over. The inspector's content is
+  the same view throughout, so nothing in it loads again; it takes no
+  clicks, and a field being edited in it stops being edited as the close
+  is asked for. Only a change of the selection's value gives the close up:
+  the draft save that blur starts writes the same task back, and must not
+  reopen the inspector.
+- **A slide's end is told on any frame the split view has room for.** Where
+  the inspector takes the sidebar's place the split view is as wide as the
+  window, which is wider than the area right of the sidebar that a
+  workspace's widths are worked out in. Passing those frames over left
+  every opening on such a screen to end by the allowance, and a closing
+  asked for in that second waited for it. `MainWindowLayout` ends a slide
+  on a frame no wider than the room the split view has: the window's
+  width, less the sidebar's while the sidebar shows. With the layout told
+  that its screen is 1147 points wide, an opening ended about 0.3 s after
+  its first frame, and a closing asked for 0.5 s after the opening began
+  started about 0.05 s later.
+- **A frame that changes the inspector's view and leaves the pane alone is
+  not reported.** An event selected while a task inspector slides in brings
+  the column inside the event's range, and the view in it narrows to the
+  column after the pane has stopped. No layout pass of
+  `InspectorSplitObserver` follows and no resize notification, and that
+  opening ended only by the allowance, 1.04 s after it began. While the
+  inspector slides, `MainWindowLayout` reads the split view itself every
+  `MainWindowLayout.inspectorCheckInterval` (`readWorkspaceSplit`) and
+  takes what it reads as a frame; the same opening then ended within
+  0.31 s of its first frame in two runs.
+- **SwiftUI sets the inspector's binding to false when a closing it was
+  told to make comes to its end.** By then the selection may ask for the
+  inspector again, and clearing it there loses that. The binding
+  (`MainWindowLayout.inspectorPresentation(wanted:dismiss:)`) takes a
+  dismissal only while `MainWindowLayout.inspectorStandsOpen`.
+- **The split view drops a request to hide the inspector that comes just as
+  the column reaches its width.** On macOS 27.2 a request made in the update
+  after the frame that shows the column all the way in was dropped in all
+  twelve tries, and one made 40 ms or more later was taken. Nothing the
+  split view publishes changes in between: not its collapse flags, its
+  frames, its constraints, or its resize notifications. SwiftUI passes the
+  binding's value on again whenever the view that presents the inspector is
+  updated. So `MainWindowLayout` does not wait for a moment it cannot see:
+  at each `inspectorCheckInterval` of a slide it reads the split view, and
+  while the split view has not begun to follow it counts
+  `inspectorAskCount` up. Making the binding reads the count, which updates
+  `ContentView`. A closing has begun once the split view counts the
+  inspector as hidden or shows its column narrower than it was. One more
+  request was enough each time.
+- **An inspector with no view in it loses its column widths.**
+  `.inspectorColumnWidth` reaches the split view through a view. With the
+  selection cleared the inspector's content was empty, the column took the
+  split view's own minimum of 270 points, and every closing began with the
+  column snapping to that width. `ContentView` keeps a clear view in the
+  inspector while it has nothing to show, and
+  `MainWindowLayout.inspectorShowsTask(selected:)` keeps the widths of what
+  the inspector last showed until it has closed.
+- **A closing begins with the column at the ideal width it is given.** On
+  macOS 27.2 the split view brings the inspector's column to its ideal
+  width in the first frame of a closing, whatever width it stood at: a
+  task shown in a column 320 points wide, because an event was selected
+  first, widened to its ideal 441 points and slid out from there, and a
+  column that an event had narrowed to 380 points dropped to 320. While the
+  split view does not show the inspector,
+  `MainWindowLayout.inspectorColumnIdealWidth(presented:showsTask:)` is
+  the width the column last stood open at, so a closing begins where the
+  column stands: at 320 and 380 points in those two cases, and at 380 and
+  500 points after the divider was moved there. The next opening has its
+  subject's ideal width again.
+- **Today's schedule moves between the column and the rail only while the
+  inspector is at rest.** A window that grew for the inspector fits the rail
+  once the inspector closes. The page keeps its placement through the
+  closing slide, where it is laid out once without animation, and takes the
+  new one when the slide is over, as an animated change of its own. The
+  placement it keeps is recorded, as the page is laid out, in a reference
+  the view holds in `@State`. A `@State` value written from `onChange` takes
+  effect in a later update: a layout in the same main-actor turn, such as an
+  opening right after the window narrowed, still reads the value before it.
+- **The split view's width is one point less than the width right of the
+  sidebar, and between its pane and an open inspector stands a one point
+  divider.** Take both from the split view. Its width is valid on any frame
+  that fits the area right of the sidebar, at rest or not, so a width kept
+  from before a slide goes stale when the window is resized during it.
+- **A window too narrow for the inspector grows a frame or two after the
+  inspector starts to open.** `WindowMinWidthEnforcer` widens it one turn of
+  the run loop later, and until then the sidebar is squeezed to its narrowest
+  and the split view is laid out wider than the area it has (1275 points in
+  an area of 1140 in one opening). The pane's widths during such an opening
+  follow no single slide, so `MainWindowLayout` gives none for it, as it
+  gives none on a screen where the inspector takes the sidebar's place, and
+  a workspace follows its pane. A window grows once and stays that wide.
 - **A scroll asked for while a window opens is dropped.** macOS sizes a scroll
   view more than once as its window opens (a first pass can report a container
   a few dozen points tall), and `ScrollPosition.scrollTo` or
@@ -238,17 +443,118 @@ Contents: [Crashes and isolation](#crashes-and-isolation) ·
   size reported while the window opens may not be the one that holds, so ask
   again when the size changes under a view the person has not scrolled
   (`CalendarTimeAxisTracker`).
+- **A scroll asked for from `onChange` can land after the frame it is for.**
+  `ScrollViewReader.scrollTo` called from the `onChange` of the value whose
+  update replaced a list's rows sometimes takes effect a frame after those
+  rows are drawn, so the new rows appear at the old offset and then jump. A
+  list whose rows must start at the top when they are replaced gets a new
+  identity with them, which gives it a new scroll view at the top in the same
+  frame (`TasksView` per list scope); the probe's `lists` scenario checks the
+  offset after each switch.
 - **A workspace can be open in two windows that share one store.** The main
   window and a workspace's own window (⌥⌘1–⌥⌘5) draw from the same
   `AppStore`. A value a window derives from its own size and writes to the
   store when it changes, such as where Today places its schedule, is
   overwritten by the other window; write it again when the window becomes key
   (`TodayView`).
+- **Keep the main window's search and principal toolbar owners outside the
+  changing workspace branches.** AppKit can keep outgoing toolbar items alive
+  during navigation. Updating geometry shared with a retiring workspace can
+  register its native identifier twice. `WorkspaceModeToolbar` owns the mode
+  items once at the window root, while `WorkspaceToolbarOwner` publishes live
+  workspace bindings and retires old geometry models. Toolbar bookkeeping is
+  coalesced on the main queue; never force a nested window layout from it.
+- **Keep toolbar state that must outlast a visit in `WorkspaceToolbarContext`.**
+  Every change of workspace is a new pane (next entry), so
+  `WorkspaceToolbarBoundary`'s view and the workspace's
+  `WorkspaceToolbarLayout` are built anew on every visit, and what they hold
+  is lost. SwiftUI also takes the search item out and puts it back between the
+  old boundary leaving the window and the new one joining it, so neither sees
+  it arrive. The context lasts as long as the window: it starts a new layout
+  where that workspace's toolbar last settled with the inspector closed (the
+  state every visit starts in, since leaving a workspace clears what its
+  inspector shows) and makes it the active one as the workspace appears
+  (`prepare`, `retire`), and its `WorkspaceSearchWidthKeeper` caps the search
+  field as AppKit adds it back or the window turns to another workspace.
+  Without them, every visit draws the toolbar at default positions and then
+  moves it into place. A new boundary also schedules its reads before it joins
+  the window, and they can run back to back once the workspace is built,
+  before AppKit lays out what they changed; it reads once more after a change
+  that resizes an item (`scheduleRereadAfterResize`).
+- **Do not put the main window's workspaces in one container.**
+  `WorkspaceView` is the content of the inspector's split view, and the split
+  view replaces its content pane (the split view item, its view controller and
+  its hosting view) whenever that content's identity changes. The bare
+  `switch` gives every workspace an identity, so every change of workspace is
+  a new pane. A container around the `switch` (a `ZStack`, with or without an
+  identity transition) keeps one pane and saves 15 to 35 ms of main-thread
+  work a change, but SwiftUI then drops a change of workspace that lands in
+  the same update as a change of column visibility and of window width: the
+  pane and the toolbar go on showing the workspace before, with no error,
+  while the store and the sidebar name the new one. A change of workspace
+  with only one of the other two is fine, and so are all three when the
+  change of workspace comes a millisecond later. `WorkspaceToolbarGeometryTests`
+  makes all three at once between two of its pages and failed in about half
+  its runs with a container, never without, so run it several times
+  (`LORVEX_TEST_WORKSPACE_TOOLBAR=1`) before trusting a change to what the
+  pane holds; one pass shows nothing.
+- **Do not give each workspace a hosting view of its own.** Keeping a
+  visited workspace alive in its own `NSHostingView`, out of the window while
+  another shows, does not make returning to it cheap: the page is laid out
+  again and most of it is evaluated again. The first stretch of main-thread
+  work on a return was 43 percent shorter than building the page for Today,
+  12 to 22 percent shorter for four other workspaces and no shorter for
+  Memory (`ROADMAP.md` has the figures). The
+  nested view is also outside the scene. It has no undo manager and no
+  working `openWindow` action, it learns its safe area a layout pass late,
+  its `@AppStorage` reads the standard defaults, and copying the whole
+  environment into it dims views that should not be dimmed. And several
+  hosting views that read one `@Observable`
+  store can leave a root view on old state: a write then sometimes runs a
+  root's `body` from inside the property's `willSet`
+  (`ObservationCenter.invalidate`, `GraphHost.asyncTransaction`,
+  `GraphHost.flushTransactions`), before the value is stored. That body reads
+  the old value, the observation it registers no longer sees the write, and
+  the view shows the old state until something else it reads changes. It
+  was seen on `ContentView` and on the window's toolbar when the window was
+  resized and the workspace changed in one main-queue turn, in every round
+  of some process runs and in none of others, and never with all workspaces
+  in the window's own view graph.
+- **A sidebar pick is drawn before the workspace it opens.** Building a
+  workspace's views takes 100 to 170 ms, and a selection that navigated the
+  store directly would be committed with them, so a click would show
+  nothing for that long. The sidebar's rows go through `SidebarPick`: it
+  shows the row as selected at once and calls the store's navigation in the
+  run loop turn after that frame is committed
+  (`MainRunLoop.afterNextCommit`). A list opens once its first rows are
+  read (`openTaskListScopeAfterReading`, at most 150 ms), so its header and
+  rows appear in one frame instead of the header over a loading row; the
+  row stays shown as selected meanwhile. The repeats of a held key wait
+  instead until they stop, so the rows an arrow key passes are not built. Do not
+  move the delay to the other side, with the store navigating at once and
+  the content following a frame later: navigating also clears the search
+  text and the inspector's selection, and for some destinations the list
+  scope and the Review mode, and the workspace still on screen would draw
+  all of that for a frame. `SidebarPickTests` selects a row in the real
+  list, and `verify_source_hygiene.py` keeps the sidebar's views from
+  calling the store's navigation themselves.
 - **An `NSViewRepresentable` that needs its window must wait for
   `viewDidMoveToWindow`.** SwiftUI can build the view before the window holds
   it, so `view.window` read once after `makeNSView` is sometimes nil, and
   `updateNSView` does not run again while the inputs stay the same
   (`WindowMinWidthEnforcer`).
+- **A scroll bar the system shows at all times paints an opaque track.** With
+  "Show scroll bars: Always", or a mouse without a scroll ball, AppKit draws
+  the legacy scroller: a near-white track the full height of the scroll view,
+  over whatever tint the page has. SwiftUI's `ScrollView` offers no style for
+  it. Skipping the track alone is not enough: AppKit's knob is blended for the
+  track and turns dark gray on the page. `LorvexScroller` draws no track and its
+  own knob in `tertiaryLabelColor`; use `LorvexScrollView` for every scroll
+  view the Mac shows, and `LorvexScrollerAnchor` behind a `List` row. Check with
+  `LORVEX_TOUR_EXTRA_ARGS="-AppleShowScrollBars Always -lorvexSeedStressData"`,
+  since a scroll bar shows only when the content overflows. In a test,
+  `cacheDisplay` records nothing of a stock `NSScroller`, which AppKit draws in
+  layers; only a subclass that overrides a drawing method draws into it.
 
 ## Lists, sheets, and dialogs
 
@@ -270,6 +576,36 @@ Contents: [Crashes and isolation](#crashes-and-isolation) ·
   their role; `mobileNeutralSwipeStyle()` (`.tint(nil)`) gives gray.
 - A `.sheet` attached to a `Section` can need two taps; attach tap-driven
   presentations to the tapped view.
+- **A sheet keeps drawing from live state while it slides away.** Once a
+  sheet starts closing, SwiftUI no longer runs the presenter's content
+  closure, so values passed in and an `if let` around the content stay as
+  they were. The sheet's own views still redraw from any store state they
+  read, on iOS and macOS alike. A close leaves everything the sheet shows
+  as it was:
+  - The Mac list, habit and event sheets own their form: the presenter
+    makes a `ListDraft`, `HabitDraft` or `CalendarEventDraft` object when the
+    sheet is requested and presents the sheet with it (`sheet(item:)`), and
+    the store's save takes the draft. Nothing but the sheet writes to it
+    (apart from the lookup that fills an event edit's calendar picker), so it
+    stays as it was while the sheet closes, and two windows with a sheet open
+    never edit one form. The draft also carries its save state, so a second save of
+    it does nothing. The habit inspector's Repeat editor makes its own
+    `HabitDraft` the same way. A new Mac sheet follows this pattern.
+  - A sheet whose draft lives in the store (the iPhone and iPad sheets) is
+    set up by every way that opens it (`beginCreate…Draft`,
+    `prepare…Draft`), and a store action does not empty that draft after a
+    save. A draft that must be cleared afterwards is cleared in the
+    presenter's `onDismiss`, as the memory composer does.
+  - The capture sheet keeps its draft for the next capture, so it shows a
+    frozen copy, `closingCaptureDraft`, until `onDismiss`.
+  - A sheet that saved keeps its spinner and its disabled button until it is
+    gone (a `saved` state in the view, or a submission that stays saving).
+    Emptying the draft used to be what disabled the button, so without this
+    a second tap during the slide saves again.
+  - A list the sheet loads for itself does not reload for the change its
+    own commit made (the Today task picker, the plan-tomorrow forecast).
+  A presented confirmation dialog keeps the title, message and buttons it
+  opened with until it is gone, so its title can read state its buttons clear.
 - A root `.tint` reaches only views inside it. Put `.tint(.accentColor)` last
   in the root body, or sheets draw a black Cancel.
 - iPad sheets are floating cards sized by their detents, and
@@ -322,13 +658,25 @@ Contents: [Crashes and isolation](#crashes-and-isolation) ·
 - A Mac view with only `.onTapGesture` has no Tab stop. Add
   `lorvexKeyboardActivation(_:)` (hygiene rule `paired`); VoiceOver still needs
   an `accessibilityAction`.
+- **A custom keyboard ring must not add another `.focused` binding.** Task
+  rows already bind through `workspaceTaskRowFocusTarget`; read `isFocused`
+  from a child overlay placed before `.focusable(true)` instead. Disabling the
+  system ring also disables descendant focus effects. An inner
+  `.focusEffectDisabled(false)` cannot override an outer `true`; restore
+  `.environment(\.isFocusEffectEnabled, true)` on independent child controls.
 - Every animation goes through `Sources/LorvexCore/Support/LorvexReduceMotion.swift`
-  (`lorvexAnimated`, `.reduceMotionAnimation`, `.reduceMotionBounce`,
-  `.reduceMotionPop`); SwiftUI does not gate `withAnimation` or `.animation` on
-  Reduce Motion. Its timing is a `LorvexDesign.Motion` token, chosen by the
-  table in `docs/design/DESIGN_SYSTEM.md` section 9 (`verify_design_tokens.py`
+  (`lorvexAnimated`, `.reduceMotionAnimation`, `.reduceMotionFade`,
+  `.reduceMotionBounce`, `.reduceMotionPop`); SwiftUI does not gate
+  `withAnimation` or `.animation` on Reduce Motion. Its timing is a
+  `LorvexDesign.Motion` token, chosen by the table in
+  `docs/design/DESIGN_SYSTEM.md` section 9 (`verify_design_tokens.py`
   rejects a literal curve). A pop-and-return scale must be skipped under
-  Reduce Motion, not only un-animated. Any new fold header applies
+  Reduce Motion, not only un-animated. `.reduceMotionAnimation(_:value:)`
+  on a view also animates where its container puts it and how large, when
+  those change in the same update as the value; a view that is to fade
+  where it is put uses `.reduceMotionFade(opacity:)`, whose animation is for
+  the opacity alone and leaves the view's place to whatever else animates
+  that update. Any new fold header applies
   `.lorvexFoldState(isExpanded:)` so VoiceOver reads whether it is open.
 - Mac window shortcuts are Option-Command 1 to 5; Shift-Command 3, 4, and 5
   belong to the system screenshot tools. Check the menus for a conflict before
@@ -354,6 +702,41 @@ Contents: [Crashes and isolation](#crashes-and-isolation) ·
   to a space itself (`UnicodeHygiene.sanitizeSingleLineText`, on every local
   write of a task title, list name, habit name, and event title), so a field
   without that modifier still stores one line.
+- **A wrapped `NSTextView` is not a mirror of its binding.** While an input
+  method composes (Chinese, Japanese, Korean, a dead key), the text view holds
+  marked text the binding does not: AppKit posts no `textDidChange` for an
+  edit made while text is marked, and none for undo or redo under TextKit 2.
+  An `updateNSView` that assigns `string` whenever it differs from the binding
+  therefore erases the composition, or puts undone text back, on any refresh,
+  such as the one an autosave causes. Compare the binding with the value the
+  editor last wrote or showed instead, and assign only when the binding moved
+  (`LorvexPlainTextEditor`, `PlainTextEditorCompositionTests`). SwiftUI's own
+  `TextField` keeps marked text through a refresh and needs none of this.
+- **A text view that outlives its document carries the document with it.** A
+  `Binding<String>` says what the text is, not whose it is. Where one view
+  shows whichever record is selected, as the task inspector does, an editor
+  kept across the change still holds the last record's marked text and undo
+  steps, and each can end up saved in the next record: the composition when it
+  commits, and an undo step when Command-Z replays a range of the old text
+  inside the new one. Two records with the same text are the worst case,
+  because nothing in the value changes. Three rules close it, and
+  `TaskNotesCompositionTests` holds them:
+  - Name the document. `LorvexPlainTextEditor` takes a `documentID` and builds
+    a new text view when it changes. The ID names the draft the person began,
+    not a value a save can change: a memory entry gets its key when it is
+    first saved, and an ID made from the key rebuilt the editor under the
+    person's hands (`memoryDraftGeneration`, `MemoryComposerEditorTests`).
+  - Give the text view its own undo manager (`undoManager(for:)`), and empty
+    it whenever the text is replaced from outside. The window's undo manager
+    is shared with every other undoable action in the window.
+  - Guard the write as well as the read. The selection changes before SwiftUI
+    updates the views, so for a moment the editor on screen still holds a
+    binding made for the previous record. A binding that reads "the draft, if
+    it is this record's" must also refuse a write when the draft is another
+    record's (`taskNotesBinding(for:)`, the review form's `journalBinding`,
+    the memory composer's `contentBinding(generation:)`). The editor leaves a
+    refused write's text where it was and offers it again with the next
+    change or when focus leaves.
 - XXXL is a standard text size, not an accessibility size. Rows with a time
   column switch layout on `DynamicTypeSize.stacksTimeColumn` (xxLarge and up,
   `LorvexTextSizeLayout.swift`). A `@ScaledMetric` base must hold at the
@@ -560,6 +943,26 @@ Contents: [Crashes and isolation](#crashes-and-isolation) ·
   is part of the convergence design in
   `docs/architecture/MULTI_STORE_COHERENCE.md`; do not remove it. Unit tests
   run with the flag off.
+- **A Today snapshot returned by a write carries the sequence from before the
+  write.** The write funnel runs the operation, which reads the snapshot it
+  returns, and then advances `local_change_seq` in the same transaction
+  (`runWriteAttempt`). The refresh that follows reads the same day with the
+  next sequence. On the Mac, `AppStoreTodayStorage.adopt(_:)` does not adopt a
+  snapshot that differs from the one it holds only in `localChangeSequence`:
+  adopting it redraws every view that reads Today after each write anywhere in
+  the database, and a second time after a change to the day itself. So
+  `AppStore.today.localChangeSequence` is the sequence of the snapshot that
+  last changed what Today shows; read the database's current sequence from
+  the core.
+- **A view that reads one field of a stored snapshot is redrawn for every
+  change to the snapshot.** Observation is per stored property, not per field
+  of the value in it. What many views read, and what changes more rarely than
+  the rest of its snapshot, is stored apart: the product day and time zone
+  (`AppStoreTodayStorage.logicalDay` and `timezone`, read at every scene root
+  and by every Today row), and what a task row shows of its list
+  (`AppStoreListsStorage.taskRowLists`, while the catalogs' counts change with
+  every task). Put `let _ = Self._printChanges()` in a view's body to see what
+  redraws it, and count the lines for one change before and after.
 - **A process can outlive the schema it opened.** The ladder is checked at
   open, and the MCP helper stays open across an app update, so every write
   transaction re-reads the ladder (`assertSchemaIsNotNewerThanThisBuild` in the
@@ -643,10 +1046,10 @@ Contents: [Crashes and isolation](#crashes-and-isolation) ·
   day keys rather than reconstructing a single-day range as a two-day one.
   Date/time controls use
   the draft calendar's zone, which stays pinned while the editor is open.
-  Repeat controls instead use `draftCalendarRecurrenceTiming`: timed edits
+  Repeat controls instead use the draft's `recurrenceTiming`: timed edits
   keep the source zone in the edit baseline, new drafts use their pinned zone,
-  and all-day/floating values stay civil. The grid-create path clears the edit
-  baseline too; stash/restore carries it back when that sheet closes.
+  and all-day/floating values stay civil. A new event's draft, from the
+  toolbar or the grid, has no edit baseline.
   Repeat summaries convert a projected instant back to its source day before
   inferring an implicit weekday. Pass that day as UTC midnight to the shared
   recurrence formatter; a device-midnight anchor can shift the weekday again.

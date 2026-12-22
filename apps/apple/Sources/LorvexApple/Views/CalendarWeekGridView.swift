@@ -38,6 +38,10 @@ struct CalendarWeekGridView: View {
   /// The tasks the grid draws, when the host holds them itself; nil draws the
   /// calendar's loaded range (``AppStore/scheduledTasks``).
   var tasks: [LorvexTask]? = nil
+  /// The most rows each day may show in the all-day strip, which the person
+  /// sets by dragging the strip's bottom edge; nil keeps
+  /// ``CalendarAllDayRows/defaultRows`` and offers no edge to drag.
+  var allDayRows: Binding<Int>? = nil
 
   let hourHeight: CGFloat = CalendarWeekGridMetrics.hourHeight
   /// The one width the header, the all-day strip and the hour gutter keep for
@@ -91,6 +95,16 @@ struct CalendarWeekGridView: View {
   /// Day column whose all-day "+N more" popover is open. Internal (not private)
   /// so the all-day strip in `CalendarWeekGridChrome` can drive it.
   @State var allDayOverflowDayID: CalendarGridDay.ID? = nil
+  /// The distance from one row of all-day pills to the next, measured from the
+  /// strip; zero until it shows two rows.
+  @State var allDayRowPitch: CGFloat = 0
+  /// The most all-day rows that leave the time grid its minimum
+  /// (``CalendarAllDayRows/fittingRows(sharedHeight:rowPitch:hourHeight:)``);
+  /// nil until measured.
+  @State var allDayFittingRows: Int? = nil
+  @State var allDayGeometry = CalendarAllDayGeometry()
+  /// The drag of the all-day strip's bottom edge under way, if any.
+  @State var allDayDrag: CalendarAllDayDrag? = nil
 
   struct RescheduleDraft: Equatable {
     /// The id of the block being dragged: an event block's event id or a task
@@ -175,6 +189,7 @@ struct CalendarWeekGridView: View {
 
   var body: some View {
     let columns = days
+    let cap = allDayCap
     let anchorHour = CalendarGridModel.initialScrollAnchorHour(
       for: columns, todayKey: productClock.logicalDay, nowMinute: productClock.nowMinutes())
     // The axis stands on `anchorHour` until the person scrolls it. A change
@@ -190,86 +205,97 @@ struct CalendarWeekGridView: View {
         header(columns)
         Divider()
       }
-      if !hidesEmptyAllDayStrip || columns.contains(where: { !$0.allDayEvents.isEmpty || !$0.scheduledTasks.isEmpty }) {
-        allDayStrip(columns)
-        Divider()
-      }
-      ScrollView {
-        HStack(alignment: .top, spacing: 0) {
-          hourGutter()
-          ForEach(Array(columns.enumerated()), id: \.element.id) { index, day in
-            dayColumn(day, dayIndex: index, totalDays: columns.count)
-              // Draw the column separator as a trailing overlay rather than an
-              // interleaved `Divider()`: a layout-consuming divider made each
-              // grid column ~1pt narrower than the matching header / all-day
-              // column, so event blocks and the now-line drifted left of their
-              // day number. A zero-width overlay keeps all three rows on
-              // identical `maxWidth: .infinity` columns.
-              .overlay(alignment: .trailing) {
-                Rectangle()
-                  .fill(Color(nsColor: .separatorColor))
-                  .frame(width: 1)
-              }
+      // Measured as one, so the all-day strip knows how many rows leave the
+      // time grid its minimum.
+      VStack(spacing: 0) {
+        if !hidesEmptyAllDayStrip || columns.contains(where: { !$0.allDayEvents.isEmpty || !$0.scheduledTasks.isEmpty })
+        {
+          allDayStrip(columns, cap: cap)
+          allDayDivider(columns, cap: cap)
+        }
+        LorvexScrollView {
+          HStack(alignment: .top, spacing: 0) {
+            hourGutter(showsToday: columns.contains { isToday($0.date) })
+            ForEach(Array(columns.enumerated()), id: \.element.id) { index, day in
+              dayColumn(day, dayIndex: index, totalDays: columns.count)
+                // Draw the column separator as a trailing overlay rather than an
+                // interleaved `Divider()`: a layout-consuming divider made each
+                // grid column ~1pt narrower than the matching header / all-day
+                // column, so event blocks and the now-line drifted left of their
+                // day number. A zero-width overlay keeps all three rows on
+                // identical `maxWidth: .infinity` columns.
+                .overlay(alignment: .trailing) {
+                  Rectangle()
+                    .fill(Color(nsColor: .separatorColor))
+                    .frame(width: 1)
+                }
+            }
+          }
+          .frame(height: totalHeight)
+          .padding(.top, LorvexCalendarHourScale.topClearance(hourHeight: hourHeight))
+        }
+        // No scroller on the time axis. While one is shown the scroll view
+        // narrows its content, so the seven day columns shrink under a header
+        // and all-day strip that are laid out above the scroll view at full
+        // width: every day number drifts right of the column it names, by the
+        // scroller's width at the last day, and an all-day pill overhangs into
+        // the next day. Suppressing it keeps one column geometry at all times,
+        // and the grid loses nothing — the hour gutter already says where the
+        // view sits in the day, which is all a scroller would report.
+        .scrollIndicators(.never)
+        // The grid reports the axis's geometry, the person's scrolling, and each
+        // change of the anchor to `timeAxis`, and carries out the scrolls it
+        // asks for. Asking once on appear is not enough: the workspace a window
+        // opens on appears before the window lays it out, and a scroll asked of
+        // a scroll view without a settled size is dropped.
+        .scrollPosition($timeAxisPosition)
+        .onScrollGeometryChange(
+          for: CalendarTimeAxisGeometry.self, of: CalendarTimeAxisGeometry.init
+        ) { _, axis in
+          scrollTimeAxis(
+            timeAxis.geometryChanged(to: axis, anchorHour: anchorHour, hourHeight: hourHeight))
+        }
+        .onScrollPhaseChange { _, phase in
+          if phase == .interacting || phase == .tracking { timeAxis.personScrolled() }
+        }
+        .onChange(of: anchorHour) { _, hour in
+          scrollTimeAxis(timeAxis.anchorMoved(toHour: hour, hourHeight: hourHeight))
+        }
+        .onChange(of: scrollSignature) { _, _ in
+          scrollTimeAxis(timeAxis.rangeChanged(anchorHour: anchorHour, hourHeight: hourHeight))
+        }
+        .onChange(of: weekStart) { _, _ in
+          // The grid identity is reused across week navigation, so an interrupted
+          // drag (resign-key, mid-drag refresh) would otherwise strand its
+          // translucent draft rectangle on the new week. Clear both drafts.
+          createDraft = nil
+          rescheduleDraft = nil
+          dropTargetedDay = nil
+          timeDropTarget = nil
+        }
+        .onDisappear {
+          createDraft = nil
+          rescheduleDraft = nil
+          dropTargetedDay = nil
+          timeDropTarget = nil
+        }
+        .overlay(alignment: .top) {
+          // An empty range stays a bare grid: the empty hours already say nothing
+          // is scheduled, and the toolbar's add button creates an event. Only a
+          // blocked-access grid gets a banner, since there the emptiness means
+          // "Calendar access is off," not "nothing scheduled."
+          if isEmptyWeek(columns), EventKitAuthorizationHelper().needsSettingsRecovery {
+            CalendarWeekAuthorizeOverlay()
+              .padding(.top, LorvexDesign.Spacing.l)
+              .padding(.leading, gutterWidth)
+              .padding(.horizontal, LorvexDesign.Spacing.l)
           }
         }
-        .frame(height: totalHeight)
       }
-      // No scroller on the time axis. While one is shown the scroll view
-      // narrows its content, so the seven day columns shrink under a header
-      // and all-day strip that are laid out above the scroll view at full
-      // width: every day number drifts right of the column it names, by the
-      // scroller's width at the last day, and an all-day pill overhangs into
-      // the next day. Suppressing it keeps one column geometry at all times,
-      // and the grid loses nothing — the hour gutter already says where the
-      // view sits in the day, which is all a scroller would report.
-      .scrollIndicators(.never)
-      // The grid reports the axis's geometry, the person's scrolling, and each
-      // change of the anchor to `timeAxis`, and carries out the scrolls it
-      // asks for. Asking once on appear is not enough: the workspace a window
-      // opens on appears before the window lays it out, and a scroll asked of
-      // a scroll view without a settled size is dropped.
-      .scrollPosition($timeAxisPosition)
-      .onScrollGeometryChange(
-        for: CalendarTimeAxisGeometry.self, of: CalendarTimeAxisGeometry.init
-      ) { _, axis in
-        scrollTimeAxis(
-          timeAxis.geometryChanged(to: axis, anchorHour: anchorHour, hourHeight: hourHeight))
-      }
-      .onScrollPhaseChange { _, phase in
-        if phase == .interacting || phase == .tracking { timeAxis.personScrolled() }
-      }
-      .onChange(of: anchorHour) { _, hour in
-        scrollTimeAxis(timeAxis.anchorMoved(toHour: hour, hourHeight: hourHeight))
-      }
-      .onChange(of: scrollSignature) { _, _ in
-        scrollTimeAxis(timeAxis.rangeChanged(anchorHour: anchorHour, hourHeight: hourHeight))
-      }
-      .onChange(of: weekStart) { _, _ in
-        // The grid identity is reused across week navigation, so an interrupted
-        // drag (resign-key, mid-drag refresh) would otherwise strand its
-        // translucent draft rectangle on the new week. Clear both drafts.
-        createDraft = nil
-        rescheduleDraft = nil
-        dropTargetedDay = nil
-        timeDropTarget = nil
-      }
-      .onDisappear {
-        createDraft = nil
-        rescheduleDraft = nil
-        dropTargetedDay = nil
-        timeDropTarget = nil
-      }
-      .overlay(alignment: .top) {
-        // An empty range stays a bare grid: the empty hours already say nothing
-        // is scheduled, and the toolbar's add button creates an event. Only a
-        // blocked-access grid gets a banner, since there the emptiness means
-        // "Calendar access is off," not "nothing scheduled."
-        if isEmptyWeek(columns), EventKitAuthorizationHelper().needsSettingsRecovery {
-          CalendarWeekAuthorizeOverlay()
-            .padding(.top, LorvexDesign.Spacing.l)
-            .padding(.leading, gutterWidth)
-            .padding(.horizontal, LorvexDesign.Spacing.l)
-        }
+      .onGeometryChange(for: CGFloat.self) {
+        $0.size.height
+      } action: { height in
+        allDayMeasured(sharedHeight: height)
       }
     }
   }
@@ -308,7 +334,7 @@ struct CalendarWeekGridView: View {
         // interaction overlays) is not rebuilt every 60 seconds. Today gets the
         // red live now-line; adjacent days get a faint guide at the same
         // time-of-day for cross-column reading.
-        TimelineView(.periodic(from: .now, by: 60)) { context in
+        TimelineView(.everyMinute) { context in
           if let minutes = productClock.nowMinutes(at: context.date) {
             nowLine(minutes: minutes, isToday: isToday(day.date))
           }
@@ -317,15 +343,13 @@ struct CalendarWeekGridView: View {
 
         // Empty-slot interaction overlay sits BEHIND the event blocks in
         // z-order so blocks catch their own taps / drags first; empty-area
-        // hits fall through to this layer. Tap → create-at-hour with default
-        // 60-min duration; drag → create-with-custom-duration. Drag has
+        // hits fall through to this layer. A tap fits the draft into the gap. A drag
+        // creates a block with an explicit duration. Drag has
         // `minimumDistance: 6` so taps still fire the simple-create handler.
         Color.clear
           .contentShape(Rectangle())
           .onTapGesture { location in
-            let minutes = minuteOfDay(forY: location.y)
-            let hourSnapped = (minutes / 60) * 60
-            createAt(day.date, hourSnapped, 60)
+            createInGap(on: day, atY: location.y)
           }
           .gesture(createGesture(for: day, dayIndex: dayIndex))
 
@@ -347,10 +371,10 @@ struct CalendarWeekGridView: View {
               )
             if max(bounds.bottom - bounds.top, 4) > 18 {
               Text(lorvexClockRangeLabel(startMinutes: startMin, endMinutes: startMin + span))
-              .font(LorvexDesign.Typography.tertiaryText.weight(.medium))
-              .foregroundStyle(.tint)
-              .padding(.horizontal, LorvexDesign.Spacing.xs)
-              .padding(.vertical, LorvexDesign.Spacing.hairline)
+                .font(LorvexDesign.Typography.tertiaryText.weight(.medium))
+                .foregroundStyle(.tint)
+                .padding(.horizontal, LorvexDesign.Spacing.xs)
+                .padding(.vertical, LorvexDesign.Spacing.hairline)
             }
           }
           .frame(height: max(bounds.bottom - bounds.top, 4))
@@ -383,7 +407,7 @@ struct CalendarWeekGridView: View {
           // Today's dot draws above every block, which rise to zIndex 2 while
           // selected or dragged, so one that spans the current time never
           // covers it; the line itself runs under them.
-          TimelineView(.periodic(from: .now, by: 60)) { context in
+          TimelineView(.everyMinute) { context in
             if let minutes = productClock.nowMinutes(at: context.date) {
               nowDot(minutes: minutes)
             }
@@ -460,85 +484,26 @@ struct CalendarWeekGridView: View {
         String(
           localized: "calendar.overflow.more_events.a11y",
           defaultValue: "\(hidden.count + hiddenTasks.count) more events",
-          table: "Localizable", bundle: LorvexL10n.bundle))
+          table: "Localizable", bundle: LorvexL10n.bundle)
+      )
       .popover(
         isPresented: Binding(
           get: { overflowPopoverDayID == day.id },
           set: { if !$0 { overflowPopoverDayID = nil } }
         )
       ) {
-        overflowPopover(blocks: hidden, taskBlocks: hiddenTasks)
+        CalendarDayAgenda(
+          date: headerAccessibilityLabel(day.date),
+          rows: CalendarDayAgenda.timedRows(day: day.dayKey, events: hidden, tasks: hiddenTasks),
+          selectEvent: { event in
+            overflowPopoverDayID = nil
+            selectEvent(event)
+          },
+          openTask: { task in
+            overflowPopoverDayID = nil
+            openTask(task)
+          })
       }
     }
   }
-
-  private func overflowPopover(
-    blocks: [CalendarGridTimedBlock], taskBlocks: [CalendarGridTaskBlock]
-  ) -> some View {
-    VStack(alignment: .leading, spacing: LorvexDesign.Spacing.s) {
-      Text(LocalizedStringResource("calendar.overflow.title", defaultValue: "Hidden events", table: "Localizable", bundle: LorvexL10n.bundle))
-        .font(LorvexDesign.Typography.primaryEmphasis)
-      ForEach(taskBlocks.sorted { $0.startMin < $1.startMin }) { block in
-        Button {
-          overflowPopoverDayID = nil
-          openTask(block.task)
-        } label: {
-          HStack(spacing: LorvexDesign.Spacing.s) {
-            Circle()
-              .fill(LorvexDesign.Palette.accent)
-              .frame(width: 8, height: 8)
-            VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xxs) {
-              Text(userContent: block.task.title)
-                .font(LorvexDesign.Typography.secondaryText)
-                .lineLimit(1)
-              Text(lorvexClockRangeLabel(startMinutes: block.startMin, endMinutes: block.endMin))
-                .font(LorvexDesign.Typography.tertiaryText)
-                .foregroundStyle(.secondary)
-            }
-            Spacer(minLength: LorvexDesign.Spacing.s)
-          }
-          .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(
-          calendarTimedTaskAccessibilityLabel(
-            title: block.task.title, startMinutes: block.startMin, endMinutes: block.endMin))
-      }
-      ForEach(blocks.sorted { $0.startMin < $1.startMin }) { block in
-        Button {
-          overflowPopoverDayID = nil
-          selectEvent(block.event)
-        } label: {
-          HStack(spacing: LorvexDesign.Spacing.s) {
-            Circle()
-              .fill(eventColor(block.event))
-              .frame(width: 8, height: 8)
-            VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xxs) {
-              Text(userContent: block.event.title)
-                .font(LorvexDesign.Typography.secondaryText)
-                .lineLimit(1)
-              // The block's own time: its range, or for one day of an event
-              // that runs past midnight its start or "Until 1:30 AM".
-              Text(block.rangeLabel ?? block.timeLabel ?? "")
-                .font(LorvexDesign.Typography.tertiaryText)
-                .foregroundStyle(.secondary)
-            }
-            Spacer(minLength: LorvexDesign.Spacing.s)
-            if block.event.editable {
-              Image(systemName: "pencil")
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-            }
-          }
-          .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!block.event.editable)
-        .accessibilityLabel(calendarEventAccessibilityLabel(block.event))
-      }
-    }
-    .padding(LorvexDesign.Spacing.m)
-    .frame(width: 260, alignment: .leading)
-  }
-
 }

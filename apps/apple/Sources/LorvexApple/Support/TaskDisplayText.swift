@@ -20,7 +20,9 @@ public enum TaskDisplayText {
   /// into view, given as a short label.
   public static func hiddenUntil(_ day: String) -> String {
     String(
-      format: String(localized: "task.row.hidden_until", defaultValue: "Hidden until %@", table: "Localizable", bundle: LorvexL10n.bundle),
+      format: String(
+        localized: "task.row.hidden_until", defaultValue: "Hidden until %@", table: "Localizable",
+        bundle: LorvexL10n.bundle),
       day)
   }
 
@@ -45,6 +47,7 @@ public enum TaskDisplayText {
       String(
         localized: "task.action.hand_to_assistant", defaultValue: "Hand to Assistant", table: "Localizable",
         bundle: LorvexL10n.bundle)
+    case .markRead: LorvexTaskDelegationAction.markReadTitle
     case .takeBack:
       String(
         localized: "task.action.take_back", defaultValue: "Take Back", table: "Localizable", bundle: LorvexL10n.bundle)

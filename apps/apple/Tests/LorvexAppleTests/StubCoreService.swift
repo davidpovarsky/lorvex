@@ -63,8 +63,10 @@ final class StubCoreService: @unchecked Sendable, LorvexCoreServicing, EnvelopeS
     envelopeLock.withLock { appliedInboundBatches.append(envelopes) }
   }
 
+  var deferUnscheduledError: LorvexCoreError?
   var todayOverride: TodaySnapshot?
   var loadTodayError: LorvexCoreError?
+  var beforeDayTimesWrite: (@Sendable () async throws -> Void)?
   var dayTimesProposalResultGate: (@Sendable () async -> Void)?
   var loadTodayCallCount = 0
   /// Optional async barrier invoked inside `loadToday` AFTER the return value
@@ -156,6 +158,7 @@ final class StubCoreService: @unchecked Sendable, LorvexCoreServicing, EnvelopeS
   var loadCalendarTimelineGate: (@Sendable (String, String) async -> Void)?
   var forwardsCalendarCreates = false
   var forwardsCalendarUpdates = false
+  var forwardsBatchMoves = false
   var loadRuntimeDiagnosticsCallCount = 0
   var loadSyncStatusCallCount = 0
   var listTasksCallCount = 0
@@ -165,6 +168,10 @@ final class StubCoreService: @unchecked Sendable, LorvexCoreServicing, EnvelopeS
   /// Optional async barrier invoked inside `completeTask` before the
   /// delegated write.
   var completeTaskGate: (@Sendable () async -> Void)?
+  /// Thrown by `completeTask` after the gate, in place of the write.
+  var completeTaskError: (any Error)?
+  /// Thrown by `batchCompleteTasks` before it writes anything.
+  var batchCompleteTasksError: (any Error)?
   var batchCompleteTaskCallCount = 0
   var batchTaskDelayNanoseconds: UInt64 = 0
   var setTaskRecurrenceCallCount = 0

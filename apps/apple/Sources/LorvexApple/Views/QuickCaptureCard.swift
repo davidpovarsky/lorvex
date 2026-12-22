@@ -5,7 +5,7 @@ import SwiftUI
 /// the line (the same words the menu bar's field and the quick-add rows show),
 /// and, once the task is written, where it landed.
 ///
-/// The card floats on Liquid Glass; the window around it is transparent and
+/// The card uses an opaque writing surface over other apps. The clear window
 /// carries the margin its shadow needs. `onSizeChange` reports the size the
 /// content wants (card and margin) so the window can fit it as the preview line
 /// comes and goes.
@@ -14,37 +14,50 @@ struct QuickCaptureCard: View {
   var onSizeChange: (CGSize) -> Void = { _ in }
 
   @FocusState private var fieldFocused: Bool
+  @State private var editingDay = false
   @State private var selection: TextSelection?
 
   var body: some View {
-    let preview = model.preview()
+    let reading = model.store.captureReading(model.text, corrections: model.corrections)
     VStack(alignment: .leading, spacing: LorvexDesign.Spacing.s) {
-      switch model.phase {
-      case .captured(let listName):
-        confirmation(listName: listName)
-      case .editing, .failed:
-        field
-        if case .failed(let message) = model.phase, !message.isEmpty {
-          failure(message)
-        } else if !preview.words.isEmpty || model.keepsOriginalTitle {
-          QuickAddCaptureOptions(preview: preview, keepsOriginalTitle: $model.keepsOriginalTitle)
-            .padding(.leading, QuickCaptureMetrics.detailsLeading)
-        }
+      field
+      if case .failed(let message) = model.phase, !message.isEmpty {
+        failure(message)
+      } else if reading.hasDetails || model.keepsOriginalTitle {
+        QuickAddCaptureOptions(
+          reading: reading, corrections: $model.corrections, keepsOriginalTitle: $model.keepsOriginalTitle,
+          previewLimit: QuickAddRowMetrics.previewLimit, embeddedDay: $editingDay
+        )
+        .padding(.leading, QuickCaptureMetrics.detailsLeading)
+      }
+      if !model.unsent.isEmpty {
+        CaptureDraftMenu(lines: model.unsent, resume: model.resume)
+          .padding(.leading, QuickCaptureMetrics.detailsLeading)
+          .accessibilityIdentifier("quickCapture.unsent")
       }
     }
     .padding(LorvexDesign.Spacing.m)
     .frame(width: QuickCaptureMetrics.cardWidth, alignment: .leading)
-    .lorvexFloatingGlass(
-      in: RoundedRectangle(cornerRadius: QuickCaptureMetrics.cornerRadius, style: .continuous)
-    )
+    .background {
+      let shape = RoundedRectangle(cornerRadius: QuickCaptureMetrics.cornerRadius, style: .continuous)
+      shape.fill(LorvexDesign.Palette.card)
+        .shadow(color: .black.opacity(0.16), radius: 10, y: 4)
+        .overlay { shape.strokeBorder(LorvexDesign.Palette.separator, lineWidth: 1) }
+    }
     .padding(QuickCaptureMetrics.shadowMargin)
     .onGeometryChange(for: CGSize.self, of: { $0.size }, action: onSizeChange)
+    .onChange(of: model.text) {
+      editingDay = false
+      model.corrections.retainMatches(in: reading.original)
+    }
     .onChange(of: model.focusRequest) { focusField() }
     .onChange(of: fieldFocused) { _, focused in
       if focused { placeCaretAtEnd() }
     }
     .task { focusField() }
-    .onExitCommand { model.cancel() }
+    .onExitCommand {
+      if editingDay { editingDay = false } else { model.cancel() }
+    }
     .accessibilityElement(children: .contain)
     .accessibilityLabel(QuickCaptureCopy.windowTitle)
   }
@@ -71,39 +84,50 @@ struct QuickCaptureCard: View {
     selection = TextSelection(insertionPoint: text.endIndex)
   }
 
-  private var field: some View {
-    HStack(spacing: LorvexDesign.Spacing.s) {
-      Image(systemName: "plus.circle.fill")
-        .symbolRenderingMode(.hierarchical)
-        .foregroundStyle(.tint)
-        .frame(width: QuickCaptureMetrics.iconWidth)
-        .accessibilityHidden(true)
-      TextField(QuickCaptureCopy.placeholder, text: $model.text, selection: $selection)
-        .textFieldStyle(.plain)
-        .font(LorvexDesign.Typography.primaryText)
-        .focused($fieldFocused)
-        .onSubmit { Task { await model.submit() } }
-        .lorvexSingleLine($model.text)
-        .onChange(of: model.text) { _, text in clampSelection(to: text) }
-        .accessibilityIdentifier("quickCapture.field")
-    }
+  /// Make the receipt the empty field's prompt. Removing the field for
+  /// the confirmation would drop the first keystrokes of the next task.
+  private var confirmation: String? {
+    guard case .captured(let name) = model.phase else { return nil }
+    return AppStore.captureToastMessage(count: 1, listName: name)
   }
 
-  private func confirmation(listName: String) -> some View {
-    let message = AppStore.captureToastMessage(count: 1, listName: listName)
+  private func submit() {
+    if model.submit() != nil { fieldFocused = true }
+  }
+
+  private var field: some View {
+    let message = confirmation
     return HStack(spacing: LorvexDesign.Spacing.s) {
-      Image(systemName: "checkmark.circle.fill")
-        .symbolRenderingMode(.hierarchical)
-        .foregroundStyle(LorvexDesign.Palette.done)
+      Image(systemName: message == nil ? "plus.circle.fill" : "checkmark.circle.fill")
+        .font(LorvexDesign.Typography.sectionHeader)
+        .foregroundStyle(message == nil ? LorvexDesign.Palette.accent : LorvexDesign.Palette.done)
         .frame(width: QuickCaptureMetrics.iconWidth)
         .accessibilityHidden(true)
-      Text(message)
-        .font(LorvexDesign.Typography.primaryText)
-        .lineLimit(1)
-        .truncationMode(.middle)
+      TextField(
+        QuickCaptureCopy.placeholder, text: $model.text, selection: $selection,
+        prompt: Text(verbatim: message ?? QuickCaptureCopy.placeholder)
+          .foregroundColor(message == nil ? .secondary : .primary)
+      )
+      .textFieldStyle(.plain)
+      .font(LorvexDesign.Typography.primaryText)
+      .focused($fieldFocused)
+      .onSubmit(submit)
+      .lorvexSingleLine($model.text)
+      .onChange(of: model.text) { _, text in clampSelection(to: text) }
+      .onChange(of: message, initial: true) { _, message in
+        if let message { AccessibilityNotification.Announcement(message).post() }
+      }
+      .accessibilityIdentifier("quickCapture.field")
+      if model.showsProgress {
+        ProgressView()
+          .controlSize(.small)
+          .accessibilityLabel(QuickCaptureCopy.windowTitle)
+      } else if model.text.trimmedNilIfEmpty != nil {
+        CaptureSubmitButton(action: submit)
+          .accessibilityIdentifier("quickCapture.submit")
+      }
     }
-    .onAppear { AccessibilityNotification.Announcement(message).post() }
-    .accessibilityIdentifier("quickCapture.confirmation")
+    .frame(minHeight: 30)
   }
 
   private func failure(_ message: String) -> some View {
@@ -118,10 +142,10 @@ struct QuickCaptureCard: View {
 
 /// The window's measurements.
 enum QuickCaptureMetrics {
-  /// The glass card's width.
+  /// The writing surface's width.
   static let cardWidth: CGFloat = 520
   static let cornerRadius: CGFloat = LorvexDesign.Radius.m * 2
-  /// Transparent room around the card for the glass's shadow.
+  /// Transparent room around the card for the card's shadow.
   static let shadowMargin: CGFloat = LorvexDesign.Spacing.l
   /// The leading symbol's column.
   static let iconWidth: CGFloat = 20

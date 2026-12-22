@@ -32,10 +32,31 @@ struct TaskDetailPropertiesTests {
     let rowIDs = content.rows.map(\.id)
 
     #expect(Array(rowIDs.prefix(3)) == ["doOn", "estimate", "due"])
+    #expect(!content.rows.contains { $0.isPlaceholder })
     #expect(Set(rowIDs).isDisjoint(with: content.additions.map(\.id)))
     // A deadline on the planned day names its own day: the row stands alone.
     #expect(content.rows.first { $0.id == "due" }?.value != "The same day")
     #expect(content.rows.first { $0.id == "estimate" }?.value.contains("45") == true)
+  }
+
+  @Test("An optional property keeps its identity and symbol as it is set and cleared")
+  func propertyMovesWithoutChangingIdentity() async throws {
+    let store = try await makeStore()
+    await store.refresh()
+    let task = try #require(store.today.tasks.first)
+    store.selectedTaskID = task.id
+    store.syncSelectedTaskDraft()
+    let inspector = TaskDetailView(store: store)
+    store.setTaskDetailHasDueDate(false)
+    let option = try #require(inspector.propertyContent(task: task).additions.first { $0.id == "due" })
+    store.setTaskDetailHasDueDate(true)
+    let row = try #require(inspector.propertyContent(task: task).rows.first { $0.id == option.id })
+    #expect(row.systemImage == option.systemImage)
+    #expect(row.label == option.label)
+    store.setTaskDetailHasDueDate(false)
+    let restored = inspector.propertyContent(task: task)
+    #expect(!restored.rows.contains { $0.id == option.id })
+    #expect(restored.additions.filter { $0.id == option.id }.map(\.systemImage) == [option.systemImage])
   }
 
   @Test("Normal priority is not a row; it stays offered as an addition")
@@ -72,6 +93,7 @@ struct TaskDetailPropertiesTests {
     #expect(before.dueDate != nil)
     let content = TaskDetailView(store: store).propertyContent(task: before)
     #expect(content.rows.first?.id == "doOn")
+    #expect(content.rows.first?.isPlaceholder == true)
     #expect(!content.additions.contains { $0.id == "doOn" })
     store.setTaskDetailHasPlannedDate(true)
     store.taskDetailPlannedDatePickerDate = try #require(

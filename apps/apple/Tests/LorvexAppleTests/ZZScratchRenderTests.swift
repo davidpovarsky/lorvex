@@ -7,7 +7,8 @@
   @testable import LorvexCore
   @testable import LorvexMobile
 
-  // Throwaway visual QA harness; not committed.
+  // Renders surfaces to PNG files for visual QA; runs only when
+  // LORVEX_SCRATCH_DIR is set (docs/development/VERIFICATION.md).
   @Suite(.enabled(if: ProcessInfo.processInfo.environment["LORVEX_SCRATCH_DIR"] != nil))
   @MainActor
   struct ZZScratchRenderTests {
@@ -15,18 +16,18 @@
       let store = AppStore(core: try await makeSeededInMemoryCore())
       await store.refresh()
 
-      store.beginCreateHabitDraft()
-      store.draftHabitName = "Drink water"
-      store.draftHabitCue = "A glass with every meal"
-      store.draftHabitTargetCountText = "6"
-      await store.createDraftHabit()
+      let waterDraft = HabitDraft()
+      waterDraft.name = "Drink water"
+      waterDraft.cue = "A glass with every meal"
+      waterDraft.targetCountText = "6"
+      await store.createHabit(from: waterDraft)
 
-      store.beginCreateHabitDraft()
-      store.draftHabitName = "Strength training"
-      store.draftHabitCadenceMode = .weekly
-      store.draftHabitWeekdays = [0, 2, 4]
-      store.draftHabitMilestoneTargetText = "12"
-      await store.createDraftHabit()
+      let gymDraft = HabitDraft()
+      gymDraft.name = "Strength training"
+      gymDraft.cadenceMode = .weekly
+      gymDraft.weekdays = [0, 2, 4]
+      gymDraft.milestoneTargetText = "12"
+      await store.createHabit(from: gymDraft)
 
       let habits = store.habits?.habits ?? []
       let water = try #require(habits.first { $0.name == "Drink water" })
@@ -82,8 +83,12 @@
         NSHostingView(rootView: view.fixedSize()).fittingSize.height
       }
       let font = LorvexDesign.Typography.tertiaryText
-      for (label, text) in [("latin", "Team standup"), ("deva", "टीम स्टैंडअप"), ("time-hi", "पू 9:30–9:45"), ("mixed", "Team पू")] {
-        print("LINEHEIGHT \(label) regular=\(height(Text(text).font(font))) semibold=\(height(Text(text).font(font.weight(.semibold)))) caption2=\(height(Text(text).font(.caption2)))")
+      for (label, text) in [
+        ("latin", "Team standup"), ("deva", "टीम स्टैंडअप"), ("time-hi", "पू 9:30–9:45"), ("mixed", "Team पू"),
+      ] {
+        print(
+          "LINEHEIGHT \(label) regular=\(height(Text(text).font(font))) semibold=\(height(Text(text).font(font.weight(.semibold)))) caption2=\(height(Text(text).font(.caption2)))"
+        )
       }
       let samples: [(String, String, String)] = [
         ("Team standup", "9:30 AM", "9:30 – 9:45 AM"),
@@ -108,10 +113,10 @@
                     .foregroundStyle(Color.accentColor)
                     .frame(width: 16)
                 }
-                  .padding(.leading, 3).padding(.trailing, 4)
-                  .frame(width: 110, height: h, alignment: .topLeading)
-                  .clipped()
-                  .background(Color.orange.opacity(0.16))
+                .padding(.leading, 3).padding(.trailing, 4)
+                .frame(width: 110, height: h, alignment: .topLeading)
+                .clipped()
+                .background(Color.orange.opacity(0.16))
               }
             }
           }
@@ -130,18 +135,29 @@
           LorvexImportCategoryResult(category: .calendarEvents, imported: 0, skipped: 0),
         ],
         issues: [
-          LorvexImportIssue(category: .tasks, record: task("t1", "Renew passport before the trip"), outcome: .notImported, detail: ""),
+          LorvexImportIssue(
+            category: .tasks, record: task("t1", "Renew passport before the trip"), outcome: .notImported, detail: ""),
           LorvexImportIssue(category: .dailyReviews, record: .day("2026-09-28"), outcome: .notImported, detail: ""),
           LorvexImportIssue(category: .calendarEvents, record: .wholeCategory, outcome: .notImported, detail: ""),
-          LorvexImportIssue(category: .tasks, record: task("t2", "Water the plants"), outcome: .restoredWithout(.recurrence), detail: ""),
-          LorvexImportIssue(category: .tasks, record: task("t2", "Water the plants"), outcome: .restoredWithout(.reminders), detail: ""),
-          LorvexImportIssue(category: .tasks, record: task("t3", "Quarterly report"), outcome: .restoredWithout(.dependencies), detail: ""),
-          LorvexImportIssue(category: .tasks, record: task("t3", "Quarterly report"), outcome: .restoredWithout(.history), detail: ""),
-          LorvexImportIssue(category: .tasks, record: task("t4", "Call the bank"), outcome: .restoredWithout(.plannedTime), detail: ""),
+          LorvexImportIssue(
+            category: .tasks, record: task("t2", "Water the plants"), outcome: .restoredWithout(.recurrence), detail: ""
+          ),
+          LorvexImportIssue(
+            category: .tasks, record: task("t2", "Water the plants"), outcome: .restoredWithout(.reminders), detail: ""),
+          LorvexImportIssue(
+            category: .tasks, record: task("t3", "Quarterly report"), outcome: .restoredWithout(.dependencies),
+            detail: ""),
+          LorvexImportIssue(
+            category: .tasks, record: task("t3", "Quarterly report"), outcome: .restoredWithout(.history), detail: ""),
+          LorvexImportIssue(
+            category: .tasks, record: task("t4", "Call the bank"), outcome: .restoredWithout(.plannedTime), detail: ""),
         ])
       let failed = LorvexImportSummary(
         results: [LorvexImportCategoryResult(category: .memory, imported: 0, skipped: 0)],
-        issues: [LorvexImportIssue(category: .memory, record: .named(id: "prefs", name: "prefs.morning"), outcome: .notImported, detail: "")])
+        issues: [
+          LorvexImportIssue(
+            category: .memory, record: .named(id: "prefs", name: "prefs.morning"), outcome: .notImported, detail: "")
+        ])
       let view = VStack(alignment: .leading, spacing: 28) {
         ImportSummaryView(mixed)
         ImportSummaryView(failed)
@@ -197,28 +213,28 @@
         calendar.date(from: DateComponents(year: 2026, month: 10, day: day, hour: hour, minute: minute))
           ?? Date()
       }
-      func sheet(_ mode: CalendarEventSheet.Mode) -> some View {
-        CalendarEventSheet(store: store, mode: mode, dismiss: {}).frame(width: 540, height: 760)
+      func sheet(_ draft: CalendarEventDraft) -> some View {
+        CalendarEventSheet(store: store, draft: draft, dismiss: {}).frame(width: 540, height: 760)
       }
 
-      store.beginCreateCalendarDraft()
-      store.draftCalendarTitle = "Night flight"
-      store.draftCalendarTiming = CalendarEventTiming(start: at(2, 22), end: at(3, 1), allDay: false)
-      try await render(sheet(.create), named: "event-create-overnight")
+      let create = store.newCalendarEventDraft()
+      create.title = "Night flight"
+      create.timing = CalendarEventTiming(start: at(2, 22), end: at(3, 1), allDay: false)
+      try await render(sheet(create), named: "event-create-overnight")
 
-      store.draftCalendarTitle = "Design conference"
-      store.draftCalendarTiming = CalendarEventTiming(start: at(5, 9), end: at(7, 10), allDay: true)
-      try await render(sheet(.create), named: "event-create-days")
+      create.title = "Design conference"
+      create.timing = CalendarEventTiming(start: at(5, 9), end: at(7, 10), allDay: true)
+      try await render(sheet(create), named: "event-create-days")
 
-      store.draftCalendarTitle = "Review"
-      store.draftCalendarTiming = CalendarEventTiming(start: at(5, 14), end: at(4, 15), allDay: false)
-      try await render(sheet(.create), named: "event-create-invalid")
+      create.title = "Review"
+      create.timing = CalendarEventTiming(start: at(5, 14), end: at(4, 15), allDay: false)
+      try await render(sheet(create), named: "event-create-invalid")
 
       let shift = try await store.core.createCalendarEvent(
         title: "Night shift", startDate: "2026-10-02", endDate: "2026-10-03",
         startTime: "22:00", endTime: "06:00", allDay: false, location: "Ward 3", notes: nil)
-      store.prepareCalendarDraft(for: shift)
-      try await render(sheet(.edit(shift)), named: "event-edit-overnight")
+      try await render(
+        sheet(store.calendarEventDraft(editing: shift)), named: "event-edit-overnight")
 
       let trip = try await store.core.createCalendarEvent(
         title: "Design conference", startDate: "2026-10-05", endDate: "2026-10-07",
@@ -376,8 +392,9 @@
       ]
       let days = LorvexAgendaDay.build(todayKey: "2026-05-23", events: events, tasks: [])
       let menu = MenuBarAgendaList(
-        days: days, todayKey: "2026-05-23", complete: { _ in }, open: { _ in }, openEvent: { _, _ in })
-        .frame(width: 320)
+        days: days, todayKey: "2026-05-23", complete: { _ in }, open: { _ in }, openEvent: { _, _ in }
+      )
+      .frame(width: 320)
       try await render(menu, named: "agenda-menubar")
       let tomorrow = LorvexReviewTomorrow(
         label: "Tomorrow", day: days.first { $0.key == "2026-05-25" }, emptyLine: "Nothing planned",
@@ -573,4 +590,3 @@
     }
   }
 #endif
-

@@ -247,9 +247,7 @@
         ) {
           _ = try? await core.returnDelegatedTask(
             id: created[0].id,
-            result: text(
-              "Drafted a reply with this quarter's numbers. It's in your Drafts folder, ready for you to check and send."
-            ))
+            result: text.investorReply)
         }
       }
       // Park one as Someday.
@@ -393,6 +391,12 @@
       // A capture of one of Today's edge states moves the sample day into it.
       if let state = LorvexPreviewDayState.requested, let service = core as? SwiftLorvexCoreService {
         try? await state.apply(to: service, text: text)
+      }
+      #if targetEnvironment(simulator)
+        await prepareSharedSuggestionPreview()
+      #endif
+      if CommandLine.arguments.contains("-lorvexPreviewSuggestions"), let service = core as? SwiftLorvexCoreService {
+        await Self.seedSuggestions(in: service)
       }
 
       await refresh()
@@ -610,12 +614,15 @@
         case "eventdetail":
           let variant = url.pathComponents.last
           let advanced = variant == "advanced" || variant == "advanced-edit"
-          let recurrenceExample = advanced || variant == "timezone" || variant == "timezone-edit"
+          let recurrenceExample =
+            advanced || variant == "timezone" || variant == "timezone-edit"
             ? MobileCalendarDebugState.recurrenceZoneExample(
               editable: variant == "timezone-edit" || variant == "advanced-edit", advanced: advanced) : nil
-          let clockExample = variant == "fold" || variant == "fold-edit"
+          let clockExample =
+            variant == "fold" || variant == "fold-edit"
             ? MobileCalendarDebugState.clockFoldExample(editable: variant == "fold-edit") : recurrenceExample
-          let zoneExample = variant == "optional-end-edit" || variant == "with-end-edit"
+          let zoneExample =
+            variant == "optional-end-edit" || variant == "with-end-edit"
             ? MobileCalendarDebugState.optionalEndExample(hasEndTime: variant == "with-end-edit") : clockExample
           if let zoneExample, zoneExample.editable { prepareCalendarDraft(for: zoneExample) }
           let combined = variant == "combined" ? MobileCalendarDebugState.combinedEventExample() : nil

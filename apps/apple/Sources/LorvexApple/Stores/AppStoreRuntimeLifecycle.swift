@@ -19,6 +19,7 @@ extension AppStore {
       Task { [weak self] in await self?.observeEventKitChanges() },
       Task { [weak self] in await self?.observeNotificationActionErrors() },
       Task { [weak self] in await self?.observeAppActivation() },
+      Task { [weak self] in await self?.observeIntentHandoffs() },
       Task { [weak self] in await self?.observeDatabaseChangeSignal() },
       Task { [weak self] in await self?.observeCloudKitAccountChanges() },
       Task { [weak self] in await self?.observeCalendarDayChange() },
@@ -76,7 +77,7 @@ extension AppStore {
     guard cloudSyncMode == .live, let cloudSyncController else { return }
     let state = await cloudSyncController.handleAccountChange()
     await applyCloudSyncControllerState(state)
-    if state == .running { await refresh() }
+    if state == .running { await refresh() } else { await reportCloudSyncToAssistant() }
   }
 
   /// Hands the reports of syncs the engine starts on its own (a push, the
@@ -124,13 +125,26 @@ extension AppStore {
     let stream = NotificationCenter.default.notifications(
       named: NSApplication.didBecomeActiveNotification)
     for await _ in stream {
+      // Go to what a shortcut or control asked for before the reads below,
+      // and look again after them: its request can land just after activation.
+      await applyPendingIntentHandoff()?.value
       // iCloud may have become usable while the app was in the background
       // (signed in, network back); re-evaluate an unavailable controller.
       if case .unavailable = await cloudSyncController?.state {
         await handleCloudKitAccountChange()
       }
       await refresh()
+      await applyPendingIntentHandoff()?.value
     }
+  }
+
+  /// Goes where a shortcut asks when Lorvex is already frontmost, so no
+  /// activation follows. Runs for the app's lifetime via
+  /// `startLifetimeObserversIfNeeded`.
+  func observeIntentHandoffs() async {
+    let stream = NotificationCenter.default.notifications(
+      named: LorvexIntentHandoffStore.didStoreNotification)
+    for await _ in stream { await applyPendingIntentHandoff()?.value }
   }
 
   /// Starts an async loop that listens for `EKEventStoreChanged` notifications
@@ -223,6 +237,7 @@ extension AppStore {
       }.value
       guard let report else {
         await applyCloudSyncControllerState(await cloudSyncController.state)
+        await reportCloudSyncToAssistant()
         return
       }
       await handleCompletedCloudSyncReport(report)
@@ -230,6 +245,7 @@ extension AppStore {
       lastCloudSyncRemoteChangeErrorMessage = await cloudSyncUserFacingErrorMessage(
         for: error, source: "macos.cloud_sync.cycle")
       await applyCloudSyncControllerState(await cloudSyncController.state)
+      await reportCloudSyncToAssistant()
     }
   }
 

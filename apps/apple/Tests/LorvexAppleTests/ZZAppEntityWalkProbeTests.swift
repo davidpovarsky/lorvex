@@ -150,6 +150,9 @@ private final class AppEntityWalk {
     self.sabotage = sabotage
     core = try await makeSeededInMemoryCore()
     store = AppStore(core: core)
+    // Steps run microseconds apart; each toggle is a click of its own, never
+    // the second click of a double-click.
+    store.inspectorClickGate.interval = { 0 }
     rng = SplitMix64(state: seed)
     await store.refresh()
   }
@@ -283,24 +286,24 @@ private final class AppEntityWalk {
     steps.append(
       Step(weight: 6, name: "create-habit") { [self] in
         counter += 1
-        store.beginCreateHabitDraft()
-        store.draftHabitName = "Habit \(counter)"
-        store.draftHabitTargetCountText = ["1", "1", "2", "3"][Int(rng.next() % 4)]
+        let draft = HabitDraft()
+        draft.name = "Habit \(counter)"
+        draft.targetCountText = ["1", "1", "2", "3"][Int(rng.next() % 4)]
         switch rng.next() % 4 {
-        case 0: store.draftHabitCadenceMode = .daily
+        case 0: draft.cadenceMode = .daily
         case 1:
-          store.draftHabitCadenceMode = .weekly
-          store.draftHabitWeekdays = [0, 2, 4]
+          draft.cadenceMode = .weekly
+          draft.weekdays = [0, 2, 4]
         case 2:
-          store.draftHabitCadenceMode = .timesPerWeek
-          store.draftHabitTimesPerWeek = 3
+          draft.cadenceMode = .timesPerWeek
+          draft.timesPerWeek = 3
         default:
-          store.draftHabitCadenceMode = .monthly
-          store.draftHabitDayOfMonth = 15
+          draft.cadenceMode = .monthly
+          draft.dayOfMonth = 15
         }
-        if chance(3) { store.draftHabitMilestoneTargetText = "5" }
-        trace[trace.count - 1] += " \(store.draftHabitCadenceMode)"
-        await store.createDraftHabit()
+        if chance(3) { draft.milestoneTargetText = "5" }
+        trace[trace.count - 1] += " \(draft.cadenceMode)"
+        await store.createHabit(from: draft)
       })
     if let h = pick(active) {
       steps.append(
@@ -497,17 +500,15 @@ private final class AppEntityWalk {
     steps.append(
       Step(weight: 3, name: "create-list") { [self] in
         counter += 1
-        store.beginCreateListDraft()
-        store.draftListName = "List \(counter)"
-        await store.createDraftList()
+        await store.createList(from: .new(named: "List \(counter)"))
       })
     if let l = pick(lists) {
       steps.append(
         Step(weight: 3, name: "update-list \(listBrief(l))") { [self] in
           counter += 1
-          store.prepareListDraft(for: l)
-          store.draftListName = "Renamed list \(counter)"
-          await store.updateList(l)
+          let draft = ListDraft(editing: l)
+          draft.name = "Renamed list \(counter)"
+          await store.updateList(from: draft)
         })
       steps.append(
         Step(weight: 4, name: "select-list \(listBrief(l))") { [self] in
@@ -682,15 +683,15 @@ private final class AppEntityWalk {
         counter += 1
         let start = Date().addingTimeInterval(
           Double(Int(rng.next() % 4)) * 86_400 + Double(1 + Int(rng.next() % 8)) * 3_600)
-        store.beginCreateCalendarDraft()
-        store.draftCalendarTitle = "Event \(counter)"
-        store.draftCalendarTiming =
+        let draft = store.newCalendarEventDraft()
+        draft.title = "Event \(counter)"
+        draft.timing =
           chance(4)
           ? CalendarEventTiming(start: start, end: start, allDay: true)
           : CalendarEventTiming.timed(startingAt: start)
-        if chance(3) { store.draftCalendarLocation = "Room \(counter)" }
-        trace[trace.count - 1] += " allDay=\(store.draftCalendarTiming.allDay)"
-        await store.createDraftCalendarEvent()
+        if chance(3) { draft.location = "Room \(counter)" }
+        trace[trace.count - 1] += " allDay=\(draft.timing.allDay)"
+        await store.createCalendarEvent(from: draft)
       })
     steps.append(
       Step(weight: 3, name: "assistant-create-event") { [self] in
@@ -718,14 +719,14 @@ private final class AppEntityWalk {
       steps.append(
         Step(weight: 4, name: "update-event \(eventBrief(ev))") { [self] in
           counter += 1
-          store.prepareCalendarDraft(for: ev)
-          store.draftCalendarTitle = "Edited event \(counter)"
+          let draft = store.calendarEventDraft(editing: ev)
+          draft.title = "Edited event \(counter)"
           if chance(2) {
-            let shifted = store.draftCalendarTiming.start.addingTimeInterval(
+            let shifted = draft.timing.start.addingTimeInterval(
               Double(1 + Int(rng.next() % 3)) * 86_400)
-            store.draftCalendarTiming = .timed(startingAt: shifted)
+            draft.timing = .timed(startingAt: shifted)
           }
-          await store.updateCalendarEvent(ev)
+          await store.updateCalendarEvent(from: draft)
         })
       steps.append(
         Step(weight: 3, name: "reschedule-event \(eventBrief(ev))") { [self] in
@@ -740,7 +741,7 @@ private final class AppEntityWalk {
         })
       steps.append(
         Step(weight: 4, name: "select-event \(eventBrief(ev))") { [self] in
-          store.toggleCalendarEventSelection(ev)
+          store.toggleEventInspector(ev)
         })
     }
     if store.selectedCalendarEventID != nil {
@@ -924,10 +925,12 @@ private final class AppEntityWalk {
             })
         }
         if let tasks = store.dayReviewEvidence?.unfinishedTasks, !tasks.isEmpty,
-          let tomorrow = LorvexDateFormatters.ymdUTCAddingDays(store.logicalTodayDateString, days: 1) {
+          let tomorrow = LorvexDateFormatters.ymdUTCAddingDays(store.logicalTodayDateString, days: 1)
+        {
           steps.append(
             Step(weight: 6, name: "review-move-to-tomorrow \(tasks.count)") { [self] in
-              await store.arrangeReviewTasks(tasks, reviewedOn: store.selectedReviewDate,
+              await store.arrangeReviewTasks(
+                tasks, reviewedOn: store.selectedReviewDate,
                 destination: .day(tomorrow), undoManager: nil)
             })
         }
@@ -1087,7 +1090,10 @@ private final class AppEntityWalk {
       for habit in await coreHabits() {
         guard let fresh = try? await core.getHabitStats(id: habit.id) else { continue }
         if store.habitStats(for: habit.id) != fresh {
-          fail("habit-stats-stale", "\(habit.id.prefix(6)) store \(String(describing: store.habitStats(for: habit.id)?.totalCompletions)) core \(fresh.totalCompletions)")
+          fail(
+            "habit-stats-stale",
+            "\(habit.id.prefix(6)) store \(String(describing: store.habitStats(for: habit.id)?.totalCompletions)) core \(fresh.totalCompletions)"
+          )
         }
       }
       if let selected = store.selectedHabitID,

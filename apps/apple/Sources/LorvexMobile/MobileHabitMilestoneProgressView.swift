@@ -7,7 +7,7 @@ import SwiftUI
 /// rung," not "how much is left to finish." Mirrors the macOS
 /// `HabitMilestoneProgressView`.
 ///
-/// Two styles share one vocabulary:
+/// The first daily check-in shows the next goal without an empty track.
 /// - `.compact` — a slim line (flag · metric reading · next value in the
 ///   reading's unit, "Next at 14 days") for a catalog row, where the trailing
 ///   completion ring already carries today's count, so this adds the current
@@ -27,7 +27,7 @@ import SwiftUI
 ///   (at accessibility text sizes) the rung moves under the label, so neither
 ///   breaks inside a word.
 struct MobileHabitMilestoneProgressView: View {
-  enum Style { case compact, detail }
+  enum Style { case compact, detail, firstGoal }
 
   let milestone: HabitMilestoneInfo
   /// The habit's cadence wire string, used to label a streak reading in its own
@@ -42,7 +42,7 @@ struct MobileHabitMilestoneProgressView: View {
   var body: some View {
     switch style {
     case .compact: compact
-    case .detail: detail
+    case .detail, .firstGoal: detail
     }
   }
 
@@ -65,7 +65,9 @@ struct MobileHabitMilestoneProgressView: View {
 
   private var accessibilityText: String {
     String(
-      format: String(localized: "habits.milestone.progress_a11y", defaultValue: "%1$@, next milestone: %2$@", table: "Localizable", bundle: MobileL10n.bundle),
+      format: String(
+        localized: "habits.milestone.progress_a11y", defaultValue: "%1$@, next milestone: %2$@", table: "Localizable",
+        bundle: MobileL10n.bundle),
       valueLabel, nextRungLabel)
   }
 
@@ -104,7 +106,7 @@ struct MobileHabitMilestoneProgressView: View {
   private func compactValue(wraps: Bool) -> some View {
     Text(valueLabel)
       .font(LorvexDesign.Typography.tertiaryText.weight(.medium))
-      .foregroundStyle(.secondary)
+      .foregroundStyle(LorvexDesign.Palette.taskMetadata)
       .lineLimit(wraps ? nil : 1)
       .fixedSize(horizontal: !wraps, vertical: true)
   }
@@ -115,7 +117,7 @@ struct MobileHabitMilestoneProgressView: View {
         metric: milestone.metric, next: milestone.nextMilestone, frequencyType: frequencyType)
     )
     .font(LorvexDesign.Typography.tertiaryText.monospacedDigit())
-    .foregroundStyle(.secondary)
+    .foregroundStyle(LorvexDesign.Palette.taskMetadata)
     .lineLimit(1)
     .fixedSize()
   }
@@ -126,10 +128,10 @@ struct MobileHabitMilestoneProgressView: View {
         HStack(alignment: .firstTextBaseline, spacing: LorvexDesign.Spacing.s) {
           detailFlag
           detailLabel
-            .lineLimit(1)
+            .fixedSize()
           Spacer(minLength: LorvexDesign.Spacing.s)
           detailRung
-            .lineLimit(1)
+            .fixedSize()
         }
         HStack(alignment: .firstTextBaseline, spacing: LorvexDesign.Spacing.s) {
           detailFlag
@@ -141,7 +143,9 @@ struct MobileHabitMilestoneProgressView: View {
           Spacer(minLength: 0)
         }
       }
-      MobileMilestoneBar(value: milestone.fractionOfNext, tint: tint, height: 6)
+      if style == .detail {
+        LorvexProgressBar(value: milestone.fractionOfNext, tint: tint, height: 6)
+      }
     }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(accessibilityText)
@@ -155,7 +159,9 @@ struct MobileHabitMilestoneProgressView: View {
 
   private var detailLabel: some View {
     Text(
-      String(localized: "habits.milestone.next_label", defaultValue: "Next milestone", table: "Localizable", bundle: MobileL10n.bundle)
+      String(
+        localized: "habits.milestone.next_label", defaultValue: "Next milestone", table: "Localizable",
+        bundle: MobileL10n.bundle)
     )
     .font(LorvexDesign.Typography.secondaryText.weight(.medium))
     .foregroundStyle(.primary)
@@ -164,32 +170,6 @@ struct MobileHabitMilestoneProgressView: View {
   private var detailRung: some View {
     Text(nextRungLabel)
       .font(LorvexDesign.Typography.secondaryText.monospacedDigit())
-      .foregroundStyle(.secondary)
-  }
-}
-
-/// A soft capsule rail filled to a fraction with the tint's gradient — the
-/// mobile determinate track for milestone progress, matching the macOS
-/// `LorvexProgressBar` family.
-private struct MobileMilestoneBar: View {
-  let value: Double
-  var tint: Color = LorvexDesign.Palette.accent
-  var height: CGFloat = 6
-  @Environment(\.colorScheme) private var colorScheme
-
-  private var fraction: Double { min(max(value, 0), 1) }
-
-  var body: some View {
-    GeometryReader { proxy in
-      ZStack(alignment: .leading) {
-        Capsule()
-          .fill(tint.opacity(LorvexDesign.Palette.trackOpacity(for: colorScheme)))
-        Capsule()
-          .fill(tint.gradient)
-          .frame(width: proxy.size.width * fraction)
-      }
-    }
-    .frame(height: height)
-    .reduceMotionAnimation(LorvexDesign.Motion.progress, value: fraction)
+      .foregroundStyle(Color.primary.opacity(0.68))
   }
 }

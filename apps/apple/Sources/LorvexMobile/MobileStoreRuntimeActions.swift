@@ -13,6 +13,10 @@ extension MobileStore {
   public func refreshOnActivation() async {
     applyPendingIntentHandoff()
     await refresh()
+    #if DEBUG
+      restoreSuggestionReceiver()
+      await refreshSharedSuggestions()
+    #endif
   }
 
   @discardableResult
@@ -103,14 +107,16 @@ extension MobileStore {
       let loadedToday = try await core.loadToday()
       await adoptToday(loadedToday, reloadingJournal: true)
       let date = logicalTodayString
-      let journalRead = weekJournal.beginRead(endingOn: weeklyReviewAnchor ?? date)
+      let weeklyAnchor = weeklyReviewAnchor
+      let journalRead = weekJournal.beginRead(endingOn: weeklyAnchor ?? date)
       let reviewDate = selectedReviewDate
       let reviewBeforeRead = dailyReview
       async let loadedDailyReview = core.loadDailyReview(date: reviewDate)
       async let loadedDayEvidence = try? core.loadDaySummary(date: reviewDate)
-      async let loadedWeeklyReview = core.getWeeklyReviewSnapshot(weekOf: weeklyReviewAnchor)
+      async let loadedWeeklyReview = core.getWeeklyReviewSnapshot(weekOf: weeklyAnchor)
       async let loadedWeekDigest = try? journalRead.load(from: core)
-      snapshot.weeklyReview = try await loadedWeeklyReview
+      let weeklyActivity = try await loadedWeeklyReview
+      if weeklyReviewAnchor == weeklyAnchor { snapshot.weeklyReview = weeklyActivity }
       // The initial Today view can appear while protected storage is still closed.
       // Read the working hours alongside the day they govern, including after sync.
       await loadWorkdayWindow()
@@ -143,14 +149,11 @@ extension MobileStore {
           self.selectedMemoryKey = nil
         }
         if let memoryEditingKey, !liveKeys.contains(memoryEditingKey) {
-          self.memoryEditingKey = nil
+          self.memoryDraftOriginal = nil
         }
       }
       await reloadArchivedHabitsIfLoaded()
       await reloadArchivedListsIfLoaded()
-      if selectedTaskID == nil {
-        selectedTaskID = snapshot.today.tasks.first?.id
-      }
       _ = try? await publishWidgetSnapshot()
       await rescheduleReminders()
       await updateBadge()
@@ -216,6 +219,14 @@ extension MobileStore {
     invalidateAllViewOwnedData()
   }
 
+  /// Empties ``captureDraft`` and closes the capture sheet, which shows the
+  /// draft as it stood (``closingCaptureDraft``) until it is gone.
+  func closeCaptureEmptyingDraft() {
+    closingCaptureDraft = captureDraft
+    captureDraft = MobileCaptureDraft()
+    isPresentingCapture = false
+  }
+
   public func submitCaptureDraft() async {
     guard canSubmitCapture else { return }
     isCapturing = true
@@ -231,8 +242,7 @@ extension MobileStore {
     // The receipt opens the exact rows returned by the write, even when a
     // background refresh is still waiting on the network.
     cacheTasks(tasks)
-    captureDraft = MobileCaptureDraft()
-    isPresentingCapture = false
+    closeCaptureEmptyingDraft()
     captureReceipt = MobileCaptureReceipt(tasks: tasks, lists: lists?.lists ?? [])
     isCapturing = false
     feedbackProvider.playFeedback(.captureSubmitted)
@@ -357,7 +367,7 @@ extension MobileStore {
   func mutateTaskReturningTask(
     id taskID: LorvexTask.ID? = nil,
     publication: MobileTaskMutationPublication = .awaited,
-    _ operation: () async throws -> LorvexTask
+    _ operation: () async throws -> LorvexTask?
   ) async -> Bool {
     guard beginTaskMutation(id: taskID) else { return false }
     var isEnded = false
@@ -370,7 +380,7 @@ extension MobileStore {
     let namedIDs = stableUniqueTaskIDs([taskID, selectedTaskID].compactMap { $0 })
     let placementsBefore = taskPlacements(of: namedIDs)
     do {
-      let updated = try await operation()
+      guard let updated = try await operation() else { return false }
       // The write is committed. A reload that fails must not report it as
       // failed: the caller would offer the change again and apply it twice.
       if let loaded = try? await core.loadToday() { await adoptToday(loaded) }

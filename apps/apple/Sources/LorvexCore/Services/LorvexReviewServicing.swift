@@ -7,11 +7,20 @@ public enum ReviewCompletedPeriod: Hashable, Sendable {
 
 public protocol LorvexReviewServicing: Sendable {
   /// Recheck the reviewed day and the task's displayed plan inside one write transaction.
-  func arrangeReviewTasks(_ tasks: [ReviewTaskSummary], reviewedOn day: String,
-    destination: ReviewTaskDestination) async throws -> [ReviewTaskChange]
+  func arrangeReviewTasks(
+    _ tasks: [ReviewTaskSummary], reviewedOn day: String,
+    destination: ReviewTaskDestination
+  ) async throws -> [ReviewTaskChange]
 
   /// Moves a confirmed Today selection after rechecking the day, visibility, estimate and schedule.
   func moveTodayOverflow(_ tasks: [ReviewTaskSummary], on day: String) async throws -> [ReviewTaskChange]
+
+  /// Moves unfinished tasks to a day or to Someday in one write, as deferring
+  /// and parking them does, and returns in `planChanges` what
+  /// ``restoreReviewTasks(_:undo:)`` needs to take the move back.
+  func rescheduleTasks(
+    _ ids: [LorvexTask.ID], to destination: ReviewTaskDestination
+  ) async throws -> TaskBatchLifecycleResult
 
   /// Reverts or reapplies the recorded changes only where the affected fields still match.
   func restoreReviewTasks(_ changes: [ReviewTaskChange], undo: Bool) async throws
@@ -55,6 +64,7 @@ public protocol LorvexReviewServicing: Sendable {
   func loadJournalFollowUpTasks(days: [String]) async throws -> [JournalFollowUpTask]
   func loadCompletedReviewTasks(in period: ReviewCompletedPeriod) async throws -> [ReviewTaskSummary]
 
+  func parkReviewTaskInSomeday(id: LorvexTask.ID) async throws -> LorvexTask?
   func loadWeeklyReview() async throws -> WeeklyReviewSnapshot
 
   /// Applies only the provided fields from `patch` to the existing review for `date`.

@@ -14,6 +14,7 @@ extension MobileCalendarDayView {
       dayOffset = target
     }
     focusWeek(on: day)
+    if weekMode { agendaJumpCount &+= 1 }
   }
 
   private func focusWeek(on day: Date) {
@@ -67,9 +68,11 @@ extension MobileCalendarDayView {
     return calendar.date(byAdding: .day, value: weekDayIndex, to: visibleDate) ?? visibleDate
   }
 
-  func prepareCreate(at day: Date, minutes: Int) {
-    store.calendarDraft = MobileCalendarDraft(timing: .timed(
-      on: day, atMinute: minutes, timeZone: store.logicalTimeZone, dayCalendar: calendar))
+  func prepareCreate(at day: Date, window: Range<Int>) {
+    store.calendarDraft = MobileCalendarDraft(
+      timing: .timed(
+        on: day, atMinute: window.lowerBound, minutes: window.count,
+        timeZone: store.logicalTimeZone, dayCalendar: calendar))
     isShowingCreateEvent = true
   }
 

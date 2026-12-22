@@ -79,7 +79,8 @@ struct MacAccessibilityStructureTests {
   func sidebarRows() throws {
     let components = try Self.source("Views/SidebarComponents.swift")
     // The list row and the footer row each hide their icon column.
-    let iconColumns = components.components(separatedBy: ".frame(width: SidebarMetrics.iconWidth, alignment: .center)").dropFirst()
+    let iconColumns = components.components(separatedBy: ".frame(width: SidebarMetrics.iconWidth, alignment: .center)")
+      .dropFirst()
     #expect(iconColumns.count == 2)
     for column in iconColumns {
       #expect(column.prefix(120).contains(".accessibilityHidden(true)"))
@@ -97,7 +98,8 @@ struct MacAccessibilityStructureTests {
   @Test("the Settings sidebar hides its symbols and sets its groups apart by space, with no group titles")
   func settingsSidebar() throws {
     let chrome = try Self.source("Views/SettingsChrome.swift")
-    #expect(Self.follows(".accessibilityHidden(true)", "Image(systemName: category.systemImage)", in: chrome, within: 160))
+    #expect(
+      Self.follows(".accessibilityHidden(true)", "Image(systemName: category.systemImage)", in: chrome, within: 160))
     #expect(!chrome.contains("group.title"))
     #expect(!chrome.contains("} header: {"))
   }
@@ -110,11 +112,14 @@ struct MacAccessibilityStructureTests {
     #expect(Self.follows(".accessibilityHidden(title != nil)", "Image(systemName: systemImage)", in: chip, within: 400))
   }
 
-  @Test("an inspector property hides its row icon, and an addition its plus")
+  @Test("inspector field symbols stay silent before and after setting a value")
   func inspectorPropertySymbols() throws {
     let properties = try Self.source("Views/InspectorProperties.swift")
-    #expect(Self.follows(".accessibilityHidden(true)", "Image(systemName: \"plus\")", in: properties, within: 120))
-    #expect(Self.follows(".accessibilityHidden(true)", "Image(systemName: row.systemImage)", in: properties, within: 300))
+    #expect(
+      Self.follows(".accessibilityHidden(true)", "Image(systemName: addition.systemImage)", in: properties, within: 120)
+    )
+    #expect(
+      Self.follows(".accessibilityHidden(true)", "Image(systemName: row.systemImage)", in: properties, within: 300))
   }
 
   @Test("inspector and detail section titles are headings")
@@ -192,7 +197,8 @@ struct MacAccessibilityStructureTests {
   @Test("an event block is one element and has a press action")
   func eventBlockIsOneElement() throws {
     let block = try Self.source("Views/CalendarWeekGridEventBlock.swift")
-    #expect(Self.follows(".accessibilityLabel(label)", ".accessibilityElement(children: .ignore)", in: block, within: 200))
+    #expect(
+      Self.follows(".accessibilityLabel(label)", ".accessibilityElement(children: .ignore)", in: block, within: 200))
     #expect(block.contains(".accessibilityAction { selectEvent(block.event) }"))
     #expect(block.contains("dayIndex: dayIndex, totalDays: totalDays, startMinutes: block.startMin"))
     #expect(block.contains("calendarEventAccessibilityLabel(block.event), on: day, totalDays: totalDays"))
@@ -201,7 +207,8 @@ struct MacAccessibilityStructureTests {
   @Test("a timed task block is one element: it opens by default and completes as a named action")
   func taskBlockIsOneElement() throws {
     let block = try Self.source("Views/CalendarWeekGridTaskBlock.swift")
-    #expect(Self.follows(".accessibilityLabel(label)", ".accessibilityElement(children: .ignore)", in: block, within: 200))
+    #expect(
+      Self.follows(".accessibilityLabel(label)", ".accessibilityElement(children: .ignore)", in: block, within: 200))
     #expect(block.contains(".accessibilityAction { openTask(block.task) }"))
     #expect(block.contains(".accessibilityAction(named: taskCompletionLabel(isDone: block.isDone))"))
     #expect(block.contains("dayIndex: dayIndex, totalDays: totalDays, startMinutes: block.startMin"))
@@ -210,25 +217,30 @@ struct MacAccessibilityStructureTests {
 
   @Test("the all-day pills are single elements, the hour labels are not stops, day headers are headings")
   func weekGridChrome() throws {
-    let chrome = try Self.source("Views/CalendarWeekGridChrome.swift")
+    let chrome = try Self.source("Views/CalendarWeekGridChrome.swift").foldingSwiftLineBreaks
     #expect(Self.occurrences(of: ".accessibilityElement(children: .ignore)", in: chrome) == 2)
     #expect(chrome.contains(".accessibilityAction { selectEvent(event) }"))
     #expect(chrome.contains(".accessibilityAction { openTask(task) }"))
     #expect(chrome.contains(".accessibilityAction(named: taskCompletionLabel(isDone: isDone))"))
-    #expect(Self.follows(".accessibilityHidden(true)", ".frame(width: gutter)", in: chrome, within: 240))
+    #expect(Self.follows(".accessibilityHidden(true)", "LorvexCalendarHourScale(", in: chrome, within: 300))
     #expect(
       Self.follows(
-        ".accessibilityAddTraits(.isHeader)", "CalendarWeekDayLoadCaption.nothingPlanned)\")", in: chrome,
-        within: 80))
+        ".accessibilityAddTraits(.isHeader)",
+        ".accessibilityLabel([headerAccessibilityLabel(day.date), loadDescription]", in: chrome,
+        within: 150))
   }
 
   @Test("the all-day strip's day columns are containers named by their day; the grid's are not")
   func dayColumnsAreGrouped() throws {
-    let chrome = try Self.source("Views/CalendarWeekGridChrome.swift")
+    let chrome = try Self.source("Views/CalendarWeekGridChrome.swift").foldingSwiftLineBreaks
     #expect(chrome.contains("if totalDays > 1 {"))
-    #expect(Self.follows(".accessibilityLabel(headerAccessibilityLabel(day.date))", ".accessibilityElement(children: .contain)", in: chrome, within: 120))
+    #expect(
+      Self.follows(
+        ".accessibilityLabel(headerAccessibilityLabel(day.date))", ".accessibilityElement(children: .contain)",
+        in: chrome, within: 120))
     #expect(chrome.contains(".accessibilityHidden(isEmpty)"))
-    #expect(chrome.contains("allDayColumn(day), day: day, totalDays: columns.count,"))
+    #expect(chrome.contains("allDayColumn(column), day: column.day, totalDays: columns.count,"))
+    #expect(chrome.contains("isEmpty: !column.hasStops"))
     // The time grid's blocks are ordered by priority across the whole grid, which a
     // container per day would not honor, so its columns stay plain.
     let grid = try Self.source("Views/CalendarWeekGridView.swift")

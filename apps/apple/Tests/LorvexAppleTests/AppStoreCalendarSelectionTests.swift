@@ -7,6 +7,9 @@ import Testing
 @MainActor
 private func makeStore(events: [CalendarTimelineEvent]) async throws -> AppStore {
   let store = AppStore(core: try await makeSeededInMemoryCore())
+  // Each toggle in these tests is a click of its own, never the second click
+  // of a double-click.
+  store.inspectorClickGate.interval = { 0 }
   store.calendarTimeline = CalendarTimelineSnapshot(
     from: "2026-06-15", to: "2026-06-21", events: events, truncated: false, nextOffset: nil)
   return store
@@ -93,21 +96,44 @@ func todayEventOpensInTheInspectorInPlaceOfATask() async throws {
   store.selection = .today
   store.selectedTaskID = "some-task"
 
-  store.toggleTodayEventSelection(owned)
+  store.toggleEventInspector(owned)
   #expect(store.selectedTaskID == nil)
-  #expect(store.todayInspectorEvent?.id == "owned")
+  #expect(store.inspectorCalendarEvent?.id == "owned")
   #expect(store.isMainInspectorOpen)
 
   // Clicking the open event again closes it, as re-clicking a task row does.
-  store.toggleTodayEventSelection(owned)
-  #expect(store.todayInspectorEvent == nil)
+  store.toggleEventInspector(owned)
+  #expect(store.inspectorCalendarEvent == nil)
   #expect(!store.isMainInspectorOpen)
 
   // A task opened on Today replaces the open event.
-  store.toggleTodayEventSelection(owned)
+  store.toggleEventInspector(owned)
   store.selectedTaskID = "some-task"
   #expect(store.selectedCalendarEventID == nil)
   #expect(store.isMainInspectorOpen)
+}
+
+@MainActor
+@Test
+func calendarTaskAndEventTakeTurnsInTheMainInspector() async throws {
+  let owned = event(id: "owned", editable: true)
+  let store = try await makeStore(events: [owned])
+  store.selection = .calendar
+  store.selectedTaskID = "task"
+
+  store.toggleEventInspector(owned)
+  #expect(store.selectedTaskID == nil)
+  #expect(store.inspectorCalendarEvent?.id == owned.id)
+  #expect(store.isMainInspectorOpen)
+
+  store.selectedTaskID = "task"
+  #expect(store.selectedCalendarEventID == nil)
+  #expect(store.isMainInspectorOpen)
+
+  store.toggleEventInspector(owned)
+  #expect(store.dismissOpenInspector())
+  #expect(store.selectedCalendarEventID == nil)
+  #expect(!store.isMainInspectorOpen)
 }
 
 @MainActor
@@ -117,17 +143,19 @@ func todayEventInspectorClosesOnEscapeAndOnNavigation() async throws {
   let store = try await makeStore(events: [owned])
   store.selection = .today
 
-  store.toggleTodayEventSelection(owned)
+  store.toggleEventInspector(owned)
   #expect(store.dismissOpenInspector())
   #expect(store.selectedCalendarEventID == nil)
   #expect(!store.dismissOpenInspector())
 
-  // The event's detail belongs to Today: another workspace drops it, and
-  // the main inspector never shows an event outside Today.
-  store.toggleTodayEventSelection(owned)
+  // The event selection belongs to the workspace that opened it.
+  store.toggleEventInspector(owned)
   store.navigateToWorkspace(.calendar)
   #expect(store.selectedCalendarEventID == nil)
+  #expect(!store.isMainInspectorOpen)
   store.selectCalendarEvent(owned)
-  #expect(store.todayInspectorEvent == nil)
+  #expect(store.inspectorCalendarEvent?.id == owned.id)
+  store.navigateToWorkspace(.habits)
+  #expect(store.inspectorCalendarEvent == nil)
   #expect(!store.isMainInspectorOpen)
 }

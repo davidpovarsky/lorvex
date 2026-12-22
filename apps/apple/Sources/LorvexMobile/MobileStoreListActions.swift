@@ -14,9 +14,9 @@ extension MobileStore {
   }
 
   /// Reset the shared list draft to empty before presenting the create sheet.
-  /// `listDraft` is reused by the edit flow (``prepareListDraft(for:)``), so a
-  /// create sheet opened after an edit would otherwise inherit the edited
-  /// list's name and description.
+  /// `listDraft` is reused by the edit flow (``prepareListDraft(for:)``), and a
+  /// save leaves its fields for the closing sheet, so a create sheet would
+  /// otherwise inherit the last edited or saved list's name and description.
   public func beginCreateListDraft() {
     listDraft = MobileListDraft()
   }
@@ -37,7 +37,8 @@ extension MobileStore {
       })
     else { return false }
 
-    listDraft = MobileListDraft()
+    // The draft keeps what the sheet shows while it slides away; the next
+    // create or edit sets it up again (`beginCreateListDraft`, `prepareListDraft`).
     // The catalog must hold the new list before its screen opens, or the route
     // would read it as missing. A failed reload still adds the created row.
     await reconcileAfterCommittedMutation(source: "ios.list.create.reconcile") {
@@ -59,29 +60,29 @@ extension MobileStore {
     let baseline = draft.baseline
     let name = draft.trimmedName
     let description = draft.trimmedDescription
-    do {
-      // Only the fields the user changed from the draft's baseline are sent; nil
-      // and `.unset` leave the others as stored, including a change another
-      // writer made while the sheet was open. A description the user emptied
-      // clears it.
-      _ = try await core.updateList(
-        id: list.id,
-        name: name == baseline?.name
-          ? nil
-          : LorvexListNaming.nameToStore(
-            id: list.id, storedName: baseline?.storedName ?? list.name, editedName: name),
-        description: description == baseline?.description
-          ? .unset : description.isEmpty ? .clear : .set(description),
-        color: draft.color == baseline?.color ? nil : draft.color,
-        icon: draft.icon == baseline?.icon ? nil : draft.icon
-      )
+    // Only the fields the user changed from the draft's baseline are sent; nil
+    // and `.unset` leave the others as stored, including a change another
+    // writer made while the sheet was open. A description the user emptied
+    // clears it.
+    guard
+      await performCanonicalMutation({
+        try await core.updateList(
+          id: list.id,
+          name: name == baseline?.name
+            ? nil
+            : LorvexListNaming.nameToStore(
+              id: list.id, storedName: baseline?.storedName ?? list.name, editedName: name),
+          description: description == baseline?.description
+            ? .unset : description.isEmpty ? .clear : .set(description),
+          color: draft.color == baseline?.color ? nil : draft.color,
+          icon: draft.icon == baseline?.icon ? nil : draft.icon
+        )
+      }) != nil
+    else { return false }
+    await reconcileAfterCommittedMutation(source: "ios.list.update.reconcile") {
       lists = try await core.loadLists()
-      listDraft = MobileListDraft()
-      return true
-    } catch {
-      await presentUserFacingError(error)
-      return false
     }
+    return true
   }
 
   @discardableResult
@@ -89,18 +90,16 @@ extension MobileStore {
     guard !isDeletingList else { return false }
     isDeletingList = true
     defer { isDeletingList = false }
-    do {
-      try await core.deleteList(id: list.id)
-      // Close the list's screen as soon as the delete commits, before the
-      // catalog reload, so a failed reload cannot strand it.
-      removeRoutes(toList: list.id)
-      archivedLists.removeAll { $0.id == list.id }
+    guard await performCanonicalMutation({ try await core.deleteList(id: list.id) }) != nil
+    else { return false }
+    // Close the list's screen as soon as the delete commits, before the
+    // catalog reload, so a failed reload cannot strand it.
+    removeRoutes(toList: list.id)
+    archivedLists.removeAll { $0.id == list.id }
+    await reconcileAfterCommittedMutation(source: "ios.list.delete.reconcile") {
       lists = try await core.loadLists()
-      return true
-    } catch {
-      await presentUserFacingError(error)
-      return false
     }
+    return true
   }
 
   /// Archives `list`, or restores an archived one. An archived list keeps every
@@ -113,20 +112,21 @@ extension MobileStore {
     guard !isArchivingList else { return false }
     isArchivingList = true
     defer { isArchivingList = false }
-    do {
-      if archived {
-        _ = try await core.archiveList(id: list.id)
-        removeRoutes(toList: list.id)
-      } else {
-        _ = try await core.unarchiveList(id: list.id)
-      }
+    guard
+      await performCanonicalMutation({
+        if archived {
+          _ = try await core.archiveList(id: list.id)
+        } else {
+          _ = try await core.unarchiveList(id: list.id)
+        }
+      }) != nil
+    else { return false }
+    if archived { removeRoutes(toList: list.id) }
+    await reconcileAfterCommittedMutation(source: "ios.list.archive.reconcile") {
       lists = try await core.loadLists()
-      await loadArchivedLists()
-      return true
-    } catch {
-      await presentUserFacingError(error)
-      return false
     }
+    await loadArchivedLists()
+    return true
   }
 
   /// Moves list `id` one place in the order of the active lists and saves the
@@ -178,14 +178,6 @@ extension MobileStore {
     reviewRoutePath.removeAll { $0 == route }
   }
 
-  /// Moves task `taskID` to list `listID`; the lists' counts follow, since a
-  /// task mutation reloads them.
-  public func moveTask(_ taskID: LorvexTask.ID, toListID listID: LorvexList.ID) async {
-    await mutateTaskReturningTask(id: taskID) {
-      try await self.core.moveTask(id: taskID, toListID: listID)
-    }
-  }
-
   /// Moves every task in `ids` to list `listID` in one core call; the lists'
   /// counts follow, since a task mutation reloads them. A task already in the
   /// list stays where it is. Returns whether the move committed. A move that
@@ -221,7 +213,7 @@ extension MobileStore {
     var movedIDs: [LorvexTask.ID] = []
     let committed = await mutateTaskReturningToday(affectedIDs: ids) {
       movedIDs = try await self.core.batchMoveTasks(ids: ids, toListID: listID).moved.map(\.id)
-      return try await self.core.loadToday()
+      return await self.todayAfterCommittedMutation(source: "ios.task.move.reconcile")
     }
     guard committed else { return nil }
     feedbackProvider.playFeedback(.taskMoved)

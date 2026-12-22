@@ -1,3 +1,5 @@
+import AppKit
+import LorvexCore
 import SwiftUI
 
 /// The scrolling column of the task and habit inspectors: an
@@ -18,14 +20,32 @@ import SwiftUI
 struct InspectorScrollView<Content: View>: View {
   @ViewBuilder let content: () -> Content
 
+  // In Always mode a short inspector still needs the width it will have
+  // after the first checklist step makes it scroll. Otherwise the title can
+  // rewrap and move the field under the insertion point. Overlay bars use
+  // the full width. AppKit can switch styles when a mouse is connected.
+  @State private var scrollerStyle = NSScroller.preferredScrollerStyle
+
+  private var gutter: CGFloat {
+    scrollerStyle == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+  }
+
   var body: some View {
     GeometryReader { proxy in
-      ScrollView {
+      LorvexScrollView {
         InspectorColumn(content: content)
+          // A maximum still lets SwiftUI renegotiate the width when the
+          // scroll view proposes a different size after an insertion.
+          .frame(width: max(0, proxy.size.width - gutter), alignment: .leading)
+          .frame(maxWidth: .infinity, alignment: .leading)
           .padding(.top, proxy.safeAreaInsets.top)
       }
       .contentMargins(.top, proxy.safeAreaInsets.top, for: .scrollIndicators)
       .ignoresSafeArea(.container, edges: .top)
+      .onReceive(NotificationCenter.default.publisher(for: NSScroller.preferredScrollerStyleDidChangeNotification)) {
+        _ in
+        scrollerStyle = NSScroller.preferredScrollerStyle
+      }
     }
   }
 }

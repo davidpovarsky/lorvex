@@ -3,8 +3,8 @@ import SwiftUI
 
 struct ListsWorkspaceView: View {
   @Bindable var store: AppStore
-  @State private var isShowingCreateList = false
-  @State private var editingList: LorvexList?
+  /// The form of the list sheet this workspace shows, if any.
+  @State private var listSheet: ListDraft?
   @State private var listScope: ListsWorkspaceScope = .all
   /// The catalog row currently under a task drag, highlighted so the drop
   /// target reads clearly — mirrors the sidebar list rows' drop affordance.
@@ -20,7 +20,9 @@ struct ListsWorkspaceView: View {
   private var listsEmptyState: LorvexEmptyStateModel? {
     if store.lists?.lists.isEmpty == true {
       return LorvexEmptyStateModel(
-        title: String(localized: "lists.empty.no_lists_title", defaultValue: "No Lists", table: "Localizable", bundle: LorvexL10n.bundle),
+        title: String(
+          localized: "lists.empty.no_lists_title", defaultValue: "No Lists", table: "Localizable",
+          bundle: LorvexL10n.bundle),
         message: String(
           localized: "lists.empty.no_lists_description",
           defaultValue: "Click ＋ to group related tasks into a list — or ask your assistant to.",
@@ -46,7 +48,9 @@ struct ListsWorkspaceView: View {
           )
         ],
         action: LorvexEmptyStateAction(
-          title: String(localized: "lists.empty.show_all", defaultValue: "Show All Lists", table: "Localizable", bundle: LorvexL10n.bundle),
+          title: String(
+            localized: "lists.empty.show_all", defaultValue: "Show All Lists", table: "Localizable",
+            bundle: LorvexL10n.bundle),
           systemImage: "folder"
         ) {
           listScope = .all
@@ -65,7 +69,9 @@ struct ListsWorkspaceView: View {
 
       listOverview
     }
-    .navigationTitle(String(localized: "sidebar.item.lists", defaultValue: "Lists", table: "Localizable", bundle: LorvexL10n.bundle))
+    .navigationTitle(
+      String(localized: "sidebar.item.lists", defaultValue: "Lists", table: "Localizable", bundle: LorvexL10n.bundle)
+    )
     .toolbar {
       if #available(macOS 26, *) {
         ToolbarSpacer(.flexible)
@@ -73,38 +79,29 @@ struct ListsWorkspaceView: View {
 
       ToolbarItemGroup(placement: .primaryAction) {
         Button {
-          isShowingCreateList = true
+          listSheet = ListDraft()
         } label: {
           Label(
-            String(localized: "lists.create.a11y", defaultValue: "Create List", table: "Localizable", bundle: LorvexL10n.bundle),
+            String(
+              localized: "lists.create.a11y", defaultValue: "Create List", table: "Localizable",
+              bundle: LorvexL10n.bundle),
             systemImage: "plus")
         }
-        .help(String(localized: "lists.create.help", defaultValue: "Create List", table: "Localizable", bundle: LorvexL10n.bundle))
+        .help(
+          String(
+            localized: "lists.create.help", defaultValue: "Create List", table: "Localizable", bundle: LorvexL10n.bundle
+          )
+        )
         .accessibilityIdentifier("lists.create")
 
         ListsViewOptionsMenu(scope: $listScope)
       }
     }
-    .sheet(isPresented: $isShowingCreateList) {
-      CreateListSheet(
-        store: store,
-        isPresented: $isShowingCreateList
-      )
-    }
-    .sheet(item: $editingList) { list in
-      EditListSheet(
-        list: list,
-        store: store,
-        isPresented: Binding(
-          get: { editingList != nil },
-          set: { if !$0 { editingList = nil } }
-        )
-      )
-    }
+    .listSheet($listSheet, store: store)
   }
 
   private var listOverview: some View {
-    ScrollView {
+    LorvexScrollView {
       WorkspaceDashboardLane {
         LazyVStack(alignment: .leading, spacing: LorvexDesign.Spacing.s) {
           ForEach(Array(filteredCatalogLists.enumerated()), id: \.element.id) { index, list in
@@ -116,8 +113,7 @@ struct ListsWorkspaceView: View {
                 openListScope(list.id)
               },
               edit: {
-                store.prepareListDraft(for: list)
-                editingList = list
+                listSheet = ListDraft(editing: list)
               },
               delete: {
                 Task { await store.deleteList(list) }
@@ -172,7 +168,7 @@ struct ListsWorkspaceView: View {
   }
 
   private func openListScope(_ id: LorvexList.ID) {
-    store.openTaskListScope(id)
+    Task { await store.openTaskListScopeAfterReading(id) }
   }
 
   /// The line under the Lists title: the scope filter, or no line when the
@@ -197,7 +193,8 @@ private struct ListsWorkspaceHeader: View {
   var body: some View {
     WorkspacePlanHeaderChrome {
       WorkspaceHeaderIdentity(
-        title: String(localized: "sidebar.item.lists", defaultValue: "Lists", table: "Localizable", bundle: LorvexL10n.bundle),
+        title: String(
+          localized: "sidebar.item.lists", defaultValue: "Lists", table: "Localizable", bundle: LorvexL10n.bundle),
         subtitle: subtitle,
         icon: SidebarSelection.lists.systemImage,
         accessibilityIdentifier: "lists.header.identity",
@@ -211,11 +208,17 @@ private struct ListsViewOptionsMenu: View {
   @Binding var scope: ListsWorkspaceScope
 
   private var label: String {
-    String(localized: "lists.scope.picker", defaultValue: "Filter Lists", table: "Localizable", bundle: LorvexL10n.bundle)
+    String(
+      localized: "lists.scope.picker", defaultValue: "Filter Lists", table: "Localizable", bundle: LorvexL10n.bundle)
   }
 
   var body: some View {
-    Menu {
+    WorkspaceViewOptionsMenu(
+      title: String(
+        localized: "lists.scope.menu", defaultValue: "View Options", table: "Localizable", bundle: LorvexL10n.bundle),
+      symbol: scope == .all ? "slider.horizontal.3" : scope.systemImage,
+      active: scope != .all
+    ) {
       Picker(label, selection: $scope) {
         ForEach(ListsWorkspaceScope.allCases) { scope in
           Label(scope.title, systemImage: scope.systemImage).tag(scope)
@@ -223,9 +226,6 @@ private struct ListsViewOptionsMenu: View {
       }
       .pickerStyle(.inline)
       .accessibilityIdentifier("lists.scope")
-    } label: {
-      Label(String(localized: "lists.scope.menu", defaultValue: "View Options", table: "Localizable", bundle: LorvexL10n.bundle), systemImage: "slider.horizontal.3")
-        .labelStyle(.titleAndIcon)
     }
     .help(label)
     .accessibilityLabel(label)

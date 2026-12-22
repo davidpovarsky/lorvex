@@ -98,7 +98,9 @@ func archivedWorkspaceKeepsItsIdentityAndCaptureDestinationWhileCatalogsLoad() a
   #expect(view.quickAddRow.placeholder == "Add a task to “Field notes”")
   #expect(view.quickAddRow.draft === row.draft)
 
-  #expect(await view.quickAddRow.submit("File the field report", false))
+  #expect(
+    await view.quickAddRow.submit(.init(text: "File the field report", keepOriginal: false, corrections: .init())))
+  #expect(row.draft.receipt?.listName == store.taskWorkspaceList.map(store.taskListDisplayName))
   let detail = try await core.loadListDetail(id: list.id, limit: 10, offset: 0)
   #expect(detail.tasks.contains { $0.title == "File the field report" && $0.listID == list.id })
 
@@ -106,7 +108,7 @@ func archivedWorkspaceKeepsItsIdentityAndCaptureDestinationWhileCatalogsLoad() a
   #expect(view.headerTitle == "All Tasks")
   #expect(store.workspaceSearchPrompt(for: .tasks) == "Search All Tasks")
   #expect(view.quickAddRow.draft === store.inlineDraft(for: .inbox))
-  #expect(await view.quickAddRow.submit("Pack the notebook", false))
+  #expect(await view.quickAddRow.submit(.init(text: "Pack the notebook", keepOriginal: false, corrections: .init())))
   let inbox = try await core.loadListDetail(id: LorvexListNaming.inboxID, limit: 100, offset: 0)
   #expect(inbox.tasks.contains { $0.title == "Pack the notebook" })
 }
@@ -253,21 +255,53 @@ func taskWorkspaceLoadsAdditionalCoreBackedSearchPages() async throws {
   let future = try #require(store.deferStorageDate(daysFromNow: 5))
   let deferred = try await core.createTask(title: "Paged Mac Workspace deferred", notes: "paged-mac-token")
   _ = try await core.deferTask(id: deferred.id, until: future)
-  let hidden = try await core.createTask(.init(
-    title: "Paged Mac Workspace hidden", notes: "paged-mac-token", availableFrom: future))
+  let hidden = try await core.createTask(
+    .init(
+      title: "Paged Mac Workspace hidden", notes: "paged-mac-token", availableFrom: future))
   store.searchText = "paged-mac-token"
   await store.loadTaskWorkspace()
 
   #expect(store.taskWorkspaceOpenTasks.count == 500)
   #expect(store.taskWorkspaceHasMore(status: .open))
+  #expect(TaskSearchCount(store)?.count == 502)
+  #expect(TaskSearchCount(store)?.hasMore == true)
 
   await store.loadMoreTaskWorkspace(status: .open)
+  #expect(TaskSearchCount(store)?.count == 503)
+  #expect(TaskSearchCount(store)?.hasMore == false)
 
   #expect(store.taskWorkspaceOpenTasks.count == 501)
   #expect(Set(store.taskWorkspaceOpenTasks.map(\.id)) == Set(createdIDs))
   #expect(store.taskWorkspaceDeferredTasks.map(\.id) == [deferred.id])
   #expect(store.taskWorkspaceScheduledTasks.map(\.id) == [hidden.id])
   #expect(!store.taskWorkspaceHasMore(status: .open))
+
+  let last = try #require(store.taskWorkspaceOpenTasks.last)
+  store.setTaskWorkspaceSelection([last.id])
+  await store.reloadTaskWorkspaceIfLoaded()
+  #expect(store.taskWorkspaceOpenTasks.count == 501)
+  #expect(store.taskWorkspaceSelectedTaskIDs.contains(last.id))
+  #expect(!store.taskWorkspaceHasMore(status: .open))
+
+  // Reread everything from the new snapshot. Holding onto the old tail
+  // duplicates a row when its predecessor leaves the first page.
+  let first = try #require(store.taskWorkspaceOpenTasks.first)
+  _ = try await core.completeTask(id: first.id)
+  await store.reloadTaskWorkspaceIfLoaded()
+  #expect(store.taskWorkspaceOpenTasks.count == 500)
+  #expect(Set(store.taskWorkspaceOpenTasks.map(\.id)) == Set(createdIDs).subtracting([first.id]))
+  #expect(store.taskWorkspaceSelectedTaskIDs.contains(last.id))
+  let added = try await core.createTask(title: "Paged Mac Workspace extra", notes: "paged-mac-token")
+  await store.reloadTaskWorkspaceIfLoaded()
+  #expect(store.taskWorkspaceOpenTasks.count == 501)
+  #expect(store.taskWorkspaceOpenTasks.contains { $0.id == added.id })
+
+  // A different search with the same matches still starts at page one.
+  store.searchText = "Paged Mac Workspace"
+  await store.loadTaskWorkspace()
+  #expect(store.taskWorkspaceOpenTasks.count == AppStore.taskWorkspacePageLimit)
+  #expect(store.taskWorkspaceHasMore(status: .open))
+  #expect(store.taskWorkspaceStorage.extraPages.isEmpty)
 }
 
 @MainActor
@@ -320,9 +354,11 @@ func taskWorkspaceRowSelectionSeparatesOpenFromBatchSelection() async throws {
 @MainActor
 @Test
 func taskWorkspaceSelectionSupportsBatchDefer() async throws {
-  let store = AppStore(core: try await makeSeededInMemoryCore(), now: {
-    Date(timeIntervalSince1970: 1_779_494_400)
-  })
+  let store = AppStore(
+    core: try await makeSeededInMemoryCore(),
+    now: {
+      Date(timeIntervalSince1970: 1_779_494_400)
+    })
   await store.refresh()
   await store.loadTaskWorkspace()
 
@@ -342,8 +378,7 @@ func taskWorkspaceSelectionSupportsBatchDefer() async throws {
 func taskWorkspaceSelectionSupportsBatchMove() async throws {
   let store = AppStore(core: try await makeSeededInMemoryCore())
   await store.refresh()
-  store.draftListName = "Batch Target"
-  await store.createDraftList()
+  await store.createList(from: .new(named: "Batch Target"))
   let targetListID = try #require(store.selectedListID)
   await store.loadTaskWorkspace()
 

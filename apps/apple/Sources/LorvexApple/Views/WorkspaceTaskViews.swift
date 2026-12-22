@@ -11,9 +11,9 @@ private enum WorkspaceTaskSectionMetrics {
 enum WorkspaceTaskColumns {
   /// From the lane's edge to the marker column: the row's outer inset plus its
   /// own inner padding.
-  static let markerLeading = LorvexDesign.Spacing.l
+  static let markerLeading = LorvexDesign.Spacing.m + LorvexDesign.Spacing.s
   /// The marker column's width: a task row's completion circle.
-  static let markerWidth: CGFloat = 20
+  static let markerWidth = LorvexTaskRow.completionTarget
   /// From the marker column to the text column.
   static let markerSpacing = LorvexDesign.Spacing.m
 }
@@ -120,7 +120,9 @@ struct WorkspaceTaskLoadMoreButton: View {
   var body: some View {
     Button(action: action) {
       Label(
-        String(localized: "tasks.results.load_more", defaultValue: "Load More", table: "Localizable", bundle: LorvexL10n.bundle),
+        String(
+          localized: "tasks.results.load_more", defaultValue: "Load More", table: "Localizable",
+          bundle: LorvexL10n.bundle),
         systemImage: "arrow.down.circle"
       )
     }
@@ -173,16 +175,20 @@ struct WorkspaceTaskContextMenu: View {
         Task { await store.startTaskFromRow(task) }
       } label: {
         Label(
-          String(localized: "task.action.start", defaultValue: "Start", table: "Localizable", bundle: LorvexL10n.bundle),
+          String(
+            localized: "task.action.start", defaultValue: "Start", table: "Localizable", bundle: LorvexL10n.bundle),
           systemImage: "play.circle"
         )
       }
       .disabled(task.status != .open || store.startIsHeldUp(for: task))
     }
 
-    TaskDeferMenu(store: store, onDefer: { date in
-      Task { await store.deferTaskFromRow(task, until: date) }
-    }) {
+    TaskDeferMenu(
+      store: store,
+      onDefer: { date in
+        Task { await store.deferTaskFromRow(task, until: date, undoManager: undoManager) }
+      }
+    ) {
       Label(
         String(localized: "common.defer", defaultValue: "Defer", table: "Localizable", bundle: LorvexL10n.bundle),
         systemImage: "clock.arrow.circlepath"
@@ -190,11 +196,15 @@ struct WorkspaceTaskContextMenu: View {
     }
     .disabled(task.status.isResolved)
 
-    TaskSnoozeMenu(store: store, onSnooze: { date in
-      Task { await store.snoozeTask(id: task.id, until: date) }
-    }) {
+    TaskSnoozeMenu(
+      store: store,
+      onSnooze: { date in
+        Task { await store.snoozeTask(id: task.id, until: date) }
+      }
+    ) {
       Label(
-        String(localized: "task.snooze.title", defaultValue: "Snooze Until", table: "Localizable", bundle: LorvexL10n.bundle),
+        String(
+          localized: "task.snooze.title", defaultValue: "Snooze Until", table: "Localizable", bundle: LorvexL10n.bundle),
         systemImage: "eye.slash"
       )
     }
@@ -204,7 +214,7 @@ struct WorkspaceTaskContextMenu: View {
     Button {
       store.navigateAfterSavingRichContent {
         store.selectedTaskID = task.id
-        Task { await store.completeSelectedTask(undoManager: undoManager) }
+        Task { await store.completeTask(id: task.id, undoManager: undoManager) }
       }
     } label: {
       Label(
@@ -231,12 +241,11 @@ struct WorkspaceTaskContextMenu: View {
     // cannot do rather than graying it out.
     ForEach(LorvexTaskDelegationAction.available(for: task), id: \.self) { action in
       Button {
-        Task { await store.performDelegationAction(action, taskID: task.id) }
+        Task { await store.performDelegationAction(action, reviewing: task) }
       } label: {
         Label(TaskDisplayText.delegationAction(action), systemImage: action.systemImage)
       }
-      .accessibilityIdentifier(
-        action == .handToAssistant ? "task.handToAssistant.\(task.id)" : "task.takeBack.\(task.id)")
+      .accessibilityIdentifier("task.\(action.identifier).\(task.id)")
     }
 
     if task.status == .someday {
@@ -247,7 +256,9 @@ struct WorkspaceTaskContextMenu: View {
         }
       } label: {
         Label(
-          String(localized: "task.action.move_to_open", defaultValue: "Move to Open", table: "Localizable", bundle: LorvexL10n.bundle),
+          String(
+            localized: "task.action.move_to_open", defaultValue: "Move to Open", table: "Localizable",
+            bundle: LorvexL10n.bundle),
           systemImage: "arrow.up.circle"
         )
       }
@@ -255,11 +266,13 @@ struct WorkspaceTaskContextMenu: View {
       Button {
         store.navigateAfterSavingRichContent {
           store.selectedTaskID = task.id
-          Task { await store.markSelectedTaskSomeday() }
+          Task { await store.markTaskSomeday(id: task.id, undoManager: undoManager) }
         }
       } label: {
         Label(
-          String(localized: "task.action.move_to_someday", defaultValue: "Move to Someday", table: "Localizable", bundle: LorvexL10n.bundle),
+          String(
+            localized: "task.action.move_to_someday", defaultValue: "Move to Someday", table: "Localizable",
+            bundle: LorvexL10n.bundle),
           systemImage: "moon"
         )
       }
@@ -316,7 +329,9 @@ struct WorkspaceTaskContextMenu: View {
       openWindow(id: LorvexWindowID.stickyTaskGroupID, value: StickyTaskRef(taskID: task.id))
     } label: {
       Label(
-        String(localized: "task_detail.pin_sticky", defaultValue: "Pin as Sticky", table: "Localizable", bundle: LorvexL10n.bundle),
+        String(
+          localized: "task_detail.pin_sticky", defaultValue: "Pin as Sticky", table: "Localizable",
+          bundle: LorvexL10n.bundle),
         systemImage: "pin"
       )
     }
@@ -325,7 +340,9 @@ struct WorkspaceTaskContextMenu: View {
       store.copyShareText(of: task)
     } label: {
       Label(
-        String(localized: "task.action.copy_as_text", defaultValue: "Copy as Text", table: "Localizable", bundle: LorvexL10n.bundle),
+        String(
+          localized: "task.action.copy_as_text", defaultValue: "Copy as Text", table: "Localizable",
+          bundle: LorvexL10n.bundle),
         systemImage: "doc.on.doc"
       )
     }
@@ -338,6 +355,16 @@ struct WorkspaceTaskContextMenu: View {
       )
     }
     .accessibilityIdentifier("task.share.\(task.id)")
+    if LorvexTaskShareText.hasAssistantContext(task) {
+      ShareLink(item: store.shareText(for: task, includingAssistantContext: true)) {
+        Label(
+          String(
+            localized: "task.share.with_context", defaultValue: "Share with Assistant Context",
+            table: "Localizable", bundle: LorvexL10n.bundle),
+          systemImage: "square.and.arrow.up")
+      }
+      .accessibilityIdentifier("task.shareWithContext.\(task.id)")
+    }
 
     Button(role: .destructive) {
       // Recurring tasks route to the shared occurrence-vs-series scope dialog
@@ -358,7 +385,9 @@ struct WorkspaceTaskContextMenu: View {
       }
     } label: {
       Label(
-        String(localized: "task.permanent_delete.action", defaultValue: "Delete Permanently…", table: "Localizable", bundle: LorvexL10n.bundle),
+        String(
+          localized: "task.permanent_delete.action", defaultValue: "Delete Permanently…", table: "Localizable",
+          bundle: LorvexL10n.bundle),
         systemImage: "trash"
       )
     }

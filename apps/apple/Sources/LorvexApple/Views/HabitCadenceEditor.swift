@@ -1,30 +1,42 @@
 import LorvexCore
 import SwiftUI
 
-/// Cadence editor for the create/edit habit sheets. A three-way top picker
-/// (Daily / Weekly / Monthly) reveals the detail control for the chosen rhythm:
-/// Weekly splits into "specific days" (a weekday picker) and "times a week" (a
-/// flexible count), and Monthly picks the day of the month its reminder fires.
+/// Cadence editor for the New Habit sheet and the habit inspector's Repeat
+/// editor, editing a ``HabitDraft``. A three-way top picker (Daily / Weekly /
+/// Monthly) reveals the detail control for the chosen rhythm: Weekly splits
+/// into "specific days" (a weekday picker) and "times a week" (a flexible
+/// count), and Monthly picks the day of the month its reminder fires.
 ///
-/// The store keeps four internal modes (`daily` / `weekly` / `timesPerWeek` /
+/// The draft keeps four modes (`daily` / `weekly` / `timesPerWeek` /
 /// `monthly`); this view projects the two weekly modes under the single
 /// top-level "Weekly" segment so the top control stays uncluttered.
 struct HabitCadenceEditor: View {
-  @Bindable var store: AppStore
+  @Bindable var draft: HabitDraft
   let idPrefix: String
 
-  private var mode: HabitCadenceMode { store.draftHabitCadenceMode }
+  private var mode: HabitCadenceMode { draft.cadenceMode }
   private var isWeeklyFamily: Bool { mode == .weekly || mode == .timesPerWeek }
 
   var body: some View {
     VStack(alignment: .leading, spacing: LorvexDesign.Spacing.s) {
       Picker(
-        String(localized: "habits.sheet.field.frequency", defaultValue: "Frequency", table: "Localizable", bundle: LorvexL10n.bundle),
+        String(
+          localized: "habits.sheet.field.frequency", defaultValue: "Frequency", table: "Localizable",
+          bundle: LorvexL10n.bundle),
         selection: topLevelBinding
       ) {
-        Text(LocalizedStringResource("habits.sheet.frequency.daily", defaultValue: "Daily", table: "Localizable", bundle: LorvexL10n.bundle)).tag(HabitCadenceMode.daily)
-        Text(LocalizedStringResource("habits.sheet.frequency.weekly", defaultValue: "Weekly", table: "Localizable", bundle: LorvexL10n.bundle)).tag(HabitCadenceMode.weekly)
-        Text(LocalizedStringResource("habits.sheet.frequency.monthly", defaultValue: "Monthly", table: "Localizable", bundle: LorvexL10n.bundle)).tag(HabitCadenceMode.monthly)
+        Text(
+          LocalizedStringResource(
+            "habits.sheet.frequency.daily", defaultValue: "Daily", table: "Localizable", bundle: LorvexL10n.bundle)
+        ).tag(HabitCadenceMode.daily)
+        Text(
+          LocalizedStringResource(
+            "habits.sheet.frequency.weekly", defaultValue: "Weekly", table: "Localizable", bundle: LorvexL10n.bundle)
+        ).tag(HabitCadenceMode.weekly)
+        Text(
+          LocalizedStringResource(
+            "habits.sheet.frequency.monthly", defaultValue: "Monthly", table: "Localizable", bundle: LorvexL10n.bundle)
+        ).tag(HabitCadenceMode.monthly)
       }
       .pickerStyle(.segmented)
       .labelsHidden()
@@ -32,11 +44,21 @@ struct HabitCadenceEditor: View {
 
       if isWeeklyFamily {
         Picker(
-          String(localized: "habits.sheet.cadence.weekly_style", defaultValue: "Weekly style", table: "Localizable", bundle: LorvexL10n.bundle),
+          String(
+            localized: "habits.sheet.cadence.weekly_style", defaultValue: "Weekly style", table: "Localizable",
+            bundle: LorvexL10n.bundle),
           selection: weeklyStyleBinding
         ) {
-          Text(LocalizedStringResource("habits.sheet.cadence.specific_days", defaultValue: "Specific days", table: "Localizable", bundle: LorvexL10n.bundle)).tag(HabitCadenceMode.weekly)
-          Text(LocalizedStringResource("habits.sheet.cadence.times_a_week", defaultValue: "Times per week", table: "Localizable", bundle: LorvexL10n.bundle)).tag(HabitCadenceMode.timesPerWeek)
+          Text(
+            LocalizedStringResource(
+              "habits.sheet.cadence.specific_days", defaultValue: "Specific days", table: "Localizable",
+              bundle: LorvexL10n.bundle)
+          ).tag(HabitCadenceMode.weekly)
+          Text(
+            LocalizedStringResource(
+              "habits.sheet.cadence.times_a_week", defaultValue: "Times per week", table: "Localizable",
+              bundle: LorvexL10n.bundle)
+          ).tag(HabitCadenceMode.timesPerWeek)
         }
         .pickerStyle(.segmented)
         .labelsHidden()
@@ -44,27 +66,31 @@ struct HabitCadenceEditor: View {
 
         if mode == .weekly {
           HStack(alignment: .center, spacing: LorvexDesign.Spacing.xs) {
-            HabitWeekdayPicker(selection: $store.draftHabitWeekdays, idPrefix: idPrefix)
+            HabitWeekdayPicker(selection: $draft.weekdays, idPrefix: idPrefix)
             spreadEvenlyMenu
           }
         } else {
-          Stepper(value: $store.draftHabitTimesPerWeek, in: 1...7) {
-            Text(String(
-              localized: "habits.sheet.cadence.times_per_week_label",
-              defaultValue: "\(store.draftHabitTimesPerWeek) times a week",
-              table: "Localizable",
-              bundle: LorvexL10n.bundle))
-              .font(LorvexDesign.Typography.primaryText)
+          Stepper(value: $draft.timesPerWeek, in: 1...7) {
+            Text(
+              String(
+                localized: "habits.sheet.cadence.times_per_week_label",
+                defaultValue: "\(draft.timesPerWeek) times a week",
+                table: "Localizable",
+                bundle: LorvexL10n.bundle)
+            )
+            .font(LorvexDesign.Typography.primaryText)
           }
           .accessibilityIdentifier("\(idPrefix).timesPerWeek")
         }
       } else if mode == .monthly {
-        Stepper(value: $store.draftHabitDayOfMonth, in: 1...31) {
-          Text(String(
-            localized: "habits.sheet.cadence.month_day_label",
-            defaultValue: "On day \(store.draftHabitDayOfMonth)",
-            table: "Localizable", bundle: LorvexL10n.bundle))
-            .font(LorvexDesign.Typography.primaryText)
+        Stepper(value: $draft.dayOfMonth, in: 1...31) {
+          Text(
+            String(
+              localized: "habits.sheet.cadence.month_day_label",
+              defaultValue: "On day \(draft.dayOfMonth)",
+              table: "Localizable", bundle: LorvexL10n.bundle)
+          )
+          .font(LorvexDesign.Typography.primaryText)
         }
         .accessibilityIdentifier("\(idPrefix).dayOfMonth")
       }
@@ -75,11 +101,12 @@ struct HabitCadenceEditor: View {
     Menu {
       ForEach(2...5, id: \.self) { n in
         Button {
-          store.draftHabitWeekdays = Self.evenlyDistributedWeekdays(n)
+          draft.weekdays = Self.evenlyDistributedWeekdays(n)
         } label: {
-          Text(String(
-            localized: "habits.sheet.cadence.spread_n_days", defaultValue: "\(n) days",
-            table: "Localizable", bundle: LorvexL10n.bundle))
+          Text(
+            String(
+              localized: "habits.sheet.cadence.spread_n_days", defaultValue: "\(n) days",
+              table: "Localizable", bundle: LorvexL10n.bundle))
         }
       }
     } label: {
@@ -89,14 +116,18 @@ struct HabitCadenceEditor: View {
         .contentShape(RoundedRectangle(cornerRadius: LorvexDesign.Radius.s, style: .continuous))
     }
     .menuStyle(.borderlessButton)
-    .help(String(
-      localized: "habits.sheet.cadence.spread_evenly", defaultValue: "Spread evenly",
-      table: "Localizable",
-      bundle: LorvexL10n.bundle))
-    .accessibilityLabel(String(
-      localized: "habits.sheet.cadence.spread_evenly", defaultValue: "Spread evenly",
-      table: "Localizable",
-      bundle: LorvexL10n.bundle))
+    .help(
+      String(
+        localized: "habits.sheet.cadence.spread_evenly", defaultValue: "Spread evenly",
+        table: "Localizable",
+        bundle: LorvexL10n.bundle)
+    )
+    .accessibilityLabel(
+      String(
+        localized: "habits.sheet.cadence.spread_evenly", defaultValue: "Spread evenly",
+        table: "Localizable",
+        bundle: LorvexL10n.bundle)
+    )
     .accessibilityIdentifier("\(idPrefix).spreadEvenly")
   }
 
@@ -106,7 +137,7 @@ struct HabitCadenceEditor: View {
   private var topLevelBinding: Binding<HabitCadenceMode> {
     Binding(
       get: {
-        switch store.draftHabitCadenceMode {
+        switch draft.cadenceMode {
         case .weekly, .timesPerWeek: return .weekly
         case .monthly: return .monthly
         case .daily: return .daily
@@ -115,13 +146,13 @@ struct HabitCadenceEditor: View {
       set: { newTop in
         switch newTop {
         case .weekly:
-          if store.draftHabitCadenceMode != .timesPerWeek {
-            store.draftHabitCadenceMode = .weekly
+          if draft.cadenceMode != .timesPerWeek {
+            draft.cadenceMode = .weekly
           }
         case .monthly:
-          store.draftHabitCadenceMode = .monthly
+          draft.cadenceMode = .monthly
         case .daily, .timesPerWeek:
-          store.draftHabitCadenceMode = .daily
+          draft.cadenceMode = .daily
         }
       }
     )
@@ -129,8 +160,8 @@ struct HabitCadenceEditor: View {
 
   private var weeklyStyleBinding: Binding<HabitCadenceMode> {
     Binding(
-      get: { store.draftHabitCadenceMode == .timesPerWeek ? .timesPerWeek : .weekly },
-      set: { store.draftHabitCadenceMode = $0 }
+      get: { draft.cadenceMode == .timesPerWeek ? .timesPerWeek : .weekly },
+      set: { draft.cadenceMode = $0 }
     )
   }
 
@@ -165,7 +196,7 @@ struct HabitWeekdayPicker: View {
   var allowsEmpty: Bool = false
 
   var body: some View {
-    HStack(spacing: LorvexDesign.Spacing.sm) {
+    HStack(spacing: LorvexDesign.Spacing.xs) {
       ForEach(LorvexWeekdayOrder.mondayFirstIndices(), id: \.self) { raw in
         let isOn = selection.contains(raw)
         Button {
@@ -173,12 +204,17 @@ struct HabitWeekdayPicker: View {
         } label: {
           Text(Self.shortSymbol(raw))
             .font(LorvexDesign.Typography.tertiaryText.weight(.medium))
+            // A day's name is one word: in a narrow form it shrinks, and it
+            // never breaks across lines.
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
             .frame(maxWidth: .infinity, minHeight: 28)
             .background(
               isOn
                 ? AnyShapeStyle(LorvexDesign.Palette.accent)
                 : AnyShapeStyle(.quaternary.opacity(0.55)),
-              in: RoundedRectangle(cornerRadius: LorvexDesign.Radius.s))
+              in: RoundedRectangle(cornerRadius: LorvexDesign.Radius.s)
+            )
             .foregroundStyle(isOn ? Color.white : Color.primary)
         }
         .buttonStyle(.plain)

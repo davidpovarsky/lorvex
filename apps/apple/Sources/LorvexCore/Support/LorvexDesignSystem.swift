@@ -30,6 +30,9 @@ extension LorvexDesign {
       public static let accent: Color = .accentColor
     #endif
 
+    /// A match on an already-emphasized title. Keep the title's own ink.
+    public static let searchHighlight = Color.yellow.opacity(0.26)
+
     // MARK: Task time-state
 
     /// Past due — demands attention.
@@ -60,6 +63,27 @@ extension LorvexDesign {
     public static let priorityNormal: Color = .secondary
     /// Low priority: the neutral ring, quieter.
     public static let priorityLow: Color = Color.secondary.opacity(0.5)
+
+    /// Small task labels need contrast on white, grouped and selected rows.
+    #if os(iOS)
+      public static let taskMetadata = Color.primary.opacity(0.68)
+    #elseif os(macOS)
+      public static let taskMetadata = Color.primary.opacity(0.66)
+    #else
+      public static let taskMetadata = Color.secondary
+    #endif
+
+    /// Keep the hue of the status icon but draw small text closer to
+    /// the label color, darkening in light mode and lifting it in dark mode.
+    public static func taskMetadataTint(_ tint: Color) -> Color {
+      #if os(iOS)
+        tint.mix(with: .primary, by: 0.36)
+      #elseif os(macOS)
+        tint.mix(with: .primary, by: 0.30)
+      #else
+        tint
+      #endif
+    }
 
     // MARK: Severity — system state in Settings, diagnostics, editors, banners.
 
@@ -122,6 +146,12 @@ extension LorvexDesign {
     /// the morning, warm through the day, peach in the evening. Decorative only;
     /// it never carries status, so it sits outside the semantic hue table.
     public enum Sky {
+      // Decorative tones of the landscape beside a day's title.
+      public static let ridge = Color(red: 0.17, green: 0.31, blue: 0.35)
+      public static let mist = Color(red: 0.65, green: 0.81, blue: 0.84)
+      public static let gold = Color(red: 0.99, green: 0.64, blue: 0.17)
+      public static let dusk = Color(red: 0.98, green: 0.44, blue: 0.26)
+      public static let moon = Color(red: 0.54, green: 0.61, blue: 0.89)
       public static let morning: Color = Color(red: 0.56, green: 0.71, blue: 1.0)
       public static let day: Color = Color(red: 1.0, green: 0.76, blue: 0.48)
       public static let evening: Color = Color(red: 1.0, green: 0.60, blue: 0.42)

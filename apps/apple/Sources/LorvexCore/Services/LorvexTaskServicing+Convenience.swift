@@ -6,6 +6,18 @@ import Foundation
 /// so a surface that edits, say, only the planned day never has to load the task
 /// and re-send the deadline / defer-until columns by hand.
 extension LorvexTaskServicing {
+  public func performDelegationAction(
+    _ action: LorvexTaskDelegationAction, reviewing task: LorvexTask
+  ) async throws -> LorvexTask {
+    guard LorvexTaskDelegationAction.available(for: task).contains(action) else {
+      throw LorvexCoreError.handoffChanged
+    }
+    switch action {
+    case .handToAssistant: return try await delegateReviewedTask(task, request: nil)
+    case .takeBack, .markRead: return try await clearReviewedTaskDelegation(task)
+    }
+  }
+
   /// The ids of the loaded `tasks` that are open or started and wait on an
   /// unfinished task (``blockedTaskIDs(among:)``): the rows a task list marks
   /// Blocked, offering no Start for an open one. The store is asked only
@@ -40,8 +52,7 @@ extension LorvexTaskServicing {
   }
 
   /// Convenience overload for surfaces that batch-defer without a reason or note.
-  public func batchDeferTasks(ids: [LorvexTask.ID], until date: Date) async throws -> TodaySnapshot
-  {
+  public func batchDeferTasks(ids: [LorvexTask.ID], until date: Date) async throws -> TodaySnapshot {
     try await batchDeferTasks(ids: ids, until: date, reason: nil, note: nil).snapshot
   }
 

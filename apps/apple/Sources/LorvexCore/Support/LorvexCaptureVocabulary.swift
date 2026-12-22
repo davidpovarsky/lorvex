@@ -87,6 +87,14 @@ struct LorvexCaptureVocabulary: Sendable {
   var time: [Rule<ClockTime>] = []
   /// How the task repeats.
   var repeats: [Rule<Repeat>] = []
+  /// The last day a repeat falls on ("until December 31"): the day the
+  /// phrase names, which the parser reads only for a line that names a repeat
+  /// and keeps whole in the title when no repeat can end on that day.
+  var repeatEnd: [Rule<Day>] = []
+  /// Some deadline words also mean "until" when a repeat is present.
+  /// Test the whole matched phrase in its language's reading form so the
+  /// deadline and the end date always share the same date grammar.
+  var dueEndsRepeat: (@Sendable (String) -> Bool)?
   /// The day the task is due.
   var due: [Rule<Day>] = []
   /// The day the task is planned for.
@@ -275,6 +283,9 @@ extension LorvexCaptureVocabulary {
     var start: Int
     /// Days after the logical today of the last day, which is after the first.
     var end: Int
+    /// An explicit limit like “until” can end a series. A bare “May 3–5”
+    /// keeps the planned and due dates of each occurrence.
+    var boundsRepeat = false
   }
 
   /// What a date-range rule makes of one match.
@@ -343,6 +354,17 @@ extension LorvexCaptureVocabulary {
       result += unaccented.utf16.count == typed.utf16.count ? unaccented : typed
     }
     return result
+  }
+
+  /// The text of the line just before `match`: at most `length` characters,
+  /// ending where the match starts. A rule reads it to judge a match by what
+  /// leads up to it, and the limit keeps a parse of a long line linear in its
+  /// length.
+  static func textBefore(_ match: Match, length: Int = 60) -> String {
+    guard let start = Range(match.result.range, in: match.source)?.lowerBound else { return "" }
+    let from =
+      match.source.index(start, offsetBy: -length, limitedBy: match.source.startIndex) ?? match.source.startIndex
+    return String(match.source[from..<start])
   }
 
   /// The word just before `match` in its line, lowercased, with a curly
@@ -666,7 +688,9 @@ extension LorvexCaptureVocabulary {
   /// Nil without `today`, since written-out days are read only with it.
   /// ``DayRangeReading/declined`` when a side names a day the calendar lacks, a
   /// year is in the past, or the end is not after the start.
-  static func dayRangeReading(from start: ExplicitDate, to end: ExplicitDate, today: Date?) -> DayRangeReading? {
+  static func dayRangeReading(
+    from start: ExplicitDate, to end: ExplicitDate, today: Date?, boundsRepeat: Bool = false
+  ) -> DayRangeReading? {
     guard let today else { return nil }
     var start = start
     var end = end
@@ -685,7 +709,7 @@ extension LorvexCaptureVocabulary {
     end.month = endMonth
     end.year = end.year ?? (endMonth >= month ? year : year + 1)
     guard let last = offset(to: end, from: today), last > first else { return .declined }
-    return .range(DayRange(start: first, end: last))
+    return .range(DayRange(start: first, end: last, boundsRepeat: boundsRepeat))
   }
 
   /// The words that open a date range in the Latin-script vocabularies that

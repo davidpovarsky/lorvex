@@ -185,10 +185,11 @@ public enum DailyReviewOpsRepo {
     }
     let whereSQL = whereClauses.isEmpty ? "" : " WHERE " + whereClauses.joined(separator: " AND ")
 
-    let total = try Int64.fetchOne(
-      db,
-      sql: "SELECT COUNT(*) FROM daily_reviews\(whereSQL)",
-      arguments: StatementArguments(boundValues)) ?? 0
+    let total =
+      try Int64.fetchOne(
+        db,
+        sql: "SELECT COUNT(*) FROM daily_reviews\(whereSQL)",
+        arguments: StatementArguments(boundValues)) ?? 0
 
     let limit = Int64(query.limit)
     let offset = Int64(query.offset)
@@ -319,12 +320,12 @@ public enum DailyReviewOpsRepo {
   /// `summary` / `wins` / `blockers` / `learnings` cannot carry
   /// a rendering-attack payload into storage or across sync.
   public static func scrubReviewText(_ value: String) -> String {
-    UnicodeHygiene.sanitizeUserText(value)
+    UnicodeHygiene.sanitizeMultilineText(value)
   }
 
   /// `nil`-preserving ``scrubReviewText(_:)`` for the optional review fields.
   public static func scrubReviewText(_ value: String?) -> String? {
-    value.map(UnicodeHygiene.sanitizeUserText)
+    value.map(UnicodeHygiene.sanitizeMultilineText)
   }
 
   /// Reject a `mood` / `energy_level` outside the 1…5 scale (NULL passes) before

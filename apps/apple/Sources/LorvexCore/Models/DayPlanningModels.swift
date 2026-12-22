@@ -90,13 +90,87 @@ public struct DayTimesProposal: Equatable, Sendable {
     self.eventKitCache = eventKitCache
   }
 
+  struct Layout: Equatable, Sendable {
+    var placements: [Placement]
+    var unscheduled: [LorvexTask]
+  }
+
+  var alternative: Layout?
+  public private(set) var keepsScheduledTimes = false
+  public var canCompareKeepingTimes: Bool { alternative != nil }
+
+  /// Swap drafts from one snapshot. Neither draft changes the stored day.
+  /// System intents and the assistant continue to receive the flexible plan.
+  public mutating func keepScheduledTimes(_ keep: Bool) {
+    guard keepsScheduledTimes != keep, let next = alternative else { return }
+    alternative = Layout(placements: placements, unscheduled: unscheduled)
+    placements = next.placements
+    unscheduled = next.unscheduled
+    keepsScheduledTimes = keep
+  }
+
+  /// Once a person has made a separate decision about tomorrow, switching
+  /// drafts would silently put moved or explicitly excluded tasks back.
+  public mutating func resolveRemainder() {
+    alternative = nil
+    unscheduled = []
+  }
+
   /// The times saved when the user accepts.
   public var times: [LorvexTaskTime] {
     placements.map { LorvexTaskTime(taskID: $0.task.id, time: $0.time) }
   }
 
-  /// True when the working time left had room for none of the tasks.
-  public var placesNothing: Bool { placements.isEmpty && !unscheduled.isEmpty }
+  /// The preview distinguishes a new block from a saved block and an edit.
+  /// An assistant reservation is context, never an instruction to move it.
+  public enum Change: Equatable, Sendable {
+    case added
+    case unchanged
+    case moved(from: Range<Int>)
+  }
+
+  public func change(for placement: Placement) -> Change {
+    guard placement.task.delegation?.state != .assistant else { return .unchanged }
+    guard let time = placement.task.time(on: date) else { return .added }
+    return time == placement.time ? .unchanged : .moved(from: time)
+  }
+
+  /// The existing times acceptance will remove if the tasks still match.
+  /// A proposal with no personal placements cannot be accepted.
+  public var losingTimes: [LorvexTask] {
+    guard hasSuggestedTimes else { return [] }
+    return unscheduled.filter {
+      $0.status.isActionable && $0.delegation?.state != .assistant && $0.time(on: date) != nil
+    }
+  }
+
+  /// A fixed assistant reservation alone gives the person nothing to accept.
+  public var hasSuggestedTimes: Bool {
+    placements.contains { placement in
+      placement.task.delegation?.state != .assistant
+        && (!keepsScheduledTimes || change(for: placement) != .unchanged)
+    }
+  }
+
+  public var placesNothing: Bool { !hasSuggestedTimes && !unscheduled.isEmpty }
+
+  /// Proposals carry the tasks read in the same transaction as the
+  /// suggested slots. Compare scheduling inputs, so a later change to
+  /// notes or tags doesn't invalidate a slot.
+  func unchangedTasks(in today: TodaySnapshot) -> Set<LorvexTask.ID> {
+    guard today.logicalDay == date else { return [] }
+    let live = Dictionary(today.tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    return Set(
+      (placements.map(\.task) + unscheduled).compactMap { task in
+        guard let current = live[task.id], current.status.isActionable,
+          current.delegation?.state != .assistant, current.delegation?.state == task.delegation?.state,
+          current.status == task.status, current.plannedDate == task.plannedDate,
+          current.plannedTime == task.plannedTime, current.availableFrom == task.availableFrom,
+          current.dueDate == task.dueDate, current.estimatedMinutes == task.estimatedMinutes
+        else { return nil }
+        return task.id
+      })
+  }
 
   /// The times to store when the suggestion is accepted, for the day as it
   /// stands at that moment.
@@ -152,4 +226,47 @@ extension LorvexDayPlanningServicing {
     }
     return times
   }
+}
+
+/// Freeze the personal blocks the person saw when they chose Clear Times.
+/// A time added or edited while the confirmation is open stays put.
+public struct DayTimesClear: Sendable {
+  public let date: String
+  public let times: [LorvexTask.ID: Range<Int>]
+
+  public init(today: TodaySnapshot, date: String) {
+    self.date = date
+    var times: [LorvexTask.ID: Range<Int>] = [:]
+    for task in today.tasks where task.status.isActionable && task.delegation?.state != .assistant {
+      if let time = task.time(on: date) { times[task.id] = time }
+    }
+    self.times = times
+  }
+}
+
+/// Native edits have a narrower scope than a whole-day replacement by an
+/// external client. An undo carries exactly the rows changed by one write.
+public enum DayTimesEdit: Sendable {
+  case accept(DayTimesProposal)
+  case clear(DayTimesClear)
+  case restore(DayTimesUndo)
+}
+
+public struct DayTimesCommit: Sendable {
+  public let timedTasks: [LorvexTask]
+  public let clearedTasks: [LorvexTask]
+  public let undo: DayTimesUndo?
+}
+
+/// Opaque to the UI. The next inverse comes from the rows actually restored,
+/// so a task skipped during undo cannot be picked up by redo.
+public struct DayTimesUndo: Sendable {
+  let date: String
+  let before: [String: DayTimesPlan]
+  let after: [String: DayTimesPlan]
+}
+
+struct DayTimesPlan: Equatable, Sendable {
+  var date: String?
+  var time: Range<Int>?
 }

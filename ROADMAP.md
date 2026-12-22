@@ -14,6 +14,46 @@ Apple core port has landed; its decision record is
 When an entry ships, delete it and record the build in `docs/releases/`. Keep
 a shipped entry only for the part of it that is still open.
 
+## Choosing the next change
+
+For open-ended work, check recent merges and the last decision on the issue
+before continuing. The long investigations below include historical measurements.
+Their length and position do not set priority. Compare the remaining user problem
+with another frequent workflow before investing in the same symptom again.
+Carry forward the stopping decision across builds and handoffs. Keep required
+verification and treat credible data loss, crashes and access barriers urgently.
+
+- **Task creation and editing** ([#136](https://github.com/boyugou/lorvex/issues/136#issuecomment-7755780737)).
+  [Build 243](docs/releases/1.0.7-243.md) shows saved work times and
+  deadlines after mobile capture. A proposed reminder can be checked
+  before accepting. Watch for someone reopening a task to check
+  which time or reminder was saved. Record what the confirmation left
+  uncertain before changing it again. Opening a task to start work is
+  a successful outcome.
+- **Comparing times on iPhone.** Since 243, checking a timed task in
+  Current Schedule preserves the draft. Keep the return and undo tests in
+  [TodayScheduleButtonTests](apps/apple/Tests/LorvexMobileUITests/TodayScheduleButtonTests.swift).
+  Revisit if a real comparison loses a choice or someone cannot find the
+  task they need to check. Closing Schedule still discards an unconfirmed
+  plan by design.
+- **Crowded days on Mac.** In 243, the date above a busy column opens
+  [the day’s agenda](apps/apple/docs/USER_GUIDE.md) without leaving the
+  grid. Keep the mixed task and event tests. Revisit the entry point if
+  someone still has to switch views to identify an overlapping item, or
+  cannot find or open an entry. Another sample week alone adds little.
+- **Evening review.** The daily planner and weekly journal now distinguish
+  a task held by the assistant from a reply that needs reading. In 243,
+  marking a reply as read ends the handoff. Keep the handoff and undo
+  tests. Check in daily use whether someone has to
+  reopen a task to tell what changed after planning tomorrow. Wait for a
+  concrete missed decision or layout regression before revisiting the header.
+- **All Tasks scrolling** ([#235](https://github.com/boyugou/lorvex/issues/235#issuecomment-7755772701)).
+  Position jumps have regression coverage. The December 15 comparison
+  showed mixed results. Keep the tests. Defer more tuning until a visible
+  hitch can be reproduced on hardware, a trace identifies a cause, or a
+  position test regresses. The open issue records uncertainty about real
+  gestures. A fresh synthetic timing run alone would not resolve it.
+
 ## Evaluate in daily use
 
 These shipped, and only use can say whether they are right. Each needs a
@@ -106,6 +146,363 @@ person living with the app, and then a decision.
   five). The standalone badge refresh went from 154.1 ms to 4.0 ms. Both
   use inert system destinations. The widget still reads the same workspace
   revision, and Today reads full completed tasks for its Done list.
+
+  Mac workspaces ([#84](https://github.com/boyugou/lorvex/issues/84),
+  2026-12-11). From `apps/apple`, run `swift run LorvexApple --ui-preview
+  -uiPreviewTour -uiPreviewResponse -lorvexSeedStressData -uiPreviewAppearance
+  light -AppleLanguages "(en)" -AppleLocale en_US`. The debug tour uses a
+  background window and an in-memory workspace. Each sample includes the
+  action, any awaited refresh and 650 ms to settle. It reports main-thread CPU
+  and the largest gap between main-queue timer ticks (4 ms nominal), both
+  in ms. The gap includes scheduling delays. Measure visible frames and input
+  latency separately on an optimized build.
+
+  On M4 Pro, macOS 27.2.1, 23 tasks on Today, medians of rounds 2–6
+  against a4dc9bf9 with the same probes, before and after field-level
+  observation, numeric clock formatting and lazy Today rows:
+
+  | Action | CPU (ms) | Largest gap (ms) |
+  | --- | ---: | ---: |
+  | Calendar | 670 → 486 | 521 → 369 |
+  | Show unplanned tasks | 145 → 92 | 92 → 47 |
+  | Hide unplanned tasks | 48 → 43 | 46 → 40 |
+  | All Tasks | 525 → 305 | 315 → 282 |
+  | Review | 332 → 291 | 131 → 186 |
+  | Habits | 366 → 352 | 261 → 239 |
+  | Today | 696 → 453 | 447 → 310 |
+  | Complete | 1,335 → 690 | 166 → 92 |
+  | Reopen | 1,188 → 637 | 144 → 92 |
+
+  Quick Add grows the list after all other trials (602 ms CPU, 86 ms gap,
+  no baseline). Follow up on the longer median gap entering Review and
+  measure navigation, panel motion and task changes in the foreground with
+  system integrations enabled before closing the issue.
+
+  Mac frames ([#84](https://github.com/boyugou/lorvex/issues/84), 2026-12-12).
+  `script/macos_responsiveness.sh <outdir>` drives the same interactions in a
+  visible window on an optimized build and reports the gaps between frames and
+  the stretches of main-thread work
+  (`apps/apple/docs/development/VERIFICATION.md`). The CPU figures in the table
+  above include a second window's layout: the tour opens a preview window
+  beside the scene's own, and both draw the same store.
+
+  Observing the lists and the habits by field, and writing a selection only
+  when a task leaves it, shortened the task changes. On M4 Pro at 120 Hz,
+  medians of six to eight repeats, the two builds run in turn. A second
+  window was still laying out every change during this run and other builds
+  were using the Mac, so the figures are high as absolute numbers and hold as
+  a comparison:
+
+  | Step | Longest main-thread stretch (ms) | Longest gap between frames (ms) |
+  | --- | ---: | ---: |
+  | Complete, All Tasks | 143 → 103 | 96 → 56 |
+  | Reopen, All Tasks | 128 → 68 | 82 → 67 |
+  | Complete, Today | 173 → 116 | 108 → 91 |
+  | Reopen, Today | 253 → 230 | 115 → 95 |
+  | Add, All Tasks | 74 → 67 | 58 → 56 |
+  | Add, Today | 166 → 145 | 83 → 80 |
+
+  The figures from here on are for one window, the scene's own, with little
+  else running on the Mac: M4 Pro, a 1440 by 900 point window on a display
+  that gave it 60 frames a second (16.7 ms a frame), the sample day, every
+  view option at its default.
+
+  A change of workspace, medians of eight visits after the first:
+
+  | Open | Main thread busy (ms) | Longest gap between frames (ms) |
+  | --- | ---: | ---: |
+  | Calendar | 198 | 155 |
+  | Today | 163 | 149 |
+  | Review | 153 | 124 |
+  | All Tasks | 124 | 123 |
+  | Habits | 108 | 108 |
+  | Memory | 86 | 79 |
+
+  A pick in the sidebar is drawn before the workspace it opens
+  (`SidebarPick`): the row is highlighted at once and the store navigates
+  after that frame is committed. Picked through the sidebar's list, the
+  build before and the build after run in turn three times with a load
+  average near 6 from other work, medians of six visits after the first
+  (three first visits in parentheses):
+
+  | Open | Before: until anything is drawn (ms) | After: until the highlight is drawn (ms) | After: the workspace's own stretch (ms) |
+  | --- | ---: | ---: | ---: |
+  | Calendar | 167 (222) | 18 (29) | 161 (202) |
+  | Today | 151 (165) | 21 (20) | 150 (149) |
+  | Review | 144 (180) | 14 (12) | 123 (152) |
+  | All Tasks | 113 (95) | 20 (15) | 97 (82) |
+  | Habits | 100 (106) | 13 (16) | 90 (98) |
+
+  The highlight was drawn within 30 ms in all 45 picks. The workspace is
+  drawn up to about a frame later than before (the two stretches together
+  run from 7 ms less to 20 ms more than the one before), and the total
+  main-thread work is 2 to 15 ms more. Memory's footer row takes the same
+  path but the probe cannot press it, so it is not in the table. While an
+  arrow key is held in the sidebar, its first press opens its row, the
+  repeats after it only move the highlight, and the row the key stops on
+  opens two repeat intervals after the last repeat; a key set to repeat
+  more slowly than every 150 ms opens each row. That path is covered by
+  tests with an injected key state and has not been driven with a real
+  keyboard.
+
+  A list picked in the sidebar, the Lists catalog or the command palette
+  opens once its first rows are read, at most 150 ms, so its header and
+  rows are drawn in one frame; before, the header was drawn over a loading
+  row that the rows replaced in a later frame. Each switch still builds the
+  list's views anew, about 70 to 90 ms of main-thread work, nearly all of it
+  SwiftUI's update and layout of the list. Holding the list's content
+  constant in a probe build halves that; keeping the list's view across
+  lists saves only about 10 ms, and its scroll position could not be reset
+  in the same frame, so each list still gets a view of its own. Picked in
+  turn in the sidebar, medians of 15 switches on the sample day and 11 with
+  the stress data:
+
+  | Data | Build | Until the list's rows are drawn (ms) | Main thread busy (ms) | Longest stretch (ms) |
+  | --- | --- | ---: | ---: | ---: |
+  | Sample day, 2 lists | Before | 79 | 84 | 29 |
+  | Sample day, 2 lists | After | 78 | 81 | 50 |
+  | Stress data, 4 lists | Before | 89 | 92 | 34 |
+  | Stress data, 4 lists | After | 92 | 93 | 57 |
+
+  The work that was split across the loading frame and the rows' frame now
+  falls in one stretch, during which the sidebar's highlight is already
+  drawn and nothing moves.
+
+  The other steps, medians of three or four repeats:
+
+  | Step | Main thread busy in the step (ms) | Longest stretch (ms) | Longest gap between frames (ms) |
+  | --- | ---: | ---: | ---: |
+  | Open the task inspector, All Tasks | 445 | 156 | 102 |
+  | Close it, All Tasks | 246 | 71 | 78 |
+  | Reopen, Today | 379 | 131 | 54 |
+  | Complete, Today | 310 | 116 | 63 |
+  | Complete, All Tasks | 252 | 62 | 51 |
+  | Add, Today | 248 | 94 | 61 |
+  | Reopen, All Tasks | 232 | 60 | 50 |
+  | Add, All Tasks | 149 | 62 | 34 |
+  | Show the sidebar, Today | 213 | 36 | 44 |
+  | Hide the sidebar, Today | 184 | 41 | 42 |
+  | Show the sidebar, All Tasks | 176 | 29 | 44 |
+  | Hide the sidebar, All Tasks | 172 | 30 | 25 |
+
+  Today is laid out once for the inspector's slide, for the width its
+  column has when the slide is over, instead of once for each frame
+  (`apps/apple/docs/development/ENGINEERING_TRAPS.md`, Layout). On the same
+  Mac at 120 Hz, a 1440 point window, the build before the change and the
+  build with it run in turn, medians of 16 repeats each (2026-12-12):
+
+  | Step | Main thread busy in the step (ms) | Longest stretch (ms) | Late frames | Longest gap between frames (ms) |
+  | --- | ---: | ---: | ---: | ---: |
+  | Open the task inspector, Today | 469 → 393 | 134 → 132 | 8 → 4 | 96 → 86 |
+  | Close it, Today | 473 → 364 | 158 → 70 | 7 → 4 | 124 → 73 |
+
+  The first stretch of an opening, about 130 ms, builds the inspector's
+  content and is the same in both builds. On All Tasks, one run of four
+  repeats of each build gave 422 and 436 ms for an opening and 263 and
+  264 ms for a closing. A recording of the window, read frame by frame,
+  shows the difference in motion: before, the column kept its width for
+  about 220 ms after an opening began and then narrowed in steps, and in a
+  closing it was squeezed to 725 points for about 100 ms beside the
+  returning rail and then widened in steps, wrapping the briefing again
+  each time; after, the column has its final width in the first frame of
+  each slide and the rail fades in place. The window stood behind another
+  app's window during the timed runs, which the probe counts as visible.
+
+  The inspector is told to show or hide only while it is at rest, and its
+  column slides out from the width it stands at
+  (`apps/apple/docs/development/ENGINEERING_TRAPS.md`, Layout). Before
+  that, every closing began with the column snapping to 270 points. Run in
+  turn with the build before it, medians of 12 repeats each (2026-12-13): a
+  closing on Today 373 → 322 ms of main thread and 4 → 2 late frames, a
+  closing on All Tasks 284 → 293 ms with the longest gap between frames
+  70 → 56 ms, and openings unchanged (403 → 401 ms on Today, 429 → 435 ms
+  on All Tasks). A screen too narrow for all three columns was stood in
+  for by telling the layout that its screen is 1147 points wide; a real
+  screen that narrow, and macOS 15 and 26, are not measured. There the
+  layout takes a slide's end from the same readings of the split view, and
+  a slide whose end it cannot tell is over after one second.
+
+  Today decides whether its rail stays beside the open inspector by the
+  pane's width beside the inspector at the inspector's own width, which for
+  a task is up to 500 points, and where the rail stays it narrows as the
+  inspector slides in and widens as it slides out, so the column keeps its
+  full width (`TodayPageLayout`). Before, the rule took every inspector to
+  be 320 points wide: in a window about 1680 to 1860 points wide (with a
+  232 point sidebar) a task's inspector kept the rail on screen and
+  squeezed the column below its full width, and where the rail stayed, the
+  column was squeezed in the first frames of each closing. Run in turn with
+  the build before it on the same Mac, with a 180 point sidebar, medians of
+  12 repeats each (2026-12-13): in a 1760 point window, where a task's
+  inspector now takes the rail's place, an opening on Today 336 → 304 ms
+  of main thread and 9 → 2 late frames, a closing 321 → 276 ms and 8 → 1;
+  in a 1843 point window, the widest this display allows, where the rail
+  stays and narrows, an opening 344 → 334 ms and 7 → 8 late frames, a
+  closing 299 → 281 ms and 6 → 6.
+
+  Not measured for this change: macOS 15 and 26, whose split view the
+  inspector's final width is read from (measured on macOS 27.2 only, with a
+  check at run time that turns the single layout off where the reading
+  does not hold); a screen too narrow for all three columns and a window
+  that grows for the inspector, where Today follows its pane as before; an
+  inspector edge dragged with the mouse (after the probe moved the divider,
+  the inspector reopened at its ideal width both times); and an update that changes
+  Today's rows as it closes the inspector, such as deleting the open task,
+  where the column's own animation still animates its width.
+
+  A click on a task row, a task block on Today's rail, a task in the
+  Calendar's plan rail, a habit card or an event opens its inspector, or
+  closes it when that subject is open. The second click of a double-click
+  does nothing (`InspectorClickGate`), so a double-click leaves the
+  inspector as its first click left it; before, it opened the inspector
+  and closed it again, two whole slides of about 0.6 s together. Return
+  and Space on a focused row are never taken for a second click. The gate
+  uses the system's double-click interval, which a person can lengthen in
+  Accessibility settings. With a longer interval, a click meant to close a
+  subject soon after the click that opened it is taken for the second
+  click of a double-click and does nothing, as it would be anywhere else
+  on that Mac.
+
+  A close the person makes, with the inspector's close button, Escape, or
+  a second click on its subject, slides the inspector out still showing
+  the subject, which stays selected until the slide is over
+  (`AppStore.closeInspector(on:)`,
+  `MainWindowLayout.closeInspectorAfterSlide(on:close:)`). A close asked
+  for in another window that shares the selection, such as a click in the
+  Calendar window, clears it at once. Every other close still clears the
+  selection first, and an empty panel slides out: moving to another
+  workspace, deleting or archiving the subject, and the sidebar taking the
+  inspector's place on a narrow screen (#186).
+
+  A task completed on Today shows done in its row at once, before the
+  write returns, and Today's column stays as it stood at the click until
+  1.5 s after the latest completion; the finished rows then move to Done
+  together (`TodayCompletionHold`). Before, the row left the list in the
+  frame its status changed, so its check and bounce were never seen, Done
+  grew in a second change a moment later, and the next task could jump to
+  the top. Three completions 0.8 s apart and then the held rows leaving,
+  run three times on each build in turn, medians of the nine completions
+  (2026-12-13, M4 Pro at 120 Hz, a 1440 point window): a completion 324 →
+  510 ms of main thread, 79 → 51 ms longest stretch and 11 → 7 late frames;
+  the three rows leaving together 332 ms, a 92 ms longest stretch and 6
+  late frames. Over the three completions and the leave, the main thread
+  works about 1.9 s against 1.0 s, with 27 late frames against 33. The
+  check is committed after 18 to 37 ms of main-thread work from the click,
+  where before the first change waited for the write. In an earlier version
+  of the change, one run without the check and bounce measured about 400
+  ms a completion, so about 125 ms of the added work is that feedback,
+  which now plays; the rest is a second update of the page at the click.
+  The bounce alone was measured on 2026-12-13 by building without it: it
+  keeps the window updating on every frame for about 0.4 s after the row
+  has settled, about 100 ms of main thread in all, but at 3 to 6 ms a
+  frame it stays inside the frame and drops none, and the first 0.3 s and
+  the late frames were the same without it. It is kept.
+
+  What is left, by cause. Time Profiler recordings cut at the probe's steps
+  put about a tenth of the main-thread time, or less, in the app's own
+  functions; the rest is SwiftUI and AppKit building, measuring and laying
+  out views, so each cause below is an amount of view work, not a slow
+  function.
+
+  - A change of workspace builds the workspace's whole view tree again on
+    every visit, the first or the tenth, and SwiftUI makes each of its toolbar
+    items again, 10 to 19 ms an item even with a stable identifier (49 ms of
+    the 200 ms that opening Calendar takes). SwiftUI has no way to keep a
+    hidden workspace without updating it: `TabView`, a `ZStack` with opacity,
+    `.hidden()` and a layout that skips the hidden pages were each measured
+    to re-evaluate the hidden pages on every change to the store. A hosting
+    view per workspace, out of the window while another shows, stays idle
+    while away, but returning to it is not cheap: built in full and compared
+    with the bare `switch`, the two builds run in turn twice under a heavy
+    load from other builds (so the figures are high as absolute numbers and
+    hold as a comparison), the first stretch of main-thread work on
+    re-entering a workspace went from 194 to 171 ms for Calendar, 183 to 104
+    for Today, 143 to 114 for Review, 118 to 98 for All Tasks, 106 to 83 for
+    Habits and 81 to 82 for Memory (medians of four visits). A sample of the
+    main thread put 65 percent of what remained in SwiftUI's graph update:
+    the returning page is laid out again and most of it evaluated again. It
+    is not adopted: the gain is small, a nested hosting view is outside the
+    scene, and several hosting views over one store can leave the window's
+    root view on old state
+    (`apps/apple/docs/development/ENGINEERING_TRAPS.md`, Layout).
+  - A change of workspace also replaces the content pane of the inspector's
+    split view, because each workspace is that pane's content under an
+    identity of its own. One container around the workspaces keeps the pane
+    and was measured to take 15 to 35 ms off each change (10 to 23 percent).
+    It is not adopted: SwiftUI then drops a change of workspace that lands in
+    the same update as a change of sidebar visibility and of window width,
+    and the pane and the toolbar go on showing the workspace before
+    (`apps/apple/docs/development/ENGINEERING_TRAPS.md`, Layout). Any way of
+    keeping a workspace alive has to pass that sequence first.
+  - While the sidebar slides, and while the inspector slides beside a
+    workspace other than Today, each frame lays the workspace out again at
+    the new width: text is measured again, and AppKit rebuilds the window's
+    drag region through every hosted AppKit view. Today is laid out once
+    for the inspector's slide. What an opening still costs there, about 390
+    ms, is close to what it costs on All Tasks: the inspector's own content
+    and the split view's frames. A sidebar slide on Today (2026-12-13, 120
+    Hz, a 1440 point window) holds the main thread for a longest stretch of
+    24 to 33 ms (medians; worst 41) with 3 to 5 late frames (worst 15), and 18 to 28 ms
+    (worst 32) with 2 on All Tasks. Of its 212 ms of main thread, SwiftUI's
+    layout pass is about 107 ms, of which measuring views, the sidebar's and
+    the workspace's together, is about 20 ms; the rest of the pass updates
+    and draws the window on each frame. The drag region takes 27 ms and the
+    split view's own resizing about 15 ms. Laying the workspace out once for
+    the slide, as Today does for the inspector, would save at most those 20
+    ms, so it is not built: the split view's
+    traps listed in `apps/apple/docs/development/ENGINEERING_TRAPS.md`
+    (Layout) make it a large change for a small gain.
+  - A task change on Today no longer notifies Today's readers twice. A
+    write returns a Today snapshot read before the write advances the change
+    sequence, and the full local refresh that follows every commit (the
+    process-wide change signal that keeps other windows current) reads the
+    same day with the next sequence, so every reader of Today was redrawn
+    again in the middle of the row's animation. The store now replaces its
+    snapshot only when a new one shows something different, observes the
+    product day and time zone apart from the day's tasks, and gives a task
+    row what it shows of its list apart from the list catalogs. For one
+    completion with seven rows on screen that took the evaluations of
+    Today's page, column and row views from about 85 to about 10, the scene
+    roots' time zone modifier from 4 to 0, and the menu bar item from two or
+    three drawings to one (the item's label hangs under that modifier, and AppKit draws
+    the item once for each display's menu bar, about 11 ms a time).
+    Main-thread CPU in the 0.7 s after the step, medians of six pairs of
+    Time Profiler recordings run in turn: completing 342 to 300 ms,
+    reopening 376 to 331 ms. Other builds were running on the Mac
+    throughout, so the gaps between frames could not be compared.
+  - A change to Today's rows costs about twice what it costs on All Tasks.
+    Main thread in the 0.7 s after each step, Time Profiler (2026-12-13,
+    120 Hz, a 1440 point window, all runs with the window on screen):
+    completing 298 ms on Today against 172 on All Tasks, reopening 306
+    against 171, adding 263 against 130. Today's extra is in SwiftUI's
+    layout pass (126, 129 and 97 ms against 51, 54 and 36) and, where rows
+    move, in the window's drag region (43 and 50 ms against 13 and 14). In
+    the frame probe the median longest stretch on Today was 74 ms completing
+    (worst 111), 92 reopening (worst 179) and 73 adding (worst 92), against
+    19 to 27 ms on All Tasks (worst 85). Each candidate was measured: the
+    views' own bodies take 6 to 8 ms a step (370 to 410 bodies, counted on a
+    build without the completion bounce); parsing dates 2 to 6 ms; the rail
+    beside the column 16 to 54 ms (a window too narrow for it); the Defer
+    menu each of Today's rows carries, built only on hover, nothing. Most of
+    the rest is per frame: while rows move, the window is updated, laid
+    out, committed and its drag region rebuilt on each frame, which kept the
+    main thread busy for 108 ms of a 120 ms span in one reopening, so the
+    frames of the row's animation run late one after another. The cost
+    grows with how much Today shows, the lead, the
+    schedule, the habits and Done included, and no single view accounts for
+    most of it.
+  - Parsing a `yyyy-MM-dd` or `HH:mm` string with `DateFormatter` loads
+    ICU's date symbols on each call, and an update of Today parses several (`lorvexClockTimeLabel(_:)`,
+    `CalendarAgendaClock.init(day:events:)`, made by the work cue, the
+    agenda sort and the timeline in turn). Parsing the fixed formats by hand
+    would save those 2 to 6 ms a step; not done, for the size of the gain.
+  - The refresh after each write still runs its reads and adopts them. It
+    takes about 1.5 ms of the main thread; its reads run off it.
+  - Mac Review, task detail, Memory and sync reports now track fields
+    separately (#174). In a mounted sample window, 32 successive note
+    edits previously led to 32 evaluations of the task inspector body.
+    The daily review workspace gave the same result. Both counts fell
+    to zero during input after isolating autosave. See the editor check
+    in `apps/apple/docs/design/DESIGN_SYSTEM.md` for scope and reproduction.
 
   The views are measured in the iPhone simulator (2026-11-23, optimized
   build, 60 Hz, the sample day with the stress content;
@@ -272,17 +669,18 @@ person living with the app, and then a decision.
      a page's content, which VoiceOver then reads as tabs; toolbar
      `visibilityPriority` and `ToolbarOverflowMenu`, so a narrow window and
      Duo's vertical bar drop the less important items first.
-- Hand a task to the assistant (released in build 141). Not covered yet: the
-  Mac's table mode, the menu bar panel and the Watch show no marker; the
-  request can be set only through the assistant, since the apps have no field
-  for it; and the two sample replies in the preview data are English in every
-  language.
+- Hand a task to the assistant (released in build 141). The two sample
+  replies in the preview data are English in every language.
+  Task details now accept an optional instruction. Keep the row menu quick.
+  Revisit that split if someone hands a task over from a row by mistake
+  before they can specify the scope.
 - Undo an assistant's change. The tool shipped (`undo_ai_change`, 2026-10-13):
   an assistant takes back its own task update, deferral, or one-off event
   update from the `ai_changelog` snapshots. Undoing a deferral restores its
   previous schedule, defer count and reason. It checks the paused status and
-  shifted reminders against later edits. Still open: an in-app Undo on a Settings
-  > Activity row (a new control needs strings in every shipped language),
+  shifted reminders against later edits. On Mac, Assistant Task Edits in
+  Settings or on a task handles individual task updates and deferrals.
+  Still open: in-app review of one-off event updates,
   rows of a batch (each batch row records the batch, not
   one task's snapshot), repeating events and series edits (their occurrence
   bookkeeping is not a field restore), and habits and lists. A record whose
@@ -310,6 +708,22 @@ person living with the app, and then a decision.
   none is installed here); the Urdu Today medium widget shows one row; in
   German at the largest accessibility text size on iPhone the Habits large
   title truncates ("Gewohnheit…").
+- Quick Add readers beyond English and Chinese. A probe on 2026-12-10 gave
+  each of ja, ko, fr, de, es, it, pt, and ru one sentence of each of three
+  kinds that were misread in English and Chinese: a repeat's end ("until
+  Dec 31"), a clock written as a bound ("by 3pm"), and a length counted
+  from now ("in 30 minutes"). All three are fixed in English and Chinese,
+  and the last also in ja, ko, and fr. Still open:
+  - End dates on repeats have coverage in en, zh, ja, ko, fr, de, es, it,
+    pt and ru. Check the remaining languages with a pair of examples that
+    share the same day phrase. A single task may be due that day, while a
+    repeat should stop then. Verify the first occurrence as well as the end.
+  - A length counted from now was not probed in ar, bn, el, fa, he, hi, id,
+    ms, mr, nl, pl, ro, ta, te, th, tr, uk, ur, or vi. German, Spanish,
+    Italian, Portuguese, and Russian already keep it in the title.
+  - Spanish reads "antes de las 3pm" as a start time at 15:00 and leaves
+    "antes de las" in the title, where the form without "pm" ("antes de las
+    3") stays whole.
 
 ## Areas not yet examined
 
@@ -420,6 +834,11 @@ noticed.
   launch of 3.3 s against 0.7 to 1.2 s. The causes are not established; the
   rewrite-whole sync caches under "CloudKit traffic and scale" below are the
   first suspects. First step: attribute the writes on a day of normal use.
+  The day ending 2026-12-09 recorded a launch of 52.9 s while the app used
+  1 s of processor time. The log keeps the mean of MetricKit's launch
+  histogram and neither the number of launches nor the buckets, so one
+  launch in a wide bucket and a real slow launch read the same. First step
+  for that: record the count and the slowest bucket beside the mean.
 - Hosted CI. `Apple CI` passes on the hosted `xcode-27` runner (first passing
   run 2026-11-23, 79 min 42 s) and is dispatched by hand on each release
   commit, because a run that long says little about a push made 80 minutes
@@ -429,6 +848,16 @@ noticed.
   on three cores from a cold checkout: caching the SwiftPM build would make an
   automatic trigger worth having again. First step: dispatch one run in that
   window.
+- The tests on a Mac whose language is not English. A contributor's first
+  full run on a Chinese-language Mac failed in tests that assert English
+  text, and passed once the test runner's language was set to English
+  (`AppleLanguages` and `AppleLocale` in the `swiftpm-testing-helper`,
+  `xctest`, and `com.apple.dt.xctest.tool` preference domains). Not
+  reproduced on the development Mac, which runs in English, so which tests
+  fail is not known. First step: run `script/verify_swift.sh` with those
+  domains set to another language and list the failures, then choose between
+  a script that pins the runner's language and assertions that read their
+  expected text from the catalog.
 
 ## Sync and data
 
@@ -452,15 +881,11 @@ Each is traced to the code; none is reproduced on devices.
   zone (`docs/decisions/cksyncengine-transport.md`). Still owed: two-device
   proof on TestFlight builds, including the iOS sync pass that runs inside a
   background task before the database suspends, and silent-push wakes.
-- A record a device refuses outright as invalid is dropped, with a
-  diagnostics entry. Settings now reports a waiting state when this device
-  has parked or quarantined inbound versions, with counts in
-  `get_sync_status`. A record held back for a dropped record stays held back
-  until the dropped one is sent again. Build 174 fixed two causes in
-  repeating tasks and repairs the rows one of them left
-  ([release record](docs/releases/1.0.0-174.md)). Outright refusals still
-  lack a durable outstanding count. To weigh: check a task payload against
-  the inbound rules where it is queued, so the writing device learns at once.
+- Incoming changes with no trustworthy identity (transport decode errors
+  or rejected wire fields) are counted for the current pass only. Investigate
+  recovery if such a record is seen in practice. Never derive a durable
+  identity from rejected fields. For validated versions see
+  [inbound rejection and recovery](docs/design/SYNC_APPLY_SEMANTICS.md#rejected-versions).
 - A generated occurrence's link to the occurrence before it
   (`spawned_from`). The link is valid only while the earlier occurrence
   records the task as its next one in the same series. Build 174 holds that
@@ -682,6 +1107,21 @@ Found by read-only audits (2026-11-09) and a read-through of the Watch app
 
 ## Verification still owed
 
+- The Mac text editor (`LorvexPlainTextEditor`: task notes, the review
+  fields, memory, event notes, sticky notes) with a real input method. Its
+  tests call the text view's input methods directly in a window that is
+  never the key window, so no input method takes part, and they ran on
+  macOS 27 only. Check with the system Pinyin input method, and once on
+  macOS 15 or 26: pinyin left uncommitted in the review note is still there
+  after the autosave that follows a pause; pinyin left uncommitted in a
+  task's notes when another task is selected, by a click and by the
+  keyboard, does not appear in the second task's notes; Command-Z after
+  selecting another task changes nothing in it; and an empty notes field
+  hides "Add notes" while pinyin shows. Also check what the input method does
+  when the same record is edited elsewhere during a composition (a sync or an
+  assistant's edit): the editor shows the new text and discards the
+  composition, and an input method that commits after that point must not
+  put its text into the replaced one.
 - The widget's reminder re-plan after Complete and check-in is verified by
   tests with stand-in schedulers and four mutation checks, not yet on a
   device. It assumes the extension's notification center is the app's; if it

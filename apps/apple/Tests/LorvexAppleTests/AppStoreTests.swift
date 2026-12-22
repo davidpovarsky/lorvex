@@ -43,7 +43,7 @@ func appStoreLoadsPreviewToday() async throws {
   let diagnostics = store.appleSurfaceDiagnostics
   #expect(
     diagnostics.spotlight.value
-    == "5 tasks, \(indexedCalendarEvents) calendar event\(indexedCalendarEvents == 1 ? "" : "s")"
+      == "5 tasks, \(indexedCalendarEvents) calendar event\(indexedCalendarEvents == 1 ? "" : "s")"
   )
   #expect(diagnostics.taskReminders.value == "Disabled")
   // No EventKit coordinator is wired in this preview store, so no ingest runs
@@ -503,15 +503,15 @@ func startLifetimeObserversStartsObserversOnceAndIsIdempotent() async throws {
   #expect(store.lifetimeObserverTasks.isEmpty)
 
   store.startLifetimeObserversIfNeeded()
-  // Remote-change, EventKit, notification-action-error, app-activation, unified
-  // database-change, CloudKit-account-change, calendar-day-change, and
+  // Remote-change, EventKit, notification-action-error, app-activation,
+  // intent-handoff, unified database-change, CloudKit-account-change, calendar-day-change, and
   // time-zone-change observers; plus the one-shot interrupted CloudKit
   // deletion-cleanup retry.
-  #expect(store.lifetimeObserverTasks.count == 9)
+  #expect(store.lifetimeObserverTasks.count == 10)
 
   // A second call (e.g. the main window reopening) must not double-start.
   store.startLifetimeObserversIfNeeded()
-  #expect(store.lifetimeObserverTasks.count == 9)
+  #expect(store.lifetimeObserverTasks.count == 10)
 
   for task in store.lifetimeObserverTasks { task.cancel() }
 }

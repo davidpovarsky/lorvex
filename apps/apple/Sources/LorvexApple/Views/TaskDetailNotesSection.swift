@@ -12,7 +12,8 @@ extension TaskDetailView {
     let notes = taskNotesBinding(for: task)
     return VStack(alignment: .leading, spacing: LorvexDesign.Spacing.m) {
       if task.richContent == nil {
-        TaskDetailNotesPanel(notes: notes, characterCount: notes.wrappedValue.count)
+        TaskDetailNotesPanel(
+          notes: notes, taskID: task.id, characterCount: notes.wrappedValue.count)
       }
       richContentPanel(task: task, reminder: nil)
       ForEach(task.reminders) { reminder in
@@ -54,12 +55,14 @@ private struct TaskDetailAINotesPanel: View {
         if let aiNotes, !aiNotes.isEmpty {
           VStack(alignment: .leading, spacing: LorvexDesign.Spacing.s) {
             HStack(alignment: .center, spacing: LorvexDesign.Spacing.s) {
-              Text(LocalizedStringResource(
-                "task_detail.ai_notes.context_label",
-                defaultValue: "Assistant Context",
-                table: "Localizable",
-                bundle: LorvexL10n.bundle
-              ))
+              Text(
+                LocalizedStringResource(
+                  "task_detail.ai_notes.context_label",
+                  defaultValue: "Assistant Context",
+                  table: "Localizable",
+                  bundle: LorvexL10n.bundle
+                )
+              )
               .font(LorvexDesign.Typography.tertiaryText.weight(.semibold))
               .foregroundStyle(.secondary)
               .accessibilityAddTraits(.isHeader)
@@ -80,16 +83,19 @@ private struct TaskDetailAINotesPanel: View {
               .controlSize(.small)
               .accessibilityIdentifier("task.detail.aiNotes.clear")
             }
-            MarkdownSourceView(aiNotes, taskItemAccessibility: .init(
-              completedFormat: String(
-                localized: "markdown.task.completed_a11y", defaultValue: "Completed: %@",
-                table: "Localizable",
-                bundle: LorvexL10n.bundle),
-              todoFormat: String(
-                localized: "markdown.task.todo_a11y", defaultValue: "To do: %@",
-                table: "Localizable",
-                bundle: LorvexL10n.bundle)))
-              .accessibilityIdentifier("task.detail.aiNotes.content")
+            MarkdownSourceView(
+              aiNotes,
+              taskItemAccessibility: .init(
+                completedFormat: String(
+                  localized: "markdown.task.completed_a11y", defaultValue: "Completed: %@",
+                  table: "Localizable",
+                  bundle: LorvexL10n.bundle),
+                todoFormat: String(
+                  localized: "markdown.task.todo_a11y", defaultValue: "To do: %@",
+                  table: "Localizable",
+                  bundle: LorvexL10n.bundle))
+            )
+            .accessibilityIdentifier("task.detail.aiNotes.content")
           }
           .padding(LorvexDesign.Spacing.m)
           .background(
@@ -99,12 +105,14 @@ private struct TaskDetailAINotesPanel: View {
           HStack(alignment: .top, spacing: LorvexDesign.Spacing.s) {
             Image(systemName: "sparkles")
               .foregroundStyle(.tint)
-            Text(LocalizedStringResource(
-              "task_detail.ai_notes.empty",
-              defaultValue: "No AI notes yet. Your assistant adds notes here.",
-              table: "Localizable",
-              bundle: LorvexL10n.bundle
-            ))
+            Text(
+              LocalizedStringResource(
+                "task_detail.ai_notes.empty",
+                defaultValue: "No AI notes yet. Your assistant adds notes here.",
+                table: "Localizable",
+                bundle: LorvexL10n.bundle
+              )
+            )
             .font(LorvexDesign.Typography.secondaryText)
             .foregroundStyle(.secondary)
           }
@@ -137,18 +145,22 @@ private struct TaskDetailAINotesPanel: View {
         role: .cancel
       ) {}
     } message: {
-      Text(LocalizedStringResource(
-        "task_detail.ai_notes.clear_confirm.message",
-        defaultValue: "This removes the assistant-maintained context for this task. The task body and activity history are unchanged.",
-        table: "Localizable",
-        bundle: LorvexL10n.bundle
-      ))
+      Text(
+        LocalizedStringResource(
+          "task_detail.ai_notes.clear_confirm.message",
+          defaultValue:
+            "This removes the assistant-maintained context for this task. The task body and activity history are unchanged.",
+          table: "Localizable",
+          bundle: LorvexL10n.bundle
+        ))
     }
   }
 }
 
 private struct TaskDetailNotesPanel: View {
   @Binding var notes: String
+  @State private var writing = false
+  let taskID: LorvexTask.ID
   let characterCount: Int
 
   /// Within 10% of the body cap — the only zone where a character count
@@ -157,16 +169,17 @@ private struct TaskDetailNotesPanel: View {
     characterCount >= ValidationLimits.maxBodyLength * 9 / 10
   }
 
-  private var editorMinHeight: CGFloat {
-    104
-  }
+  // Four lines at rest. Growing the same editor keeps its caret and scroll position.
+  private let editorMinHeight: CGFloat = 68
 
   var body: some View {
     InspectorPanel(accessibilityIdentifier: "task.detail.notes.panel") {
       VStack(alignment: .leading, spacing: LorvexDesign.Spacing.s) {
         HStack(alignment: .firstTextBaseline, spacing: LorvexDesign.Spacing.s) {
           Label(
-            String(localized: "task_detail.notes.title", defaultValue: "Notes", table: "Localizable", bundle: LorvexL10n.bundle),
+            String(
+              localized: "task_detail.notes.title", defaultValue: "Notes", table: "Localizable",
+              bundle: LorvexL10n.bundle),
             systemImage: "note.text"
           )
           .labelStyle(.inspectorPanelTitle)
@@ -189,7 +202,8 @@ private struct TaskDetailNotesPanel: View {
             .foregroundStyle(
               characterCount >= ValidationLimits.maxBodyLength
                 ? AnyShapeStyle(LorvexDesign.Palette.error)
-                : AnyShapeStyle(LorvexDesign.Palette.warning))
+                : AnyShapeStyle(LorvexDesign.Palette.warning)
+            )
             .monospacedDigit()
             .padding(.horizontal, LorvexDesign.Spacing.s)
             .padding(.vertical, LorvexDesign.Spacing.xs)
@@ -209,19 +223,25 @@ private struct TaskDetailNotesPanel: View {
   private var notesEditor: some View {
     LorvexPlainTextEditor(
       text: $notes,
-      placeholder: String(localized: "task_detail.notes.empty_placeholder", defaultValue: "Add notes", table: "Localizable", bundle: LorvexL10n.bundle),
+      documentID: taskID,
+      placeholder: String(
+        localized: "task_detail.notes.empty_placeholder", defaultValue: "Add notes", table: "Localizable",
+        bundle: LorvexL10n.bundle),
       minHeight: editorMinHeight,
       fontSize: 14,
-      growsWithContent: true
+      growsWithContent: true,
+      linksWebAddresses: true,
+      onFocusChange: { writing = $0 }
     )
     .padding(.horizontal, LorvexDesign.Spacing.s)
     .padding(.vertical, LorvexDesign.Spacing.xs)
-    .background(.quaternary.opacity(0.10), in: RoundedRectangle(cornerRadius: LorvexDesign.Radius.s))
-    .overlay {
-      RoundedRectangle(cornerRadius: LorvexDesign.Radius.s)
-        .stroke(.separator.opacity(0.16), lineWidth: 0.5)
-    }
-    .accessibilityLabel(String(localized: "task_detail.notes.a11y", defaultValue: "Task notes", table: "Localizable", bundle: LorvexL10n.bundle))
+    .workspaceWritingSurface(focused: writing, embedded: true)
+    .padding(.horizontal, -LorvexDesign.Spacing.s)
+    .accessibilityLabel(
+      String(
+        localized: "task_detail.notes.a11y", defaultValue: "Task notes", table: "Localizable", bundle: LorvexL10n.bundle
+      )
+    )
     .accessibilityIdentifier("task.detail.notes.editor")
   }
 }

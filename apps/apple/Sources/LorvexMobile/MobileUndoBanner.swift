@@ -2,13 +2,14 @@ import LorvexCore
 import SwiftUI
 
 /// Shared layout for confirmations above the tab bar.
-private struct MobileActionBanner: View {
+struct MobileActionBanner: View {
   let message: String
   var detail: String? = nil
   let buttonTitle: String
   let identifier: String
   let action: () -> Void
-  var isCaptureReceipt = false
+  var dismissReceipt: (() -> Void)?
+  private var isCaptureReceipt: Bool { dismissReceipt != nil }
   @AccessibilityFocusState(for: .voiceOver) private var messageFocused: Bool
   @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -18,33 +19,39 @@ private struct MobileActionBanner: View {
   private static let maxWidth: CGFloat = 520
 
   private var shape: RoundedRectangle {
-    RoundedRectangle(cornerRadius: LorvexDesign.Radius.m, style: .continuous)
+    RoundedRectangle(cornerRadius: LorvexDesign.Radius.card, style: .continuous)
   }
 
   var body: some View {
     Group {
       if dynamicTypeSize.isAccessibilitySize {
-        VStack(alignment: .leading, spacing: LorvexDesign.Spacing.s) {
+        VStack(alignment: .leading, spacing: 0) {
           messageText
           // The button's own side padding is its tap area; pull it back so
           // the word lines up with the message above.
-          actionButton.padding(.leading, -LorvexDesign.Spacing.m)
+          HStack(spacing: 0) {
+            actionButton.padding(.leading, -LorvexDesign.Spacing.m)
+            if let dismissReceipt {
+              Spacer(minLength: 0)
+              closeButton(dismissReceipt)
+            }
+          }
         }
       } else {
-        HStack(spacing: LorvexDesign.Spacing.l) {
+        HStack(spacing: 0) {
           messageText
-          Spacer(minLength: LorvexDesign.Spacing.m)
-          actionButton
+          actionButton.layoutPriority(1)
+          if let dismissReceipt { closeButton(dismissReceipt) }
         }
       }
     }
     .padding(.leading, LorvexDesign.Spacing.l)
     .padding(.trailing, LorvexDesign.Spacing.s)
-    .padding(.vertical, LorvexDesign.Spacing.xs)
+    .padding(.vertical, isCaptureReceipt ? LorvexDesign.Spacing.s : LorvexDesign.Spacing.xs)
     .frame(maxWidth: Self.maxWidth)
     .background(.regularMaterial, in: shape)
     .overlay { shape.stroke(Color.primary.opacity(0.08), lineWidth: 1) }
-    .shadow(color: .black.opacity(0.16), radius: 16, y: 6)
+    .shadow(color: .black.opacity(0.10), radius: 10, y: 3)
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier(identifier + ".banner")
   }
@@ -75,13 +82,28 @@ private struct MobileActionBanner: View {
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 
+  private func closeButton(_ dismiss: @escaping () -> Void) -> some View {
+    Button(action: dismiss) {
+      Image(systemName: "xmark")
+        .font(.subheadline.weight(.semibold))
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .foregroundStyle(.secondary)
+        .frame(minWidth: 44, minHeight: 44)
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(MobileL10n.dismiss)
+    .accessibilityIdentifier(identifier + ".dismiss")
+  }
+
   private var actionButton: some View {
     Button(action: action) {
       Text(verbatim: buttonTitle)
         .font(LorvexDesign.Typography.primaryEmphasis)
         .foregroundStyle(LorvexDesign.Palette.accent)
+        .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, LorvexDesign.Spacing.m)
-        .frame(minHeight: 44)
+        .frame(minWidth: 44, minHeight: 44)
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
@@ -89,9 +111,26 @@ private struct MobileActionBanner: View {
   }
 }
 
+/// While the schedule is visible, its confirmation belongs beside the
+/// schedule controls, in both the sheet and the wide Today layout.
+struct MobileScheduleUndoHost {
+  let id: UUID
+  let isSheet: Bool
+
+  func presents(_ offer: MobileUndoOffer) -> Bool {
+    isSheet || offer.isSchedule
+  }
+}
+
+extension EnvironmentValues {
+  @Entry var scheduleUndoHost: Binding<MobileScheduleUndoHost?> = .constant(nil)
+}
+
 /// Keeps both actions reachable when a capture follows an undoable change.
 private struct MobileActionBannerOverlay: ViewModifier {
+  @State private var scheduleHost: MobileScheduleUndoHost?
   let receipt: MobileCaptureReceipt?
+  let day: @MainActor () -> String
   let open: (MobileCaptureReceipt) -> Void
   let dismissReceipt: (MobileCaptureReceipt) -> Void
   let offer: MobileUndoOffer?
@@ -101,11 +140,11 @@ private struct MobileActionBannerOverlay: ViewModifier {
   @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
   @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
-  /// The height the iPhone tab bar occupies above the bottom edge. The bar
+  /// The tab bar plus a small gap above the bottom safe area. The bar
   /// keeps one height at every text size, so this does not scale with Dynamic
   /// Type: a scaled value floats the banner in the middle of the screen at
   /// accessibility sizes.
-  private static let tabBarClearance: CGFloat = 84
+  private static let tabBarClearance: CGFloat = 64
 
   private var bottomPadding: CGFloat {
     horizontalSizeClass == .compact ? Self.tabBarClearance : LorvexDesign.Spacing.l
@@ -117,31 +156,47 @@ private struct MobileActionBannerOverlay: ViewModifier {
 
   func body(content: Content) -> some View {
     content
+      .environment(\.scheduleUndoHost, $scheduleHost)
       .overlay(alignment: .bottom) {
         VStack(spacing: LorvexDesign.Spacing.s) {
-          if let offer {
-            MobileActionBanner(message: offer.message, buttonTitle: MobileUndoCopy.undo, identifier: "mobile.undo", action: undo)
-              .transition(bannerTransition)
-              .task(id: offer.id) {
-                AccessibilityNotification.Announcement(offer.message).post()
-                guard (try? await Task.sleep(for: .seconds(voiceOverEnabled ? 12 : 6))) != nil else { return }
-                dismiss()
-              }
+          if let offer, scheduleHost?.presents(offer) != true {
+            MobileActionBanner(
+              message: offer.message, buttonTitle: MobileUndoCopy.undo, identifier: "mobile.undo", action: undo
+            )
+            .transition(bannerTransition)
           }
           if let receipt {
             MobileActionBanner(
-              message: receipt.title, detail: receipt.detail, buttonTitle: MobileCaptureReceipt.open,
-              identifier: "capture.receipt", action: { open(receipt) }, isCaptureReceipt: true)
-              .transition(bannerTransition)
-              .accessibilityAction(.escape) { dismissReceipt(receipt) }
-              .id(receipt.id)
-              .task(id: voiceOverEnabled) {
-                // Keep Open reachable while someone explores the screen with VoiceOver.
-                guard !voiceOverEnabled,
-                  (try? await Task.sleep(for: .seconds(8))) != nil else { return }
-                dismissReceipt(receipt)
+              message: receipt.title, detail: receipt.detail(on: day()), buttonTitle: MobileCaptureReceipt.open,
+              identifier: "capture.receipt", action: { open(receipt) }, dismissReceipt: { dismissReceipt(receipt) }
+            )
+            .transition(bannerTransition)
+            // The receipt overlays a scrollable list. A downward swipe clears
+            // the obstruction without activating Open or a separate Undo.
+            .simultaneousGesture(
+              DragGesture(minimumDistance: 12).onEnded { drag in
+                let delta = drag.translation
+                if delta.height > 32, delta.height > abs(delta.width) { dismissReceipt(receipt) }
               }
+            )
+            .accessibilityAction(.escape) { dismissReceipt(receipt) }
+            .id(receipt.id)
+            .task(id: voiceOverEnabled) {
+              // Keep Open reachable while someone explores the screen with VoiceOver.
+              guard !voiceOverEnabled,
+                (try? await Task.sleep(for: .seconds(8))) != nil
+              else { return }
+              dismissReceipt(receipt)
+            }
           }
+        }
+        // One timer and one announcement across sheet dismissal and resizing.
+        .task(id: offer?.id) {
+          guard let offer else { return }
+          AccessibilityNotification.Announcement(offer.message).post()
+          let timeout = voiceOverEnabled ? 12 : (offer.isSchedule ? 10 : 6)
+          guard (try? await Task.sleep(for: .seconds(timeout))) != nil else { return }
+          dismiss()
         }
         .reduceMotionAnimation(LorvexDesign.Motion.quick, value: receipt?.id)
         .padding(.horizontal)
@@ -152,11 +207,14 @@ private struct MobileActionBannerOverlay: ViewModifier {
 
 extension View {
   func lorvexMobileActionBanners(
-    receipt: MobileCaptureReceipt?, open: @escaping (MobileCaptureReceipt) -> Void,
+    receipt: MobileCaptureReceipt?, day: @escaping @MainActor () -> String,
+    open: @escaping (MobileCaptureReceipt) -> Void,
     dismissReceipt: @escaping (MobileCaptureReceipt) -> Void, undoOffer: MobileUndoOffer?,
     undo: @escaping () -> Void, dismissUndo: @escaping () -> Void
   ) -> some View {
-    modifier(MobileActionBannerOverlay(
-      receipt: receipt, open: open, dismissReceipt: dismissReceipt, offer: undoOffer, undo: undo, dismiss: dismissUndo))
+    modifier(
+      MobileActionBannerOverlay(
+        receipt: receipt, day: day, open: open, dismissReceipt: dismissReceipt, offer: undoOffer, undo: undo,
+        dismiss: dismissUndo))
   }
 }

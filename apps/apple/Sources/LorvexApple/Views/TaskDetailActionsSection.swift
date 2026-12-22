@@ -14,28 +14,50 @@ extension TaskDetailView {
   /// All three wear one face (``InspectorActionChip``), as tall as each other,
   /// so the row reads as one set of controls.
   func headerActions(task: LorvexTask) -> some View {
-    HStack(spacing: LorvexDesign.Spacing.s) {
-      if store.selectedTaskCanStart || store.selectedTaskCanPause {
-        startToggle(task: task)
+    let showsStart = store.selectedTaskCanStart || store.selectedTaskCanPause
+    return ViewThatFits(in: .horizontal) {
+      HStack(spacing: LorvexDesign.Spacing.s) {
+        if showsStart { startToggle(task: task) }
+        remainingActions(task: task)
       }
-      if !task.status.isResolved {
-        deferButton
+      // At the narrowest inspector width, a long translation can push
+      // the overflow menu out of reach. Keep both verbs readable.
+      VStack(alignment: .leading, spacing: LorvexDesign.Spacing.s) {
+        if showsStart { startToggle(task: task) }
+        HStack(spacing: LorvexDesign.Spacing.s) {
+          remainingActions(task: task)
+        }
       }
-      Spacer(minLength: 0)
-      moreActionsMenu(task: task)
     }
     // Each chip fills the row's height, which is the tallest chip's.
     .fixedSize(horizontal: false, vertical: true)
     .accessibilityIdentifier("task.detail.header.actions")
   }
 
+  @ViewBuilder
+  private func remainingActions(task: LorvexTask) -> some View {
+    // A handoff lives beside the status controls. Defer stays in More.
+    if let action = LorvexTaskDelegationAction.available(for: task).first(where: { $0 != .handToAssistant }) {
+      Button {
+        Task { await store.performDelegationAction(action, reviewing: task) }
+      } label: {
+        InspectorActionChip(systemImage: action.systemImage, title: TaskDisplayText.delegationAction(action))
+      }
+      .buttonStyle(.plain)
+      .accessibilityIdentifier("task.detail.\(action.identifier)")
+    } else if !task.status.isResolved {
+      deferButton
+    }
+    Spacer(minLength: 0)
+    moreActionsMenu(task: task)
+  }
+
   /// Whether the task is started, as a toggle that states where it stands:
   /// "Start" on an open task, and the accent "Started" on a started one,
   /// which pauses it when clicked.
   ///
-  /// Tinted rather than filled: a solid accent button is the panel's strongest
-  /// signal, and being started is a state, not the thing to do here. The
-  /// off-state label is a verb so the control explains itself before it is used.
+  /// Start matches the primary action on Today. Once running, the
+  /// capsule shows the active state and offers Pause on click.
   ///
   /// While a task the task waits on is unfinished
   /// (``AppStore/startIsHeldUp(for:)``), Start stays in place but is
@@ -54,11 +76,13 @@ extension TaskDetailView {
       }
     } label: {
       InspectorActionChip(
-        systemImage: isStarted ? "play.fill" : "play",
+        systemImage: isStarted ? "pause.fill" : "play.fill",
         title: isStarted
-          ? String(localized: "task.row.started", defaultValue: "Started", table: "Localizable", bundle: LorvexL10n.bundle)
-          : String(localized: "task.action.start", defaultValue: "Start", table: "Localizable", bundle: LorvexL10n.bundle),
-        isActive: isStarted)
+          ? String(
+            localized: "task.row.started", defaultValue: "Started", table: "Localizable", bundle: LorvexL10n.bundle)
+          : String(
+            localized: "task.action.start", defaultValue: "Start", table: "Localizable", bundle: LorvexL10n.bundle),
+        isActive: isStarted, isPrimary: !isStarted && !isUnavailable && task.delegation == nil)
     }
     .buttonStyle(.plain)
     .disabled(isUnavailable)
@@ -73,7 +97,8 @@ extension TaskDetailView {
           : String(
             localized: "task_detail.actions.start.help",
             defaultValue: "Start this task. Started tasks lead Today.",
-            table: "Localizable", bundle: LorvexL10n.bundle))
+            table: "Localizable", bundle: LorvexL10n.bundle)
+    )
     .accessibilityHint(isUnavailable ? Self.startHeldUpReason : "")
     .accessibilityAddTraits(isStarted ? .isSelected : [])
     .accessibilityIdentifier("task.detail.toggle.started")
@@ -88,11 +113,12 @@ extension TaskDetailView {
   private var deferButton: some View {
     TaskDeferMenu(
       store: store,
-      onDefer: { date in Task { await store.deferSelectedTask(until: date) } }
+      onDefer: { date in Task { await store.deferSelectedTask(until: date, undoManager: undoManager) } }
     ) {
       InspectorActionChip(
         systemImage: "clock.arrow.circlepath",
-        title: String(localized: "common.defer", defaultValue: "Defer", table: "Localizable", bundle: LorvexL10n.bundle))
+        title: String(localized: "common.defer", defaultValue: "Defer", table: "Localizable", bundle: LorvexL10n.bundle)
+      )
     }
     .menuStyle(.button)
     .buttonStyle(.plain)
@@ -111,7 +137,9 @@ extension TaskDetailView {
         Task { await store.reopenSelectedTask() }
       } label: {
         Label(
-          String(localized: "task.action.move_to_open", defaultValue: "Move to Open", table: "Localizable", bundle: LorvexL10n.bundle),
+          String(
+            localized: "task.action.move_to_open", defaultValue: "Move to Open", table: "Localizable",
+            bundle: LorvexL10n.bundle),
           systemImage: "arrow.up.circle"
         )
       }
@@ -120,30 +148,43 @@ extension TaskDetailView {
       Button {
         Task { await store.completeSelectedTask(undoManager: undoManager) }
       } label: {
-        Label(String(localized: "common.complete", defaultValue: "Complete", table: "Localizable", bundle: LorvexL10n.bundle), systemImage: "checkmark.circle")
+        Label(
+          String(
+            localized: "common.complete", defaultValue: "Complete", table: "Localizable", bundle: LorvexL10n.bundle),
+          systemImage: "checkmark.circle")
       }
       .accessibilityIdentifier("task.detail.complete")
     } else if store.selectedTaskCanReopen {
       Button {
         Task { await store.reopenSelectedTask() }
       } label: {
-        Label(String(localized: "common.reopen", defaultValue: "Reopen", table: "Localizable", bundle: LorvexL10n.bundle), systemImage: "arrow.counterclockwise")
+        Label(
+          String(localized: "common.reopen", defaultValue: "Reopen", table: "Localizable", bundle: LorvexL10n.bundle),
+          systemImage: "arrow.counterclockwise")
       }
       .accessibilityIdentifier("task.detail.reopen")
     }
   }
 
-  /// Hand to Assistant and Take Back, beside Complete: each only while the
-  /// task offers it (``LorvexTaskDelegationAction/available(for:)``).
+  /// Take Back or Mark as Read is already visible beside Start. Keep the less frequent
+  /// handoff action beside Complete in More.
+  @ViewBuilder
   private func delegationMenuItems(task: LorvexTask) -> some View {
-    ForEach(LorvexTaskDelegationAction.available(for: task), id: \.self) { action in
+    let action = LorvexTaskDelegationAction.handToAssistant
+    if LorvexTaskDelegationAction.available(for: task).contains(action) {
       Button {
-        Task { await store.performDelegationAction(action, taskID: task.id) }
+        Task {
+          await store.saveSelectedTaskDraftIfNeeded()
+          guard let current = store.selectedTask, current.id == task.id,
+            !store.taskDetailDraftHasChanges(for: current.id),
+            LorvexTaskDelegationAction.available(for: current).contains(action)
+          else { return }
+          handoffTask = current
+        }
       } label: {
-        Label(TaskDisplayText.delegationAction(action), systemImage: action.systemImage)
+        Label(TaskDisplayText.delegationAction(action) + "…", systemImage: action.systemImage)
       }
-      .accessibilityIdentifier(
-        action == .handToAssistant ? "task.detail.handToAssistant" : "task.detail.takeBack")
+      .accessibilityIdentifier("task.detail.handToAssistant")
     }
   }
 
@@ -151,21 +192,37 @@ extension TaskDetailView {
     Menu {
       completionMenuItem
       delegationMenuItems(task: task)
+      Button {
+        editHistoryTask = task
+      } label: {
+        Label(AssistantEditCopy.title, systemImage: "clock.arrow.circlepath")
+      }
+      .accessibilityIdentifier("task.detail.assistantEdits")
       Divider()
 
-      TaskDeferMenu(store: store, onDefer: { date in
-        Task { await store.deferSelectedTask(until: date) }
-      }) {
-        Label(String(localized: "common.defer", defaultValue: "Defer", table: "Localizable", bundle: LorvexL10n.bundle), systemImage: "clock.arrow.circlepath")
+      TaskDeferMenu(
+        store: store,
+        onDefer: { date in
+          Task { await store.deferSelectedTask(until: date, undoManager: undoManager) }
+        }
+      ) {
+        Label(
+          String(localized: "common.defer", defaultValue: "Defer", table: "Localizable", bundle: LorvexL10n.bundle),
+          systemImage: "clock.arrow.circlepath")
       }
       .disabled(task.status.isResolved)
       .accessibilityIdentifier("task.detail.defer")
 
-      TaskSnoozeMenu(store: store, onSnooze: { date in
-        Task { await store.snoozeSelectedTask(until: date) }
-      }) {
+      TaskSnoozeMenu(
+        store: store,
+        onSnooze: { date in
+          Task { await store.snoozeSelectedTask(until: date) }
+        }
+      ) {
         Label(
-          String(localized: "task.snooze.title", defaultValue: "Snooze Until", table: "Localizable", bundle: LorvexL10n.bundle),
+          String(
+            localized: "task.snooze.title", defaultValue: "Snooze Until", table: "Localizable",
+            bundle: LorvexL10n.bundle),
           systemImage: "eye.slash")
       }
       .disabled(!task.status.canSnooze)
@@ -173,10 +230,12 @@ extension TaskDetailView {
 
       if store.selectedTaskCanMarkSomeday {
         Button {
-          Task { await store.markSelectedTaskSomeday() }
+          Task { await store.markSelectedTaskSomeday(undoManager: undoManager) }
         } label: {
           Label(
-            String(localized: "task.action.move_to_someday", defaultValue: "Move to Someday", table: "Localizable", bundle: LorvexL10n.bundle),
+            String(
+              localized: "task.action.move_to_someday", defaultValue: "Move to Someday", table: "Localizable",
+              bundle: LorvexL10n.bundle),
             systemImage: "moon"
           )
         }
@@ -188,7 +247,9 @@ extension TaskDetailView {
           Task { await store.addTaskToCalendar(task) }
         } label: {
           Label(
-            String(localized: "task_detail.actions.add_to_calendar", defaultValue: "Add to Calendar", table: "Localizable", bundle: LorvexL10n.bundle),
+            String(
+              localized: "task_detail.actions.add_to_calendar", defaultValue: "Add to Calendar", table: "Localizable",
+              bundle: LorvexL10n.bundle),
             systemImage: "calendar.badge.plus"
           )
         }
@@ -204,7 +265,9 @@ extension TaskDetailView {
         openWindow(id: LorvexWindowID.stickyTaskGroupID, value: StickyTaskRef(taskID: task.id))
       } label: {
         Label(
-          String(localized: "task_detail.pin_sticky", defaultValue: "Pin as Sticky", table: "Localizable", bundle: LorvexL10n.bundle),
+          String(
+            localized: "task_detail.pin_sticky", defaultValue: "Pin as Sticky", table: "Localizable",
+            bundle: LorvexL10n.bundle),
           systemImage: "pin")
       }
       .help(
@@ -222,7 +285,9 @@ extension TaskDetailView {
         store.requestCancel(task, undoManager: undoManager)
       } label: {
         Label(
-          String(localized: "task_detail.actions.cancel_task", defaultValue: "Cancel Task", table: "Localizable", bundle: LorvexL10n.bundle),
+          String(
+            localized: "task_detail.actions.cancel_task", defaultValue: "Cancel Task", table: "Localizable",
+            bundle: LorvexL10n.bundle),
           systemImage: "xmark.circle"
         )
       }
@@ -233,7 +298,9 @@ extension TaskDetailView {
         store.requestPermanentDelete(task)
       } label: {
         Label(
-          String(localized: "task.permanent_delete.action", defaultValue: "Delete Permanently…", table: "Localizable", bundle: LorvexL10n.bundle),
+          String(
+            localized: "task.permanent_delete.action", defaultValue: "Delete Permanently…", table: "Localizable",
+            bundle: LorvexL10n.bundle),
           systemImage: "trash"
         )
       }
@@ -246,7 +313,9 @@ extension TaskDetailView {
     .menuIndicator(.hidden)
     .fixedSize(horizontal: true, vertical: false)
     .help(String(localized: "common.more", defaultValue: "More", table: "Localizable", bundle: LorvexL10n.bundle))
-    .accessibilityLabel(String(localized: "common.more", defaultValue: "More", table: "Localizable", bundle: LorvexL10n.bundle))
+    .accessibilityLabel(
+      String(localized: "common.more", defaultValue: "More", table: "Localizable", bundle: LorvexL10n.bundle)
+    )
     .accessibilityIdentifier("task.detail.more")
   }
 }

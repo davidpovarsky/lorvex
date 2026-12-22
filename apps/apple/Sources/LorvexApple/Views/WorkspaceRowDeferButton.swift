@@ -2,7 +2,7 @@ import LorvexCore
 import SwiftUI
 
 private enum WorkspaceRowDeferButtonMetrics {
-  static let size: CGFloat = 17
+  static let size = WorkspaceSelectableTaskRowMetrics.controlSize
 }
 
 /// A hover-revealed defer control for Today rows — a quick way to push a task to
@@ -12,15 +12,19 @@ private enum WorkspaceRowDeferButtonMetrics {
 /// holds focus, then drawn in the secondary style at full strength, since a
 /// control has to be legible to be aimed at.
 struct WorkspaceRowDeferButton: View {
+  @Environment(\.undoManager) private var undoManager
   @Bindable var store: AppStore
   let task: LorvexTask
   let isVisible: Bool
   @FocusState private var isButtonFocused: Bool
 
   var body: some View {
-    TaskDeferMenu(store: store, onDefer: { date in
-      Task { await store.deferTaskFromRow(task, until: date) }
-    }) {
+    TaskDeferMenu(
+      store: store,
+      onDefer: { date in
+        Task { await store.deferTaskFromRow(task, until: date, undoManager: undoManager) }
+      }
+    ) {
       Image(systemName: "clock.arrow.circlepath")
         .font(LorvexDesign.Typography.tertiaryText.weight(.semibold))
         .foregroundStyle(.secondary)
@@ -40,7 +44,9 @@ struct WorkspaceRowDeferButton: View {
     )
     .opacity((isVisible || isButtonFocused) ? 1 : 0)
     .help(String(localized: "common.defer", defaultValue: "Defer", table: "Localizable", bundle: LorvexL10n.bundle))
-    .accessibilityLabel(String(localized: "common.defer", defaultValue: "Defer", table: "Localizable", bundle: LorvexL10n.bundle))
+    .accessibilityLabel(
+      String(localized: "common.defer", defaultValue: "Defer", table: "Localizable", bundle: LorvexL10n.bundle)
+    )
     .accessibilityIdentifier("today.row.defer.\(task.id)")
   }
 }

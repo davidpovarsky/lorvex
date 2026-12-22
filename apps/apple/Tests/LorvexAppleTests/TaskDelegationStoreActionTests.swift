@@ -6,7 +6,7 @@ import Testing
 @testable import LorvexMobile
 
 /// Pins the person's half of handing a task to the assistant on both stores:
-/// Hand to Assistant and Take Back write through the core and every copy of
+/// Hand to Assistant, Take Back and Mark as Read write through the core and every copy of
 /// the task the store holds takes the result, while a refused write shows its
 /// error and leaves every copy as it was.
 @Suite("Task hand-off store actions")
@@ -46,27 +46,30 @@ struct TaskDelegationStoreActionTests {
     let (core, store, id) = try await macStore()
     #expect(macCopies(store, id) == [nil, nil, nil])
 
-    await store.performDelegationAction(.handToAssistant, taskID: id)
+    await store.performDelegationAction(.handToAssistant, reviewing: try await core.loadTask(id: id))
     #expect(store.errorMessage == nil)
     #expect(macCopies(store, id) == [.assistant, .assistant, .assistant])
     #expect(try await core.loadTask(id: id).delegation?.state == .assistant)
     #expect(store.selectedTaskID == id)
 
-    await store.performDelegationAction(.takeBack, taskID: id)
+    await store.performDelegationAction(.takeBack, reviewing: try await core.loadTask(id: id))
     #expect(store.errorMessage == nil)
     #expect(macCopies(store, id) == [nil, nil, nil])
     #expect(try await core.loadTask(id: id).delegation == nil)
   }
 
-  @Test("Mac: Take Back clears a task the assistant handed back")
-  func macTakesBackAReturnedTask() async throws {
+  @Test("Mac: marking a reply as read leaves the task open and preserves the reply")
+  func macAcknowledgesAReturnedTask() async throws {
     let (core, store, id) = try await macStore()
     _ = try await core.delegateTask(id: id, request: nil)
     _ = try await core.returnDelegatedTask(id: id, result: "Drafted the reply.")
     await store.refresh()
     #expect(store.today.tasks.first { $0.id == id }?.delegation?.state == .returned)
 
-    await store.performDelegationAction(.takeBack, taskID: id)
+    let reply = try #require(store.selectedTask)
+    await store.performDelegationAction(.markRead, reviewing: reply)
+    #expect(store.selectedTask?.status == .open)
+    #expect(macCopies(store, id) == [nil, nil, nil])
     #expect(store.today.tasks.first { $0.id == id }?.delegation == nil)
     // The reply stays in the task's notes from the assistant.
     #expect(try await core.loadTask(id: id).aiNotes == "Drafted the reply.")
@@ -77,7 +80,7 @@ struct TaskDelegationStoreActionTests {
     let (core, store, id) = try await macStore()
     core.taskDelegationError = Self.refusal
 
-    await store.performDelegationAction(.handToAssistant, taskID: id)
+    await store.performDelegationAction(.handToAssistant, reviewing: try await core.loadTask(id: id))
     #expect(store.errorMessage != nil)
     #expect(macCopies(store, id) == [nil, nil, nil])
     #expect(try await core.loadTask(id: id).delegation == nil)
@@ -86,13 +89,47 @@ struct TaskDelegationStoreActionTests {
   @Test("Mac: a refused take-back shows the error and keeps the task with the assistant")
   func macRefusedTakeBackChangesNothing() async throws {
     let (core, store, id) = try await macStore()
-    await store.performDelegationAction(.handToAssistant, taskID: id)
+    await store.performDelegationAction(.handToAssistant, reviewing: try await core.loadTask(id: id))
     core.taskDelegationError = Self.refusal
 
-    await store.performDelegationAction(.takeBack, taskID: id)
+    await store.performDelegationAction(.takeBack, reviewing: try await core.loadTask(id: id))
     #expect(store.errorMessage != nil)
     #expect(macCopies(store, id) == [.assistant, .assistant, .assistant])
     #expect(try await core.loadTask(id: id).delegation?.state == .assistant)
+  }
+
+  @Test("Mac: instructions travel separately from the task and its notes")
+  func macHandoffInstructions() async throws {
+    let (core, store, id) = try await macStore()
+    let reviewed = try await core.loadTask(id: id)
+    var commits = 0
+    let saved = await store.handOffReviewedTask(reviewed, request: "  Compare prices  ") { commits += 1 }
+    #expect(saved)
+    #expect(commits == 1)
+    #expect(store.selectedTask?.visibleHandoffRequest == "Compare prices")
+    #expect(try await core.loadTask(id: id).notes == reviewed.notes)
+    let stale = await store.handOffReviewedTask(reviewed, request: "Book it") { commits += 1 }
+    #expect(!stale)
+    #expect(commits == 1)
+    #expect(try await core.loadTask(id: id).delegation?.request == "Compare prices")
+  }
+
+  @Test("Mobile: a failed request stays editable and a follow-up keeps the reply")
+  func mobileHandoffInstructions() async throws {
+    let (core, store, id) = try await mobileStore()
+    _ = try await core.delegateTask(id: id, request: "Find a slot")
+    let reviewed = try await core.returnDelegatedTask(id: id, result: "Morning is free")
+    core.taskDelegationError = Self.refusal
+    var commits = 0
+    let failed = await store.handOffReviewedTask(reviewed, request: "Book it") { commits += 1 }
+    #expect(!failed)
+    #expect(commits == 0)
+    core.taskDelegationError = nil
+    let saved = await store.handOffReviewedTask(reviewed, request: "Book it") { commits += 1 }
+    #expect(saved)
+    #expect(commits == 1)
+    #expect(store.resolveTask(id)?.visibleHandoffRequest == "Book it")
+    #expect(store.resolveTask(id)?.aiNotes == "Morning is free")
   }
 
   // MARK: iPhone and iPad
@@ -122,15 +159,30 @@ struct TaskDelegationStoreActionTests {
     let (core, store, id) = try await mobileStore()
     let actions = store.rowActions(for: id)
 
-    await actions.delegate(.handToAssistant)
+    await actions.delegate(.handToAssistant, try #require(store.resolveTask(id)))
     #expect(store.errorMessage == nil)
     #expect(mobileCopies(store, id) == [.assistant, .assistant, .assistant])
     #expect(try await core.loadTask(id: id).delegation?.state == .assistant)
 
-    await actions.delegate(.takeBack)
+    await actions.delegate(.takeBack, try #require(store.resolveTask(id)))
     #expect(store.errorMessage == nil)
     #expect(mobileCopies(store, id) == [nil, nil, nil])
     #expect(try await core.loadTask(id: id).delegation == nil)
+  }
+
+  @Test("iPhone: a menu cannot clear a newer assignment when acknowledging a reply")
+  func mobileOldReplyAndNewRequest() async throws {
+    let (core, store, id) = try await mobileStore()
+    _ = try await core.delegateTask(id: id, request: "Find times")
+    let reply = try await core.returnDelegatedTask(id: id, result: "Friday works")
+    _ = try await core.delegateTask(id: id, request: "Book Friday")
+    let actions = store.rowActions(for: id)
+    await actions.delegate(.markRead, reply)
+    #expect(store.errorMessage != nil)
+    let saved = try await core.loadTask(id: id)
+    #expect(saved.delegation?.state == .assistant)
+    #expect(saved.delegation?.request == "Book Friday")
+    #expect(saved.aiNotes == "Friday works")
   }
 
   @Test("iPhone: a refused hand-over shows the error and leaves the task as it was")
@@ -138,7 +190,7 @@ struct TaskDelegationStoreActionTests {
     let (core, store, id) = try await mobileStore()
     core.taskDelegationError = Self.refusal
 
-    let handed = await store.performDelegationAction(.handToAssistant, taskID: id)
+    let handed = await store.performDelegationAction(.handToAssistant, reviewing: try await core.loadTask(id: id))
     #expect(!handed)
     #expect(store.errorMessage != nil)
     #expect(store.snapshot.today.tasks.first { $0.id == id }?.delegation == nil)
@@ -149,10 +201,11 @@ struct TaskDelegationStoreActionTests {
   @Test("iPhone: a refused take-back shows the error and keeps the task with the assistant")
   func mobileRefusedTakeBackChangesNothing() async throws {
     let (core, store, id) = try await mobileStore()
-    #expect(await store.performDelegationAction(.handToAssistant, taskID: id))
+    let task = try #require(store.resolveTask(id))
+    #expect(await store.performDelegationAction(.handToAssistant, reviewing: task))
     core.taskDelegationError = Self.refusal
 
-    let tookBack = await store.performDelegationAction(.takeBack, taskID: id)
+    let tookBack = await store.performDelegationAction(.takeBack, reviewing: try await core.loadTask(id: id))
     #expect(!tookBack)
     #expect(store.errorMessage != nil)
     #expect(mobileCopies(store, id) == [.assistant, .assistant, .assistant])

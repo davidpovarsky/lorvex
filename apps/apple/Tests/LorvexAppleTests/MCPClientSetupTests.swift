@@ -36,7 +36,19 @@ func mcpClientSetupCurrentTargetsBundledHelperWithNoEnv() throws {
   #expect(setup.commandPath == MCPHelperProbe.helperURL().path)
 
   let root = try JSONSerialization.jsonObject(with: Data(setup.jsonSnippet.utf8)) as? [String: Any]
-  let entry = (root?["mcpServers"] as? [String: Any])?[LorvexProductMetadata.mcpServerName]
+  let entry =
+    (root?["mcpServers"] as? [String: Any])?[LorvexProductMetadata.mcpServerName]
     as? [String: Any]
   #expect(entry?["env"] == nil)
+}
+
+@Test
+func assistantSetupLeavesToolPolicyToTheClient() {
+  let setup = MCPClientSetup.current()
+  #expect(setup.setupPrompt.contains("full access"))
+  #expect(setup.setupPrompt.contains("tool approvals and restrictions unchanged"))
+  for option in ["approval_mode", "--access", "LORVEX_MCP_ACCESS"] {
+    #expect(!setup.jsonSnippet.contains(option))
+    #expect(!setup.setupPrompt.contains(option))
+  }
 }

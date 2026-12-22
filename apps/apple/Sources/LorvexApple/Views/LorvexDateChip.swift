@@ -19,9 +19,8 @@ struct LorvexDateChip: View {
   /// week navigator to display a range (e.g. "Jun 14 – Jun 20") on the same chip
   /// that picks a single day — picking any day jumps to the week containing it.
   var displayTextOverride: String? = nil
-  /// How the control draws itself: `.chip` is the quiet capsule used inside
-  /// content (detail fields, sheets); `.toolbar` drops the capsule so a window
-  /// toolbar styles it like its neighbouring items.
+  /// Detail fields use a capsule. The period navigator chooses between the
+  /// range button and the icon for the available toolbar width.
   var style: Style = .chip
   /// Include the time-of-day field in the popover's picker (reminders).
   var includesTime = false
@@ -40,8 +39,8 @@ struct LorvexDateChip: View {
 
   enum Style {
     case chip
-    case toolbar
     case toolbarRange
+    case toolbarCompact
   }
 
   var body: some View {
@@ -49,6 +48,14 @@ struct LorvexDateChip: View {
       switch style {
       case .chip:
         chipButton.buttonStyle(.plain)
+      case .toolbarCompact:
+        Button {
+          isPresented = true
+        } label: {
+          Image(systemName: "calendar")
+        }
+        .buttonStyle(WorkspaceToolbarButtonStyle())
+        .help(chipTitle)
       case .toolbarRange:
         Button {
           isPresented = true
@@ -58,15 +65,16 @@ struct LorvexDateChip: View {
               .font(LorvexDesign.Typography.primaryEmphasis)
               .foregroundStyle(.primary)
               .lineLimit(1)
+              .truncationMode(.middle)
             Image(systemName: "chevron.down")
               .font(LorvexDesign.Typography.tertiaryText)
               .imageScale(.small)
+              .fixedSize()
               .accessibilityHidden(true)
           }
         }
-        .buttonStyle(CalendarToolbarButtonStyle())
-      case .toolbar:
-        chipButton
+        .buttonStyle(WorkspaceToolbarButtonStyle())
+        .help(chipTitle)
       }
     }
     .accessibilityLabel(accessibilityName ?? chipTitle)
@@ -110,17 +118,10 @@ struct LorvexDateChip: View {
           .lineLimit(1)
           .foregroundStyle(date == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
       }
-      .padding(.horizontal, style == .chip ? LorvexDesign.Spacing.s : 0)
-      .padding(.vertical, style == .chip ? LorvexDesign.Spacing.xs : 0)
-      .background(chipFill, in: Capsule())
+      .padding(.horizontal, LorvexDesign.Spacing.s)
+      .padding(.vertical, LorvexDesign.Spacing.xs)
+      .background(.quaternary.opacity(date == nil ? 0.35 : 0.55), in: Capsule())
       .contentShape(Capsule())
-    }
-  }
-
-  private var chipFill: AnyShapeStyle {
-    switch style {
-    case .chip: AnyShapeStyle(.quaternary.opacity(date == nil ? 0.35 : 0.55))
-    case .toolbar, .toolbarRange: AnyShapeStyle(.clear)
     }
   }
 
@@ -133,7 +134,7 @@ struct LorvexDateChip: View {
   }
 }
 
-private struct LorvexDateChipPopover: View {
+struct LorvexDateChipPopover: View {
   @Environment(\.locale) private var locale
   @Environment(\.timeZone) private var timeZone
 
@@ -141,6 +142,7 @@ private struct LorvexDateChipPopover: View {
   let includesTime: Bool
   let minDate: Date?
   let history: ReviewDateHistory?
+  var referenceDay: Date? = nil
   let onClear: (() -> Void)?
   let onSet: (Date) -> Void
 
@@ -156,13 +158,18 @@ private struct LorvexDateChipPopover: View {
       } else {
         HStack(spacing: LorvexDesign.Spacing.xs) {
           quickAction(
-            String(localized: "date_chip.today", defaultValue: "Today", table: "Localizable", bundle: LorvexL10n.bundle),
+            String(
+              localized: "date_chip.today", defaultValue: "Today", table: "Localizable", bundle: LorvexL10n.bundle),
             dayOffset: 0)
           quickAction(
-            String(localized: "date_chip.tomorrow", defaultValue: "Tomorrow", table: "Localizable", bundle: LorvexL10n.bundle),
+            String(
+              localized: "date_chip.tomorrow", defaultValue: "Tomorrow", table: "Localizable", bundle: LorvexL10n.bundle
+            ),
             dayOffset: 1)
           quickAction(
-            String(localized: "date_chip.next_week", defaultValue: "Next Week", table: "Localizable", bundle: LorvexL10n.bundle),
+            String(
+              localized: "date_chip.next_week", defaultValue: "Next Week", table: "Localizable",
+              bundle: LorvexL10n.bundle),
             dayOffset: 7)
         }
       }
@@ -170,7 +177,7 @@ private struct LorvexDateChipPopover: View {
       LorvexMiniMonth(
         selectedDay: date ?? defaultSelection,
         minDate: minDate,
-        history: history
+        history: history, referenceDay: referenceDay
       ) { day in
         onSet(combine(day: day))
       }
@@ -180,9 +187,10 @@ private struct LorvexDateChipPopover: View {
         HStack {
           Label(
             String(localized: "date_chip.time", defaultValue: "Time", table: "Localizable", bundle: LorvexL10n.bundle),
-            systemImage: "clock")
-            .font(LorvexDesign.Typography.secondaryText)
-            .foregroundStyle(.secondary)
+            systemImage: "clock"
+          )
+          .font(LorvexDesign.Typography.secondaryText)
+          .foregroundStyle(.secondary)
           Spacer()
           LorvexTimeChip(
             date: date ?? defaultSelection,
@@ -197,7 +205,8 @@ private struct LorvexDateChipPopover: View {
         Divider()
         Button(role: .destructive, action: onClear) {
           Label(
-            String(localized: "date_chip.clear", defaultValue: "Clear Date", table: "Localizable", bundle: LorvexL10n.bundle),
+            String(
+              localized: "date_chip.clear", defaultValue: "Clear Date", table: "Localizable", bundle: LorvexL10n.bundle),
             systemImage: "xmark.circle"
           )
         }
@@ -220,7 +229,7 @@ private struct LorvexDateChipPopover: View {
 
   private var defaultSelection: Date {
     if let minDate, minDate > Date() { return minDate }
-    return Date()
+    return referenceDay ?? Date()
   }
 
   /// Fold a chosen calendar day into the value to commit: a date-only field
@@ -231,16 +240,18 @@ private struct LorvexDateChipPopover: View {
     guard includesTime else { return day }
     let reference = date ?? defaultSelection
     let time = calendar.dateComponents([.hour, .minute], from: reference)
-    let combined = calendar.date(
-      bySettingHour: time.hour ?? 9, minute: time.minute ?? 0, second: 0, of: day) ?? day
+    let combined =
+      calendar.date(
+        bySettingHour: time.hour ?? 9, minute: time.minute ?? 0, second: 0, of: day) ?? day
     return max(combined, minDate ?? .distantPast)
   }
 
   private func quickAction(_ title: String, dayOffset: Int) -> some View {
     Button(title) {
       let calendar = LorvexDateFormatters.gregorianCalendar(timeZone: timeZone)
-      let day = calendar.date(
-        byAdding: .day, value: dayOffset, to: calendar.startOfDay(for: Date())) ?? Date()
+      let day =
+        calendar.date(
+          byAdding: .day, value: dayOffset, to: calendar.startOfDay(for: referenceDay ?? Date())) ?? Date()
       onSet(combine(day: day))
     }
     .buttonStyle(.bordered)
@@ -254,13 +265,14 @@ private struct LorvexDateChipPopover: View {
 /// `DatePicker`, which reads as a generic system control in a calendar context.
 /// Like that picker, it lays out days in the user's own calendar
 /// (``LorvexDateFormatters/displayCalendar(timeZone:locale:)``).
-private struct LorvexMiniMonth: View {
+struct LorvexMiniMonth: View {
   @Environment(AppStore.self) private var journalStore: AppStore?
   @Environment(\.timeZone) private var timeZone
 
   let selectedDay: Date
   let minDate: Date?
   let history: ReviewDateHistory?
+  private let referenceDay: Date?
   private var historyThrough: Date? { history?.through }
   private let rangeStart: Date?
   let onPick: (Date) -> Void
@@ -275,7 +287,11 @@ private struct LorvexMiniMonth: View {
     let savedDayWithContent: String?
   }
 
-  init(selectedDay: Date, minDate: Date?, history: ReviewDateHistory?, onPick: @escaping (Date) -> Void) {
+  init(
+    selectedDay: Date, minDate: Date?, history: ReviewDateHistory?, referenceDay: Date? = nil,
+    onPick: @escaping (Date) -> Void
+  ) {
+    self.referenceDay = referenceDay
     self.selectedDay = selectedDay
     self.minDate = minDate
     self.history = history
@@ -338,19 +354,26 @@ private struct LorvexMiniMonth: View {
         .font(LorvexDesign.Typography.primaryEmphasis)
         .foregroundStyle(.primary)
       Spacer(minLength: LorvexDesign.Spacing.s)
-      monthButton(systemImage: "chevron.backward", delta: -1, label: String(
-        localized: "mini_month.previous", defaultValue: "Previous month",
-        table: "Localizable",
-        bundle: LorvexL10n.bundle))
-      monthButton(systemImage: "circle.fill", delta: nil, label: String(
-        localized: "mini_month.this_month", defaultValue: "Current month",
-        table: "Localizable",
-        bundle: LorvexL10n.bundle))
-        .font(LorvexDesign.Typography.tertiaryText)
-      monthButton(systemImage: "chevron.forward", delta: 1, label: String(
-        localized: "mini_month.next", defaultValue: "Next month",
-        table: "Localizable",
-        bundle: LorvexL10n.bundle))
+      monthButton(
+        systemImage: "chevron.backward", delta: -1,
+        label: String(
+          localized: "mini_month.previous", defaultValue: "Previous month",
+          table: "Localizable",
+          bundle: LorvexL10n.bundle))
+      monthButton(
+        systemImage: "circle.fill", delta: nil,
+        label: String(
+          localized: "mini_month.this_month", defaultValue: "Current month",
+          table: "Localizable",
+          bundle: LorvexL10n.bundle)
+      )
+      .font(LorvexDesign.Typography.tertiaryText)
+      monthButton(
+        systemImage: "chevron.forward", delta: 1,
+        label: String(
+          localized: "mini_month.next", defaultValue: "Next month",
+          table: "Localizable",
+          bundle: LorvexL10n.bundle))
     }
   }
 
@@ -359,7 +382,7 @@ private struct LorvexMiniMonth: View {
       if let delta {
         visibleMonth = calendar.date(byAdding: .month, value: delta, to: visibleMonth) ?? visibleMonth
       } else {
-        visibleMonth = Self.startOfMonth(historyThrough ?? Date(), calendar: calendar)
+        visibleMonth = Self.startOfMonth(historyThrough ?? referenceDay ?? Date(), calendar: calendar)
       }
     } label: {
       Image(systemName: systemImage)
@@ -368,9 +391,12 @@ private struct LorvexMiniMonth: View {
         .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-    .disabled(delta == 1 && historyThrough.map {
-      calendar.compare(visibleMonth, to: $0, toGranularity: .month) != .orderedAscending
-    } == true)
+    .disabled(
+      delta == 1
+        && historyThrough.map {
+          calendar.compare(visibleMonth, to: $0, toGranularity: .month) != .orderedAscending
+        } == true
+    )
     .help(label)
     .accessibilityLabel(label)
   }
@@ -389,7 +415,8 @@ private struct LorvexMiniMonth: View {
   private func journalRead(for days: [Date]) -> JournalRead? {
     guard let history, let journalStore, let first = days.first, let last = days.last else { return nil }
     let entry = journalStore.dailyReview
-    return JournalRead(dates: first...last, history: history, revision: journalStore.reviewReadGeneration,
+    return JournalRead(
+      dates: first...last, history: history, revision: journalStore.reviewReadGeneration,
       savedDayWithContent: entry.flatMap { $0.hasJournalContent ? $0.date : nil })
   }
 
@@ -409,8 +436,9 @@ private struct LorvexMiniMonth: View {
     let inMonth = calendar.isDate(day, equalTo: visibleMonth, toGranularity: .month)
     let isSelected = calendar.isDate(day, inSameDayAs: selectedDay)
     let hasEntry = recordedDays.contains(day)
-    let isToday = calendar.isDate(day, inSameDayAs: historyThrough ?? Date())
-    let disabled = minDate.map { calendar.compare(day, to: $0, toGranularity: .day) == .orderedAscending } == true
+    let isToday = calendar.isDate(day, inSameDayAs: historyThrough ?? referenceDay ?? Date())
+    let disabled =
+      minDate.map { calendar.compare(day, to: $0, toGranularity: .day) == .orderedAscending } == true
       || historyThrough.map { calendar.compare(day, to: $0, toGranularity: .day) == .orderedDescending } == true
     Button {
       onPick(calendar.startOfDay(for: day))
@@ -422,13 +450,16 @@ private struct LorvexMiniMonth: View {
         .frame(width: Self.cellSize, height: 30)
         .background {
           if let rangeStart, (rangeStart...selectedDay).contains(day) {
-            let begins = calendar.isDate(day, inSameDayAs: rangeStart)
+            let begins =
+              calendar.isDate(day, inSameDayAs: rangeStart)
               || calendar.component(.weekday, from: day) == calendar.firstWeekday
             let ends = isSelected || calendar.component(.weekday, from: day) == (calendar.firstWeekday + 5) % 7 + 1
-            UnevenRoundedRectangle(topLeadingRadius: begins ? 14 : 0, bottomLeadingRadius: begins ? 14 : 0,
-              bottomTrailingRadius: ends ? 14 : 0, topTrailingRadius: ends ? 14 : 0)
-              .fill(Color.accentColor.opacity(0.15))
-              .frame(height: 28)
+            UnevenRoundedRectangle(
+              topLeadingRadius: begins ? 14 : 0, bottomLeadingRadius: begins ? 14 : 0,
+              bottomTrailingRadius: ends ? 14 : 0, topTrailingRadius: ends ? 14 : 0
+            )
+            .fill(Color.accentColor.opacity(0.15))
+            .frame(height: 28)
           }
           if isSelected {
             Circle().fill(Color.accentColor).frame(width: 28, height: 28)

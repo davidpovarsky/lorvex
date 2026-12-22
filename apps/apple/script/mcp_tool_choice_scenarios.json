@@ -285,6 +285,24 @@
     ]
   },
   {
+    "request": "From the notes I authorized you to review, suggest a task that repeats every Wednesday without creating it.",
+    "accepted": [
+      "propose_task"
+    ]
+  },
+  {
+    "request": "The workshop's submission deadline appears to have moved. Suggest the new due date on the existing standalone task for me to review. Keep my schedule unchanged.",
+    "accepted": [
+      "propose_task_deadline"
+    ]
+  },
+  {
+    "request": "The workshop was cancelled. Withdraw the pending suggestion you sent to prepare slides. Leave saved tasks alone.",
+    "accepted": [
+      "withdraw_task_proposal"
+    ]
+  },
+  {
     "request": "Give me a time-blocked schedule for today.",
     "accepted": [
       "propose_daily_schedule"

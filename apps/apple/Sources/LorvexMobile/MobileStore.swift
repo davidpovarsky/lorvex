@@ -11,12 +11,43 @@ import UserNotifications
 public final class MobileStore {
   public let richContentSaveCoordinator = LorvexRichContentSaveCoordinator()
   public internal(set) var snapshot: MobileHomeSnapshot
+  #if DEBUG
+    var sharedReview: SharedSuggestionReview?
+    @ObservationIgnored var reopenReview: (() throws -> SharedSuggestionReview?)?
+    var sharedReviewItems: [SharedSuggestionReview.Item] = []
+    @ObservationIgnored lazy var suggestionAlerts = MobileSuggestionAlerts(defaults: defaults)
+    var suggestionAlertMode: MobileSuggestionAlerts.Mode = .off {
+      didSet { if oldValue != .off && suggestionAlertMode != oldValue { suggestionAlerts.revoke() } }
+    }
+    var notificationReviewID: String?
+    #if targetEnvironment(simulator)
+      @ObservationIgnored var previewArrival: (@Sendable () async throws -> Void)?
+    #endif
+    var sharedReviewBusy = false
+    @ObservationIgnored var waitingSuggestionWake: String?
+    @ObservationIgnored var reviewWaiters: [CheckedContinuation<Void, Never>] = []
+    var recoveredSuggestions: [String: SharedSuggestionReview.Result] = [:]
+  #endif
   public var captureDraft: MobileCaptureDraft
+  /// The draft as it stood when Add or Discard closed the capture sheet,
+  /// which the sheet goes on showing while it slides away, so its title, list
+  /// and day do not change on the way out. ``captureDraft`` is already empty
+  /// by then. Nil while the sheet is open and once it is gone.
+  var closingCaptureDraft: MobileCaptureDraft?
   /// Drives the global quick-capture sheet. Quick capture is a sheet raised by
   /// the tab bar's round ＋ (and ⌘N), not a tab — capture is an action, not a
   /// place.
   public var isPresentingCapture = false {
-    didSet { if isPresentingCapture { captureReceipt = nil } }
+    didSet {
+      if isPresentingCapture {
+        captureReceipt = nil
+        closingCaptureDraft = nil
+      } else if captureDraft.isEmptyTodayCapture || captureDraft.isUntouchedExample {
+        // Swiping away an offered day or example must not prefill the next capture.
+        closingCaptureDraft = captureDraft
+        captureDraft = MobileCaptureDraft()
+      }
+    }
   }
   var captureReceipt: MobileCaptureReceipt?
   public internal(set) var isLoading = false
@@ -27,6 +58,9 @@ public final class MobileStore {
   public internal(set) var dailyReview: DailyReviewEntry?
   public internal(set) var selectedReviewDate: String
   var editingPastReviewDate: String?
+  /// Only the day with an active insertion point can hold an automatic
+  /// day change. A user choosing another date always wins.
+  @ObservationIgnored var focusedJournalDate: String?
   @ObservationIgnored var reviewDaySelectionID = 0
   /// A dated link must reveal its entry even when it points to the already-selected day.
   var reviewLinkPresentationID = 0
@@ -34,14 +68,12 @@ public final class MobileStore {
   var weekJournal = WeekReviewJournal()
   public var weekReviewDigest: [DailyReviewEntry] { weekJournal.entries }
   public internal(set) var weeklyReviewAnchor: String?
+  var isNavigatingReviewWeek = false
   public var dailyReviewDraft: MobileDailyReviewDraft
   public internal(set) var isLoadingDailyReviewDraft = true
   /// Suggested times for today's tasks while the user decides on them in the
   /// schedule; nothing is stored until they are used.
   public internal(set) var proposedDayTimes: DayTimesProposal?
-  /// The times the day's unfinished tasks had when ``proposedDayTimes`` was
-  /// drawn, so using it can tell a time set since from one it replaces.
-  @ObservationIgnored var timesWhenDayTimesWereSuggested: [LorvexTask.ID: Range<Int>] = [:]
   var dayTimesSuggestionID: UUID?
   public var isSuggestingDayTimes: Bool { dayTimesSuggestionID != nil }
   public internal(set) var isSavingDayTimes = false
@@ -93,7 +125,7 @@ public final class MobileStore {
   /// on the full refresh and the habits reload of an inbound sync re-read them
   /// too, so a change made elsewhere reaches the restore section. Until then the
   /// list stays unread: the Habits screen reads it when it appears.
-  @ObservationIgnored var archivedHabitsAreLoaded = false
+  var archivedHabitsAreLoaded = false
   /// The milestone a completion just crossed, staged for the floating
   /// celebration overlay. Set by ``stageMilestoneCelebrationIfReached(habitID:)``
   /// on a crossing and cleared when the overlay dismisses (tap / auto-timeout).
@@ -195,7 +227,9 @@ public final class MobileStore {
   public internal(set) var isDeletingHabit = false
   public var memoryKeyDraft: String
   public var memoryContentDraft: String
-  public internal(set) var memoryEditingKey: MemoryEntry.ID?
+  var memoryDraftOriginal: MemoryEntry?
+  var memoryDraftConflict: MemoryEditConflict?
+  public var memoryEditingKey: MemoryEntry.ID? { memoryDraftOriginal?.key }
   public internal(set) var isSavingMemory = false
   public internal(set) var selectedTaskID: LorvexTask.ID?
   public internal(set) var taskCache: [LorvexTask.ID: LorvexTask] = [:]
@@ -295,6 +329,7 @@ public final class MobileStore {
   let notificationAuthorizationStatusProvider: @Sendable () async -> UNAuthorizationStatus
   let todayString: @Sendable () -> String
   let now: @Sendable () -> Date
+  let listOrdering: TaskListOrdering
   let defaults: UserDefaults
   /// Shared by navigation, embedded Hanlin cards, and their expanded sheets.
   public let taskWorkspacePreferences: MobileTaskWorkspacePreferences
@@ -420,11 +455,12 @@ public final class MobileStore {
     self.selectedReviewDate = todayString()
     self.memoryKeyDraft = ""
     self.memoryContentDraft = ""
-    self.memoryEditingKey = nil
+    self.memoryDraftOriginal = nil
     self.selectedTab = selectedTab
     self.routePath = []
     self.todayString = todayString
     self.now = now
+    self.listOrdering = TaskListOrdering(defaults: defaults)
     self.defaults = defaults
     self.taskWorkspacePreferences = MobileTaskWorkspacePreferences(defaults: defaults)
     self.calendarDuplicateGrouping = CalendarDuplicateGrouping.remembered(in: defaults)

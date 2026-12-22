@@ -13,6 +13,7 @@ struct MobileCalendarAgendaRow: View {
   /// The row's day as `yyyy-MM-dd`, to read the part of the event it holds.
   let dayKey: String
   var isPast = false
+  var searchQuery = ""
 
   var body: some View {
     HStack(alignment: .top, spacing: LorvexDesign.Spacing.m) {
@@ -20,20 +21,23 @@ struct MobileCalendarAgendaRow: View {
       // share one leading edge.
       Image(systemName: event.allDay || event.dayPart(on: dayKey) == .middleDay ? "sun.max" : "calendar")
         .font(LorvexDesign.Typography.secondaryText)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Color.primary.opacity(0.68))
         .opacity(isPast ? LorvexDesign.Palette.pastMarkOpacity : 1)
-        .mobileTaskCircleFrame(isSquare: false)
+        .mobileTaskCircleFrame(alignsWithTitle: false)
         .accessibilityHidden(true)
 
       VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xs) {
-        Text(userContent: event.title)
+        Text(userContent: event.title, matching: searchQuery)
           .font(LorvexDesign.Typography.primaryEmphasis)
-          .foregroundStyle(isPast ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+          .foregroundStyle(isPast ? AnyShapeStyle(Color.primary.opacity(0.7)) : AnyShapeStyle(.primary))
           .lineLimitUnlessAccessibilitySize(2)
-        Text(subtitle)
+        subtitle
           .font(LorvexDesign.Typography.secondaryText)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(Color.primary.opacity(0.72))
           .lineLimitUnlessAccessibilitySize(2)
+        if let match = event.searchExcerpt(for: searchQuery) {
+          LorvexSearchExcerptLine(match: match)
+        }
       }
 
       Spacer(minLength: LorvexDesign.Spacing.s)
@@ -61,10 +65,14 @@ struct MobileCalendarAgendaRow: View {
 
   /// The time, then the place, joined by a dot. The time stays whole except
   /// after a span's dash; a long place wraps between its words.
-  private var subtitle: String {
-    var facts = [lorvexUnbreakable(timeLabel)]
-    if let location = event.location, !location.isEmpty { facts.append(location) }
-    return lorvexDotJoined(facts)
+  private var subtitle: Text {
+    let time = lorvexUnbreakable(timeLabel)
+    guard let location = event.location, !location.isEmpty else { return Text(time) }
+    guard !searchQuery.isEmpty else { return Text(lorvexDotJoined([time, location])) }
+    // A number matching the clock is not a match in the event.
+    return Text(
+      userContent: AttributedString(lorvexDotJoined([time, ""]))
+        + location.highlightingSearchTerms(searchQuery))
   }
 
   /// The event's time on the row's day, on the user's 12- or 24-hour clock:
@@ -115,13 +123,13 @@ struct MobileCalendarAgendaTaskRow: View {
           VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xs) {
             Text(userContent: task.title)
               .font(LorvexDesign.Typography.primaryEmphasis)
-              .foregroundStyle(isDormant ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+              .foregroundStyle(isDormant ? AnyShapeStyle(Color.primary.opacity(0.7)) : AnyShapeStyle(.primary))
               .strikethrough(task.status.isResolved, color: .secondary)
               .lineLimitUnlessAccessibilitySize(2)
             if let subtitle = Self.subtitle(for: task, dayKey: dayKey, isBlocked: isBlocked) {
               Text(subtitle)
                 .font(LorvexDesign.Typography.secondaryText)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.primary.opacity(0.72))
                 .monospacedDigit()
                 .lineLimitUnlessAccessibilitySize(2)
             }
@@ -170,6 +178,9 @@ struct MobileCalendarAgendaTaskRow: View {
         String(
           localized: "calendar.agenda.task.due", defaultValue: "Due", table: "Localizable",
           bundle: MobileL10n.bundle))
+    }
+    if let marker = LorvexTaskDelegationMarker(task: task) {
+      facts.append(MobileTaskDisplayText.delegation(marker))
     }
     if isBlocked { facts.append(MobileTaskDisplayText.blocked) }
     return facts.isEmpty ? nil : lorvexDotJoined(facts.map(lorvexUnbreakable))

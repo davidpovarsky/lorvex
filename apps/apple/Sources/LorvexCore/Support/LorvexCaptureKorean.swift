@@ -41,6 +41,8 @@ extension LorvexCaptureVocabulary {
   static let korean = LorvexCaptureVocabulary(
     priority: [Rule(pattern: #"\#(hangulStart)(?:긴급|급함)\#(hangulEnd)"#) { _ in .p1 }],
     dateRange: [Rule(pattern: koreanDateRangePattern, read: koreanDateRange)],
+    // A length counted from now ("30분 후", "2시간 뒤", "1시간 이내") is no length.
+    keptInTitle: [Rule(pattern: #"(?:\#(koreanLengthPattern))\s*(?:후|뒤|이내)"#) { _ in true }],
     length: [Rule(pattern: koreanLengthPattern, read: koreanLength)],
     time: [
       Rule(pattern: koreanRangePattern, read: koreanRange),
@@ -69,6 +71,7 @@ extension LorvexCaptureVocabulary {
         Repeat(rule: TaskRecurrenceRule(freq: .yearly))
       },
     ],
+    dueEndsRepeat: { $0.hasSuffix("까지") || $0.hasSuffix("까지는") },
     due: [Rule(pattern: koreanDuePattern, read: koreanDue)],
     when: [Rule(pattern: koreanWhenPattern, read: koreanWhen)])
 

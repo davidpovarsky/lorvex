@@ -97,8 +97,11 @@ public protocol LorvexTaskServicing: LorvexTaskImporting {
   /// task-context primitive for review/planning agents.
   func listTasks(query: TaskListQueryRequest) async throws -> TaskPageResult
 
-  /// Plans a visible, still-unplanned task and returns the change for guarded undo.
-  func planUnscheduledTask(id: String, on day: String) async throws -> ReviewTaskChange?
+  /// Adds eligible personal tasks to the current logical day in one write and returns the changes for guarded undo.
+  func planUnscheduledTasks(ids: [String], on day: String) async throws -> [ReviewTaskChange]
+
+  /// Place a task that still matches the calendar picker. A stale choice writes nothing.
+  func planCalendarTask(_ reviewed: LorvexTask, on day: String, time: Range<Int>?) async throws -> ReviewTaskChange?
 
   /// Searches tasks using the core text index/fallback semantics. Supported
   /// statuses are `all`, `open`, `completed`, `cancelled`, and `someday`.
@@ -145,6 +148,12 @@ public protocol LorvexTaskServicing: LorvexTaskImporting {
   //
   // Core task lifecycle mutations: create, edit, status transitions, defer, and
   // free-text body / AI-context writes.
+
+  /// Returns the created task, or nil for Dismiss, expired or already handled suggestions.
+  func resolveTaskSuggestion(id: String, decision: TaskSuggestionDecision) async throws -> LorvexTask?
+
+  /// Commit only the exact local revisions marked in one review pass.
+  func dismissTaskSuggestions(ids: Set<String>) async throws
 
   func createTask(title: String, notes: String) async throws -> LorvexTask
 
@@ -268,6 +277,9 @@ public protocol LorvexTaskServicing: LorvexTaskImporting {
   /// the same request writes nothing. Returns the updated task.
   func delegateTask(id: LorvexTask.ID, request: String?) async throws -> LorvexTask
 
+  /// Check the task and handoff seen when opening the editor inside the write.
+  func delegateReviewedTask(_ reviewed: LorvexTask, request: String?) async throws -> LorvexTask
+
   /// The assistant hands the task back. A non-empty `result` replaces the
   /// task's AI notes in the same transaction; nil leaves them as they are.
   /// Fails with a validation error when the task was not handed over. Returns
@@ -277,6 +289,9 @@ public protocol LorvexTaskServicing: LorvexTaskImporting {
   /// Takes the task back: removes its delegation, whichever state it is in.
   /// A task that is not handed over is returned unchanged.
   func clearTaskDelegation(id: LorvexTask.ID) async throws -> LorvexTask
+
+  /// The UI can only end the handoff that was shown to the person.
+  func clearReviewedTaskDelegation(_ reviewed: LorvexTask) async throws -> LorvexTask
 
   /// How many open tasks, outside the Trash, are handed to the assistant in
   /// `state`.

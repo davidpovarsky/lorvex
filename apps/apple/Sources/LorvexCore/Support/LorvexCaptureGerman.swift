@@ -28,6 +28,7 @@ extension LorvexCaptureVocabulary {
       germanRule(germanNoonOrMidnightPattern, read: germanNoonOrMidnight),
     ],
     repeats: germanRepeatRules,
+    dueEndsRepeat: { $0.hasPrefix("bis") && $0.firstMatch(of: /^bis\s+spae?testens/) == nil },
     due: [germanRule(germanDuePattern, read: germanDue)],
     when: [germanRule(germanWhenPattern, read: germanWhen)],
     writesClockTimesWithH: true)
@@ -181,11 +182,7 @@ extension LorvexCaptureVocabulary {
   /// The text of the line just before `match`: at most ``germanContextLength``
   /// characters, ending where the match starts.
   static func germanTextBefore(_ match: Match) -> String {
-    guard let start = Range(match.result.range, in: match.source)?.lowerBound else { return "" }
-    let from =
-      match.source.index(start, offsetBy: -germanContextLength, limitedBy: match.source.startIndex)
-      ?? match.source.startIndex
-    return String(match.source[from..<start])
+    textBefore(match, length: germanContextLength)
   }
 
   // MARK: - Counts
@@ -350,12 +347,14 @@ extension LorvexCaptureVocabulary {
   private static func germanWordLength(_ phrase: String) -> Int? {
     let key = germanKey(phrase).filter { !$0.isWhitespace }
     if let stem = ["minuten", "minute"].compactMap({ key.hasSuffix($0) ? String(key.dropLast($0.count)) : nil }).first {
-      return germanCounts[stem].flatMap { taskLength(minutes: $0) } ?? [
-        "funf": 5, "zehn": 10, "funfzehn": 15, "zwanzig": 20, "dreisig": 30, "vierzig": 40, "funfundvierzig": 45,
-        "sechzig": 60,
-      ][stem]
+      return germanCounts[stem].flatMap { taskLength(minutes: $0) }
+        ?? [
+          "funf": 5, "zehn": 10, "funfzehn": 15, "zwanzig": 20, "dreisig": 30, "vierzig": 40, "funfundvierzig": 45,
+          "sechzig": 60,
+        ][stem]
     }
-    guard let stem = ["stunden", "stunde"].compactMap({ key.hasSuffix($0) ? String(key.dropLast($0.count)) : nil }).first
+    guard
+      let stem = ["stunden", "stunde"].compactMap({ key.hasSuffix($0) ? String(key.dropLast($0.count)) : nil }).first
     else { return nil }
     switch stem {
     case "halbe", "einehalbe", "1/2": return 30

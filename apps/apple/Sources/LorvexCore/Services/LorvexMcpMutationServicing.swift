@@ -127,6 +127,16 @@ public protocol LorvexMcpMutationServicing: Sendable {
   func deleteMemoryForMcp(key: String) async throws -> McpDeletionReceipt<MemoryEntry>
   func deletePreferenceForMcp(key: String) async throws -> McpDeletionReceipt<String>
 
+  func proposeTaskForMcp(
+    draft: TaskCreateDraft, checklist: [String], reminders: [String], reason: String, reference: String,
+    replacing: String?
+  ) async throws -> String?
+
+  func proposeDeadlineForMcp(
+    taskID: String, expected: String?, proposed: String?, reason: String, reference: String, replacing: String?
+  ) async throws -> String?
+  func withdrawTaskProposalForMcp(reference: String, token: String) async throws -> Bool
+
   /// Set or clear the briefing for `date`: the assistant's short note on what
   /// matters that day. A `nil` or blank briefing clears it.
   func setDailyBriefingForMcp(date: String, briefing: String?) async throws

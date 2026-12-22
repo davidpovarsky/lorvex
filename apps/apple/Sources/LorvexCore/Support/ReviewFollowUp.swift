@@ -1,5 +1,8 @@
 import Foundation
 import SwiftUI
+#if os(iOS)
+  import UIKit
+#endif
 
 /// A dated excerpt travels in ordinary task notes, including through sync and export.
 struct ReviewBlocker: Identifiable, Hashable {
@@ -14,6 +17,11 @@ struct ReviewBlocker: Identifiable, Hashable {
       .enumerated().map { Self(day: entry.date, index: $0.offset, text: $0.element) }
   }
 
+  static func tomorrow(after logicalToday: String) -> Date? {
+    LorvexDateFormatters.ymdUTCAddingDays(logicalToday, days: 1)
+      .flatMap { PlannedDayBridge.storageDate(forLogicalDay: $0) }
+  }
+
   static func nextMonday(after logicalDay: String) -> Date? {
     guard let day = PlannedDayBridge.storageDate(forLogicalDay: logicalDay) else { return nil }
     var calendar = Calendar(identifier: .gregorian)
@@ -26,7 +34,8 @@ struct ReviewBlocker: Identifiable, Hashable {
   func draft(title: String, plannedDate: Date) -> TaskCreateDraft? {
     guard let title = title.trimmedNilIfEmpty else { return nil }
     let source = "\(WeekJournalCopy.blockers) · \(day)"
-    return TaskCreateDraft(title: title, notes: "\(source)\n\(text)",
+    return TaskCreateDraft(
+      title: title, notes: "\(source)\n\(text)",
       plannedDate: PlannedDayBridge.storageDate(forLocalInstant: plannedDate, timeZone: .gmt))
   }
 }
@@ -45,7 +54,8 @@ public struct JournalFollowUpTask: Identifiable, Equatable, Sendable {
     let bundle = CoreL10n.bundle
     let translated = bundle.localizations.compactMap { language -> String? in
       guard let url = bundle.url(forResource: language, withExtension: "lproj"),
-        let localized = Bundle(url: url) else { return nil }
+        let localized = Bundle(url: url)
+      else { return nil }
       return localized.localizedString(forKey: "review.field.blockers", value: "Blockers", table: nil)
     }
     return Set(translated + ["Blockers", WeekJournalCopy.blockers])
@@ -119,90 +129,154 @@ enum WeekJournalCopy {
 }
 
 #if os(macOS) || os(iOS)
-struct ReviewFollowUpSheet: View {
-  let blocker: ReviewBlocker
-  let dayLabel: String
-  let create: (TaskCreateDraft) async throws -> LorvexTask
-  let didCreate: (LorvexTask) -> Void
+  #if os(iOS)
+    /// The form has one editable title, a date and a short source excerpt.
+    /// Let phones and accessibility text keep the system’s full space.
+    private struct FollowUpPresentation: ViewModifier {
+      @Environment(\.dynamicTypeSize) private var textSize
 
-  @State var plannedDate: Date
-  @State private var title = ""
-  @State private var saving = false
-  @State private var failure: String?
-  @FocusState private var editing: Bool
-  @Environment(\.dismiss) private var dismiss
+      private struct TabletForm: PresentationSizing {
+        func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize {
+          ProposedViewSize(width: 480, height: 400)
+        }
+      }
 
-  @Environment(\.dynamicTypeSize) private var typeSize
+      @ViewBuilder func body(content: Content) -> some View {
+        // An iPad sheet can itself have compact horizontal size even on a wide display.
+        if UIDevice.current.userInterfaceIdiom == .pad && !textSize.isAccessibilitySize {
+          content.presentationSizing(TabletForm())
+        } else {
+          content
+            .presentationDetents(textSize.isAccessibilitySize ? [.large] : [.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
+      }
+    }
+  #endif
 
-  var body: some View {
-    #if os(macOS)
-      editor.frame(width: 390)
-    #else
-      ScrollView { editor }
-        .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.medium, .large])
-        .presentationDragIndicator(.visible)
-    #endif
-  }
+  struct ReviewFollowUpSheet: View {
+    let blocker: ReviewBlocker
+    let dayLabel: String
+    let create: (TaskCreateDraft) async throws -> LorvexTask
+    let didCreate: (LorvexTask) -> Void
 
-  private var editor: some View {
-    VStack(alignment: .leading, spacing: LorvexDesign.Spacing.l) {
-      Text(WeekJournalCopy.plan).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
-      VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xs) {
-        Text(dayLabel).font(.subheadline).foregroundStyle(.secondary)
+    @State var plannedDate: Date
+    @State private var title = ""
+    @State private var saving = false
+    @State private var failure: String?
+    @FocusState private var editing: Bool
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+      Group {
         #if os(macOS)
-          ScrollView {
-            Text(userContent: blocker.text)
-              .frame(maxWidth: .infinity, alignment: .leading)
+          VStack(alignment: .leading, spacing: LorvexDesign.Spacing.l) {
+            editor
+            buttons
           }
-          .frame(maxHeight: 100)
-          .fixedSize(horizontal: false, vertical: true)
+          .padding(LorvexDesign.Spacing.l)
+          .frame(width: 390)
         #else
-          Text(userContent: blocker.text)
-            .lineLimitUnlessAccessibilitySize(4)
+          LorvexScrollView {
+            editor.padding(LorvexDesign.Spacing.cardPadding)
+          }
+          .scrollDismissesKeyboard(.interactively)
+          .safeAreaInset(edge: .bottom, spacing: 0) {
+            buttons
+              .controlSize(.large)
+              .padding(.horizontal, LorvexDesign.Spacing.cardPadding)
+              .padding(.vertical, LorvexDesign.Spacing.s)
+              .background(.bar)
+          }
+          .modifier(FollowUpPresentation())
         #endif
       }
-      TextField(WeekJournalCopy.taskTitle, text: $title, axis: .vertical)
-        .textFieldStyle(.roundedBorder)
-        .lineLimit(1...3)
-        .focused($editing)
-        .accessibilityIdentifier("review.followup.title")
-      // native-picker-editor: Date entry inside the follow-up task editor, using its UTC planning day.
-      DatePicker(WeekJournalCopy.plannedDate, selection: $plannedDate, displayedComponents: .date)
-        .environment(\.timeZone, .gmt)
-        .accessibilityIdentifier("review.followup.date")
-      if let failure {
-        Text(failure).foregroundStyle(.secondary).accessibilityIdentifier("review.followup.error")
-      }
-      HStack {
-        Spacer()
-        Button(ReviewPlanCopy.cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-        Button(WeekJournalCopy.addTask, action: submit)
-          .keyboardShortcut(.defaultAction)
-          .buttonStyle(.borderedProminent)
-          .disabled(title.trimmedNilIfEmpty == nil)
-          .accessibilityIdentifier("review.followup.save")
-      }
+      .disabled(saving)
+      .interactiveDismissDisabled(saving)
+      .onAppear { editing = true }
     }
-    .padding(LorvexDesign.Spacing.l)
-    .disabled(saving)
-    .interactiveDismissDisabled(saving)
-    .onAppear { editing = true }
-  }
 
-  private func submit() {
-    guard !saving, let draft = blocker.draft(title: title, plannedDate: plannedDate) else { return }
-    saving = true
-    failure = nil
-    Task {
-      do {
-        let task = try await create(draft)
-        didCreate(task)
-        dismiss()
-      } catch {
-        failure = UserFacingError.message(for: UserFacingError.classify(error), copy: .standard)
-        saving = false
+    private var editor: some View {
+      VStack(alignment: .leading, spacing: LorvexDesign.Spacing.l) {
+        Text(WeekJournalCopy.plan, serifVoice: .pageSentence)
+          .fixedSize(horizontal: false, vertical: true)
+          .accessibilityAddTraits(.isHeader)
+        VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xs) {
+          Text(verbatim: WeekJournalCopy.blockers + " · " + dayLabel)
+            .font(LorvexDesign.Typography.pageLabel).foregroundStyle(.secondary)
+          #if os(macOS)
+            LorvexScrollView {
+              Text(userContent: blocker.text)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxHeight: 100)
+            .fixedSize(horizontal: false, vertical: true)
+          #else
+            Text(userContent: blocker.text).fixedSize(horizontal: false, vertical: true)
+          #endif
+        }
+        .font(LorvexDesign.Typography.secondaryText)
+        .padding(.leading, LorvexDesign.Spacing.m)
+        .overlay(alignment: .leading) {
+          Capsule().fill(LorvexDesign.Palette.Destination.review.opacity(0.55)).frame(width: 3)
+        }
+        TextField(WeekJournalCopy.taskTitle, text: $title, axis: .vertical)
+          .textFieldStyle(.plain)
+          .font(LorvexDesign.Typography.primaryEmphasis)
+          .lineLimit(1...3)
+          .focused($editing)
+          .padding(LorvexDesign.Spacing.m)
+          .background(LorvexDesign.Palette.insetFill, in: RoundedRectangle(cornerRadius: LorvexDesign.Radius.m))
+          .overlay {
+            if editing {
+              RoundedRectangle(cornerRadius: LorvexDesign.Radius.m)
+                .strokeBorder(LorvexDesign.Palette.Destination.review, lineWidth: 1.5)
+                .allowsHitTesting(false)
+            }
+          }
+          .accessibilityIdentifier("review.followup.title")
+        // native-picker-editor: Date entry inside the follow-up task editor, using its UTC planning day.
+        DatePicker(WeekJournalCopy.plannedDate, selection: $plannedDate, displayedComponents: .date)
+          .environment(\.timeZone, .gmt)
+          .accessibilityIdentifier("review.followup.date")
+        if let failure {
+          Text(failure).foregroundStyle(.secondary).accessibilityIdentifier("review.followup.error")
+        }
+      }
+    }
+
+    private var buttons: some View {
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: LorvexDesign.Spacing.m) { actions }.fixedSize(horizontal: true, vertical: false)
+        VStack(alignment: .trailing, spacing: LorvexDesign.Spacing.s) { actions }
+      }
+      .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    @ViewBuilder private var actions: some View {
+      Button(ReviewPlanCopy.cancel) { dismiss() }
+        .keyboardShortcut(.cancelAction)
+      Button(WeekJournalCopy.addTask, action: submit)
+        .keyboardShortcut(.defaultAction)
+        .buttonStyle(.borderedProminent)
+        .disabled(title.trimmedNilIfEmpty == nil)
+        .accessibilityIdentifier("review.followup.save")
+    }
+
+    private func submit() {
+      guard !saving, let draft = blocker.draft(title: title, plannedDate: plannedDate) else { return }
+      saving = true
+      failure = nil
+      Task {
+        do {
+          let task = try await create(draft)
+          didCreate(task)
+          dismiss()
+        } catch {
+          failure = UserFacingError.message(for: UserFacingError.classify(error), copy: .standard)
+          saving = false
+        }
       }
     }
   }
-}
 #endif

@@ -20,7 +20,8 @@ func monthChipsCarryTheSharedEventAndTaskMenus() throws {
   #expect(cell.contains("event: event, select: onSelectEvent, edit: onEditEvent"))
   #expect(cell.contains("requestDelete: onDeleteEvent"))
   // Both an untimed and a timed task chip open the shared task menu.
-  #expect(cell.components(separatedBy: ".contextMenu { WorkspaceTaskContextMenu(store: store, task: task) }").count == 3)
+  #expect(
+    cell.components(separatedBy: ".contextMenu { WorkspaceTaskContextMenu(store: store, task: task) }").count == 3)
 }
 
 @Test
@@ -49,8 +50,8 @@ func theWorkspaceStartsAMonthDayEventTodayAtTheNextHourAndElsewhereAtNineAM() th
   let body = workspace[create.upperBound...].prefix(380)
   #expect(body.contains("calendar.isDate(day, inSameDayAs: logicalTodayAnchor)"))
   #expect(body.contains("eventActions.beginCreating(store: store)"))
-  #expect(body.contains("prepareCreateDraft(date: day, minutes: 9 * 60)"))
-  #expect(body.contains("eventActions.activeSheet = .create"))
+  #expect(body.contains("eventActions.activeSheet = store.newCalendarEventDraft("))
+  #expect(body.contains("date: day, minutes: 9 * 60, dayCalendar: calendar"))
 }
 
 @Test
@@ -91,7 +92,7 @@ func theWeekGridAllDayPillsShareTheEventMenu() throws {
 @Test
 func todaysScheduleEventRowsShareTheEventMenuThroughTheMainWindowActions() throws {
   let schedule = try source("Sources/LorvexApple/Views/TodayScheduleSection.swift")
-  #expect(schedule.contains("@Environment(\\.todayEventActions) private var eventActions"))
+  #expect(schedule.contains("@Environment(\\.mainCalendarEventActions) private var eventActions"))
   let row = try #require(schedule.range(of: "TodayEventRow("))
   let body = schedule[row.upperBound...].prefix(900)
   #expect(body.contains("if let eventActions {"))
@@ -108,6 +109,6 @@ func todaysScheduleEventRowsShareTheEventMenuThroughTheMainWindowActions() throw
 
   // The window hands Today's rows the same actions its sheet and dialogs present.
   let content = try source("Sources/LorvexApple/Views/ContentView.swift")
-  let host = try #require(content.range(of: ".calendarEventActions(todayEventActions, store: store)"))
-  #expect(content[host.upperBound...].prefix(80).contains(".environment(\\.todayEventActions, todayEventActions)"))
+  let host = try #require(content.range(of: ".calendarEventActions(eventActions, store: store)"))
+  #expect(content[host.upperBound...].prefix(80).contains(".environment(\\.mainCalendarEventActions, eventActions)"))
 }

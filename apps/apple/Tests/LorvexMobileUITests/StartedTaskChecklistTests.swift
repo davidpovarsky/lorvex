@@ -1,6 +1,47 @@
 import XCTest
 
 final class StartedTaskChecklistTests: XCTestCase {
+  /// Like the other sample-day scenarios, start on a fresh simulator.
+  @MainActor
+  func testTodayChecksOnlyOneStepAndCanUndoWithoutOpeningDetails() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = [
+      "-setupCompleted", "YES", "-lorvexSeedSampleData",
+      "-lorvexPreviewNow", "20:00", "-lorvexPreviewDayState", "checklist",
+      "-lorvexOpenURL", "lorvex://tab/today", "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
+    ]
+    app.launch()
+    let step = app.buttons["today.work.nextStep"]
+    let undo = app.buttons["today.work.undoStep"]
+    let resume = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'today.work.action.'")).firstMatch
+    XCTAssertTrue(step.waitForExistence(timeout: 35), app.debugDescription)
+    XCTAssertTrue(step.label.contains("Confirm session topics"))
+    XCTAssertEqual(step.value as? String, "0/2")
+    XCTAssertGreaterThanOrEqual(step.frame.height, 44)
+    XCTAssertLessThanOrEqual(step.frame.maxY, resume.frame.minY)
+    step.doubleTap()
+    XCTAssertTrue(undo.waitForExistence(timeout: 8), app.debugDescription)
+    XCTAssertTrue(step.label.contains("Share the draft"))
+    XCTAssertEqual(step.value as? String, "1/2")
+    XCTAssertFalse(step.frame.intersects(undo.frame))
+    XCTAssertGreaterThanOrEqual(undo.frame.height, 44)
+    XCTAssertEqual(resume.label, "Continue")
+    let proof = XCTAttachment(screenshot: app.screenshot())
+    proof.name = "Today step"
+    proof.lifetime = .keepAlways
+    add(proof)
+    undo.tap()
+    XCTAssertTrue(undo.waitForNonExistence(timeout: 8))
+    XCTAssertTrue(step.label.contains("Confirm session topics"))
+    XCTAssertEqual(step.value as? String, "0/2")
+    resume.tap()
+    XCTAssertTrue(app.navigationBars["Task"].waitForExistence(timeout: 8))
+    let first = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Confirm session topics'")).firstMatch
+    XCTAssertTrue(first.waitForExistence(timeout: 8))
+    XCTAssertEqual(first.value as? String, "Not Completed")
+  }
+
   @MainActor
   func testAddCompleteAndReopenTheFirstStepOfAStartedTask() {
     continueAfterFailure = false
@@ -46,5 +87,223 @@ final class StartedTaskChecklistTests: XCTestCase {
     expectation(for: pendingAgain, evaluatedWith: step)
     waitForExpectations(timeout: 8)
     XCTAssertFalse(completed.exists)
+  }
+
+  @MainActor
+  func testTaskShareOffersAssistantContextSeparately() {
+    let app = openSample("lorvex://findtask/Reply%20to%20the%20investor%20update%20email")
+    XCTAssertTrue(app.buttons["task.detail.more"].waitForExistence(timeout: 35))
+    defer { app.terminate() }
+    app.buttons["task.detail.more"].tap()
+    let plain = app.buttons["Share"]
+    let withContext = app.buttons["Share with Assistant Context"]
+    XCTAssertTrue(plain.waitForExistence(timeout: 5))
+    XCTAssertTrue(withContext.waitForExistence(timeout: 5))
+    XCTAssertTrue(plain.isHittable && withContext.isHittable)
+    XCTAssertLessThanOrEqual(plain.frame.maxY, withContext.frame.minY)
+    let shot = XCTAttachment(screenshot: app.screenshot())
+    shot.name = "Share choices"
+    shot.lifetime = .keepAlways
+    add(shot)
+  }
+
+  @MainActor
+  func testTaskShareWithoutAssistantContextHasOneChoice() {
+    let app = openSample("lorvex://findtask/Book%20the%20offsite%20venue")
+    XCTAssertTrue(app.buttons["task.detail.more"].waitForExistence(timeout: 35))
+    defer { app.terminate() }
+    app.buttons["task.detail.more"].tap()
+    XCTAssertTrue(app.buttons["Share"].waitForExistence(timeout: 5))
+    XCTAssertFalse(app.buttons["Share with Assistant Context"].exists)
+  }
+
+  @MainActor
+  // Consumes the only seeded reply. Run on a disposable simulator so
+  // reminder and handoff tests can continue to open an unread reply.
+  func testReturnedTaskMarksReadWithoutCompletingIt() throws {
+    try XCTSkipUnless(
+      ProcessInfo.processInfo.environment["LORVEX_READ_REPLY_FIXTURE"] == "1",
+      "Requires a fresh reply fixture")
+    continueAfterFailure = false
+    let app = openSample("lorvex://findtask/Reply%20to%20the%20investor%20update%20email")
+    let markRead = app.buttons["task.detail.markRead"]
+    XCTAssertTrue(markRead.waitForExistence(timeout: 35), app.debugDescription)
+    XCTAssertEqual(markRead.label, "Mark as Read")
+    markRead.tap()
+    XCTAssertTrue(markRead.waitForNonExistence(timeout: 8))
+    XCTAssertFalse(app.buttons["task.detail.takeBack"].exists)
+    XCTAssertTrue(app.buttons["task.detail.complete"].exists)
+    XCTAssertTrue(app.buttons["task.detail.start"].exists)
+    XCTAssertTrue(app.staticTexts["Assistant Context"].firstMatch.exists)
+    let shot = XCTAttachment(screenshot: app.screenshot())
+    shot.name = "After reading"
+    shot.lifetime = .keepAlways
+    add(shot)
+  }
+
+  @MainActor
+  func testReturnedTaskKeepsReplyAndHandoffActionsAbovePlanningFields() {
+    continueAfterFailure = false
+    let app = openSample("lorvex://findtask/Reply%20to%20the%20investor%20update%20email")
+    // The first cold launch seeds the entire workspace before navigating.
+    XCTAssertTrue(app.navigationBars["Task"].waitForExistence(timeout: 35), app.debugDescription)
+    let context = app.staticTexts["Assistant Context"].firstMatch
+    XCTAssertTrue(context.waitForExistence(timeout: 8), app.debugDescription)
+    let markRead = app.buttons["task.detail.markRead"]
+    let delegate = app.buttons["task.detail.handToAssistant"]
+    XCTAssertTrue(markRead.isHittable)
+    XCTAssertEqual(markRead.label, "Mark as Read")
+    XCTAssertFalse(app.buttons["task.detail.takeBack"].exists)
+    XCTAssertTrue(delegate.isHittable)
+    XCTAssertGreaterThanOrEqual(markRead.frame.height, 44)
+    XCTAssertLessThan(context.frame.maxY, markRead.frame.minY)
+    XCTAssertLessThanOrEqual(markRead.frame.maxY, app.buttons["task.detail.start"].frame.minY)
+    let reply = XCTAttachment(screenshot: app.screenshot())
+    reply.name = "Returned task"
+    reply.lifetime = .keepAlways
+    add(reply)
+    XCTAssertTrue(app.buttons["task.detail.start"].isHittable)
+    checkReminderChoices(app)
+  }
+
+  @MainActor
+  func testReturnedTaskKeepsBothChoicesDistinctAtAccessibilitySizes() {
+    continueAfterFailure = false
+    let app = openSample(
+      "lorvex://findtask/Reply%20to%20the%20investor%20update%20email",
+      textSize: "UICTContentSizeCategoryAccessibilityL")
+    let delegate = app.buttons["task.detail.handToAssistant"]
+    let markRead = app.buttons["task.detail.markRead"]
+    XCTAssertTrue(app.navigationBars["Task"].waitForExistence(timeout: 35), app.debugDescription)
+    let bar = app.tabBars.firstMatch
+    // On an SE the reply fills the viewport. Scroll the list before
+    // querying its next cell, which is created only as it approaches.
+    if !delegate.exists || !delegate.isHittable || (bar.exists && delegate.frame.maxY > bar.frame.minY) {
+      app.swipeUp(velocity: .slow)
+    }
+    XCTAssertTrue(delegate.waitForExistence(timeout: 5), app.debugDescription)
+    XCTAssertTrue(markRead.waitForExistence(timeout: 5))
+    let reply = XCTAttachment(screenshot: app.screenshot())
+    reply.name = "Large reply"
+    reply.lifetime = .keepAlways
+    add(reply)
+    // A wider window can fit both labels on one line even at large sizes.
+    XCTAssertFalse(markRead.frame.intersects(delegate.frame))
+    for choice in [delegate, markRead] {
+      XCTAssertTrue(choice.isHittable)
+      XCTAssertGreaterThanOrEqual(choice.frame.height, 44)
+      XCTAssertTrue(app.frame.contains(choice.frame))
+      if bar.exists { XCTAssertLessThanOrEqual(choice.frame.maxY, bar.frame.minY) }
+    }
+  }
+
+  @MainActor
+  func testActionsAndReminderChoicesAreReachableWithoutSearchingBelowTheTabBar() {
+    continueAfterFailure = false
+    let app = openSample("lorvex://firsttask")
+    XCTAssertTrue(app.navigationBars["Task"].waitForExistence(timeout: 35), app.debugDescription)
+    let firstProperty = app.buttons["task.detail.row.doOn"]
+    XCTAssertTrue(firstProperty.waitForExistence(timeout: 10))
+    for id in ["start", "defer", "moveToSomeday"] {
+      let action = app.buttons["task.detail." + id]
+      XCTAssertTrue(action.isHittable)
+      XCTAssertGreaterThanOrEqual(action.frame.height, 44)
+      XCTAssertLessThanOrEqual(action.frame.maxY, firstProperty.frame.minY)
+    }
+    checkReminderChoices(app)
+  }
+
+  @MainActor
+  func testPlanningActionsKeepTheirNamesAndSeparateTargetsInLargeGermanText() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = [
+      "-setupCompleted", "YES",
+      "-lorvexOpenURL", "lorvex://sheet/capture/Plan%20lesen%20\(UUID().uuidString.prefix(5))",
+      "-AppleLanguages", "(de)", "-AppleLocale", "de_DE",
+      "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL",
+    ]
+    app.launch()
+    // The previous scenario may have seeded a workspace in another language.
+    let save = app.buttons["mobileCapture.confirm"]
+    XCTAssertTrue(save.waitForExistence(timeout: 15), app.debugDescription)
+    save.tap()
+    let receipt = app.buttons["capture.receipt.button"]
+    XCTAssertTrue(receipt.waitForExistence(timeout: 10))
+    receipt.tap()
+    let start = app.buttons["task.detail.start"]
+    XCTAssertTrue(start.waitForExistence(timeout: 8), app.debugDescription)
+    let controls = [start, app.buttons["task.detail.defer"], app.buttons["task.detail.moveToSomeday"]]
+    for button in controls {
+      XCTAssertTrue(button.isHittable)
+      XCTAssertFalse(button.label.isEmpty)
+      XCTAssertTrue(app.frame.contains(button.frame))
+      XCTAssertGreaterThanOrEqual(button.frame.height.rounded(), 44)
+    }
+    for (upper, lower) in zip(controls, controls.dropFirst()) {
+      XCTAssertLessThanOrEqual(upper.frame.maxY, lower.frame.minY)
+    }
+    let shot = XCTAttachment(screenshot: app.screenshot())
+    shot.name = "Large German actions"
+    shot.lifetime = .keepAlways
+    add(shot)
+    controls[1].tap()
+    XCTAssertTrue(app.buttons["Morgen"].waitForExistence(timeout: 5), app.debugDescription)
+  }
+
+  @MainActor
+  private func checkReminderChoices(_ app: XCUIApplication) {
+    let addDetail = app.buttons["task.detail.add"]
+    let bar = app.tabBars.firstMatch
+    // On a longer reply the floating tab bar can intercept a direct tap.
+    if !addDetail.isHittable || (bar.exists && addDetail.frame.maxY > bar.frame.minY) {
+      app.swipeUp()
+    }
+    XCTAssertTrue(addDetail.isHittable)
+    addDetail.tap()
+    let reminder = app.buttons["Reminder"].firstMatch
+    XCTAssertTrue(reminder.waitForExistence(timeout: 5), app.debugDescription)
+    reminder.tap()
+    let preset = app.buttons["task.detail.reminders.preset.inOneHour"]
+    let confirm = app.buttons["task.detail.reminders.confirm"]
+    XCTAssertTrue(preset.waitForExistence(timeout: 8))
+    XCTAssertTrue(preset.isHittable)
+    XCTAssertTrue(confirm.isHittable)
+    let snapshot = XCTAttachment(screenshot: app.screenshot())
+    snapshot.name = "Reminder choices"
+    snapshot.lifetime = .keepAlways
+    add(snapshot)
+    app.buttons["task.detail.reminders.cancel"].tap()
+    XCTAssertTrue(preset.waitForNonExistence(timeout: 5))
+  }
+
+  @MainActor
+  func testBlockedTaskShowsItsPrerequisiteBeforePlanningFields() {
+    continueAfterFailure = false
+    let app = openSample("lorvex://findtask/Book%20the%20offsite%20venue")
+    let start = app.buttons["task.detail.start"]
+    let reason = app.staticTexts["task.detail.start.heldUpReason"]
+    XCTAssertTrue(reason.waitForExistence(timeout: 10))
+    XCTAssertFalse(start.isEnabled)
+    let prerequisite = app.buttons.matching(
+      NSPredicate(
+        format: "identifier BEGINSWITH 'mobile.task.complete.' AND label CONTAINS 'spring offsite'")
+    ).firstMatch
+    XCTAssertTrue(prerequisite.waitForExistence(timeout: 8))
+    XCTAssertTrue(prerequisite.isHittable)
+    XCTAssertGreaterThanOrEqual(prerequisite.frame.minY, reason.frame.maxY)
+    XCTAssertLessThanOrEqual(prerequisite.frame.maxY, app.buttons["task.detail.row.doOn"].frame.minY)
+  }
+
+  @MainActor
+  private func openSample(_ url: String, textSize: String? = nil) -> XCUIApplication {
+    let app = XCUIApplication()
+    app.launchArguments = [
+      "-setupCompleted", "YES", "-lorvexSeedSampleData", "-lorvexOpenURL", url,
+      "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
+    ]
+    if let textSize { app.launchArguments += ["-UIPreferredContentSizeCategoryName", textSize] }
+    app.launch()
+    return app
   }
 }

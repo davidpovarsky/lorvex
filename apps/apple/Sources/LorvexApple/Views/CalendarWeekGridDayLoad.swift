@@ -55,14 +55,14 @@ extension CalendarWeekGridView {
 /// take (for today, the share of the hours still ahead); a day that runs past
 /// them says by how much, in the overdue tint. Either way the full sentence
 /// ("4 hr 35 min planned, 10 hr 25 min free") is the column's tooltip and
-/// what VoiceOver reads. A day with nothing on it has no caption, since its
-/// empty column already says so.
+/// what VoiceOver reads. No caption means the load metric has nothing to
+/// report within its window; the day can still have events outside it.
 enum CalendarWeekDayLoadCaption: Equatable {
   case busy(minutes: Int, freeMinutes: Int)
   case over(minutes: Int)
 
-  /// The caption for one day of the week's load, or nil for a day with
-  /// nothing on it.
+  /// The caption for one day of the week's load, or nil when nothing takes
+  /// time in the measured window.
   init?(_ day: LorvexWeekLoad.Day) {
     if day.overMinutes > 0 {
       self = .over(minutes: day.overMinutes)
@@ -88,7 +88,18 @@ enum CalendarWeekDayLoadCaption: Equatable {
   /// alone could not size.
   var visibleText: String? {
     guard case .over(let minutes) = self else { return nil }
-    return String(
+    return Self.overrun(minutes)
+  }
+
+  /// The overrun to the nearest hour, for a column too narrow for
+  /// ``visibleText``; the same words where it is under an hour.
+  var shortText: String? {
+    guard case .over(let minutes) = self else { return nil }
+    return Self.overrun(minutes < 60 ? minutes : (minutes + 30) / 60 * 60)
+  }
+
+  private static func overrun(_ minutes: Int) -> String {
+    String(
       localized: "calendar.week.load.over",
       defaultValue: "\(LorvexDurationFormat.hoursAndMinutes(minutes)) over",
       table: "Localizable", bundle: LorvexL10n.bundle)
@@ -100,7 +111,8 @@ enum CalendarWeekDayLoadCaption: Equatable {
     case .busy(let minutes, let free):
       return String(
         localized: "calendar.week.load.sentence",
-        defaultValue: "\(LorvexDurationFormat.hoursAndMinutes(minutes)) planned, \(LorvexDurationFormat.hoursAndMinutes(free)) free",
+        defaultValue:
+          "\(LorvexDurationFormat.hoursAndMinutes(minutes)) planned, \(LorvexDurationFormat.hoursAndMinutes(free)) free",
         table: "Localizable", bundle: LorvexL10n.bundle)
     case .over(let minutes):
       return String(
@@ -110,12 +122,16 @@ enum CalendarWeekDayLoadCaption: Equatable {
     }
   }
 
-  /// What VoiceOver says for a day without a caption, whose empty column is
-  /// not read aloud.
-  static var nothingPlanned: String {
-    String(
-      localized: "calendar.week.load.nothing_planned", defaultValue: "Nothing planned",
-      table: "Localizable", bundle: LorvexL10n.bundle)
+  func scopedSentence(isToday: Bool) -> String {
+    let scope =
+      isToday
+      ? String(
+        localized: "calendar.week.load.remaining_hours", defaultValue: "Remaining day hours",
+        table: "Localizable", bundle: LorvexL10n.bundle)
+      : String(
+        localized: "settings.working_hours.title", defaultValue: "Day Hours",
+        table: "Localizable", bundle: LorvexL10n.bundle)
+    return "\(scope), \(sentence)"
   }
 }
 
@@ -125,29 +141,34 @@ enum CalendarWeekDayLoadCaption: Equatable {
 /// takes the secondary style, as its number does.
 struct CalendarWeekDayLoadLine: View {
   let caption: CalendarWeekDayLoadCaption?
+  let description: String?
   let isPast: Bool
 
   @ScaledMetric(relativeTo: .caption) private var barWidth: CGFloat = 36
   @ScaledMetric(relativeTo: .caption) private var barHeight: CGFloat = 4
 
   var body: some View {
-    // A blank caption holds the line's height for every column.
-    Text(caption?.visibleText ?? " ")
-      .font(LorvexDesign.Typography.tertiaryText)
-      .foregroundStyle(LorvexDesign.Palette.overdue)
-      .lineLimit(1)
-      .overlay {
-        if let caption, caption.visibleText == nil {
-          Capsule()
-            .fill(.quaternary)
-            .frame(width: barWidth, height: barHeight)
-            .overlay(alignment: .leading) {
-              Capsule()
-                .fill(isPast ? AnyShapeStyle(.secondary) : AnyShapeStyle(LorvexDesign.Palette.accent))
-                .frame(width: max(barHeight, barWidth * caption.fill), height: barHeight)
-            }
-        }
+    // A blank caption holds the line's height for every column. An overrun cut
+    // short would lose the word that says it is one.
+    ViewThatFits(in: .horizontal) {
+      Text(caption?.visibleText ?? " ")
+      Text(caption?.shortText ?? " ")
+    }
+    .font(LorvexDesign.Typography.tertiaryText)
+    .foregroundStyle(LorvexDesign.Palette.overdue)
+    .lineLimit(1)
+    .overlay {
+      if let caption, caption.visibleText == nil {
+        Capsule()
+          .fill(.quaternary)
+          .frame(width: barWidth, height: barHeight)
+          .overlay(alignment: .leading) {
+            Capsule()
+              .fill(isPast ? AnyShapeStyle(.secondary) : AnyShapeStyle(LorvexDesign.Palette.accent))
+              .frame(width: max(barHeight, barWidth * caption.fill), height: barHeight)
+          }
       }
-      .help(caption?.sentence ?? "")
+    }
+    .help(description ?? "")
   }
 }

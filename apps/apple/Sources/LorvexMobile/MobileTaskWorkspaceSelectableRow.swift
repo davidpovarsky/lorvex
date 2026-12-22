@@ -8,8 +8,6 @@ struct MobileTaskWorkspaceSelectableRow: View {
   let isBatchSelecting: Bool
   let isBatchSelected: Bool
   let actions: MobileTaskRowActions
-  /// See ``MobileTaskRowContent/timeLabel``.
-  var timeLabel: String? = nil
   /// See ``MobileTaskRowContent/isBlocked``. A blocked row offers no Start.
   var isBlocked = false
   /// The search the list is filtered by; empty outside a search. See
@@ -28,12 +26,12 @@ struct MobileTaskWorkspaceSelectableRow: View {
   /// badge, and the hand-off marker. Left to itself, VoiceOver would speak the
   /// metadata's "·" separators and leave out the priority and the estimate.
   nonisolated static func spokenLabel(
-    for task: LorvexTask, timeLabel: String?, isBlocked: Bool, searchMatch: LorvexTaskSearchMatch?,
+    for task: LorvexTask, isBlocked: Bool, searchMatch: LorvexTaskSearchMatch?,
     timeZone: TimeZone
   ) -> String {
     taskAccessibilityLabel(
-      task, timeLabel: timeLabel,
-      details: [searchMatch?.text].compactMap { $0 }
+      task,
+      details: [searchMatch?.additionalTaskDetail].compactMap { $0 }
         + (isBlocked ? [MobileTaskDisplayText.blocked] : [])
         + MobileTaskRowContent.delegationDetails(for: task),
       timeZone: timeZone)
@@ -41,19 +39,20 @@ struct MobileTaskWorkspaceSelectableRow: View {
 
   private var spokenLabel: String {
     Self.spokenLabel(
-      for: task, timeLabel: timeLabel, isBlocked: isBlocked, searchMatch: searchMatch,
+      for: task, isBlocked: isBlocked, searchMatch: searchMatch,
       timeZone: productTimeZone)
   }
 
   var body: some View {
     rowBody
-    .draggable(LorvexTaskRef(id: task.id, title: task.title))
-    .lorvexRowHoverEffect()
-    .taskRowActions(
-      task: task, actions: actions, isMutating: isMutating, isBatchSelecting: isBatchSelecting,
-      isHeldUp: isBlocked)
-    .accessibilityAddTraits(isBatchSelected ? [.isSelected] : [])
-    .accessibilityIdentifier("mobile.tasks.selectable.\(task.id)")
+      .draggable(LorvexTaskRef(id: task.id, title: task.title))
+      .lorvexRowHoverEffect()
+      .taskRowActions(
+        task: task, actions: actions, isMutating: isMutating, isBatchSelecting: isBatchSelecting,
+        isHeldUp: isBlocked
+      )
+      .accessibilityAddTraits(isBatchSelected ? [.isSelected] : [])
+      .accessibilityIdentifier("mobile.tasks.selectable.\(task.id)")
   }
 
   /// Two layouts sharing the same row chrome:
@@ -67,12 +66,14 @@ struct MobileTaskWorkspaceSelectableRow: View {
   private var rowBody: some View {
     if isBatchSelecting {
       Button(action: select) {
-        HStack(spacing: LorvexDesign.Spacing.s) {
+        HStack(alignment: .top, spacing: LorvexDesign.Spacing.m) {
           batchSelectionCheckbox
+            .padding(.top, LorvexDesign.Spacing.xs)
           MobileTaskRowContent(
-            task: task, isBlocked: isBlocked, showsLeadingCircle: false, timeLabel: timeLabel,
-            searchMatch: searchMatch, timeZone: productTimeZone, rowDay: rowDay)
-            .equatable()
+            task: task, isBlocked: isBlocked, showsLeadingCircle: false,
+            searchMatch: searchMatch, searchQuery: searchQuery, timeZone: productTimeZone, rowDay: rowDay
+          )
+          .equatable()
         }
         .contentShape(Rectangle())
       }
@@ -84,11 +85,12 @@ struct MobileTaskWorkspaceSelectableRow: View {
         MobileTaskCompletionCircle(task: task, isMutating: isMutating, complete: actions.complete)
         Button(action: select) {
           MobileTaskRowContent(
-            task: task, isBlocked: isBlocked, showsLeadingCircle: false, timeLabel: timeLabel,
-            searchMatch: searchMatch, timeZone: productTimeZone, rowDay: rowDay)
-            .equatable()
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
+            task: task, isBlocked: isBlocked, showsLeadingCircle: false,
+            searchMatch: searchMatch, searchQuery: searchQuery, timeZone: productTimeZone, rowDay: rowDay
+          )
+          .equatable()
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(spokenLabel)
@@ -101,7 +103,7 @@ struct MobileTaskWorkspaceSelectableRow: View {
     Image(systemName: isBatchSelected ? "checkmark.circle.fill" : "circle")
       .font(.title3)
       .foregroundStyle(isBatchSelected ? Color.accentColor : .secondary)
-      .mobileTaskCircleFrame(isSquare: false)
+      .mobileTaskCircleFrame()
       .accessibilityHidden(true)
   }
 

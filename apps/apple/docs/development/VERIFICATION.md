@@ -6,6 +6,28 @@ everyday commands are in `apps/apple/CLAUDE.md`; this page holds the detail
 behind them. Commands run from `apps/apple`; `$S` stands for a scratch
 directory outside the repository.
 
+## Swift style
+
+Run `script/swift_style.py` for the same read-only source check as the static
+tier. Run `script/swift_style.py --fix` to apply layout across both packages,
+then inspect the diff. Use the selected Xcode toolchain (the initial pass used
+Swift 6.4.4). The two-space, 120-column configuration leaves syntax rewrite
+rules off. The formatter skips the files pinned by the v1 backup contract.
+Running the formatter recursively over the repository would change locked
+sources and include downloaded dependencies.
+
+SwiftLint checks both production trees, including frozen sources. Its five
+rules catch forced casts and tries, repeated conditions and dictionary keys,
+and lost notification observer tokens. Tests use throwing fixtures, so only
+the formatter checks them. The first run fetches the pinned portable macOS
+release from GitHub. The script verifies its archive and executable and reuses
+the binary under `.build/tools` until that cache is cleaned. When updating
+the pin, check both hashes, exercise each rule on a failing example, and
+run the gate against both packages. Neither tool runs on each Xcode build.
+
+To skip the initial layout commit in local blame output, run
+`git config blame.ignoreRevsFile .git-blame-ignore-revs` from the repository root.
+
 ## Builds and tests
 
 - The **LorvexMobileUITests** scheme in the generated Xcode project checks the
@@ -35,12 +57,9 @@ directory outside the repository.
   under SwiftPM. Check iOS code with `script/ios_sim_build.sh` and watchOS code
   with `script/watch_sim_build.sh`.
 - Run the full `swift test -j 4` before every commit that touches Swift.
-  Source-pin tests (for example `MobileRegularLayoutParityTests`,
-  `MobileViewEntrypointTests`, `MacHitTargetSourceTests`) and
-  `script/verify_source_hygiene.py` match literal source fragments and file
-  names, and a `--filter` run skips them. Before rewording or deleting a line in
-  a view, search `Tests/` and the hygiene script for it, and update them in the
-  same commit.
+  Some source checks still depend on file names and source fragments. The
+  Python hygiene gate folds Swift line wraps. Prefer testing the behavior
+  directly when changing an implementation. Run the full suite before pushing.
 - `--filter` matches type and function names, never a `@Suite("display name")`.
 - Gate on the test command's own exit code, never on a `grep` of its log.
 - A language server's background index (an editor's, or one an agent starts
@@ -73,9 +92,11 @@ directory outside the repository.
   types; `#expect(try await …)` prints `<not evaluated>` on failure. A test
   using `UndoManager` sets `groupsByEvent = false` and groups explicitly. A
   test that would reach live EventKit injects `authorizationStatusProvider`.
-- `script/verify_static_gates.sh` runs every static gate (Python gates, their
-  unit tests, the schema embed check, the public-safety scan) in about 30
-  seconds, builds and launches nothing, and is the check before each push.
+- Before pushing, run `script/verify_static_gates.sh`. It inspects the evaluated
+  SwiftPM manifest and runs the MCP helper against a temporary database,
+  building the helper if needed. Run it separately from Swift tests to avoid
+  waiting for the same build directory. Reserve `script/verify_all.sh` for
+  an isolated machine because that also launches the app on its managed store.
 
 ## Probe suites
 
@@ -100,7 +121,7 @@ throwaway probe `ZZ<Topic>Tests.swift` and delete it afterward; never overwrite
 | `ZZTwoWritersContentionProbeTests` | two services on one on-disk database, as the app and the MCP host are two processes on one file, writing and reading at the same time (updates, long batch creates, preferences, exports): no write may fail with a busy error, none may be lost, and `integrity_check` must stay `ok` | `CONTENTION_RUN=1` (required), `CONTENTION_ROUNDS`, `CONTENTION_SHARED=1` (one service, as a baseline) |
 | `ZZMCPToolFuzzProbeTests` | every MCP tool with schema-generated hostile arguments | `MCPFUZZ_RUN=1` (required), `MCPFUZZ_SEED`, `MCPFUZZ_ROUNDS`, `MCPFUZZ_ONLY=a,b`, `MCPFUZZ_SHOW` with `MCPFUZZ_SHOW_FILE`; modes `MCPFUZZ_HOSTS=1`, `MCPFUZZ_RECUR=1`, `MCPFUZZ_PARITY=1`, `MCPFUZZ_HABITS=1` |
 | `ZZMarkdownDepthProbeTests` | deeply nested markdown | `PROBE_KIND=quote\|dash\|ordered\|emph\|quotedash\|spawn`, `PROBE_N` |
-| `ZZReviewDraftProbeTests`, `ZZStaleSelectedProbeTests` | review drafts; stale selected task | `REVIEW_PROBE`; `STALE_PROBE`, `REOPEN_PROBE` |
+| `ZZStaleSelectedProbeTests` | stale selected task | `STALE_PROBE`, `REOPEN_PROBE` |
 | `ZZScratchRenderTests`, `ZZTimeChipRenderProbeTests`, `ZZDropProbeTests`, `ZZWeekGridDropProbeTests` | view renders and synthetic drops | `LORVEX_SCRATCH_DIR` |
 
 Notes:
@@ -130,6 +151,7 @@ them on an otherwise idle Mac; the numbers are from a debug build.
 | `PerformanceBenchmarks.swift` | guardrails with a threshold each: `AppStore.refresh` over a seeded in-memory store, the widget projector, export, MCP dispatch, Spotlight documents | `LORVEX_BENCH=1 script/verify_swift.sh --filter benchmark` |
 | core `LorvexBenchmarks` | the core's reads, writes, search, and sync apply at 1,000 and 10,000 tasks | `cd core && LORVEX_BENCH=1 swift test -j 4 --filter LorvexBenchmarks` |
 | `ResponsivenessTests` (iOS UI tests) | in the simulator, over the sample day with the stress content: launch time to a responsive first frame (XCTest's launch metric), and the late frames and long stretches of main-thread work while flinging each main screen, switching tabs, opening a task, and opening capture | `script/ios_sim_responsiveness.sh --optimized <outdir> [test …]` |
+| Mac frame probe (`--ui-preview`) | on the Mac, in a visible window over the sample day: the late frames and the stretches of main-thread work while switching workspaces, hiding and showing the sidebar, opening and closing the task inspector, completing and reopening a task, adding one, and switching between lists, on Today or another workspace | `script/macos_responsiveness.sh <outdir> [scenario …]` |
 
 The app drives each interaction itself and measures it: with the DEBUG
 launch argument `-lorvexFrameProbe <scenario>:<label>`,
@@ -154,6 +176,70 @@ derived data folder; without it the app is a debug build, whose views run
 several times slower than a tester's. The simulator runs at 60 Hz on the
 Mac's processor, so its numbers rank screens against each other rather than
 predict a phone's.
+
+The Mac probe measures the main window the same way. With the DEBUG launch
+argument `-uiPreviewFrameProbe <scenario>[:<workspace>]` beside `--ui-preview`,
+the app takes the window that its own scene opened, gives it the tour's size,
+brings it in front without activating the app, drives one scenario
+(`workspaces`, `sidebar`, `inspector`, `complete`, `capture`) through the
+store, the sidebar's list and the split view, and prints one `FRAMEPROBE`
+line per step. The
+window's view options are a new install's (All Tasks as a list with History
+collapsed, Calendar by week), because a `--ui-preview` run reads them from the
+settings it empties at launch;
+`script/macos_responsiveness.sh` builds with the optimizer on, runs each
+scenario in a process of its own, and prints the median and the worst of every
+measure. A step is the 0.7 s after its action. `response_ms` is the first
+unbroken stretch of main-thread work from the action on, during which nothing
+new is drawn; `busy_ms` and `worst_busy_ms` are the total and the longest
+stretch of main-thread work, counted from the run loop waking to its next wait
+so that layout and the Core Animation commit are inside it; `late_frames` and
+`worst_frame_ms` are the display-link gaps beyond one and a half frame
+intervals and the longest gap. In the `workspaces` scenario a workspace is
+picked through the sidebar's list, which draws the row's highlight in that
+first stretch and builds the workspace in a later one, so there `response_ms`
+is the time to the highlight and `worst_busy_ms` the workspace's own stretch.
+Memory has no row in the list and opens through the store, so its
+`response_ms` is the workspace's stretch.
+The `lists` scenario picks up to four lists in the sidebar's list in turn,
+three rounds, and writes one `LISTPROBE|<step>|shown_ms=…|scrolled_from=…|offset=…`
+line per pick to `shown.txt`: `shown_ms` is the time from the pick until a
+frame with the list's own rows is committed, and in the last round the list on
+screen is first scrolled to its bottom (`scrolled_from`, points below its top),
+so `offset` shows where the next list starts. The sample day has two lists;
+`LORVEX_RESPONSIVENESS_ARGS=-lorvexSeedStressData` gives four, one of them
+long.
+The interval is the one the display link kept
+during the run (`hz`, from the median gap), because the system can offer a
+window fewer frames than its display's fastest rate: a 120 Hz display has
+been seen to give this window 60. The window has to be on screen: a covered
+window draws no frames, and the script fails a run that reports `visible=0`.
+A locked screen covers every window, so a Mac left alone long enough to lock
+cannot be measured. A run on a locked screen does not give usable main-thread
+figures either: with no frames to draw, a sidebar step was reported busy for
+the whole step.
+The numbers are the Mac's own, and they rise when anything else is building
+or testing on the Mac, so compare two builds by running them in turn. A step that awaits the store first
+(`complete`, `capture`) reports a `response_ms` near zero, because the main
+thread is free while the write runs; read its `worst_busy_ms` and
+`worst_frame_ms` instead.
+
+The probe measures one window, the scene's own, because every window that
+shows a store lays out each change to it. A window that was closed was
+measured to keep doing so, which is why the probe does not open a window of
+its own and close the scene's. The tour opens a preview window beside the scene's, so
+`-uiPreviewResponse` on the tour measures two; it needs neither on screen and
+reports main-thread CPU and the largest gap between timer ticks, which rank
+changes against each other but are neither frame times nor one window's cost.
+
+Each step is also a point of interest (`frameprobe.step`, with the step's
+name), so a recording of a probe run can be read step by step. Record one with
+`xcrun xctrace record --template 'Time Profiler' --output <file>.trace --launch
+-- <built LorvexApple> --ui-preview -uiPreviewPlannedDay -uiPreviewFrameProbe
+<scenario>`, then export the `os-signpost` table for the time of each step and
+the `time-profile` table for the samples between two of them. Main-thread CPU
+from the samples moves far less than the probe's wall-clock figures when
+other work shares the Mac.
 
 To see what that main-thread work is, launch the installed app with a test's
 arguments through `xcrun simctl launch`, then record it with
@@ -245,16 +331,39 @@ to exercise the regular Mac window with a seeded, in-memory store. The check
 switches workspaces during toolbar animations, checks each search prompt and
 its absence on other pages, then drives ⌘F, text entry, and Escape.
 
+The toolbar geometry check hosts the production `ContentView` in an isolated
+`NSWindow` and measures its actual workspace, mode-control, and search frames:
+`LORVEX_TEST_WORKSPACE_TOOLBAR=1 script/verify_swift.sh --filter WorkspaceToolbarGeometryTests`.
+Run it separately from other AppKit interaction suites. It covers the inspector
+at its supported minimum/maximum widths, a 1320 pt window, a hidden sidebar, a non-current calendar period,
+and compressed/focused search; it also clicks the visually corrected mode control
+after hiding the sidebar. It rejects boundary crossings and overlapping controls
+and requires mode centering within half a point. It uses sample data
+and checks the native Review segment after programmatic Daily/Weekly changes,
+and never opens the managed store. Real IME composition and the smoothness of
+live divider dragging still need hands-on verification.
+
 `script/ui_tour_macos.sh <light|dark> <outdir>` photographs the DEBUG
 `--ui-preview` window, which never becomes key, at about 57 stops over a seeded
 in-memory core with EventKit and CloudKit off. Toolbar and prominent buttons
-therefore draw in their inactive gray. Image size depends on the display, so
-compare pixels only between tours from the same machine. Launch arguments go in
+therefore draw in their inactive gray. The tour hosts the main window's view
+in a window of its own, not the `Window` scene, and there the trailing
+inspector gets no top safe area: its title sits beside the toolbar items, where
+the app puts it below the toolbar. Judge an inspector's top spacing in the app.
+Image size depends on the display, so compare pixels only between tours from
+the same machine. Every `--ui-preview` process holds a user-initiated activity,
+so App Nap cannot stretch the timers that pace it while it has no visible
+window. A tour that hears nothing for 120 seconds while the app still runs
+saves the app's stack to `tour-<appearance>-stuck.txt` before killing it.
+Launch arguments go in
 `LORVEX_TOUR_EXTRA_ARGS`:
 
 - language: `"-AppleLanguages (de) -AppleLocale de_DE"`; Arabic needs no extra
   right-to-left flag;
 - data: `-lorvexSeedStressData`, `-uiPreviewEmptyStore`;
+- scroll bars: `-AppleShowScrollBars Always` draws the scroll bars a mouse
+  without a scroll ball shows, with `-lorvexSeedStressData` so the pages
+  overflow;
 - clock: `-lorvexPreviewNow HH:mm` (DEBUG only, default 11:20); a tour started
   just before midnight shows two different days;
 - accessibility: `-lorvexDifferentiateWithoutColor`, `-uiPreviewDumpAX`
@@ -267,9 +376,40 @@ compare pixels only between tours from the same machine. Launch arguments go in
 quick look at the first few stops (`today`, `today-suggestion`, `today-event`
 open the tour).
 
+A still capture cannot show what the inspector draws while it slides out.
+`script/ui_slide_capture_macos.sh <outdir> <scenario> [light|dark]` makes the
+`--ui-preview` window open and close its inspector four times, and takes a
+burst of six window captures around each close. Each close comes at a
+different delay after its burst starts, so the four bursts sample different
+points of the slide; one capture takes long enough that a burst holds only a
+few frames of it. The scenarios are `close` (a task closed as Escape closes
+it), `close-habit`, `sidebar` (on a display simulated as too narrow for three
+columns, the sidebar shown again takes the inspector's place) and `workspace`
+(Habits picked in the sidebar with a task open). Read each round's frames in
+order: while the inspector's column narrows it should show its subject. Two
+more scenarios, `enter-calendar` and `enter-reviews`, pick the workspace from
+Today with nothing open, for what the toolbar and header draw as it arrives;
+the first round is the workspace's first visit, the later ones are returns.
+`LORVEX_SLIDE_APP` runs another build, such as a copy kept from before a
+change, so the two can be compared. The window comes to the front without
+activating, so run it when nobody is using the Mac.
+
 Popovers cannot be toured, and `ImageRenderer` draws a placeholder glyph for
 AppKit-backed views. `script/widget_gallery_macos.sh <outdir>` renders the Mac
 widgets offscreen in light and dark.
+
+The Today tour also captures `today-featured-selected` (when a featured task
+exists), `today-row-selected`, and `today-row-completed` (the first task row
+just completed, held in place before it moves to Done) after the event stop.
+Use a
+`1000x600` window to include the in-column schedule and its event selection.
+
+For actual keyboard focus, run the isolated offscreen-window test with
+`LORVEX_TEST_TASK_NAVIGATION_FOCUS=1 script/verify_swift.sh --filter macTaskNavigationFocusFollowsSelection`.
+It checks regular rows and featured cards, including a click on the card's
+independent action button. Optionally set `LORVEX_TEST_TASK_ROW_CAPTURES` to an
+output directory to save the focused and selected states without activating a
+window or sending desktop events.
 
 ### iOS and iPadOS simulator
 
@@ -385,6 +525,23 @@ booted device. Launch with `simctl launch --console` redirected to a file, wait
 for `AXDUMP done`, then remove both keys with `plutil -remove` on the shut-down
 device. The dump matches what VoiceOver reads; XCUITest trees list children of
 ignored elements that VoiceOver never reaches.
+
+### Sheets and dialogs closing
+
+A screenshot cannot show what a sheet draws while it slides away, which is
+where a sheet that empties its draft on save goes wrong (the trap in
+`ENGINEERING_TRAPS.md`, Lists, sheets, and dialogs).
+`script/ios_sim_record_dismissals.sh <outdir> [test …]` records the
+simulator's screen while each `SheetDismissalRecordingTests` UI test fills a
+sheet and confirms it, with the app's animations slowed eight times
+(`-lorvexSlowAnimations 8`, `Sources/LorvexMobileApp/DebugSlowAnimations.swift`).
+For every mark a test prints just before the tap that closes (or, in one
+test, opens) a sheet, it writes one image of 24 frames, 4 a second, starting
+half a second before the tap. Read them in order: a closing sheet should keep
+its fields and its busy confirm button until it is gone, and a create sheet
+opened after a save should open empty. It needs `ffmpeg`. Add a test there for a new sheet that
+saves and closes. A confirmation dialog's own closing is not slowed, so its
+image shows at most a frame of it.
 
 ### Accessibility audit
 

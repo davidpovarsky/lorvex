@@ -65,7 +65,9 @@ struct HabitDetailHeader: View {
 
       VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xxs) {
         TextField(
-          String(localized: "habits.sheet.field.name_prompt", defaultValue: "Habit name", table: "Localizable", bundle: LorvexL10n.bundle),
+          String(
+            localized: "habits.sheet.field.name_prompt", defaultValue: "Habit name", table: "Localizable",
+            bundle: LorvexL10n.bundle),
           text: $name,
           axis: .vertical
         )
@@ -76,14 +78,18 @@ struct HabitDetailHeader: View {
         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .focused($focusedField, equals: .name)
         .onSubmit(commitName)
-        .accessibilityLabel(String(localized: "habits.sheet.field.name_a11y", defaultValue: "Habit name", table: "Localizable", bundle: LorvexL10n.bundle))
+        .accessibilityLabel(
+          String(
+            localized: "habits.sheet.field.name_a11y", defaultValue: "Habit name", table: "Localizable",
+            bundle: LorvexL10n.bundle)
+        )
         .accessibilityIdentifier("habit.detail.name")
 
         encouragementField
       }
 
       InspectorCloseButton(accessibilityIdentifier: "habit.detail.inspector.close") {
-        store.selectedHabitID = nil
+        store.closeInspector(on: .habit(habit.id))
       }
     }
     .onChange(of: focusedField) { previous, _ in
@@ -146,12 +152,13 @@ struct HabitDetailHeader: View {
       diameter: 34,
       isSkipped: habit.isSkipped,
       segments: habit.ringSegments,
+      checkIn: ringAction,
       action: ringTapped
     )
     .padding(.top, LorvexDesign.Spacing.xxs)
     .help(ringAction.label(for: habit))
-    .accessibilityLabel(ringAction.label(for: habit))
-    .accessibilityValue(habit.isSkipped ? HabitSkipText.skippedToday : "")
+    .accessibilityLabel("\(habit.name), \(ringAction.label(for: habit))")
+    .accessibilityValue(HabitDisplayText.ringProgress(progress, habit: habit))
     .accessibilityIdentifier("habit.detail.ring")
     .popover(isPresented: $isChoosingAppearance, arrowEdge: .bottom) {
       LorvexAppearancePicker(icon: $icon, color: $color, idPrefix: "habit.detail.appearance")
@@ -168,10 +175,13 @@ struct HabitDetailHeader: View {
       Image(systemName: "sparkles")
         .font(LorvexDesign.Typography.tertiaryText)
         .foregroundStyle(
-          cue.isEmpty ? AnyShapeStyle(.tertiary) : AnyShapeStyle(identityColor))
+          cue.isEmpty ? AnyShapeStyle(.tertiary) : AnyShapeStyle(identityColor)
+        )
         .accessibilityHidden(true)
       TextField(
-        String(localized: "habits.sheet.field.encouragement_prompt", defaultValue: "Add an encouraging line", table: "Localizable", bundle: LorvexL10n.bundle),
+        String(
+          localized: "habits.sheet.field.encouragement_prompt", defaultValue: "Add an encouraging line",
+          table: "Localizable", bundle: LorvexL10n.bundle),
         text: $cue,
         axis: .vertical
       )
@@ -181,7 +191,11 @@ struct HabitDetailHeader: View {
       .lineLimit(1...)
       .focused($focusedField, equals: .cue)
       .onSubmit(commitCue)
-      .accessibilityLabel(String(localized: "habits.sheet.field.encouragement_a11y", defaultValue: "Habit encouragement", table: "Localizable", bundle: LorvexL10n.bundle))
+      .accessibilityLabel(
+        String(
+          localized: "habits.sheet.field.encouragement_a11y", defaultValue: "Habit encouragement", table: "Localizable",
+          bundle: LorvexL10n.bundle)
+      )
       .accessibilityIdentifier("habit.detail.cue")
     }
   }

@@ -7,6 +7,12 @@ import Testing
 func unsupportedStubCoreOperation() -> LorvexCoreError { .unsupportedOperation("stub") }
 
 extension StubCoreService {
+  func dismissTaskSuggestions(ids: Set<String>) async throws {
+    try await preview.dismissTaskSuggestions(ids: ids)
+  }
+  func resolveTaskSuggestion(id: String, decision: TaskSuggestionDecision) async throws -> LorvexTask? {
+    try await preview.resolveTaskSuggestion(id: id, decision: decision)
+  }
   func loadTask(id: LorvexTask.ID) async throws -> LorvexTask {
     if let error = loadTaskError {
       await loadTaskGate?()
@@ -109,6 +115,11 @@ extension StubCoreService {
   func markTaskSomeday(id: LorvexTask.ID) async throws -> LorvexTask {
     try await preview.markTaskSomeday(id: id)
   }
+  func deferUnscheduledTasks(in proposal: DayTimesProposal) async throws -> TaskBatchLifecycleResult {
+    if let deferUnscheduledError { throw deferUnscheduledError }
+    return try await preview.deferUnscheduledTasks(in: proposal)
+  }
+
   func proposeDayTimes(date: String) async throws -> DayTimesProposal {
     let proposal = try await preview.proposeDayTimes(date: date)
     await dayTimesProposalResultGate?()
@@ -122,8 +133,13 @@ extension StubCoreService {
       date: date, workingHoursStart: workingHoursStart, workingHoursEnd: workingHoursEnd,
       includeCalendarEvents: includeCalendarEvents)
   }
+  func commitDayTimes(_ edit: DayTimesEdit) async throws -> DayTimesCommit {
+    try await beforeDayTimesWrite?()
+    return try await preview.commitDayTimes(edit)
+  }
   func saveDayTimes(date: String, times: [LorvexTaskTime]) async throws -> [LorvexTask] {
-    try await preview.saveDayTimes(date: date, times: times)
+    try await beforeDayTimesWrite?()
+    return try await preview.saveDayTimes(date: date, times: times)
   }
   func createList(
     name: String, description: String?, color: String?, icon: String?, aiNotes: String?
@@ -367,6 +383,12 @@ extension StubCoreService {
   func exportCalendarICS(from: String?, to: String?) async throws -> String {
     throw unsupportedStubCoreOperation()
   }
+  func previewAssistantEdit(id: String) async throws -> AssistantTaskEdit {
+    try await preview.previewAssistantEdit(id: id)
+  }
+  func undoAssistantEdit(_ reviewed: AssistantTaskEdit, fields: Set<String>?) async throws -> UndoAIChangeResult? {
+    try await preview.undoAssistantEdit(reviewed, fields: fields)
+  }
   func undoAIChange(changelogID: String) async throws -> UndoAIChangeResult {
     try await preview.undoAIChange(changelogID: changelogID)
   }
@@ -374,8 +396,16 @@ extension StubCoreService {
     if let taskDelegationError { throw taskDelegationError }
     return try await preview.delegateTask(id: id, request: request)
   }
+  func delegateReviewedTask(_ reviewed: LorvexTask, request: String?) async throws -> LorvexTask {
+    if let taskDelegationError { throw taskDelegationError }
+    return try await preview.delegateReviewedTask(reviewed, request: request)
+  }
   func returnDelegatedTask(id: LorvexTask.ID, result: String?) async throws -> LorvexTask {
     try await preview.returnDelegatedTask(id: id, result: result)
+  }
+  func clearReviewedTaskDelegation(_ reviewed: LorvexTask) async throws -> LorvexTask {
+    if let taskDelegationError { throw taskDelegationError }
+    return try await preview.clearReviewedTaskDelegation(reviewed)
   }
   func clearTaskDelegation(id: LorvexTask.ID) async throws -> LorvexTask {
     if let taskDelegationError { throw taskDelegationError }
@@ -400,8 +430,7 @@ extension StubCoreService {
     tags: [String], dependsOn: [LorvexTask.ID]
   ) async throws -> LorvexTask { throw unsupportedStubCoreOperation() }
 
-  func setTaskRecurrence(taskID: LorvexTask.ID, rule: TaskRecurrenceRule) async throws -> LorvexTask
-  {
+  func setTaskRecurrence(taskID: LorvexTask.ID, rule: TaskRecurrenceRule) async throws -> LorvexTask {
     setTaskRecurrenceCallCount += 1
     return try await preview.setTaskRecurrence(taskID: taskID, rule: rule)
   }
@@ -424,6 +453,7 @@ extension StubCoreService {
     if batchTaskDelayNanoseconds > 0 {
       try await Task.sleep(nanoseconds: batchTaskDelayNanoseconds)
     }
+    if let batchCompleteTasksError { throw batchCompleteTasksError }
     return try await preview.batchCompleteTasks(ids: ids)
   }
   func batchReopenTasks(ids: [LorvexTask.ID]) async throws -> TaskBatchLifecycleResult {
@@ -435,7 +465,8 @@ extension StubCoreService {
   func batchMoveTasks(ids: [LorvexTask.ID], toListID listID: LorvexList.ID) async throws
     -> TaskBatchMoveResult
   {
-    throw unsupportedStubCoreOperation()
+    guard forwardsBatchMoves else { throw unsupportedStubCoreOperation() }
+    return try await preview.batchMoveTasks(ids: ids, toListID: listID)
   }
   func batchDeferTasks(ids: [LorvexTask.ID], until date: Date, reason: String?, note: String?)
     async throws -> TaskBatchLifecycleResult
@@ -462,8 +493,7 @@ extension StubCoreService {
   func getUpcomingTasks(daysAhead: Int, limit: Int) async throws -> [LorvexTask] {
     throw unsupportedStubCoreOperation()
   }
-  func getUpcomingTaskPage(daysAhead: Int, limit: Int, offset: Int) async throws -> TaskPageResult
-  {
+  func getUpcomingTaskPage(daysAhead: Int, limit: Int, offset: Int) async throws -> TaskPageResult {
     throw unsupportedStubCoreOperation()
   }
   func getDueTaskReminders(asOf: String?, limit: Int) async throws -> [TaskReminderWithTask] {
@@ -475,8 +505,9 @@ extension StubCoreService {
   func replaceArmedTaskReminders(reminderIDs: [String], asOf: Date) async throws {
     try await preview.replaceArmedTaskReminders(reminderIDs: reminderIDs, asOf: asOf)
   }
-  func getUpcomingTaskReminders(hoursAhead: Int, limit: Int) async throws -> [TaskReminderWithTask]
-  { throw unsupportedStubCoreOperation() }
+  func getUpcomingTaskReminders(hoursAhead: Int, limit: Int) async throws -> [TaskReminderWithTask] {
+    throw unsupportedStubCoreOperation()
+  }
 
   func amendDailyReview(date: String, patch: DailyReviewPatch) async throws -> DailyReviewEntry {
     try await preview.amendDailyReview(date: date, patch: patch)

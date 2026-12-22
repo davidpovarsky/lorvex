@@ -1,7 +1,7 @@
 import SwiftUI
 
 // The shared parts of the calm page grammar (docs/design/DESIGN_SYSTEM.md §8):
-// the ring, the decision well, the next row, the page label, the day strip, the
+// the ring, the decision well, the next row, the page label, the
 // sky wash, and the sun arc. They are presentational: callers pass localized
 // strings and actions, so macOS, iPhone, and iPad compose the same parts with
 // their own copy tables.
@@ -18,12 +18,6 @@ extension LorvexDesign.Typography {
   #endif
   /// A quiet section label on the page ground ("Schedule", "Proposed Schedule").
   public static let pageLabel = Font.system(.subheadline).weight(.semibold)
-  /// The title that opens a working page (Today's date), in the system face.
-  #if os(macOS)
-    public static let pageTitle = Font.system(.largeTitle).weight(.bold)
-  #else
-    public static let pageTitle = Font.system(.title).weight(.bold)
-  #endif
   /// The assistant's briefing on a working page. The system face rather than
   /// the serif italic keeps a long paragraph, and Chinese text, easy to read.
   public static let briefing = Font.system(.body)
@@ -118,13 +112,13 @@ public struct LorvexPageLabel: View {
 /// narrow column. Without an action the well states the fact alone.
 public struct LorvexDecisionWell: View {
   public var title: String
-  public var message: String
+  public var message: String?
   public var actionTitle: String?
   public var actionIdentifier: String
   public var action: (() -> Void)?
 
   public init(
-    title: String, message: String, actionTitle: String,
+    title: String, message: String?, actionTitle: String,
     actionIdentifier: String = "today.decision.action", action: @escaping () -> Void
   ) {
     self.title = title
@@ -169,7 +163,8 @@ public struct LorvexDecisionWell: View {
     .padding(.trailing, LorvexDesign.Spacing.m)
     .background(
       LorvexDesign.Palette.insetFill,
-      in: RoundedRectangle(cornerRadius: LorvexDesign.Radius.card, style: .continuous))
+      in: RoundedRectangle(cornerRadius: LorvexDesign.Radius.card, style: .continuous)
+    )
     .accessibilityElement(children: .contain)
     .accessibilityIdentifier("today.decision")
   }
@@ -179,10 +174,12 @@ public struct LorvexDecisionWell: View {
       Text(title)
         .font(LorvexDesign.Typography.primaryEmphasis)
         .fixedSize(horizontal: false, vertical: true)
-      Text(message)
-        .font(LorvexDesign.Typography.secondaryText)
-        .foregroundStyle(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
+      if let message {
+        Text(message)
+          .font(LorvexDesign.Typography.secondaryText)
+          .foregroundStyle(.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+      }
     }
   }
 
@@ -195,81 +192,9 @@ public struct LorvexDecisionWell: View {
   }
 }
 
-// MARK: - Day strip
-
-/// The day at a glance, drawn to scale: meetings in grey, planned work in a
-/// light accent, the running block in full accent, finished work in green, time
-/// past the workday in red, and a red mark at the clock.
-public struct LorvexDayStrip: View {
-  public enum Kind: Sendable { case meeting, task, current, done, overrun }
-  public struct Segment: Identifiable, Sendable {
-    public var id: Int { start * 10_000 + end }
-    public var kind: Kind
-    public var start: Int
-    public var end: Int
-    public init(kind: Kind, start: Int, end: Int) {
-      self.kind = kind
-      self.start = start
-      self.end = end
-    }
-  }
-
-  public var segments: [Segment]
-  public var nowMinutes: Int?
-  public var range: ClosedRange<Int>
-
-  public init(segments: [Segment], nowMinutes: Int?, range: ClosedRange<Int> = (8 * 60)...(19 * 60)) {
-    self.segments = segments
-    self.nowMinutes = nowMinutes
-    self.range = range
-  }
-
-  private func fill(_ kind: Kind) -> Color {
-    switch kind {
-    case .meeting: return Color.secondary.opacity(0.35)
-    case .task: return LorvexDesign.Palette.accent.opacity(0.45)
-    case .current: return LorvexDesign.Palette.accent
-    case .done: return LorvexDesign.Palette.done.opacity(0.55)
-    case .overrun: return LorvexDesign.Palette.overdue
-    }
-  }
-
-  public var body: some View {
-    GeometryReader { proxy in
-      let span = CGFloat(range.upperBound - range.lowerBound)
-      let x: (Int) -> CGFloat = { minutes in
-        CGFloat(min(max(minutes, range.lowerBound), range.upperBound) - range.lowerBound) / span * proxy.size.width
-      }
-      ZStack(alignment: .leading) {
-        Capsule().fill(LorvexDesign.Palette.insetFill.opacity(2))
-        ForEach(segments) { segment in
-          Capsule()
-            .fill(fill(segment.kind))
-            .frame(width: max(x(segment.end) - x(segment.start), 3), height: proxy.size.height)
-            .offset(x: x(segment.start))
-        }
-      }
-      // The now line overhangs the strip without growing the stack, which
-      // would otherwise stretch every capsule to the line's height.
-      .frame(width: proxy.size.width, height: proxy.size.height, alignment: .leading)
-      .overlay(alignment: .leading) {
-        if let nowMinutes, range.contains(nowMinutes) {
-          Capsule()
-            .fill(LorvexDesign.Palette.nowIndicator)
-            .frame(width: 2, height: proxy.size.height + 10)
-            .offset(x: x(nowMinutes) - 1)
-        }
-      }
-    }
-    .frame(height: 8)
-    .accessibilityHidden(true)
-  }
-}
-
 // MARK: - Sky wash
 
-/// The page's time-of-day tint, fading from the top. Morning before 11, day
-/// until 17, evening after.
+/// The page's time-of-day tint, fading from the top. Night runs from 20 to 6.
 public struct LorvexSkyWash: View {
   public var nowMinutes: Int?
   @Environment(\.colorScheme) private var colorScheme
@@ -278,6 +203,7 @@ public struct LorvexSkyWash: View {
 
   private var tint: Color {
     guard let nowMinutes else { return LorvexDesign.Palette.Sky.day }
+    if nowMinutes < 6 * 60 || nowMinutes >= 20 * 60 { return LorvexDesign.Palette.Sky.moon }
     if nowMinutes < 11 * 60 { return LorvexDesign.Palette.Sky.morning }
     if nowMinutes < 17 * 60 { return LorvexDesign.Palette.Sky.day }
     return LorvexDesign.Palette.Sky.evening

@@ -23,16 +23,19 @@ struct CalendarProductClockTests {
     formatter.calendar = Calendar(identifier: .gregorian)
     formatter.locale = Locale(identifier: "en_US_POSIX")
     formatter.dateFormat = "yyyy-MM-dd"
-    formatter.timeZone = try #require(TimeZone(identifier: "Pacific/Kiritimati"))
+    let newZone = try #require(TimeZone(identifier: "Pacific/Kiritimati"))
+    formatter.timeZone = newZone
     let secondKey = formatter.string(from: instant)
     #expect(firstKey < secondKey)
     let task = try await core.createTask(title: "Due before the next product day", notes: "")
     let due = try #require(PlannedDayBridge.storageDate(forLogicalDay: firstKey))
     let dueTask = try await core.updateTask(TaskUpdateDraft(id: task.id, dueDate: .set(due)))
-    let first = try #require(PlannedDayBridge.displayDate(
-      forLogicalDay: firstKey, timeZone: .current))
-    let second = try #require(PlannedDayBridge.displayDate(
-      forLogicalDay: secondKey, timeZone: .current))
+    let first = try #require(
+      PlannedDayBridge.displayDate(
+        forLogicalDay: firstKey, timeZone: .current))
+    let second = try #require(
+      PlannedDayBridge.displayDate(
+        forLogicalDay: secondKey, timeZone: .current))
     // Keep the view values alive through the preference change, like an open
     // grid: their clocks must read the new snapshot rather than an init cache.
     let macGrid = CalendarWeekGridView(

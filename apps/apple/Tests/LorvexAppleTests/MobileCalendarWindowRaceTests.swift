@@ -41,6 +41,27 @@ func refreshWithoutAnyCalendarLoadUsesTheTodayWindow() async throws {
 }
 
 @MainActor
+@Test func upcomingTaskOnMobileRechecksHandoffsBeforeOpening() async throws {
+  let core = try makeInMemoryCore()
+  let morning = morningWallClock(in: .current)()
+  let store = MobileStore(core: core, now: { morning })
+  let day = try #require(try await core.loadToday().logicalDay)
+  let planned = try #require(LorvexDateFormatters.ymdUTC.date(from: day))
+  _ = try await core.createTask(TaskCreateDraft(title: "Draft", plannedDate: planned, plannedTime: 480..<510))
+  let next = try await core.createTask(TaskCreateDraft(title: "Send", plannedDate: planned, plannedTime: 525..<550))
+  await store.refresh()
+  let cue = try #require(store.todayWorkCue(for: store.calmToday(at: morning), at: morning))
+  store.openUpcomingTask(cue)
+  #expect(store.routePath == [.task(next.id)])
+  #expect(try await core.loadTask(id: next.id).status == .open)
+  store.routePath = []
+  _ = try await core.delegateTask(id: next.id, request: next.title)
+  await store.refresh()
+  store.openUpcomingTask(cue)
+  #expect(store.routePath.isEmpty)
+}
+
+@MainActor
 @Test func todayWorkKeepsItsMeetingWhenBrowsingADistantWeekAndRechecksOnTap() async throws {
   let core = try makeInMemoryCore()
   let morning = morningWallClock(in: .current)()
@@ -48,9 +69,12 @@ func refreshWithoutAnyCalendarLoadUsesTheTodayWindow() async throws {
   let store = MobileStore(core: core, now: { clock.withLock { $0 } })
   let day = try #require(try await core.loadToday().logicalDay)
   let planned = try #require(LorvexDateFormatters.ymdUTC.date(from: day))
-  let task = try await core.createTask(TaskCreateDraft(title: "Edit the field notes",
-    plannedDate: planned, plannedTime: 480..<600))
-  _ = try await core.createCalendarEvent(title: "Editorial call", startDate: day, endDate: day,
+  let task = try await core.createTask(
+    TaskCreateDraft(
+      title: "Edit the field notes",
+      plannedDate: planned, plannedTime: 480..<600))
+  _ = try await core.createCalendarEvent(
+    title: "Editorial call", startDate: day, endDate: day,
     startTime: "08:30", endTime: "09:00", allDay: false, location: nil, notes: nil)
   await store.refresh()
   let far = try #require(LorvexDateFormatters.ymdUTCAddingDays(day, days: 42))
@@ -79,4 +103,40 @@ func refreshWithoutAnyCalendarLoadUsesTheTodayWindow() async throws {
   #expect(store.routePath == [.task(task.id)])
   store.separateTodayTimeline = nil
   #expect(cue(at: morning) == nil)
+}
+
+@MainActor
+@Test func todayReplyOpensTheTaskWithoutStartingItOrConsumingItsHandoff() async throws {
+  let core = try makeInMemoryCore()
+  let morning = morningWallClock(in: .current)()
+  let store = MobileStore(core: core, now: { morning })
+  let day = try #require(try await core.loadToday().logicalDay)
+  let planned = try #require(LorvexDateFormatters.ymdUTC.date(from: day))
+  let task = try await core.createTask(
+    TaskCreateDraft(
+      title: "Check the agenda",
+      plannedDate: planned, plannedTime: 480..<600))
+  func cue() -> TodayWorkCue? {
+    store.todayWorkCue(for: store.calmToday(at: morning), at: morning)
+  }
+  await store.refresh()
+  let oldOffer = try #require(cue())
+  #expect(oldOffer.action == .start)
+  _ = try await core.delegateTask(id: task.id, request: task.title)
+  await store.refresh()
+  #expect(cue() == nil)
+  #expect(store.calmToday(at: morning).lead?.task.visibleHandoffRequest == nil)
+  await store.openTodayWork(oldOffer)
+  #expect(store.routePath.isEmpty)
+  _ = try await core.returnDelegatedTask(id: task.id, result: nil)
+  await store.refresh()
+  let reply = try #require(cue())
+  #expect(reply.action == .reviewReply)
+  await store.openTodayWork(oldOffer)
+  #expect(store.routePath.isEmpty)
+  await store.openTodayWork(reply)
+  #expect(store.routePath == [.task(task.id)])
+  let stored = try await core.loadTask(id: task.id)
+  #expect(stored.status == .open)
+  #expect(stored.delegation?.state == .returned)
 }

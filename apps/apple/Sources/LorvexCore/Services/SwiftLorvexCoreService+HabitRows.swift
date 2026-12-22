@@ -25,7 +25,8 @@ extension SwiftLorvexCoreService {
     let habits = try rows.map { try mapHabitRow(db, row: $0, date: date) }
     var routines = HabitRoutines()
     if !archived {
-      let rows = try Row.fetchAll(db,
+      let rows = try Row.fetchAll(
+        db,
         sql: "SELECT key, value FROM preferences WHERE key IN (?, ?)",
         arguments: [PreferenceKeys.prefMorningRoutine, PreferenceKeys.prefEveningRoutine])
       for row in rows {
@@ -82,11 +83,14 @@ extension SwiftLorvexCoreService {
       db, habitId: id, cadence: cadence, targetCount: targetCount, through: date)
     let periodExcusedDays = try habitPeriodExcusedDays(
       db, habitId: id, cadence: cadence, through: date)
-    let totalCompletions = try Int.fetchOne(
-      db, sql: "SELECT COALESCE(SUM(value), 0) FROM habit_completions WHERE habit_id = ?",
-      arguments: [id]) ?? 0
-    let rate = try completionRate30d(
-      db, habitId: id, cadence: cadence, targetCount: targetCount, today: date)
+    let totalCompletions =
+      try Int.fetchOne(
+        db, sql: "SELECT COALESCE(SUM(value), 0) FROM habit_completions WHERE habit_id = ?",
+        arguments: [id]) ?? 0
+    let rate = try habitAdherence(
+      db, habitId: id, createdAt: row["created_at"], cadence: cadence,
+      targetCount: targetCount, through: date
+    ).rate
     let milestoneTarget = (row["milestone_target"] as Int64?).map { Int($0) }
     let metric = habitMilestoneMetric(for: cadence)
     let metricValue = try habitMilestoneMetricValue(
@@ -208,8 +212,7 @@ extension SwiftLorvexCoreService {
   ) -> HabitCatalogSnapshot {
     guard let reached else { return snapshot }
     var habits = snapshot.habits
-    if let index = habits.firstIndex(where: { $0.id == id }), var milestone = habits[index].milestone
-    {
+    if let index = habits.firstIndex(where: { $0.id == id }), var milestone = habits[index].milestone {
       milestone.justReached = reached
       habits[index].milestone = milestone
     }

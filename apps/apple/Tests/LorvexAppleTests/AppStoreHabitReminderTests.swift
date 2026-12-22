@@ -99,18 +99,16 @@ func appStoreCreateDraftHabitArmsCreateTimeReminders() async throws {
   let store = AppStore(core: core)
   await store.refresh()
 
-  store.beginCreateHabitDraft()
-  store.draftHabitName = "Meditate"
-  store.draftHabitReminderTimes = ["07:00", "21:30"]
-  await store.createDraftHabit()
+  let draft = HabitDraft()
+  draft.name = "Meditate"
+  draft.reminderTimes = ["07:00", "21:30"]
+  await store.createHabit(from: draft)
   #expect(store.errorMessage == nil)
 
   let created = try #require(store.habits?.habits.first { $0.name == "Meditate" })
   let policies = try await core.getHabitReminderPolicies(id: created.id)
   #expect(Set(policies.map(\.reminderTime)) == ["07:00", "21:30"])
   #expect(policies.allSatisfy { $0.enabled })
-  // A successful create clears the shared draft, including its reminder times.
-  #expect(store.draftHabitReminderTimes.isEmpty)
 }
 
 @Test("habit and create-time reminders roll back as one mutation")

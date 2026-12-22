@@ -26,7 +26,8 @@ extension CalendarWeekGridView {
     // The drawn end carries the model's minimum; see `eventBlock`.
     let baseHeight = CGFloat(block.drawnEndMin - block.startMin) / 60 * hourHeight
     let color = LorvexDesign.Palette.accent
-    let isRunning = isRunningNow(block, on: day) && !block.isDone
+    let handoff = ScheduleHandoff(task: block.task, label: TaskDisplayText.delegation)
+    let isRunning = handoff?.marker != .withAssistant && isRunningNow(block, on: day) && !block.isDone
     let isSelected = store.selectedTaskID == block.task.id
     let active = rescheduleDraft?.blockID == block.id ? rescheduleDraft : nil
     let preview = CalendarBlockMovePreview(draft: active)
@@ -46,15 +47,20 @@ extension CalendarWeekGridView {
     // The grips start past the completion circle, so a click on its upper half
     // still completes the task rather than starting a resize.
     let gripInset = isCompact ? 0 : CalendarEventBlockMetrics.taskCircleInset
-    let label = blockAccessibilityLabel(
+    let baseLabel = blockAccessibilityLabel(
       calendarTimedTaskAccessibilityLabel(
         title: block.task.title, startMinutes: block.startMin, endMinutes: block.endMin),
       on: day, totalDays: totalDays)
 
+    let label = handoff.map { lorvexDotJoined([baseLabel, $0.text]) } ?? baseLabel
+    let blockWidth = max(laneWidth - CalendarEventBlockMetrics.laneGap, 8)
+    let compactTitleWidth = blockWidth - LorvexDesign.Spacing.xs - CalendarEventBlockMetrics.compactTrailingPadding
     return Group {
       if isCompact {
-        LorvexCalendarCompactBlockTitle(block.task.title, isDone: block.isDone)
-          .padding(.vertical, isTight ? 0 : CalendarEventBlockMetrics.verticalPadding)
+        LorvexCalendarCompactBlockTitle(
+          block.task.title, width: compactTitleWidth, isDone: block.isDone, handoff: handoff
+        )
+        .padding(.vertical, isTight ? 0 : CalendarEventBlockMetrics.verticalPadding)
       } else {
         LorvexCalendarBlockText(
           title: block.task.title,
@@ -62,7 +68,7 @@ extension CalendarWeekGridView {
           range: lorvexClockRangeLabel(
             startMinutes: landed?.lowerBound ?? block.startMin,
             endMinutes: landed?.upperBound ?? block.endMin),
-          isDone: block.isDone,
+          isDone: block.isDone, handoff: handoff,
           verticalPadding: CalendarEventBlockMetrics.verticalPadding
         ) {
           taskCompletionCircle(for: block.task)
@@ -76,7 +82,7 @@ extension CalendarWeekGridView {
       isCompact ? CalendarEventBlockMetrics.compactTrailingPadding : CalendarEventBlockMetrics.horizontalPadding
     )
     .frame(
-      width: max(laneWidth - CalendarEventBlockMetrics.laneGap, 8),
+      width: blockWidth,
       height: renderedHeight,
       alignment: .topLeading
     )
@@ -86,7 +92,8 @@ extension CalendarWeekGridView {
       isEmphasized: isRunning || isSelected,
       cornerRadius: CalendarEventBlockMetrics.cornerRadius,
       lineWidth: isSelected ? 1.5 : 1,
-      hidesContentBeneath: true)
+      hidesContentBeneath: true
+    )
     .calendarPointingHandCursor()
     .onHover { inside in
       if inside {
@@ -115,14 +122,16 @@ extension CalendarWeekGridView {
     .zIndex(active != nil || isSelected ? 2 : 1)
     .offset(
       x: CGFloat(block.lane) * laneWidth + preview.move.width,
-      y: y + preview.move.height + preview.resizeTop)
+      y: y + preview.move.height + preview.resizeTop
+    )
     .opacity(active == nil ? 1 : 0.85)
     .shadow(
       color: active != nil ? .black.opacity(0.16) : (isSelected ? color.opacity(0.35) : .clear),
       radius: active != nil
         ? CalendarEventBlockMetrics.activeShadowRadius
         : (isSelected ? CalendarEventBlockMetrics.selectedShadowRadius : 0),
-      y: 2)
+      y: 2
+    )
     // A finished task's time is the day's record, so its block stays put.
     .gesture(
       block.isDone
@@ -147,7 +156,8 @@ extension CalendarWeekGridView {
     }
     .accessibilitySortPriority(
       Self.accessibilitySortPriority(
-        dayIndex: dayIndex, totalDays: totalDays, startMinutes: block.startMin))
+        dayIndex: dayIndex, totalDays: totalDays, startMinutes: block.startMin)
+    )
     .accessibilityIdentifier("calendar.weekgrid.taskBlock")
   }
 

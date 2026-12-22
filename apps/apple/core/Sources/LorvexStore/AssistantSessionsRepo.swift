@@ -50,7 +50,9 @@ public enum AssistantSessionsRepo {
         arguments: [PreferenceKeys.devMcpClientSessions]),
       let rows = try? JSONDecoder().decode([AssistantSessionRow].self, from: Data(raw.utf8))
     else { return [] }
-    return rows
+    // Only the latest activity per client is relevant to Settings.
+    var seen = Set<String>()
+    return rows.filter { seen.insert($0.name).inserted }
   }
 
   /// Records that the client identified by `name` was active at `at`: its entry

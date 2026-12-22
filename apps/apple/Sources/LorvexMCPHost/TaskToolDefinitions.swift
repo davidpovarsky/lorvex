@@ -2,10 +2,10 @@ import MCP
 
 enum TaskToolDefinitions {
   static let all: [ToolDefinition] = [
-    .read(122, RichContentToolCatalog.catalogTool) {
+    .read(125, RichContentToolCatalog.catalogTool) {
       try await $0.richContentCatalogResult(arguments: $1)
     },
-    .write(123, RichContentToolCatalog.setTool) {
+    .write(126, RichContentToolCatalog.setTool) {
       try await $0.setRichContentResult(arguments: $1)
     },
     .read(7, TaskToolCatalog.getTaskTool) {

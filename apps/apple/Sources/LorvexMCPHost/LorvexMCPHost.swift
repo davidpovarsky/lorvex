@@ -15,6 +15,13 @@ struct LorvexMCPHost {
       try await runProbe(environment: environment)
       return
     }
+    // Unsupported launch settings must never silently grant more access.
+    guard CommandLine.arguments.count == 1, environment["LORVEX_MCP_ACCESS"] == nil else {
+      let message =
+        "Lorvex exposes all tools. Set tool permissions in your assistant, then reconnect without arguments or LORVEX_MCP_ACCESS.\n"
+      FileHandle.standardError.write(Data(message.utf8))
+      exit(EXIT_FAILURE)
+    }
     let registry = try ToolRegistry.production(environment: environment)
     let activity = AssistantActivityRecorder(service: registry.coreBridge.service)
     let server = makeServer(registry: registry, activity: activity)
@@ -38,7 +45,9 @@ struct LorvexMCPHost {
   /// The MCP server the host runs: Lorvex's name, version and instructions,
   /// the tool list, and each tool call dispatched to `registry` and noted by
   /// `activity`. The caller supplies the channel.
-  static func makeServer(registry: ToolRegistry, activity: AssistantActivityRecorder) -> MCPServer {
+  static func makeServer(
+    registry: ToolRegistry, activity: AssistantActivityRecorder
+  ) -> MCPServer {
     MCPServer(
       info: .init(
         name: LorvexProductMetadata.mcpServerName,
@@ -46,7 +55,7 @@ struct LorvexMCPHost {
         version: LorvexProductMetadata.marketingVersion,
         instructions: MCPHostInstructions.text),
       listTools: { ToolRegistry.listTools() },
-      callTool: { params in try await registry.call(params) },
+      callTool: { try await registry.call($0) },
       clientIdentified: { client in
         Task {
           await activity.clientDidInitialize(

@@ -1,16 +1,19 @@
 import LorvexCore
 import SwiftUI
 
-/// Sheet for drafting a new memory entry, raised by the Memory workspace's
-/// toolbar ＋. It edits the store's shared draft (`memoryKeyDraft` /
+/// Sheet for drafting a new memory entry, raised by the Memory workspace. It edits the store's shared draft (`memoryKeyDraft` /
 /// `memoryContentDraft`), which inbound sync reloads leave untouched, and saves
-/// through `MobileStore.saveMemoryDraft`, which clears the draft on success.
-/// Cancel discards the draft. While the draft has text the sheet cannot be
-/// swiped away, so a half-typed entry is never lost to an accidental drag.
+/// through `MobileStore.saveMemoryDraft`. The sheet keeps showing the draft
+/// while it slides away; its presenter clears the draft once the sheet is gone,
+/// so Cancel discards it. While the draft has text the sheet cannot be swiped
+/// away, so a half-typed entry is never lost to an accidental drag.
 @MainActor
 struct MobileStoreMemoryComposerSheet: View {
   @Bindable var store: MobileStore
   @Environment(\.dismiss) private var dismiss
+  /// Set when the save succeeds, so the sheet keeps its spinner and its
+  /// disabled button while it slides away instead of offering a second save.
+  @State private var saved = false
   @FocusState private var focusedField: Field?
 
   private enum Field {
@@ -21,13 +24,28 @@ struct MobileStoreMemoryComposerSheet: View {
   var body: some View {
     NavigationStack {
       Form {
+        if let conflict = store.memoryDraftConflict {
+          Section {
+            MemoryEditComparison(
+              conflict,
+              keep: String(
+                localized: "suggestion.revision.carry", defaultValue: "Keep my edits",
+                table: "Localizable", bundle: MobileL10n.bundle)
+            ) { load in
+              if load, let entry = conflict.current { store.memoryContentDraft = entry.content }
+              store.memoryDraftOriginal = conflict.current
+              store.memoryDraftConflict = nil
+            }
+          }
+        }
         Section {
           TextField(
             String(
-              localized: "memory.field.key", defaultValue: "Key", table: "Localizable",
+              localized: "memory.field.key", defaultValue: "Title", table: "Localizable",
               bundle: MobileL10n.bundle),
             text: $store.memoryKeyDraft
           )
+          .font(.body.weight(.semibold))
           .autocorrectionDisabled()
           .focused($focusedField, equals: .key)
           .submitLabel(.next)
@@ -36,7 +54,8 @@ struct MobileStoreMemoryComposerSheet: View {
 
           TextField(
             String(
-              localized: "memory.field.content", defaultValue: "Content", table: "Localizable",
+              localized: "memory.field.content", defaultValue: "What should the assistant remember?",
+              table: "Localizable",
               bundle: MobileL10n.bundle),
             text: $store.memoryContentDraft,
             axis: .vertical
@@ -46,15 +65,9 @@ struct MobileStoreMemoryComposerSheet: View {
           .submitLabel(.done)
           .onSubmit { save() }
           .accessibilityIdentifier("mobileMemory.content")
-        } footer: {
-          Text(
-            String(
-              localized: "memory.composer.footer",
-              defaultValue:
-                "A short key names the memory; the content is what your assistant recalls.",
-              table: "Localizable", bundle: MobileL10n.bundle))
         }
       }
+      .disabled(store.isSavingMemory)
       .mobileSheetTitle(
         String(
           localized: "memory.new", defaultValue: "New Memory", table: "Localizable",
@@ -67,7 +80,6 @@ struct MobileStoreMemoryComposerSheet: View {
               localized: "common.cancel", defaultValue: "Cancel", table: "Localizable",
               bundle: MobileL10n.bundle)
           ) {
-            store.clearMemoryDraft()
             dismiss()
           }
           .accessibilityIdentifier("mobileMemory.composer.cancel")
@@ -77,7 +89,7 @@ struct MobileStoreMemoryComposerSheet: View {
           Button {
             save()
           } label: {
-            if store.isSavingMemory {
+            if store.isSavingMemory || saved {
               ProgressView().tint(.white)
             } else {
               Text(
@@ -87,7 +99,7 @@ struct MobileStoreMemoryComposerSheet: View {
             }
           }
           .mobileProminentToolbarButtonStyle()
-          .disabled(!store.canSaveMemoryDraft)
+          .disabled(!store.canSaveMemoryDraft || saved)
           .accessibilityIdentifier("mobileMemory.save")
         }
       }
@@ -103,8 +115,10 @@ struct MobileStoreMemoryComposerSheet: View {
   }
 
   private func save() {
+    guard !saved else { return }
     Task {
       if await store.saveMemoryDraft() {
+        saved = true
         dismiss()
       }
     }

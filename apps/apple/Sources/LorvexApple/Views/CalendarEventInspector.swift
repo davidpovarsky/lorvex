@@ -46,13 +46,13 @@ struct CalendarEventInspector: View {
       Divider()
       switch actions {
       case .manage(let edit, let requestDelete):
-        ScrollView { facts }
+        LorvexScrollView { facts }
         if displayedEvent.editable {
           Divider()
           actionBar(edit: edit, requestDelete: requestDelete)
         }
       case .preview(let openCalendar):
-        ScrollView {
+        LorvexScrollView {
           facts.onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in
             previewFactsHeight = height
           }
@@ -63,8 +63,10 @@ struct CalendarEventInspector: View {
         Button {
           openCalendar(displayedEvent)
         } label: {
-          Label(String(localized: "review.event.show_in_calendar", defaultValue: "Show in Lorvex Calendar",
-            table: "Localizable", bundle: LorvexL10n.bundle), systemImage: "calendar")
+          Label(
+            String(
+              localized: "review.event.show_in_calendar", defaultValue: "Show in Lorvex Calendar",
+              table: "Localizable", bundle: LorvexL10n.bundle), systemImage: "calendar")
         }
         .accessibilityIdentifier("reviews.daily.event.openCalendar")
         .padding(LorvexDesign.Spacing.m)
@@ -87,13 +89,19 @@ struct CalendarEventInspector: View {
   private var facts: some View {
     VStack(alignment: .leading, spacing: LorvexDesign.Spacing.l) {
       if copies.count > 1 {
-        CalendarEventCopyPicker(copies: copies, selectedID: Binding(
-          get: { displayedEvent.id }, set: { id in
-            selectedCopyID = id
-            if let copy = copies.first(where: { $0.id == id }) { selectCopy(copy) }
-          }))
+        CalendarEventCopyPicker(
+          copies: copies,
+          selectedID: Binding(
+            get: { displayedEvent.id },
+            set: { id in
+              selectedCopyID = id
+              if let copy = copies.first(where: { $0.id == id }) { selectCopy(copy) }
+            }))
       }
       scheduleRow
+      if let conferenceURL = displayedEvent.conferenceURL {
+        LorvexConferenceLink(conferenceURL)
+      }
       if let location = displayedEvent.location, !location.isEmpty {
         detailRow(icon: "mappin.and.ellipse", title: locationTitle) { plainText(location) }
       }
@@ -111,7 +119,7 @@ struct CalendarEventInspector: View {
         }
       }
       if let notes = displayedEvent.notes, !notes.isEmpty {
-        detailRow(icon: "note.text", title: notesTitle) { plainText(notes) }
+        detailRow(icon: "note.text", title: notesTitle) { plainText(notes, linked: true) }
       }
       if let attendees = displayedEvent.attendees, !attendees.isEmpty {
         detailRow(icon: "person.2", title: attendeesTitle) {
@@ -270,8 +278,10 @@ struct CalendarEventInspector: View {
     }
   }
 
-  private func plainText(_ value: String) -> some View {
-    Text(userContent: value)
+  /// `value` as written. With `linked`, the web, mail, and phone links in it are
+  /// links.
+  private func plainText(_ value: String, linked: Bool = false) -> some View {
+    (linked ? Text(userContent: LorvexLinkedText.attributed(value)) : Text(userContent: value))
       .font(LorvexDesign.Typography.primaryText)
       .foregroundStyle(.primary)
       .textSelection(.enabled)
@@ -339,10 +349,13 @@ struct ReviewCalendarEventPreview: View {
   @Environment(\.dismiss) private var dismiss
 
   var body: some View {
-    CalendarEventInspector(event: event, actions: .preview { copy in
-      dismiss()
-      openCalendar(copy)
-    }, close: { dismiss() }, resolveSource: resolveSource, fixedWidth: 340)
-      .onExitCommand { dismiss() }
+    CalendarEventInspector(
+      event: event,
+      actions: .preview { copy in
+        dismiss()
+        openCalendar(copy)
+      }, close: { dismiss() }, resolveSource: resolveSource, fixedWidth: 340
+    )
+    .onExitCommand { dismiss() }
   }
 }

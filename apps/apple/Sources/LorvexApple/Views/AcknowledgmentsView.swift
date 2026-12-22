@@ -11,17 +11,23 @@ struct AcknowledgmentsView: View {
 
   var body: some View {
     NavigationStack {
-      ScrollView {
+      LorvexScrollView {
         Text(ThirdPartyAcknowledgments.text)
           .font(.system(.footnote, design: .monospaced))
           .textSelection(.enabled)
           .frame(maxWidth: .infinity, alignment: .leading)
           .padding(LorvexDesign.Spacing.l)
       }
-      .navigationTitle(String(localized: "acknowledgments.title", defaultValue: "Acknowledgments", table: "Localizable", bundle: LorvexL10n.bundle))
+      .navigationTitle(
+        String(
+          localized: "acknowledgments.title", defaultValue: "Acknowledgments", table: "Localizable",
+          bundle: LorvexL10n.bundle)
+      )
       .toolbar {
         ToolbarItem(placement: .confirmationAction) {
-          Button(String(localized: "common.done", defaultValue: "Done", table: "Localizable", bundle: LorvexL10n.bundle)) {
+          Button(
+            String(localized: "common.done", defaultValue: "Done", table: "Localizable", bundle: LorvexL10n.bundle)
+          ) {
             dismiss()
           }
         }

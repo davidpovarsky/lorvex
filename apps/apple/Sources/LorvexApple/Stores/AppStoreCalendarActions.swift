@@ -4,162 +4,142 @@ import LorvexDomain
 
 extension AppStore {
 
-  func prepareCalendarDraft(for event: CalendarTimelineEvent) {
-    draftCalendarTitle = event.title
-    draftCalendarTiming = CalendarEventTiming(
-      event: event, fallbackDay: draftCalendarTiming.start, fallbackTimeZone: logicalTimeZone)
-    draftCalendarLocation = event.location ?? ""
-    draftCalendarNotes = event.notes ?? ""
-    draftCalendarColor = event.color
-    // Parse the canonical recurrence JSON back into the typed rule so the Repeat
-    // row opens on the current cadence; nil for a one-off event.
-    if let raw = event.recurrenceRule {
-      if let rule = TaskRecurrenceRule.bridgeRule(from: raw, requiringKnownFields: true) {
-        draftCalendarRecurrence = rule
-        calendarDraftStorage.draftCalendarRecurrenceBaseline = .known(rule)
-      } else {
-        draftCalendarRecurrence = nil
-        calendarDraftStorage.draftCalendarRecurrenceBaseline = .opaque
-      }
-    } else {
-      draftCalendarRecurrence = nil
-      calendarDraftStorage.draftCalendarRecurrenceBaseline = .known(nil)
-    }
-    calendarDraftStorage.draftCalendarRecurrenceWasEdited = false
-    // Default to the Lorvex calendar; the edit-open path resolves the mirror's
-    // actual calendar asynchronously (`resolveDraftTargetCalendar(for:)`).
-    calendarDraftStorage.draftCalendarTargetCalendarID = nil
-    calendarDraftStorage.targetCalendarWasEdited = false
-    calendarDraftStorage.draftCalendarEditBaseline =
-      AppStoreCalendarDraftStorage.CalendarEditBaseline(
-        title: draftCalendarTitle.trimmingCharacters(in: .whitespacesAndNewlines),
-        timing: draftCalendarTiming,
-        sourceTimeZone: event.timezone.flatMap(TimeZone.init(identifier:)),
-        location: draftCalendarLocation.trimmingCharacters(in: .whitespacesAndNewlines),
-        notes: draftCalendarNotes.trimmingCharacters(in: .whitespacesAndNewlines),
-        color: draftCalendarColor)
+  /// A draft of a new, untitled one-hour event from the next full hour, in
+  /// the timeline's zone.
+  func newCalendarEventDraft() -> CalendarEventDraft {
+    CalendarEventDraft(
+      timing: .nextHourBlock(
+        after: now(), calendar: LorvexDateFormatters.gregorianCalendar(timeZone: logicalTimeZone)))
   }
 
-  /// Reset the shared calendar-event draft to fresh defaults before presenting
-  /// the create sheet: an untitled one-hour event from the next full hour. The
-  /// draft fields are reused by the edit flow (``prepareCalendarDraft(for:)``),
-  /// so a create sheet opened after an edit would otherwise inherit the edited
-  /// event's title and times. The current draft is stashed first so an open
-  /// inline edit is restored when the create sheet dismisses.
-  func beginCreateCalendarDraft() {
-    stashCalendarDraftForCreate()
-    draftCalendarTitle = ""
-    draftCalendarTiming = .nextHourBlock(
-      after: now(), calendar: LorvexDateFormatters.gregorianCalendar(timeZone: logicalTimeZone))
-    draftCalendarLocation = ""
-    draftCalendarNotes = ""
-    draftCalendarColor = nil
-    draftCalendarRecurrence = nil
-    calendarDraftStorage.draftCalendarRecurrenceWasEdited = false
-    calendarDraftStorage.draftCalendarRecurrenceBaseline = .known(nil)
-    calendarDraftStorage.draftCalendarEditBaseline = nil
-    calendarDraftStorage.draftCalendarTargetCalendarID = nil
-    calendarDraftStorage.targetCalendarWasEdited = false
+  /// A draft holding `event`, for its edit sheet.
+  func calendarEventDraft(editing event: CalendarTimelineEvent) -> CalendarEventDraft {
+    CalendarEventDraft(editing: event, fallbackDay: now(), fallbackTimeZone: logicalTimeZone)
   }
 
-  func createDraftCalendarEvent() async {
-    guard !isCreating else { return }
-    isCreating = true
-    defer { isCreating = false }
-    let notes = draftCalendarNotes.trimmedNilIfEmpty
+  /// Creates the event `draft` holds, files its copy in Calendar, and shows
+  /// the Calendar workspace. Returns whether it created one: not when the
+  /// draft was not `.editing` or the write failed (the error is then in
+  /// `errorMessage` and the draft is `.editing` again).
+  @discardableResult
+  func createCalendarEvent(from draft: CalendarEventDraft) async -> Bool {
+    guard draft.saveState == .editing else { return false }
+    draft.saveState = .saving
+    let notes = draft.notes.trimmedNilIfEmpty
+    let timing = draft.timing
     guard
       let event = await performCanonicalMutation({
         try await core.createCalendarEvent(
-          title: draftCalendarTitle,
-          startDate: draftCalendarTiming.startDate,
-          endDate: draftCalendarTiming.endDate,
-          startTime: draftCalendarTiming.startTime,
-          endTime: draftCalendarTiming.endTime,
-          allDay: draftCalendarTiming.allDay,
-          location: draftCalendarLocation.trimmedNilIfEmpty,
+          title: draft.title,
+          startDate: timing.startDate,
+          endDate: timing.endDate,
+          startTime: timing.startTime,
+          endTime: timing.endTime,
+          allDay: timing.allDay,
+          location: draft.location.trimmedNilIfEmpty,
           notes: notes,
-          recurrence: draftCalendarRecurrence,
-          timezone: draftCalendarTiming.calendar.timeZone.identifier,
+          recurrence: draft.recurrence,
+          timezone: timing.calendar.timeZone.identifier,
           url: nil,
-          color: draftCalendarColor,
+          color: draft.color,
           eventType: nil,
           personName: nil,
           attendees: nil
         )
       })
-    else { return }
+    else {
+      draft.saveState = .editing
+      return false
+    }
 
+    draft.saveState = .saved
     await writeBackToEventKit(
       event, notesPatch: .replace(notes), taskID: nil, operation: "eventkit-export",
-      target: draftEventKitWriteTarget)
+      target: draft.eventKitWriteTarget)
     await reconcileAfterCommittedMutation(source: "macos.calendar.create.reconcile") {
       try await refreshCurrentCalendarTimeline()
     }
-    draftCalendarTitle = ""
-    draftCalendarLocation = ""
-    draftCalendarNotes = ""
-    draftCalendarColor = nil
-    draftCalendarRecurrence = nil
-    calendarDraftStorage.draftCalendarRecurrenceWasEdited = false
-    calendarDraftStorage.draftCalendarRecurrenceBaseline = .known(nil)
-    calendarDraftStorage.draftCalendarEditBaseline = nil
     selection = .calendar
+    return true
   }
 
-  func updateCalendarEvent(_ event: CalendarTimelineEvent) async {
-    guard event.editable, !event.supportsScopedMutation else { return }
-    await perform {
-      let baseline = calendarDraftStorage.draftCalendarEditBaseline
-      let title = draftCalendarTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-      let timing = draftCalendarTiming
-      let location = draftCalendarLocation.trimmingCharacters(in: .whitespacesAndNewlines)
-      let notes = draftCalendarNotes.trimmingCharacters(in: .whitespacesAndNewlines)
-      let notesChanged = notes != baseline?.notes
-      let colorChanged = baseline.map { draftCalendarColor != $0.color } ?? true
-      // The core validates a start and an end as a pair, so the timing is
-      // written whole when any part of it changed and left out otherwise.
-      let timingChanged = baseline.map { !timing.storesSameFields(as: $0.timing) } ?? true
-      let storedTiming = timing.sourceFields(for: event)
-      // Only the fields the user changed from the baseline are sent; nil leaves
-      // the others as stored, including a change another writer made while the
-      // form was open. A field the user emptied is a deliberate clear, so it is
-      // sent empty rather than nil.
-      let updated = try await core.updateCalendarEvent(
-        id: event.eventID,
-        title: title == baseline?.title ? nil : title,
-        startDate: timingChanged ? storedTiming.startDate : nil,
-        endDate: timingChanged ? storedTiming.endDate ?? storedTiming.startDate : nil,
-        startTime: timingChanged ? storedTiming.startTime : nil,
-        endTime: timingChanged ? storedTiming.endTime ?? "" : nil,
-        allDay: timingChanged ? timing.allDay : nil,
-        location: location == baseline?.location ? nil : location,
-        notes: notesChanged ? notes : nil,
-        recurrence: draftCalendarRecurrencePatch,
-        timezone: nil,
-        url: nil,
-        color: colorChanged ? draftCalendarColor ?? "" : nil,
-        eventType: nil,
-        personName: nil,
-        attendees: .unset
-      )
-      // Calendar's copy takes the notes as stored, which are the user's edit or,
-      // when the user left them alone, whatever another writer saved meanwhile.
-      let mirroredNotes = notesChanged ? notes : updated.notes ?? ""
-      await writeBackToEventKit(
-        updated, notesPatch: .replace(mirroredNotes.trimmedNilIfEmpty), taskID: nil,
-        operation: "eventkit-update",
-        target: draftExistingEventKitWriteTarget, previousDays: [event.startDate])
-      try await refreshCurrentCalendarTimeline()
-      draftCalendarTitle = ""
-      draftCalendarLocation = ""
-      draftCalendarNotes = ""
-      draftCalendarColor = nil
-      draftCalendarRecurrence = nil
-      calendarDraftStorage.draftCalendarRecurrenceWasEdited = false
-      calendarDraftStorage.draftCalendarRecurrenceBaseline = .known(nil)
-      calendarDraftStorage.draftCalendarEditBaseline = nil
-      selection = .calendar
+  /// Runs `save`, an edit of `draft`'s event that presents its own failure
+  /// and returns whether its write committed, while the draft is `.saving`,
+  /// and returns that. A draft that is not `.editing` saves nothing.
+  func saveCalendarEventDraft(_ draft: CalendarEventDraft, _ save: () async -> Bool) async -> Bool {
+    guard draft.saveState == .editing else { return false }
+    draft.saveState = .saving
+    let saved = await save()
+    draft.saveState = saved ? .saved : .editing
+    return saved
+  }
+
+  /// Saves the edit `draft` holds onto the event it was made from, a
+  /// one-off event, and returns whether it saved. Does nothing for a draft of
+  /// a new event, a repeating event (``saveScopedCalendarEvent(from:scope:)``)
+  /// or an event Lorvex does not own.
+  @discardableResult
+  func updateCalendarEvent(from draft: CalendarEventDraft) async -> Bool {
+    guard let event = draft.editedEvent, event.editable, !event.supportsScopedMutation else {
+      return false
     }
+    return await saveCalendarEventDraft(draft) { await saveCalendarEventEdit(draft, to: event) }
+  }
+
+  /// Writes the edit `draft` holds onto `event`, a one-off event, and returns
+  /// whether the write committed. The reload after it is best effort: a
+  /// committed edit counts as saved even when the timeline fails to reload.
+  private func saveCalendarEventEdit(
+    _ draft: CalendarEventDraft, to event: CalendarTimelineEvent
+  ) async -> Bool {
+    let baseline = draft.editBaseline
+    let title = draft.trimmedTitle
+    let timing = draft.timing
+    let location = draft.location.trimmingCharacters(in: .whitespacesAndNewlines)
+    let notes = draft.notes.trimmingCharacters(in: .whitespacesAndNewlines)
+    let notesChanged = notes != baseline?.notes
+    let colorChanged = baseline.map { draft.color != $0.color } ?? true
+    // The core validates a start and an end as a pair, so the timing is
+    // written whole when any part of it changed and left out otherwise.
+    let timingChanged = baseline.map { !timing.storesSameFields(as: $0.timing) } ?? true
+    let storedTiming = timing.sourceFields(for: event)
+    // Only the fields the user changed from the baseline are sent; nil leaves
+    // the others as stored, including a change another writer made while the
+    // form was open. A field the user emptied is a deliberate clear, so it is
+    // sent empty rather than nil.
+    guard
+      let updated = await performCanonicalMutation({
+        try await core.updateCalendarEvent(
+          id: event.eventID,
+          title: title == baseline?.title ? nil : title,
+          startDate: timingChanged ? storedTiming.startDate : nil,
+          endDate: timingChanged ? storedTiming.endDate ?? storedTiming.startDate : nil,
+          startTime: timingChanged ? storedTiming.startTime : nil,
+          endTime: timingChanged ? storedTiming.endTime ?? "" : nil,
+          allDay: timingChanged ? timing.allDay : nil,
+          location: location == baseline?.location ? nil : location,
+          notes: notesChanged ? notes : nil,
+          recurrence: draft.recurrencePatch,
+          timezone: nil,
+          url: nil,
+          color: colorChanged ? draft.color ?? "" : nil,
+          eventType: nil,
+          personName: nil,
+          attendees: .unset
+        )
+      })
+    else { return false }
+    // Calendar's copy takes the notes as stored, which are the user's edit or,
+    // when the user left them alone, whatever another writer saved meanwhile.
+    let mirroredNotes = notesChanged ? notes : updated.notes ?? ""
+    await writeBackToEventKit(
+      updated, notesPatch: .replace(mirroredNotes.trimmedNilIfEmpty), taskID: nil,
+      operation: "eventkit-update",
+      target: draft.existingEventKitWriteTarget, previousDays: [event.startDate])
+    await reconcileAfterCommittedMutation(source: "macos.calendar.update.reconcile") {
+      try await refreshCurrentCalendarTimeline()
+    }
+    return true
   }
 
   /// Reschedules an existing calendar event to a new start instant and
@@ -228,7 +208,9 @@ extension AppStore {
       await writeBackToEventKit(
         updated, notesPatch: notesPatch, taskID: nil, operation: "eventkit-reschedule",
         target: .keepExisting, previousDays: [event.startDate])
-      try await refreshCurrentCalendarTimeline()
+      await reconcileAfterCommittedMutation(source: "macos.calendar.reschedule.reconcile") {
+        try await refreshCurrentCalendarTimeline()
+      }
       registerEventTimingUndo(
         eventID: event.eventID, undo: previous, redo: timing, undoManager: undoManager)
     }
@@ -287,28 +269,39 @@ extension AppStore {
     await writeBackToEventKit(
       updated, notesPatch: .preserve, taskID: nil, operation: "eventkit-reschedule",
       target: .keepExisting, previousDays: [stored.startDate])
-    try await refreshCurrentCalendarTimeline()
-  }
-
-  func deleteCalendarEvent(_ event: CalendarTimelineEvent) async {
-    guard event.editable, !event.supportsScopedMutation else { return }
-    await perform {
-      try await core.deleteCalendarEvent(id: event.eventID)
-      if let coordinator = eventKitCoordinator {
-        do {
-          if await coordinator.integrationEnabled() {
-            try await coordinator.removeWriteBack(
-              taskID: nil, lorvexEventID: event.eventID, dayHints: [event.startDate])
-            lastCalendarExportReport = .succeeded(operation: "eventkit-delete", eventCount: 1)
-          } else {
-            lastCalendarExportReport = .skipped(operation: "eventkit-delete")
-          }
-        } catch {
-          lastCalendarExportReport = .failed(operation: "eventkit-delete", error: error)
-        }
-      }
+    await reconcileAfterCommittedMutation(source: "macos.calendar.applyTiming.reconcile") {
       try await refreshCurrentCalendarTimeline()
     }
+  }
+
+  /// Deletes `event`, a one-off event, and Calendar's copy of it, and returns
+  /// whether the delete committed. Does nothing for a repeating event
+  /// (``deleteScopedCalendarEvent(_:scope:)``) or one Lorvex does not own. The
+  /// reload after it is best effort.
+  @discardableResult
+  func deleteCalendarEvent(_ event: CalendarTimelineEvent) async -> Bool {
+    guard event.editable, !event.supportsScopedMutation else { return false }
+    guard
+      await performCanonicalMutation({ try await core.deleteCalendarEvent(id: event.eventID) })
+        != nil
+    else { return false }
+    if let coordinator = eventKitCoordinator {
+      do {
+        if await coordinator.integrationEnabled() {
+          try await coordinator.removeWriteBack(
+            taskID: nil, lorvexEventID: event.eventID, dayHints: [event.startDate])
+          lastCalendarExportReport = .succeeded(operation: "eventkit-delete", eventCount: 1)
+        } else {
+          lastCalendarExportReport = .skipped(operation: "eventkit-delete")
+        }
+      } catch {
+        lastCalendarExportReport = .failed(operation: "eventkit-delete", error: error)
+      }
+    }
+    await reconcileAfterCommittedMutation(source: "macos.calendar.delete.reconcile") {
+      try await refreshCurrentCalendarTimeline()
+    }
+    return true
   }
 
   /// Loads a `dayCount`-day calendar timeline window starting at `anchorDate`
@@ -389,7 +382,8 @@ extension AppStore {
   /// Reloads the last requested window, including navigation still in flight.
   /// Keeping its exact keys preserves both a single day and a wider month.
   func refreshCurrentCalendarTimeline(ingestingEventKit: Bool = true) async throws {
-    let window = calendarStorage.requestedWindow
+    let window =
+      calendarStorage.requestedWindow
       ?? calendarTimeline.map { CalendarTimelineWindow(from: $0.from, to: $0.to) }
     guard let window else {
       try await refreshCalendarTimeline(ingestingEventKit: ingestingEventKit)

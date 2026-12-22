@@ -20,7 +20,9 @@ extension CalendarWeekGridView {
         // secondary style its weekday and caption already have. The column
         // never fades as a whole, which would put its words under 2.5:1.
         let isPast = loadDay?.isPast == true
-        VStack(spacing: LorvexDesign.Spacing.xxs) {
+        let today = isToday(day.date)
+        let loadDescription = caption?.scopedSentence(isToday: today)
+        let label = VStack(spacing: LorvexDesign.Spacing.xxs) {
           Text(LorvexDateFormatters.string(day.date, template: "EEE", timeZone: calendar.timeZone))
             .textCase(.uppercase)
             .font(LorvexDesign.Typography.tertiaryText)
@@ -28,20 +30,39 @@ extension CalendarWeekGridView {
           Text(LorvexDateFormatters.dayNumber(day.date, timeZone: calendar.timeZone))
             .font(LorvexDesign.Typography.primaryEmphasis)
             .foregroundStyle(
-              isToday(day.date) ? AnyShapeStyle(.tint) : isPast ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+              today ? AnyShapeStyle(.tint) : isPast ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary)
+            )
             .frame(width: CalendarWeekGridMetrics.dayNumberSize, height: CalendarWeekGridMetrics.dayNumberSize)
             .background {
-              if isToday(day.date) {
+              if today {
                 Circle().fill(.tint.opacity(0.15))
               }
             }
-          CalendarWeekDayLoadLine(caption: caption, isPast: isPast)
+            .overlay(alignment: .trailing) {
+              if !day.isEmpty {
+                Image(systemName: "chevron.down")
+                  .font(LorvexDesign.Typography.tertiaryText.weight(.semibold))
+                  .imageScale(.small)
+                  .foregroundStyle(.secondary)
+                  .offset(x: LorvexDesign.Spacing.m)
+                  .accessibilityHidden(true)
+              }
+            }
+          CalendarWeekDayLoadLine(caption: caption, description: loadDescription, isPast: isPast)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(
-          "\(headerAccessibilityLabel(day.date)), \(caption?.sentence ?? CalendarWeekDayLoadCaption.nothingPlanned)")
+          [headerAccessibilityLabel(day.date), loadDescription].compactMap { $0 }.joined(separator: ", ")
+        )
         .accessibilityAddTraits(.isHeader)
+        if day.isEmpty {
+          label
+        } else {
+          CalendarAgendaHeader(
+            day: day, date: headerAccessibilityLabel(day.date),
+            selectEvent: selectEvent, openTask: openTask, label: label)
+        }
       }
     }
     .padding(.vertical, CalendarWeekGridMetrics.headerVerticalPadding)
@@ -94,10 +115,13 @@ extension CalendarWeekGridView {
       bundle: LorvexL10n.bundle)
   }
 
-  func allDayStrip(_ columns: [CalendarGridDay]) -> some View {
-    let hasContent = columns.contains {
-      !$0.allDayEvents.isEmpty || !$0.scheduledTasks.isEmpty
-    }
+  /// The all-day strip: each day's pills under `cap`
+  /// (``CalendarAllDayRows/shown(events:tasks:cap:)``), as tall as its
+  /// busiest day.
+  func allDayStrip(_ columns: [CalendarGridDay], cap: Int) -> some View {
+    let plan = CalendarAllDayStripPlan(days: columns, cap: cap)
+    let rows = plan.rows
+    let hasContent = rows > 0
     return HStack(alignment: .top, spacing: 0) {
       Text(allDayLabel)
         .font(LorvexDesign.Typography.tertiaryText)
@@ -108,81 +132,83 @@ extension CalendarWeekGridView {
         .multilineTextAlignment(.trailing)
         .frame(width: gutterWidth - CalendarWeekGridMetrics.gutterLabelInset, alignment: .trailing)
         .frame(width: gutterWidth)
-      ForEach(columns) { day in
-        groupedByDay(
-          allDayColumn(day), day: day, totalDays: columns.count,
-          isEmpty: day.allDayEvents.isEmpty && day.scheduledTasks.isEmpty)
+      HStack(alignment: .top, spacing: 0) {
+        ForEach(plan.columns) { column in
+          groupedByDay(
+            allDayColumn(column), day: column.day, totalDays: columns.count,
+            isEmpty: !column.hasStops)
+        }
+      }
+      .overlay {
+        CalendarBandOverlay(
+          layout: plan.layout, dayKeys: columns.map(\.dayKey), rowHeight: CalendarAllDayRows.rowHeight,
+          inset: LorvexDesign.Spacing.xxs, select: selectEvent, edit: editEvent, delete: requestDeleteEvent
+        ) { index in
+          allDayTarget(columns[index]) { Color.clear }
+        }
+      }
+      .onGeometryChange(for: CGFloat.self) { proxy in
+        CalendarAllDayRows.pitch(columnsHeight: proxy.size.height, rows: rows)
+      } action: { pitch in
+        allDayMeasured(rowPitch: pitch)
       }
     }
-    .padding(.vertical, hasContent ? CalendarWeekGridMetrics.allDayStripContentPadding : CalendarWeekGridMetrics.allDayStripEmptyPadding)
+    .padding(
+      .vertical,
+      hasContent ? CalendarWeekGridMetrics.allDayStripContentPadding : CalendarWeekGridMetrics.allDayStripEmptyPadding
+    )
     .frame(minHeight: CalendarWeekGridMetrics.allDayStripMinHeight)
     // Size to content so the strip never competes with the scrollable grid for
     // slack height (see the header note).
     .fixedSize(horizontal: false, vertical: true)
   }
 
-  /// One day's stack in the all-day strip: event pills, then task pills. Task
-  /// pills are draggable by id and every column is a drop target, so a task
-  /// can be re-planned onto another day without opening it. The stack
-  /// is capped at ``CalendarWeekGridMetrics/allDayMaxItems``; anything past the
-  /// cap collapses into a "+N more" overflow pill so a busy day can't grow the
-  /// strip without bound.
-  func allDayColumn(_ day: CalendarGridDay) -> some View {
-    let layout = allDayLayout(for: day)
-    return VStack(spacing: LorvexDesign.Spacing.xxs) {
-      ForEach(layout.events) { event in
-        allDayEventPill(event, on: day)
+  /// A reserved slot leaves room for the shared event above it. Keep the
+  /// same row pitch across columns even when a title contains taller glyphs.
+  private func allDayColumn(_ column: CalendarAllDayStripPlan.Column) -> some View {
+    let day = column.day
+    return allDayTarget(day) {
+      VStack(spacing: CalendarAllDayRows.spacing) {
+        ForEach(column.cells.indices, id: \.self) { index in
+          Group {
+            switch column.cells[index] {
+            case .space: Color.clear.accessibilityHidden(true)
+            case .event(let index): allDayEventPill(day.allDayEvents[index], on: day)
+            case .task(let index): allDayTaskPill(day.scheduledTasks[index], on: day)
+            case .overflow:
+              allDayOverflowPill(day: day, hidden: column.hiddenEvents, hiddenTasks: column.hiddenTasks)
+            }
+          }
+          .frame(height: CalendarAllDayRows.rowHeight)
+        }
       }
-      ForEach(layout.tasks) { task in
-        allDayTaskPill(task, on: day)
-      }
-      if !layout.hiddenEvents.isEmpty || !layout.hiddenTasks.isEmpty {
-        allDayOverflowPill(day: day, hidden: layout.hiddenEvents, hiddenTasks: layout.hiddenTasks)
-      }
-    }
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .padding(.horizontal, LorvexDesign.Spacing.xxs)
-    .frame(minHeight: CalendarWeekGridMetrics.allDayStripMinHeight, alignment: .top)
-    .contentShape(Rectangle())
-    .background {
-      if dropTargetedDay == day.date {
-        RoundedRectangle(cornerRadius: LorvexDesign.Radius.s).fill(.tint.opacity(0.14))
-      }
-    }
-    // Typed `LorvexTaskRef` (not a raw `String`) so the all-day strip accepts
-    // task drags from every other surface and arbitrary dropped text can't plan
-    // a task. A task dropped here takes the day and no time; one that had a time
-    // gives it up.
-    .dropDestination(for: LorvexTaskRef.self) { refs, _ in
-      let ids = refs.droppedTaskIDs
-      guard !ids.isEmpty else { return false }
-      Task {
-        await store.planTasks(ids: ids, on: day.date, time: .dayOnly, undoManager: undoManager)
-      }
-      return true
-    } isTargeted: { targeted in
-      dropTargetedDay = targeted ? day.date : (dropTargetedDay == day.date ? nil : dropTargetedDay)
+      .frame(maxWidth: .infinity, minHeight: CalendarWeekGridMetrics.allDayStripMinHeight, alignment: .topLeading)
+      .padding(.horizontal, LorvexDesign.Spacing.xxs)
     }
   }
 
-  /// The bounded slices for one column: the events + tasks that fit under the
-  /// per-column cap, and the ones that spill into the overflow pill. When the
-  /// column overflows, one visible slot is reserved for the "+N" pill itself.
-  private func allDayLayout(for day: CalendarGridDay) -> (
-    events: [CalendarTimelineEvent], tasks: [LorvexTask],
-    hiddenEvents: [CalendarTimelineEvent], hiddenTasks: [LorvexTask]
-  ) {
-    let total = day.allDayEvents.count + day.scheduledTasks.count
-    guard total > CalendarWeekGridMetrics.allDayMaxItems else {
-      return (day.allDayEvents, day.scheduledTasks, [], [])
-    }
-    let cap = max(0, CalendarWeekGridMetrics.allDayMaxItems - 1)
-    let events = Array(day.allDayEvents.prefix(cap))
-    let tasks = Array(day.scheduledTasks.prefix(max(0, cap - events.count)))
-    return (
-      events, tasks,
-      Array(day.allDayEvents.dropFirst(events.count)),
-      Array(day.scheduledTasks.dropFirst(tasks.count)))
+  private func allDayTarget<Content: View>(_ day: CalendarGridDay, @ViewBuilder content: () -> Content) -> some View {
+    content()
+      .contentShape(Rectangle())
+      .background {
+        if dropTargetedDay == day.date {
+          RoundedRectangle(cornerRadius: LorvexDesign.Radius.s).fill(.tint.opacity(0.14))
+        }
+      }
+      // Typed `LorvexTaskRef` (not a raw `String`) so the all-day strip accepts
+      // task drags from every other surface and arbitrary dropped text can't plan
+      // a task. A task dropped here takes the day and no time; one that had a time
+      // gives it up.
+      .dropDestination(for: LorvexTaskRef.self) { refs, _ in
+        let ids = refs.droppedTaskIDs
+        guard !ids.isEmpty else { return false }
+        Task {
+          await store.planTasks(ids: ids, on: day.date, time: .dayOnly, undoManager: undoManager)
+        }
+        return true
+      } isTargeted: { targeted in
+        dropTargetedDay = targeted ? day.date : (dropTargetedDay == day.date ? nil : dropTargetedDay)
+      }
   }
 
   /// An event's pill: its title, followed by its start on the day a timed
@@ -246,18 +272,14 @@ extension CalendarWeekGridView {
     // Opening the task is the default action and completing it a named one.
     .accessibilityElement(children: .ignore)
     .accessibilityAddTraits(.isButton)
-    .accessibilityLabel(
-      String(
-        format: String(
-          localized: "calendar.scheduled_task.a11y",
-          defaultValue: "Scheduled task %@",
-          table: "Localizable",
-          bundle: LorvexL10n.bundle),
-        task.title))
+    .accessibilityLabel(calendarAllDayTaskAccessibilityLabel(task.title))
     .accessibilityValue(
       isOverdue
-        ? String(localized: "task_detail.pill.overdue", defaultValue: "Overdue", table: "Localizable", bundle: LorvexL10n.bundle)
-        : "")
+        ? String(
+          localized: "task_detail.pill.overdue", defaultValue: "Overdue", table: "Localizable",
+          bundle: LorvexL10n.bundle)
+        : ""
+    )
     .accessibilityAction { openTask(task) }
     .accessibilityAction(named: taskCompletionLabel(isDone: isDone)) { toggleCompletion(of: task) }
   }
@@ -271,64 +293,33 @@ extension CalendarWeekGridView {
     return Button {
       allDayOverflowDayID = day.id
     } label: {
-      Text("+\(count)")
-        .font(LorvexDesign.Typography.tertiaryText.weight(.semibold))
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, LorvexDesign.Spacing.sm)
-        .padding(.vertical, LorvexDesign.Spacing.xxs)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: LorvexDesign.Radius.s))
+      CalendarOverflowLabel(count: count)
+        .frame(height: CalendarAllDayRows.rowHeight)
+        .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
     .accessibilityLabel(
       String(
         localized: "calendar.all_day.more.a11y", defaultValue: "\(count) more all-day items",
-        table: "Localizable", bundle: LorvexL10n.bundle))
+        table: "Localizable", bundle: LorvexL10n.bundle)
+    )
     .accessibilityIdentifier("calendar.allDay.overflow")
     .popover(
       isPresented: Binding(
         get: { allDayOverflowDayID == day.id },
         set: { if !$0 { allDayOverflowDayID = nil } })
     ) {
-      allDayOverflowPopover(day: day, events: hidden, tasks: hiddenTasks)
-    }
-  }
-
-  private func allDayOverflowPopover(
-    day: CalendarGridDay, events: [CalendarTimelineEvent], tasks: [LorvexTask]
-  ) -> some View {
-    VStack(alignment: .leading, spacing: LorvexDesign.Spacing.s) {
-      Text(LocalizedStringResource("calendar.all_day.overflow.title", defaultValue: "All-day", table: "Localizable", bundle: LorvexL10n.bundle))
-        .font(LorvexDesign.Typography.primaryEmphasis)
-      ForEach(events) { event in
-        overflowRow(title: event.title, color: eventColor(event)) {
+      CalendarAllDayOverflow(
+        date: headerAccessibilityLabel(day.date), events: hidden, tasks: hiddenTasks,
+        selectEvent: { event in
           allDayOverflowDayID = nil
           selectEvent(event)
-        }
-      }
-      ForEach(tasks) { task in
-        overflowRow(title: task.title, color: LorvexDesign.Palette.accent) {
+        },
+        openTask: { task in
           allDayOverflowDayID = nil
           openTask(task)
-        }
-      }
+        })
     }
-    .padding(LorvexDesign.Spacing.m)
-    .frame(width: 240, alignment: .leading)
-  }
-
-  private func overflowRow(title: String, color: Color, action: @escaping () -> Void) -> some View {
-    Button(action: action) {
-      HStack(spacing: LorvexDesign.Spacing.s) {
-        Circle().fill(color).frame(width: 8, height: 8)
-        Text(title)
-          .font(LorvexDesign.Typography.secondaryText)
-          .lineLimit(1)
-        Spacer(minLength: 0)
-      }
-      .contentShape(Rectangle())
-    }
-    .buttonStyle(.plain)
   }
 
   /// The context menu of a task block or pill on the week grid: Open Task, the
@@ -339,7 +330,8 @@ extension CalendarWeekGridView {
   @ViewBuilder
   func taskContextMenu(for task: LorvexTask, isDone: Bool, from day: Date) -> some View {
     Button(
-      String(localized: "calendar.task.open", defaultValue: "Open Task", table: "Localizable", bundle: LorvexL10n.bundle),
+      String(
+        localized: "calendar.task.open", defaultValue: "Open Task", table: "Localizable", bundle: LorvexL10n.bundle),
       systemImage: "arrow.up.forward.square"
     ) { openTask(task) }
     if !isDone {
@@ -400,22 +392,12 @@ extension CalendarWeekGridView {
 
   // MARK: Hour gutter
 
-  func hourGutter() -> some View {
-    let labels = LorvexDateFormatters.hourLabels(timeZone: calendar.timeZone)
-    let gutter = gutterWidth
-    return VStack(spacing: 0) {
-      ForEach(0..<24, id: \.self) { hour in
-        Text(labels[hour])
-          .font(LorvexDesign.Typography.tertiaryText)
-          .foregroundStyle(.secondary)
-          .frame(
-            width: gutter - CalendarWeekGridMetrics.gutterLabelInset, height: hourHeight,
-            alignment: .topTrailing)
-      }
-    }
-    .frame(width: gutter)
-    // Twenty-four labels would be twenty-four stops, and each block already
-    // names its own time.
+  func hourGutter(showsToday: Bool) -> some View {
+    LorvexCalendarHourScale(
+      labels: LorvexDateFormatters.hourLabels(timeZone: calendar.timeZone),
+      width: gutterWidth, inset: CalendarWeekGridMetrics.gutterLabelInset,
+      hourHeight: hourHeight, clock: showsToday ? productClock : nil
+    )
     .accessibilityHidden(true)
   }
 
@@ -463,5 +445,49 @@ extension CalendarWeekGridView {
           bundle: LorvexL10n.bundle),
         base)
       : base
+  }
+}
+
+/// Keep hover and presentation local to the column. Changing weeks discards
+/// this header along with the date it belongs to.
+private struct CalendarAgendaHeader<Label: View>: View {
+  let day: CalendarGridDay
+  let date: String
+  let selectEvent: (CalendarTimelineEvent) -> Void
+  let openTask: (LorvexTask) -> Void
+  let label: Label
+  @State private var showsAgenda = false
+  @State private var hovered = false
+
+  var body: some View {
+    Button {
+      showsAgenda.toggle()
+    } label: {
+      label
+        .background(
+          hovered || showsAgenda ? Color.secondary.opacity(0.10) : .clear,
+          in: RoundedRectangle(cornerRadius: LorvexDesign.Radius.s)
+        )
+        .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .onHover { hovered = $0 }
+    .calendarPointingHandCursor()
+    .help(TodayCalmCopy.scheduleTitle)
+    .accessibilityHint(TodayCalmCopy.scheduleTitle)
+    .accessibilityIdentifier("calendar.schedule." + day.dayKey)
+    .popover(isPresented: $showsAgenda) {
+      CalendarDayAgenda(
+        date: date,
+        rows: CalendarDayAgenda.weekRows(day),
+        selectEvent: { event in
+          showsAgenda = false
+          selectEvent(event)
+        },
+        openTask: { task in
+          showsAgenda = false
+          openTask(task)
+        })
+    }
   }
 }

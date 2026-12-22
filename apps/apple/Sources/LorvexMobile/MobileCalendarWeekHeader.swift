@@ -2,26 +2,39 @@ import LorvexCore
 import SwiftUI
 
 /// Week navigation stays in the same place when the person switches between
-/// the timetable and its chronological agenda. A short window or larger type
-/// moves the controls below the date range.
+/// the timetable and its chronological agenda. The range owns the remaining
+/// width. A year boundary can wrap the date without moving the controls.
 struct MobileCalendarWeekHeader: View {
   let title: String
   let showsAgenda: Bool
   @Binding var offset: Int
   let pageRange: ClosedRange<Int>
+  let isOnToday: Bool
   let goToToday: () -> Void
   let toggleLayout: () -> Void
+  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+  @Environment(\.dynamicTypeSize) private var typeSize
 
   var body: some View {
-    ViewThatFits(in: .horizontal) {
-      HStack(spacing: LorvexDesign.Spacing.m) {
-        dateTitle.fixedSize(horizontal: true, vertical: true)
-        Spacer(minLength: 0)
-        controls
-      }
-      VStack(alignment: .leading, spacing: 0) {
-        dateTitle
-        controls
+    Group {
+      if typeSize > .xLarge {
+        VStack(alignment: .leading, spacing: 0) {
+          HStack(spacing: LorvexDesign.Spacing.s) {
+            paging
+            Spacer(minLength: 0)
+            layoutButton
+          }
+          // Only the symbols share this cap. The full date below scales freely.
+          .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+          dateTitle
+        }
+      } else {
+        HStack(alignment: .top, spacing: LorvexDesign.Spacing.s) {
+          dateTitle
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+          paging.fixedSize()
+          layoutButton
+        }
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -29,18 +42,20 @@ struct MobileCalendarWeekHeader: View {
   }
 
   private var dateTitle: some View {
-    Text(title)
-      .font(LorvexDesign.Typography.primaryEmphasis)
+    Text(verbatim: title)
+      .font(LorvexDesign.Typography.sectionHeader)
+      .monospacedDigit()
+      .fixedSize(horizontal: false, vertical: true)
       .accessibilityAddTraits(.isHeader)
       .accessibilityIdentifier("mobileCalendar.header")
   }
 
-  private var controls: some View {
-    HStack(spacing: LorvexDesign.Spacing.xs) {
+  private var paging: some View {
+    HStack(spacing: 0) {
       Button {
         offset -= 1
       } label: {
-        Image(systemName: "chevron.backward").frame(minWidth: 44, minHeight: 44)
+        Image(systemName: "chevron.backward").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
       }
       .disabled(offset <= pageRange.lowerBound)
       .accessibilityLabel(
@@ -49,10 +64,20 @@ struct MobileCalendarWeekHeader: View {
           table: "Localizable", bundle: MobileL10n.bundle)
       )
       .accessibilityIdentifier("mobileCalendar.week.previous")
+      Button(action: goToToday) {
+        Image(systemName: "calendar.badge.clock").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+      }
+      .disabled(isOnToday)
+      .accessibilityLabel(
+        String(
+          localized: "calendar.today", defaultValue: "Today", table: "Localizable",
+          bundle: MobileL10n.bundle)
+      )
+      .accessibilityIdentifier("mobileCalendar.today")
       Button {
         offset += 1
       } label: {
-        Image(systemName: "chevron.forward").frame(minWidth: 44, minHeight: 44)
+        Image(systemName: "chevron.forward").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
       }
       .disabled(offset >= pageRange.upperBound)
       .accessibilityLabel(
@@ -61,39 +86,51 @@ struct MobileCalendarWeekHeader: View {
           bundle: MobileL10n.bundle)
       )
       .accessibilityIdentifier("mobileCalendar.week.next")
-      if offset != 0 {
-        Button(
-          String(
-            localized: "calendar.today", defaultValue: "Today", table: "Localizable",
-            bundle: MobileL10n.bundle), action: goToToday
-        )
-        .accessibilityIdentifier("mobileCalendar.today")
-      }
-      Button(action: toggleLayout) {
-        ViewThatFits(in: .horizontal) {
-          Label(layoutTitle, systemImage: layoutSymbol)
-            .fixedSize(horizontal: true, vertical: false)
+    }
+    .font(LorvexDesign.Typography.primaryEmphasis)
+    .buttonStyle(.plain)
+    .background {
+      Capsule().fill(LorvexDesign.Palette.insetFill)
+        .padding(.vertical, LorvexDesign.Spacing.xs)
+    }
+  }
+
+  private var layoutButton: some View {
+    Button(action: toggleLayout) {
+      Group {
+        if horizontalSizeClass == .regular && typeSize <= .xLarge {
+          ZStack {
+            Label(agendaTitle, systemImage: "list.bullet").opacity(showsAgenda ? 0 : 1)
+            Label(gridTitle, systemImage: "calendar").opacity(showsAgenda ? 1 : 0)
+          }
+          .lineLimit(1)
+          .padding(.horizontal, LorvexDesign.Spacing.s)
+        } else {
           Image(systemName: layoutSymbol)
         }
-        .frame(minWidth: 44, minHeight: 44)
       }
-      .accessibilityLabel(layoutTitle)
-      .accessibilityIdentifier("mobileCalendar.week.layout")
+      .font(LorvexDesign.Typography.primaryEmphasis)
+      .frame(minWidth: 44, minHeight: 44)
+      .contentShape(Rectangle())
     }
     .buttonStyle(.borderless)
+    .accessibilityLabel(layoutTitle)
+    .accessibilityIdentifier("mobileCalendar.week.layout")
   }
 
   private var layoutSymbol: String { showsAgenda ? "calendar" : "list.bullet" }
 
-  private var layoutTitle: String {
-    if showsAgenda {
-      String(
-        localized: "calendar.week.time_grid", defaultValue: "Time grid", table: "Localizable",
-        bundle: MobileL10n.bundle)
-    } else {
-      String(
-        localized: "calendar.agenda", defaultValue: "Agenda", table: "Localizable",
-        bundle: MobileL10n.bundle)
-    }
+  private var layoutTitle: String { showsAgenda ? gridTitle : agendaTitle }
+
+  private var gridTitle: String {
+    String(
+      localized: "calendar.week.time_grid", defaultValue: "Time grid", table: "Localizable",
+      bundle: MobileL10n.bundle)
+  }
+
+  private var agendaTitle: String {
+    String(
+      localized: "calendar.agenda", defaultValue: "Agenda", table: "Localizable",
+      bundle: MobileL10n.bundle)
   }
 }

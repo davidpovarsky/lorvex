@@ -40,13 +40,16 @@ struct MobileTodayAppointment: Equatable {
   var label: String {
     switch phase {
     case .now:
-      String(localized: "today.schedule.row_now.a11y", defaultValue: "Now",
+      String(
+        localized: "today.schedule.row_now.a11y", defaultValue: "Now",
         table: "Localizable", bundle: MobileL10n.bundle)
     case .next:
-      String(localized: "today.appointment.up_next", defaultValue: "Up next",
+      String(
+        localized: "today.appointment.up_next", defaultValue: "Up next",
         table: "Localizable", bundle: MobileL10n.bundle)
     case .allDay:
-      String(localized: "calendar.all_day_short", defaultValue: "All day",
+      String(
+        localized: "calendar.all_day_short", defaultValue: "All day",
         table: "Localizable", bundle: MobileL10n.bundle)
     }
   }
@@ -70,44 +73,96 @@ struct MobileTodayAppointmentRow: View {
   var minutesAway: Int?
   let open: (CalendarTimelineEvent) -> Void
 
+  var body: some View {
+    let event = appointment.event
+    MobileTodayAgendaLink(
+      title: event.title,
+      time: event.listTimeLabel(on: day, range: MobileTodayCalmCopy.timeRange) ?? event.timedSpanLabel,
+      phase: appointment.label, minutesAway: minutesAway, eventTint: LorvexDesign.Palette.eventTint(event.color)
+    ) { open(event) }
+    .accessibilityIdentifier("today.appointment")
+  }
+}
+
+/// A single destination below the current task. The appointment and task
+/// share a clock and a tap target, with different marks for the two kinds.
+struct MobileTodayAgendaLink: View {
+  let title: String
+  let time: String?
+  let phase: String
+  let minutesAway: Int?
+  let eventTint: Color?
+  let open: () -> Void
+
   private var timingLabel: String {
-    guard let minutesAway else { return appointment.label }
+    guard let minutesAway else { return phase }
     return MobileTodayAppointment.countdown(minutesAway: minutesAway)
   }
 
+  private var timing: some View {
+    Text(verbatim: timingLabel)
+      .fontWeight(.medium)
+      .accessibilityLabel(
+        minutesAway.map { MobileTodayAppointment.countdown(minutesAway: $0, style: .spoken) }
+          ?? timingLabel)
+  }
+
+  private var destination: some View {
+    VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xs) {
+      timing
+        .font(LorvexDesign.Typography.secondaryText)
+        .foregroundStyle(LorvexDesign.Palette.taskMetadata)
+      Text(verbatim: title)
+        .font(LorvexDesign.Typography.primaryEmphasis)
+    }
+  }
+
+  private func clock(_ time: String) -> some View {
+    Text(verbatim: time)
+      .monospacedDigit()
+      .font(LorvexDesign.Typography.secondaryText)
+      .foregroundStyle(LorvexDesign.Palette.taskMetadata)
+  }
+
   var body: some View {
-    Button { open(appointment.event) } label: {
+    Button(action: open) {
       HStack(spacing: LorvexDesign.Spacing.m) {
-        Capsule()
-          .fill(LorvexDesign.Palette.eventTint(appointment.event.color))
-          .frame(width: 3)
-          .accessibilityHidden(true)
-        VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xs) {
-          Text(verbatim: timingLabel)
-            .font(LorvexDesign.Typography.pageLabel).foregroundStyle(.secondary)
-            .accessibilityLabel(
-              minutesAway.map { MobileTodayAppointment.countdown(minutesAway: $0, style: .spoken) }
-                ?? timingLabel)
-          Text(verbatim: appointment.event.title)
-            .font(.headline)
-          if let time = appointment.event.listTimeLabel(on: day, range: MobileTodayCalmCopy.timeRange)
-            ?? appointment.event.timedSpanLabel {
-            Text(verbatim: time)
-              .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
-          }
+        if let eventTint {
+          Capsule()
+            .fill(eventTint)
+            .frame(width: 3)
+            .accessibilityHidden(true)
+        } else {
+          Image(systemName: "checklist")
+            .foregroundStyle(.secondary)
+            .accessibilityHidden(true)
         }
-        Spacer(minLength: 0)
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: LorvexDesign.Spacing.m) {
+            destination.fixedSize()
+            Spacer(minLength: 0)
+            if let time { clock(time).fixedSize() }
+          }
+          VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xs) {
+            destination
+            if let time { clock(time) }
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .multilineTextAlignment(.leading)
         Image(systemName: "chevron.forward")
           .font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
           .accessibilityHidden(true)
       }
       .fixedSize(horizontal: false, vertical: true)
       .padding(minutesAway == nil ? LorvexDesign.Spacing.m : 0)
-      .background(minutesAway == nil ? LorvexDesign.Palette.insetFill : Color.clear, in: RoundedRectangle(cornerRadius: LorvexDesign.Radius.m))
+      .background(
+        minutesAway == nil ? LorvexDesign.Palette.card : Color.clear,
+        in: RoundedRectangle(cornerRadius: LorvexDesign.Radius.card)
+      )
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
     .accessibilityElement(children: .combine)
-    .accessibilityIdentifier("today.appointment")
   }
 }

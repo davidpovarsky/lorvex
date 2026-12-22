@@ -78,7 +78,8 @@ extension SwiftLorvexCoreService {
 
   public func loadAgendaTasks(from first: String, to last: String) async throws -> [LorvexTask] {
     try read { db in
-      let query = TaskRepo.ListTasksQuery(status: .actionable,
+      let query = TaskRepo.ListTasksQuery(
+        status: .actionable,
         scheduledRange: .init(from: first, to: last), limit: .max, offset: 0)
       let result = try TaskRepo.Read.listTasks(db, query: query)
       return try Self.enrich(db, rows: result.rows)
@@ -165,6 +166,7 @@ extension SwiftLorvexCoreService {
         limit: UInt32(clampedLimit),
         offset: UInt32(clampedOffset))
       query.excludesDeferred = request.excludesDeferred
+      if request.addingToToday { query.addingToToday = try WorkflowTimezone.todayYmdForConn(db) }
       let result = try TaskRepo.Read.listTasks(db, query: query)
       let tasks = try Self.enrich(db, rows: result.rows)
       return Self.pageResult(
@@ -176,7 +178,8 @@ extension SwiftLorvexCoreService {
   public func searchTasks(query: String, status: String, limit: Int, offset: Int) async throws
     -> TaskSearchResult
   {
-    try await searchTasks(query: query, status: status, listID: nil, priority: nil,
+    try await searchTasks(
+      query: query, status: status, listID: nil, priority: nil,
       requiresScheduledDate: false, limit: limit, offset: offset)
   }
 

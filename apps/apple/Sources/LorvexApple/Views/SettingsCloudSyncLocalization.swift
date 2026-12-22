@@ -7,13 +7,21 @@ extension CloudKitAccountAvailability {
   var localizedSettingsStatusLabel: String {
     switch self {
     case .available:
-      String(localized: "settings.cloud_sync.account.signed_in", defaultValue: "Signed in", table: "Localizable", bundle: LorvexL10n.bundle)
+      String(
+        localized: "settings.cloud_sync.account.signed_in", defaultValue: "Signed in", table: "Localizable",
+        bundle: LorvexL10n.bundle)
     case .noAccount:
-      String(localized: "settings.cloud_sync.account.not_signed_in", defaultValue: "Not signed in", table: "Localizable", bundle: LorvexL10n.bundle)
+      String(
+        localized: "settings.cloud_sync.account.not_signed_in", defaultValue: "Not signed in", table: "Localizable",
+        bundle: LorvexL10n.bundle)
     case .restricted:
-      String(localized: "settings.cloud_sync.account.restricted", defaultValue: "Restricted", table: "Localizable", bundle: LorvexL10n.bundle)
+      String(
+        localized: "settings.cloud_sync.account.restricted", defaultValue: "Restricted", table: "Localizable",
+        bundle: LorvexL10n.bundle)
     case .couldNotDetermine:
-      String(localized: "settings.cloud_sync.account.unknown", defaultValue: "Unknown", table: "Localizable", bundle: LorvexL10n.bundle)
+      String(
+        localized: "settings.cloud_sync.account.unknown", defaultValue: "Unknown", table: "Localizable",
+        bundle: LorvexL10n.bundle)
     case .temporarilyUnavailable:
       String(
         localized: "settings.cloud_sync.account.temporarily_unavailable",
@@ -44,9 +52,12 @@ extension CloudSyncMode {
   var localizedSettingsTitle: String {
     switch self {
     case .off:
-      String(localized: "settings.cloud_sync.state.off", defaultValue: "Off", table: "Localizable", bundle: LorvexL10n.bundle)
+      String(
+        localized: "settings.cloud_sync.state.off", defaultValue: "Off", table: "Localizable", bundle: LorvexL10n.bundle
+      )
     case .live:
-      String(localized: "settings.cloud_sync.state.on", defaultValue: "On", table: "Localizable", bundle: LorvexL10n.bundle)
+      String(
+        localized: "settings.cloud_sync.state.on", defaultValue: "On", table: "Localizable", bundle: LorvexL10n.bundle)
     }
   }
 
@@ -74,37 +85,21 @@ extension CloudSyncMode {
 }
 
 extension CloudSyncStatusReport {
-  var localizedSettingsSummary: String {
+  var localizedSettingsSummary: String? {
     switch mode {
     case .off:
-      return String(localized: "settings.cloud_sync.summary.off", defaultValue: "iCloud Sync is off.", table: "Localizable", bundle: LorvexL10n.bundle)
+      return String(
+        localized: "settings.cloud_sync.summary.off", defaultValue: "iCloud Sync is off.", table: "Localizable",
+        bundle: LorvexL10n.bundle)
     case .live:
       return liveLocalizedSettingsSummary
     }
   }
 
-  private var liveLocalizedSettingsSummary: String {
+  private var liveLocalizedSettingsSummary: String? {
     switch accountAvailability {
     case .available:
-      if let lastPushAt {
-        return lorvexSingleFinalPeriod(
-          String(
-            format: String(
-              localized: "settings.cloud_sync.summary.live_last_push",
-              defaultValue: "Live sync active. Last push %@.",
-              table: "Localizable",
-              bundle: LorvexL10n.bundle
-            ),
-            cloudSyncRelativeDateString(for: lastPushAt)
-          )
-        )
-      }
-      return String(
-        localized: "settings.cloud_sync.summary.live_no_push",
-        defaultValue: "Live sync active. No push yet.",
-        table: "Localizable",
-        bundle: LorvexL10n.bundle
-      )
+      return nil
     case .noAccount:
       return String(
         localized: "settings.cloud_sync.account.no_account_message",
@@ -138,8 +133,7 @@ extension CloudSyncStatusReport {
 
 }
 
-/// Abbreviated relative-time string ("3m", "2h") for the CloudSync settings
-/// surface, relative to now. Shared by both CloudSync settings views.
-func cloudSyncRelativeDateString(for date: Date) -> String {
-  LorvexDateFormatters.relative(date, to: Date(), unitsStyle: .abbreviated, dateTimeStyle: .numeric)
+/// Completed sync activity is in the past, even after a local clock change.
+func cloudSyncRelativeDateString(for date: Date, now: Date) -> String {
+  LorvexDateFormatters.relative(min(date, now), to: now, unitsStyle: .abbreviated, dateTimeStyle: .named)
 }

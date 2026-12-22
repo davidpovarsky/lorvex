@@ -1,13 +1,48 @@
 import SwiftUI
 
+/// Keep the choice alongside the resulting time slots, only when it
+/// changes the plan. Switching previews never writes the schedule.
+public struct ScheduleTimeProtection: View {
+  private let proposal: DayTimesProposal
+  private let change: @MainActor @Sendable (Bool) -> Void
+
+  public init(_ proposal: DayTimesProposal, change: @escaping @MainActor @Sendable (Bool) -> Void) {
+    self.proposal = proposal
+    self.change = change
+  }
+
+  public var body: some View {
+    if proposal.canCompareKeepingTimes {
+      Toggle(isOn: Binding(get: { proposal.keepsScheduledTimes }, set: change)) {
+        Text(
+          String(
+            localized: "schedule.keep_times", defaultValue: "Keep upcoming times",
+            table: "Localizable", bundle: CoreL10n.bundle)
+        )
+        .font(LorvexDesign.Typography.primaryEmphasis)
+        .fixedSize(horizontal: false, vertical: true)
+      }
+      .toggleStyle(.switch)
+      #if os(macOS)
+        .controlSize(.small)
+        .frame(minHeight: 30)
+      #else
+        .frame(minHeight: 48)
+      #endif
+      .padding(.horizontal, LorvexTimelineMetrics.horizontalPadding)
+      .accessibilityIdentifier("today.suggestion.keepTimes")
+    }
+  }
+}
+
 /// Suggested times drawn in the day timeline's columns, so a suggestion lines
 /// up with the day beneath it: each row is a start time, a marker, a title, and
 /// a length (``LorvexTimelineRow``). The placed tasks and the calendar events
 /// the suggestion worked around interleave by start. A task leads with a
 /// dashed circle in the accent color: its time is suggested, not saved, so
 /// there is nothing to complete yet. An event leads with a thin bar in its
-/// calendar's color, found among `dayRows`, the day's timeline. The tasks the
-/// suggestion could not place follow, with `wontFitLabel` in the time column.
+/// calendar's color, found among `dayRows`, the day's timeline. Expand the remainder to see
+/// tasks without a slot, with the estimate in place of the start time.
 ///
 /// The caller supplies every word, so each app keeps its own string table:
 /// `busyLabel` names an event the suggestion may only describe as busy time,
@@ -16,21 +51,32 @@ import SwiftUI
 public struct LorvexProposedScheduleRows: View {
   public var proposal: DayTimesProposal
   public var dayRows: [LorvexTodayTimelineItem]
-  public var wontFitLabel: String
+  public var showsRemainder: Bool
   public var busyLabel: String
+  private let currentLabel: String
+  private let suggestionLabel: String
+  private let handoffLabel: (LorvexTaskDelegationMarker) -> String
+  private let expandedPreview: Bool
   public var durationLabel: (Int) -> String
 
   public init(
     proposal: DayTimesProposal,
     dayRows: [LorvexTodayTimelineItem],
-    wontFitLabel: String,
+    showsRemainder: Bool,
+    currentLabel: String, suggestionLabel: String,
     busyLabel: String,
+    handoffLabel: @escaping (LorvexTaskDelegationMarker) -> String,
+    expandedPreview: Bool = false,
     durationLabel: @escaping (Int) -> String
   ) {
     self.proposal = proposal
     self.dayRows = dayRows
-    self.wontFitLabel = wontFitLabel
+    self.showsRemainder = showsRemainder
     self.busyLabel = busyLabel
+    self.currentLabel = currentLabel
+    self.suggestionLabel = suggestionLabel
+    self.handoffLabel = handoffLabel
+    self.expandedPreview = expandedPreview
     self.durationLabel = durationLabel
   }
 
@@ -55,17 +101,38 @@ public struct LorvexProposedScheduleRows: View {
   }
 
   public var body: some View {
+    if showsRemainder {
+      ForEach(proposal.unscheduled) { task in
+        LorvexTimelineRow(
+          time: task.estimatedMinutes.map(durationLabel) ?? "", title: task.title, duration: nil,
+          isCurrent: false, isQuiet: false, handoff: ScheduleHandoff(task: task, label: handoffLabel)
+        ) {
+          Image(systemName: "circle.dashed")
+            .foregroundStyle(.tertiary)
+        }
+        .accessibilityIdentifier("today.suggestion.wontFit")
+      }
+    }
     ForEach(Self.rows(of: proposal)) { row in
       switch row {
       case .task(let placement):
+        let handoff = ScheduleHandoff(task: placement.task, label: handoffLabel)
+        let change = proposal.change(for: placement)
+        let saved = change == .unchanged
         LorvexTimelineRow(
           time: lorvexClockTimeLabel(minutes: placement.time.lowerBound),
           title: placement.task.title,
           duration: durationLabel(placement.time.count),
-          isCurrent: false, isQuiet: false
+          isCurrent: false, isQuiet: saved, expandedPreview: expandedPreview,
+          handoff: handoff, previousTime: previousTime(change), isSuggested: !saved
         ) {
-          Image(systemName: "circle.dashed")
-            .foregroundStyle(.tint)
+          if saved {
+            Image(systemName: "clock").foregroundStyle(.secondary)
+              .accessibilityLabel(currentLabel)
+          } else {
+            Image(systemName: "circle.dashed").foregroundStyle(.tint)
+              .accessibilityLabel(suggestionLabel)
+          }
         }
         .accessibilityIdentifier("today.suggestion.task")
       case .event(let event, _):
@@ -73,7 +140,7 @@ public struct LorvexProposedScheduleRows: View {
           time: lorvexClockTimeLabel(minutes: event.time.lowerBound),
           title: event.title.flatMap { $0.isEmpty ? nil : $0 } ?? busyLabel,
           duration: durationLabel(event.time.count),
-          isCurrent: false, isQuiet: true
+          isCurrent: false, isQuiet: true, expandedPreview: expandedPreview
         ) {
           Capsule()
             .fill(
@@ -83,17 +150,12 @@ public struct LorvexProposedScheduleRows: View {
         }
       }
     }
-    ForEach(proposal.unscheduled) { task in
-      LorvexTimelineRow(
-        time: wontFitLabel, title: task.title,
-        duration: task.estimatedMinutes.flatMap { $0 > 0 ? durationLabel($0) : nil },
-        isCurrent: false, isQuiet: false
-      ) {
-        Image(systemName: "circle.dashed")
-          .foregroundStyle(.tertiary)
-      }
-      .accessibilityIdentifier("today.suggestion.wontFit")
-    }
+
+  }
+
+  private func previousTime(_ change: DayTimesProposal.Change) -> String? {
+    guard case .moved(let time) = change else { return nil }
+    return currentLabel + " · " + lorvexClockRangeLabel(startMinutes: time.lowerBound, endMinutes: time.upperBound)
   }
 
   // The helpers below are pure, so they carry no main-actor isolation and
@@ -127,5 +189,48 @@ public struct LorvexProposedScheduleRows: View {
       if isSameEvent { return timelineEvent.color }
     }
     return nil
+  }
+}
+
+/// Removing a saved time is part of accepting the proposal, even while
+/// the unplaced list is folded. Never hide those edits behind its toggle.
+public struct ScheduleTimeRemovals: View {
+  private let proposal: DayTimesProposal
+  private let label: String
+
+  public init(_ proposal: DayTimesProposal, label: String) {
+    self.proposal = proposal
+    self.label = label
+  }
+
+  public var body: some View {
+    let tasks = proposal.losingTimes
+    if !tasks.isEmpty {
+      VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xs) {
+        Label(label, systemImage: "minus.circle")
+          .font(LorvexDesign.Typography.pageLabel)
+        ForEach(tasks) { task in
+          if let time = task.time(on: proposal.date) {
+            let range = lorvexClockRangeLabel(startMinutes: time.lowerBound, endMinutes: time.upperBound)
+            ViewThatFits(in: .horizontal) {
+              HStack(alignment: .firstTextBaseline) {
+                Text(range).strikethrough().foregroundStyle(.secondary)
+                Text(userContent: task.title)
+              }
+              VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xxs) {
+                Text(range).strikethrough().foregroundStyle(.secondary)
+                Text(userContent: task.title)
+              }
+            }
+            .font(LorvexDesign.Typography.secondaryText)
+            .fixedSize(horizontal: false, vertical: true)
+          }
+        }
+      }
+      .padding(.horizontal, LorvexTimelineMetrics.horizontalPadding)
+      .padding(.vertical, LorvexDesign.Spacing.s)
+      .accessibilityElement(children: .combine)
+      .accessibilityIdentifier("today.suggestion.removals")
+    }
   }
 }

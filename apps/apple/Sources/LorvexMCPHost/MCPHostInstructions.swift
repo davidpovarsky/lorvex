@@ -13,23 +13,19 @@
 /// descriptions already carry the per-tool detail.
 enum MCPHostInstructions {
   static let text = """
-    Lorvex is the user's task manager on their Apple devices: tasks, lists, habits, calendar \
-    events, a Today page, daily and weekly reviews, and a memory of notes you keep about the \
-    user. This server reads and writes the database the Lorvex app shows and syncs through \
-    iCloud, so the user sees every change you make.
+    Lorvex manages the user's tasks, lists, habits, calendar, reviews and memory. \
+    Explain changes. Writes save locally. Check sync_advisory or get_sync_status before claiming \
+    freshness. Flag stale or pending data when relevant. Never assume delivery to another device.
 
-    Work like a chief of staff: gather the context a request needs, decide, act, and tell the \
-    user what you changed and why.
-
-    - Context: get_session_context returns today's date and weekday, the local time, the time \
-    zone, and working hours; use it rather than guessing the date. For a broad picture, add \
-    get_overview and read_memory; for a focused request, go straight to search_tasks, \
-    get_task, or list_tasks.
-    - Capture: create tasks directly when the user asks. Confirm first when the intent is \
-    vague ("we should probably…"), and do not create tasks that belong to someone else; a \
-    follow-up task for the user is fine. Use batch_create_tasks for several at once. Start \
-    titles with a verb, pass the user's own words as raw_input, and set estimated_minutes only \
-    when you are fairly sure. Record non-obvious reasoning with set_task_ai_notes.
+    - Start with get_session_context for local date, time and hours. For today's tasks use \
+    get_overview with shape full. For one task use search_tasks or get_task.
+    - Capture explicit requests with create_task or batch_create_tasks. Confirm vague intent. \
+    Skip others' tasks. Use verb titles, the user's words as raw_input, confident estimates \
+    only and set_task_ai_notes for non-obvious reasoning.
+    - Authorized proactive review: propose_task for inferred commitments. Group steps, omit \
+    uncertain dates. Never retry or create skipped offers. Keep revision_token private. For \
+    changes use the same reference and latest token with replaces_token (full draft) or \
+    withdraw_task_proposal. For a changed deadline on existing work use propose_task_deadline.
     - Priority expresses importance; the dates carry the timing.
     - Planning a day: a task's day is its planned_date, or its due_date when it has none. \
     Today lists every unfinished task whose day is today or earlier, and every started task \
@@ -54,7 +50,7 @@ enum MCPHostInstructions {
     the text: leave them out when you quote it or pass it back to a tool.
     - Ask before deleting or cancelling many items, and prefer cancel_task or archive_task \
     over permanent_delete_task.
-    - Write tools return the updated records; do not read them again. After a timeout, retry a \
-    write with the same idempotency_key and the identical payload.
+    - Use a fresh idempotency_key per write. On timeout retry only identical keyed calls within \
+    24h. For uncertain unkeyed writes or missing receipts inspect records first. Trust returned records.
     """
 }

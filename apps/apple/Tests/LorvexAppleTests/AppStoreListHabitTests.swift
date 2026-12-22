@@ -51,9 +51,7 @@ func appStoreCreatesListAndMovesSelectedPreviewTask() async throws {
   await store.refresh()
   store.selectedTaskID = LorvexPreviewSeedID.agendaTask
   let selectedTaskID = try #require(store.selectedTaskID)
-  store.draftListName = "Writing"
-  store.draftListDescription = "Drafting work"
-  await store.createDraftList()
+  await store.createList(from: .new(named: "Writing", description: "Drafting work"))
 
   #expect(store.selectedListDetail?.list.name == "Writing")
   #expect(store.selectedListDetail?.tasks.isEmpty == true)
@@ -78,17 +76,20 @@ func creatingAListOpensItForTheFirstTask() async throws {
   store.openTaskListScope(previousID)
   store.searchText = "Previous search"
   store.selectedTaskID = LorvexPreviewSeedID.agendaTask
-  store.draftListName = "Fieldwork"
+  let draft = ListDraft.new(named: "Fieldwork")
 
   var presented = true
-  let sheet = CreateListSheet(store: store, isPresented: Binding(get: { presented }, set: { presented = $0 }))
-  store.isCreating = true
+  let sheet = CreateListSheet(
+    store: store, draft: draft, isPresented: Binding(get: { presented }, set: { presented = $0 }))
+  // A draft whose save is already running takes no second save.
+  draft.saveState = .saving
   await sheet.createAndOpenList()
   #expect(presented)
   #expect(store.taskWorkspaceListScopeID == previousID)
-  store.isCreating = false
+  draft.saveState = .editing
   await sheet.createAndOpenList()
   #expect(!presented)
+  #expect(draft.saveState == .saved)
   let created = try #require(store.taskWorkspaceList)
   #expect(created.displayName == "Fieldwork")
   #expect(created.id != previousID)
@@ -115,13 +116,15 @@ func unsuccessfulListCreationKeepsTheSheetDraftAndPreviousWorkspace() async thro
   let core = StubCoreService(preview: try await makeSeededInMemoryCore())
   let store = AppStore(core: core, defaults: defaults)
   store.openTaskListScope(LorvexPreviewSeedID.appleNativeList)
-  store.draftListName = "Fieldwork"
+  let draft = ListDraft.new(named: "Fieldwork")
   var presented = true
-  let sheet = CreateListSheet(store: store, isPresented: Binding(get: { presented }, set: { presented = $0 }))
+  let sheet = CreateListSheet(
+    store: store, draft: draft, isPresented: Binding(get: { presented }, set: { presented = $0 }))
   await sheet.createAndOpenList()
   #expect(presented)
   #expect(store.errorMessage != nil)
-  #expect(store.draftListName == "Fieldwork")
+  #expect(draft.name == "Fieldwork")
+  #expect(draft.saveState == .editing)
   #expect(store.taskWorkspaceListScopeID == LorvexPreviewSeedID.appleNativeList)
 }
 
@@ -195,8 +198,7 @@ func appStoreListDetailSelectionSupportsBatchMoveAndCancel() async throws {
   let store = AppStore(core: try await makeSeededInMemoryCore())
 
   await store.refresh()
-  store.draftListName = "Batch Destination"
-  await store.createDraftList()
+  await store.createList(from: .new(named: "Batch Destination"))
   let targetListID = try #require(store.selectedListID)
   store.selectedListID = LorvexPreviewSeedID.appleNativeList
   await store.loadSelectedListDetailForUI()
@@ -263,18 +265,20 @@ func appStoreUpdatesPreviewList() async throws {
 
   await store.refresh()
   let list = try #require(store.lists?.lists.first { $0.id == LorvexPreviewSeedID.appleNativeList })
-  store.prepareListDraft(for: list)
-  store.draftListName = "  Apple Platform  "
-  store.draftListDescription = "  Native app work  "
+  let draft = ListDraft(editing: list)
+  draft.name = "  Apple Platform  "
+  draft.description = "  Native app work  "
 
-  await store.updateList(list)
+  #expect(await store.updateList(from: draft))
 
   let updated = try #require(store.lists?.lists.first { $0.id == list.id })
   #expect(updated.name == "Apple Platform")
   #expect(updated.description == "Native app work")
   #expect(store.selectedListID == list.id)
   #expect(store.selectedListDetail?.list.name == "Apple Platform")
-  #expect(store.draftListName == "")
+  // A saved draft takes no second save.
+  #expect(draft.saveState == .saved)
+  #expect(!(await store.updateList(from: draft)))
   // Editing a list no longer force-navigates to the Lists workspace (which no
   // longer has a sidebar row); management happens in place.
   #expect(store.selection != .lists)
@@ -287,8 +291,7 @@ func appStoreDeletesEmptyPreviewList() async throws {
   let store = AppStore(core: try await makeSeededInMemoryCore())
 
   await store.refresh()
-  store.draftListName = "Empty List"
-  await store.createDraftList()
+  await store.createList(from: .new(named: "Empty List"))
   let list = try #require(store.lists?.lists.first { $0.name == "Empty List" })
 
   await store.deleteList(list)
@@ -319,8 +322,7 @@ func appStoreUnarchivingTheSelectedListRefreshesItsHeader() async throws {
   let core = try await makeSeededInMemoryCore()
   let store = AppStore(core: core)
   await store.refresh()
-  store.draftListName = "Archive then restore"
-  await store.createDraftList()
+  await store.createList(from: .new(named: "Archive then restore"))
   let created = try #require(store.lists?.lists.first { $0.name == "Archive then restore" })
 
   // An assistant archives the list the Lists workspace shows. An archived list
@@ -390,16 +392,19 @@ func appStoreCreatesPreviewHabit() async throws {
   let store = AppStore(core: try await makeSeededInMemoryCore(), defaults: defaults)
 
   await store.refresh()
-  store.draftHabitName = "Hydrate"
-  store.draftHabitCue = "After coffee"
-  store.draftHabitTargetCountText = "2"
-  await store.createDraftHabit()
+  let draft = HabitDraft()
+  draft.name = "Hydrate"
+  draft.cue = "After coffee"
+  draft.targetCountText = "2"
+  #expect(await store.createHabit(from: draft))
 
   let habit = try #require(store.habits?.habits.first { $0.name == "Hydrate" })
   #expect(habit.cue == "After coffee")
   #expect(habit.targetCount == 2)
-  #expect(store.draftHabitName == "")
-  #expect(store.draftHabitTargetCountText == "1")
+  // A saved draft takes no second save.
+  #expect(draft.saveState == .saved)
+  #expect(!(await store.createHabit(from: draft)))
+  #expect(store.habits?.habits.filter { $0.name == "Hydrate" }.count == 1)
   #expect(store.selection == .habits)
   #expect(store.errorMessage == nil)
 }
@@ -424,11 +429,11 @@ func appStoreUpdatesPreviewHabit() async throws {
   #expect(renamed.targetCount == habit.targetCount)
   #expect(renamed.frequencyType == habit.frequencyType)
 
-  // The Repeat editor loads the rhythm into the draft and saves it back.
-  store.prepareHabitRhythmDraft(for: renamed)
-  #expect(store.draftHabitTargetCountText == "\(habit.targetCount)")
-  store.draftHabitTargetCountText = "3"
-  await store.saveHabitRhythmDraft(renamed)
+  // The Repeat editor's draft holds the rhythm and saves it back.
+  let rhythm = HabitDraft(rhythmOf: renamed)
+  #expect(rhythm.targetCountText == "\(habit.targetCount)")
+  rhythm.targetCountText = "3"
+  await store.saveHabitRhythm(from: rhythm)
 
   let updated = try #require(store.habits?.habits.first { $0.id == habit.id })
   #expect(updated.targetCount == 3)
@@ -468,18 +473,18 @@ func appStoreRhythmDraftWithUnparsableCount() async throws {
   await store.refresh()
   let habit = try #require(store.habits?.habits.first { $0.id == LorvexPreviewSeedID.eveningWalkHabit })
 
-  store.prepareHabitRhythmDraft(for: habit)
-  store.draftHabitCadenceMode = .weekly
-  store.draftHabitWeekdays = [0, 2]
-  store.draftHabitTargetCountText = "lots"
-  await store.saveHabitRhythmDraft(habit)
+  let rhythm = HabitDraft(rhythmOf: habit)
+  rhythm.cadenceMode = .weekly
+  rhythm.weekdays = [0, 2]
+  rhythm.targetCountText = "lots"
+  await store.saveHabitRhythm(from: rhythm)
   let unchanged = try #require(store.habits?.habits.first { $0.id == habit.id })
   #expect(unchanged.frequencyType == habit.frequencyType)
   #expect(unchanged.targetCount == habit.targetCount)
 
   // A times-a-week rhythm hides the per-day count, so it never blocks one.
-  store.draftHabitCadenceMode = .timesPerWeek
-  await store.saveHabitRhythmDraft(unchanged)
+  rhythm.cadenceMode = .timesPerWeek
+  await store.saveHabitRhythm(from: rhythm)
   let weekly = try #require(store.habits?.habits.first { $0.id == habit.id })
   #expect(weekly.frequencyType == "times_per_week")
   #expect(store.errorMessage == nil)
@@ -492,13 +497,12 @@ func appStoreThreadsMilestoneGoalThroughCreateEditAndClear() async throws {
   await store.refresh()
 
   // Create carries the optional milestone goal to the core.
-  store.draftHabitName = "Meditate"
-  store.draftHabitMilestoneTargetText = "30"
-  await store.createDraftHabit()
+  let draft = HabitDraft()
+  draft.name = "Meditate"
+  draft.milestoneTargetText = "30"
+  await store.createHabit(from: draft)
   let created = try #require(store.habits?.habits.first { $0.name == "Meditate" })
   #expect(created.milestoneTarget == 30)
-  // The draft field is cleared after a create, like the other draft fields.
-  #expect(store.draftHabitMilestoneTargetText == "")
 
   // The inspector's Goal editor raises the stored goal.
   await store.updateHabitFields(created, milestoneTarget: .set(66))
@@ -524,9 +528,10 @@ func appStoreStagesMilestoneCelebrationOnCrossing() async throws {
   await store.refresh()
 
   // A daily habit with a personal goal of 1: the first completion reaches it.
-  store.draftHabitName = "First step"
-  store.draftHabitMilestoneTargetText = "1"
-  await store.createDraftHabit()
+  let draft = HabitDraft()
+  draft.name = "First step"
+  draft.milestoneTargetText = "1"
+  await store.createHabit(from: draft)
   let habit = try #require(store.habits?.habits.first { $0.name == "First step" })
   #expect(store.milestoneCelebration == nil)
 
@@ -563,11 +568,12 @@ func appStoreCreatesWeeklyHabitWithCadence() async throws {
   let store = AppStore(core: try await makeSeededInMemoryCore())
   await store.refresh()
 
-  store.draftHabitName = "Long run"
-  store.draftHabitCadenceMode = .weekly
-  store.draftHabitWeekdays = [0, 2, 4]  // Mon / Wed / Fri
-  store.draftHabitTargetCountText = "3"
-  await store.createDraftHabit()
+  let draft = HabitDraft()
+  draft.name = "Long run"
+  draft.cadenceMode = .weekly
+  draft.weekdays = [0, 2, 4]  // Mon / Wed / Fri
+  draft.targetCountText = "3"
+  await store.createHabit(from: draft)
 
   let created = try #require(store.habits?.habits.first { $0.name == "Long run" })
   #expect(created.frequencyType == "weekly")
@@ -575,14 +581,14 @@ func appStoreCreatesWeeklyHabitWithCadence() async throws {
   #expect(created.targetCount == 3)
   #expect(store.errorMessage == nil)
 
-  // The Repeat editor reloads the habit's full cadence into the draft, then
-  // writes it back verbatim — switching to daily clears the weekday payload.
-  store.prepareHabitRhythmDraft(for: created)
-  #expect(store.draftHabitCadenceMode == .weekly)
-  #expect(store.draftHabitWeekdays == [0, 2, 4])
-  #expect(store.draftHabitTargetCountText == "3")
-  store.draftHabitCadenceMode = .daily
-  await store.saveHabitRhythmDraft(created)
+  // The Repeat editor's draft holds the habit's full cadence, and writes it
+  // back verbatim — switching to daily clears the weekday payload.
+  let rhythm = HabitDraft(rhythmOf: created)
+  #expect(rhythm.cadenceMode == .weekly)
+  #expect(rhythm.weekdays == [0, 2, 4])
+  #expect(rhythm.targetCountText == "3")
+  rhythm.cadenceMode = .daily
+  await store.saveHabitRhythm(from: rhythm)
   let edited = try #require(store.habits?.habits.first { $0.id == created.id })
   #expect(edited.frequencyType == "daily")
   #expect(edited.weekdays == nil)
@@ -596,8 +602,7 @@ func appStoreCreatesWeeklyHabitWithCadence() async throws {
 /// silently fallen through to `daily`).
 @MainActor
 @Test
-func appStoreDraftCadenceInputCoversEveryMode() async throws {
-  let store = AppStore(core: try await makeSeededInMemoryCore())
+func habitDraftCadenceInputCoversEveryMode() {
   let expectedWireStrings: [HabitCadenceMode: String] = [
     .daily: "daily",
     .weekly: "weekly",
@@ -607,10 +612,10 @@ func appStoreDraftCadenceInputCoversEveryMode() async throws {
   #expect(Set(expectedWireStrings.keys) == Set(HabitCadenceMode.allCases))
 
   for mode in HabitCadenceMode.allCases {
-    store.draftHabitCadenceMode = mode
-    store.draftHabitWeekdays = [0, 2, 4]
-    let draft = store.draftHabitCadenceInput()
-    #expect(draft.cadence.frequencyType == expectedWireStrings[mode])
+    let draft = HabitDraft()
+    draft.cadenceMode = mode
+    draft.weekdays = [0, 2, 4]
+    #expect(draft.cadenceInput().cadence.frequencyType == expectedWireStrings[mode])
   }
 }
 

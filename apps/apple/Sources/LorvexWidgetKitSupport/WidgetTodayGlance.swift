@@ -65,7 +65,9 @@ public struct WidgetTodayGlance: Equatable, Sendable {
         return time.upperBound > nowMinutes
           ? time.upperBound - max(time.lowerBound, nowMinutes) : nil
       }
-      guard let estimate = item.task.estimatedMinutes, estimate > 0 else { return nil }
+      guard item.task.delegationMarker != .withAssistant,
+        let estimate = item.task.estimatedMinutes, estimate > 0
+      else { return nil }
       return estimate
     }
     return minutes.isEmpty ? nil : minutes.reduce(0, +)
@@ -77,7 +79,8 @@ public struct WidgetTodayGlance: Equatable, Sendable {
     let items = tasks.filter(\.isActionable).map { Item(task: $0, time: time(of: $0)) }
     guard
       let lead = TodayLead.lead(
-        in: items, nowMinutes: nowMinutes, time: \.time, isStarted: \.task.isStarted)
+        in: items, nowMinutes: nowMinutes, canLead: { $0.task.delegationMarker != .withAssistant },
+        time: \.time, isStarted: \.task.isStarted)
     else {
       return WidgetTodayGlance(lead: nil, rest: items, nowMinutes: nowMinutes)
     }
@@ -150,7 +153,8 @@ public struct WidgetTodayGlance: Equatable, Sendable {
 
     let startOffset = zone.secondsFromGMT(for: day.start)
     let startClock = calendar.dateComponents([.hour, .minute, .second], from: day.start)
-    let startClockSeconds = (startClock.hour ?? 0) * 3600
+    let startClockSeconds =
+      (startClock.hour ?? 0) * 3600
       + (startClock.minute ?? 0) * 60 + (startClock.second ?? 0)
     let midnightAtStartOffset = day.start.addingTimeInterval(-Double(startClockSeconds))
     // Resolve each clock mark under the offsets in effect on this day. A

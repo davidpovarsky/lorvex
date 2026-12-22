@@ -3,25 +3,15 @@ import SwiftUI
 
 /// The calendar create + edit form, presented as one modal sheet for both so a
 /// new event and an existing one are authored through the identical surface and
-/// size. `.create` opens the New Event form; `.edit(event)` opens the same form
-/// seeded with the event's draft, adding a Delete affordance and — for a
-/// recurring series — the This / This-and-Following / All occurrence-scope
-/// choosers on Save and Delete.
+/// size. A draft of a new event opens the New Event form; a draft of an
+/// existing event opens the same form on that event, adding a Delete
+/// affordance and — for a recurring series — the This / This-and-Following /
+/// All occurrence-scope choosers on Save and Delete. The sheet edits its own
+/// ``CalendarEventDraft``.
 struct CalendarEventSheet: View {
-  enum Mode: Identifiable, Equatable {
-    case create
-    case edit(CalendarTimelineEvent)
-
-    var id: String {
-      switch self {
-      case .create: "calendar.event.sheet.create"
-      case .edit(let event): "calendar.event.sheet.edit.\(event.id)"
-      }
-    }
-  }
-
   @Bindable var store: AppStore
-  let mode: Mode
+  /// The sheet's form; an edit when it has an `editedEvent`.
+  let draft: CalendarEventDraft
   /// Dismiss the sheet (clears the workspace's active-sheet state).
   let dismiss: () -> Void
 
@@ -34,10 +24,7 @@ struct CalendarEventSheet: View {
   @State private var isShowingDeleteScopeDialog = false
   @State private var isShowingSaveScopeDialog = false
 
-  private var editingEvent: CalendarTimelineEvent? {
-    if case .edit(let event) = mode { return event }
-    return nil
-  }
+  private var editingEvent: CalendarTimelineEvent? { draft.editedEvent }
 
   private var idPrefix: String { editingEvent == nil ? "createCalendarEvent" : "editCalendarEvent" }
 
@@ -46,8 +33,8 @@ struct CalendarEventSheet: View {
       header
         .padding(LorvexDesign.Spacing.l)
       Divider()
-      ScrollView {
-        CalendarEventFormFields(store: store, idPrefix: idPrefix)
+      LorvexScrollView {
+        CalendarEventFormFields(store: store, draft: draft, idPrefix: idPrefix)
           .padding(LorvexDesign.Spacing.l)
       }
       Divider()
@@ -66,13 +53,13 @@ struct CalendarEventSheet: View {
       titleVisibility: .visible
     ) {
       if let event = editingEvent {
-        if store.draftCalendarRecurrenceCanApplyToSingleOccurrence {
+        if draft.recurrenceCanApplyToSingleOccurrence {
           Button(thisEventLabel) { runSave(scope: .thisEvent, event: event) }
         }
         Button(thisAndFollowingLabel) { runSave(scope: .thisAndFollowing, event: event) }
         // A new length in days applies from this occurrence on: an all-events
         // edit would write it onto the series' own first day.
-        if store.draftCalendarTiming.keepsDaySpan(of: event) {
+        if draft.timing.keepsDaySpan(of: event) {
           Button(allEventsLabel) { runSave(scope: .allEvents, event: event) }
         }
       }
@@ -219,9 +206,7 @@ struct CalendarEventSheet: View {
     } else {
       isSubmitting = true
       Task {
-        let saved = await store.finishesWithoutError { await store.createDraftCalendarEvent() }
-        isSubmitting = false
-        if saved { dismiss() }
+        finish(succeeded: await store.createCalendarEvent(from: draft))
       }
     }
   }
@@ -229,33 +214,40 @@ struct CalendarEventSheet: View {
   private func runSave(scope: CalendarEventEditScope?, event: CalendarTimelineEvent) {
     isSubmitting = true
     Task {
-      let saved = await store.finishesWithoutError {
+      let saved =
         if let scope {
-          await store.saveScopedCalendarEvent(event, scope: scope)
+          await store.saveScopedCalendarEvent(from: draft, scope: scope)
         } else {
-          await store.updateCalendarEvent(event)
+          await store.updateCalendarEvent(from: draft)
         }
-      }
-      isSubmitting = false
-      if saved { dismiss() }
+      finish(succeeded: saved)
     }
   }
 
   private func runDelete(scope: CalendarEventEditScope?, event: CalendarTimelineEvent) {
     isSubmitting = true
     Task {
-      let deleted = await store.finishesWithoutError {
+      let deleted =
         if let scope {
           await store.deleteScopedCalendarEvent(event, scope: scope)
         } else {
           await store.deleteCalendarEvent(event)
         }
-      }
+      if deleted { store.clearSelectedCalendarEvent() }
+      finish(succeeded: deleted)
+    }
+  }
+
+  /// Closes the sheet after a save or delete that succeeded. The sheet stays
+  /// submitting, with its buttons disabled, while it slides away. A failure
+  /// gives the buttons back, unless the draft is still saving or saved: a
+  /// second press that reached the store during a save is refused there, and
+  /// the save it raced settles the sheet.
+  private func finish(succeeded: Bool) {
+    if succeeded {
+      dismiss()
+    } else if draft.saveState == .editing {
       isSubmitting = false
-      if deleted {
-        store.clearSelectedCalendarEvent()
-        dismiss()
-      }
     }
   }
 
@@ -263,8 +255,8 @@ struct CalendarEventSheet: View {
 
   private var isConfirmDisabled: Bool {
     isSubmitting
-      || store.draftCalendarTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-      || !store.draftCalendarTiming.isValid
+      || draft.trimmedTitle.isEmpty
+      || !draft.timing.isValid
   }
 
   private var confirmTitle: String {
@@ -288,7 +280,7 @@ struct CalendarEventSheet: View {
   }
 
   private var confirmHelp: String {
-    if store.draftCalendarTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+    if draft.trimmedTitle.isEmpty {
       return editingEvent == nil
         ? String(
           localized: "calendar.create_event.needs_title.help",
@@ -301,7 +293,7 @@ struct CalendarEventSheet: View {
           table: "Localizable",
           bundle: LorvexL10n.bundle)
     }
-    if !store.draftCalendarTiming.isValid {
+    if !draft.timing.isValid {
       return String(
         localized: "calendar.event.end_after_start.help",
         defaultValue: "The end time can’t be before the start time",
@@ -323,8 +315,8 @@ struct CalendarEventSheet: View {
       bundle: LorvexL10n.bundle)
     guard let event = editingEvent,
       CalendarAllEventsNote.isShown(
-        editing: event, draft: store.draftCalendarTiming,
-        recurrence: store.draftCalendarRecurrencePatch,
+        editing: event, draft: draft.timing,
+        recurrence: draft.recurrencePatch,
         loadedEvents: store.calendarTimeline?.events ?? [])
     else { return prompt }
     let note = String(

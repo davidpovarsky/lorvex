@@ -7,13 +7,22 @@ import Testing
 @MainActor
 @Test
 func mobileListScopePageLoadsTheListsOpenTasksThroughCore() async throws {
-  let store = MobileStore(core: try await makeSeededInMemoryCore(), todayString: { "2026-05-23" })
+  let key = "order.\(UUID().uuidString)"
+  let defaults = try #require(UserDefaults(suiteName: key))
+  defer { defaults.removePersistentDomain(forName: key) }
+  let store = MobileStore(
+    core: try await makeSeededInMemoryCore(), todayString: { "2026-05-23" }, defaults: defaults)
   await store.refresh()
 
   let page = await store.taskWorkspacePage(
     scope: .list(LorvexPreviewSeedID.appleNativeList), query: "")
 
-  #expect(page.tasks.map(\.id) == [LorvexPreviewSeedID.agendaTask, LorvexPreviewSeedID.statusUpdateTask])
+  // The overdue P2 comes before today's P1 until the list switches to priority.
+  #expect(page.tasks.map(\.id) == [LorvexPreviewSeedID.statusUpdateTask, LorvexPreviewSeedID.agendaTask])
+  store.listOrdering[LorvexPreviewSeedID.appleNativeList] = .priority
+  let byPriority = await store.taskWorkspacePage(
+    scope: .list(LorvexPreviewSeedID.appleNativeList), query: "")
+  #expect(byPriority.tasks.map(\.id) == [LorvexPreviewSeedID.agendaTask, LorvexPreviewSeedID.statusUpdateTask])
   #expect(page.totalMatching == 2)
   // The page fills the task cache, so a task opened from the list resolves.
   #expect(store.resolveTask(LorvexPreviewSeedID.statusUpdateTask) != nil)
@@ -29,7 +38,7 @@ func mobileStoreMovesDroppedTaskToListAndReloadsCatalog() async throws {
   await store.refresh()
   let revision = store.taskWorkspaceRevision
 
-  await store.moveTask(LorvexPreviewSeedID.venueTask, toListID: LorvexPreviewSeedID.appleNativeList)
+  await store.moveTasks([LorvexPreviewSeedID.venueTask], toListID: LorvexPreviewSeedID.appleNativeList)
 
   #expect(store.errorMessage == nil)
   #expect(store.isMutatingTask == false)
@@ -107,7 +116,8 @@ func mobileStoreCreatesListAndOpensItsScreen() async throws {
   // The catalog already holds the list when its screen opens, so the route
   // never reads it as missing.
   #expect(store.tasksRoutePath == [.tasksScope(.list(list.id))])
-  #expect(store.listDraft == MobileListDraft())
+  // The draft keeps what the closing sheet shows; the next sheet sets it up again.
+  #expect(store.listDraft.name == "  Mobile Writing  ")
   #expect(store.errorMessage == nil)
   #expect(store.isCreatingList == false)
 }
@@ -130,7 +140,8 @@ func mobileStoreUpdatesListThroughCore() async throws {
   #expect(updated)
   #expect(reloaded.name == "Native Apple Work")
   #expect(reloaded.description == "Focused Swift surfaces")
-  #expect(store.listDraft == MobileListDraft())
+  // The draft keeps what the closing sheet shows; the next sheet sets it up again.
+  #expect(store.listDraft.name == "  Native Apple Work  ")
   #expect(store.errorMessage == nil)
   #expect(store.isUpdatingList == false)
 }

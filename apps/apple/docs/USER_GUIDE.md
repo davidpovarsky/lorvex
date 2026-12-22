@@ -45,9 +45,20 @@ SQLite files must not be shared through a sync folder.
 
 ### MCP Client Configuration
 
-With Lorvex installed, open **Settings → Assistant** and use **Copy Setup
-Prompt**, or expand **Advanced** to copy a config for your client. In Claude
-Code, install the Lorvex plugin instead; it connects the helper and adds skills
+Open **Settings → Assistant** on Mac. Copy the setup prompt and paste
+it into your personal assistant. It can read, change and delete workspace
+data. Choose which actions require confirmation in the assistant itself.
+The connection does not start background monitoring.
+
+Open **Remote Access** to [connect from another device](setup/REMOTE_MCP.md)
+using phone control, OpenAI Secure MCP Tunnel or SSH over a private network.
+Keep the Mac awake and Lorvex running for iCloud sync.
+
+Open **Advanced** for manual setup. [Verify the connection](setup/ASSISTANT_MCP_SETUP.md#verification)
+before sharing sensitive information. To disconnect, remove the entry in
+your assistant and restart it.
+
+For full access in Claude Code, the Lorvex plugin connects the helper and adds skills
 for planning a day, capturing tasks, weekly reviews, and tidying the
 assistant's memory:
 
@@ -57,12 +68,12 @@ assistant's memory:
 ```
 
 Once an assistant has connected, Settings → Assistant lists it under
-**Assistants on This Mac** with when it last used Lorvex, so you can tell the
-connection works. You can leave this pane open during setup. The list updates
+**Assistants on This Mac** with the time it last used Lorvex. This history
+cannot confirm that monitoring is running. You can leave this pane open during setup. The list updates
 as the helper records activity, including when a new client first connects.
 
 After building or packaging the app from source, run the following script to
-generate an MCP client config for Claude or any other MCP-capable client:
+generate a full-access MCP client config for Claude or any other MCP-capable client:
 
 ```bash
 python3 script/generate_mcp_client_config.py \
@@ -177,10 +188,19 @@ your current activity.
 
 ### Keyboard Shortcut
 
-With Lorvex active, press **⌘N** (or **File → New Task**) to focus the inline
-quick-add field — under today's tasks on Today, at the top of the Tasks list.
-Lorvex switches to Tasks first if you are on another workspace. Type a task title and press **Return** to
-save it; the field clears and keeps focus so you can add several in a row.
+On Mac, press **⌘N** (or choose **File → New Task**) to type a task.
+Today keeps the field at the bottom of the window. Tasks and individual
+lists keep it above the rows. You can scroll without losing the field.
+In a separate list window, **⌘N** keeps you in that list. From a page
+without a task field, Lorvex opens Tasks in the main window.
+
+Click **Add** or press **Return** to save. You can type the next task
+immediately. Dates, lists, and other details appear beside the field
+as Lorvex recognizes them.
+
+On Mac, a checkmark briefly shows where the task went. Click it to open
+the task, even if you scheduled it for another day or sent it to another
+list. You can also keep typing. Starting the next task clears the checkmark.
 
 If a date or tag belongs in the title, choose **Keep title as typed** in the
 capture preview. For example, this saves “Watch The Day After Tomorrow” as
@@ -189,10 +209,33 @@ still lands in that list. The next entry reads dates and tags again.
 On iPhone or iPad the choice also applies to each line of a pasted batch.
 In the Mac command palette, choose the **Keep title as typed** result.
 
-On iPhone and iPad, a confirmation shows the saved task and its list. Tap
-**Open** to see its details on the current tab. After adding several lines,
-**Open** shows only the tasks from that capture, with each task's list. Tap a
-task to open it, or keep working on the page you were on.
+### Choose a list and a day on iPhone or iPad
+
+Open **Capture** and type a title. Above Notes, choose a list and tap
+**When** to plan the task for **Today**, **Tomorrow**, or a day on the
+calendar. To remove a chosen day, tap its name and choose **No Date**.
+A time needs a day, so “Call at 3pm” uses today unless you pick another day.
+The planned day leaves the deadline alone.
+
+When Lorvex recognizes details, check the title it will save just below
+the list and day. For example, “Read tomorrow 20 min” shows “Read” with
+a duration of 20 minutes. Tap the list or day to change it. A repeating
+task shows its first occurrence and schedule in place of the day picker.
+
+Paste one task per line to use the same choices for several tasks. A day,
+repeat schedule, or list written into a line takes precedence for that line.
+For example, with **Tomorrow** selected, “Buy paper” goes on tomorrow's plan
+and “Print tickets today” stays on today's. Tap the task count to check
+each title, list and schedule. Blank lines are skipped.
+
+Turn on **Keep title as typed** to keep the words in each title and use
+only your manual choices.
+
+On iPhone and iPad, the confirmation includes the task’s list and any
+saved work date, time slot or deadline. Tap **Open** to see the task on the
+current tab. After adding several lines, **Open** shows just those tasks
+in the order you entered them. Check the schedule and list under each title.
+Tap a task to change it, then go back to see the updated schedule.
 
 ### From Any App (macOS)
 
@@ -239,9 +282,9 @@ characters you typed.
 | Day | today, tonight, tomorrow, Friday, this Friday, next Friday, next week, weekend, in 3 days | 今天, 明天, 后天, 大后天, 周三 / 星期三 / 礼拜三, 这周三, 下周三, 下周, 周末, 3天后 |
 | Date | Oct 5, October 5th, 5 Oct, 2026-10-05 | 10月5日, 10月5号, 5号 |
 | Date range | May 3-5, May 3 to 5, May 3 through 5, May 30 - June 2, 3-5 May, from May 3 to May 5, between May 3 and May 5 | 5月3日到5日, 5月3日至5日, 5月3日-5日, 5月3日到5月5日, 5月30日到6月2日, 从5月3日到5月5日, 3号到5号 |
-| Due day | by Friday, by next Friday, due tomorrow, by Oct 5 | 周五前, 明天之前, 10月5日前 |
+| Due day | by Friday, by next Friday, due tomorrow, by Oct 5 | 周五前, 明天之前, 10月5日前, 周五下午5点前 |
 | Time | 3pm, 3:30 pm, at 15:30, noon, at midnight; 3-4pm, 11am to 1pm, 15:00–16:30 | 下午3点, 晚上8点半, 晚上12点, 三点一刻, 9点20分, 15:30; 下午3点到5点, 下午3-5点 |
-| Repeat | every day, every weekday, every other week, every 3 days, every Monday, every Mon and Thu, every month, every year; daily, weekly, monthly, yearly at the end | 每天, 每隔一天, 每3天, 每周, 每两周, 每周一, 每周一三五, 每个工作日, 每月, 每月5号, 每年 |
+| Repeat | every day, every weekday, every other week, every 3 days, every Monday, every Mon and Thu, every month, every year; daily, weekly, monthly, yearly, annually at the end or before an end date; daily until Dec 31 | 每天, 每隔一天, 每3天, 每周, 每两周, 每周一, 每周一三五, 每个工作日, 每月, 每月5号, 每年, 每周一直到12月31日 |
 | Length | 20 min, 1.5h, 20m, 1h30m, half an hour | 30分钟, 2小时, 2个钟头, 半小时, 半个钟头, 一个半小时 |
 | Priority | !, !!, !!!, p1–p3, high priority, low priority, urgent (at the end, or "Urgent:" at the start) | 紧急 |
 | List or tag | #listname (a list when the name matches one, a tag otherwise) | #清单名 |
@@ -277,6 +320,37 @@ range ending in AM or PM is a time ("May 3-5pm"), and a weekday range
 to the 5th" stays in the title; Chinese reads a range of days of the month in
 号 ("3号到5号") and leaves "3日到5日" alone.
 
+“Stretch daily until Jan 31” starts today and includes January 31.
+“Water plants every Monday until Dec 31” ends on the last Monday on or
+before December 31. You can also type 每周一浇花直到12月31日. An end before
+the first occurrence stays in the title.
+
+“Stretch daily from Dec 30 until Jan 2” and 从12月30日到1月2日每天拉伸
+both start on December 30 and end on January 2. A weekday repeat starts
+on the first matching day in that span. If there is no such day, the line
+stays a plain title. A dash keeps the dates of an individual occurrence.
+“Trip May 3–5 every week” plans the first trip for May 3, due May 5,
+and repeats it weekly.
+
+In Japanese, Korean, French, German, Italian, Spanish, Portuguese and
+Russian, a phrase that sets a deadline on a single task can set the last
+day of a repeat. Examples include 12月31日まで, 12월 31일까지, “jusqu’au 31
+décembre”, “bis zum 31. Dezember”, “fino al 31 dicembre”, “hasta el 31 de
+diciembre”, “até 31 de dezembro” and “до 31 декабря”. Check the repeat
+shown under the title before saving.
+
+A clock time written as a bound is a deadline, not a time to start, and it
+stays in the title with its words: "Submit report by 3pm", "Reply before
+noon", "Call after 6pm", 下午3点前提交报告. When a due day comes first, the
+day becomes the due day and the clock stays: "Report by Friday at 5pm" is due
+Friday and keeps "at 5pm", and 周五下午5点前交报告 is due Friday and keeps
+"下午5点前". A length counted from now is no length and no start: "in 30
+minutes", "30分钟后", "半小时以后", "2時間後", "30분 후", and "dans 30 minutes"
+stay in the title, while "30 min" or 开会30分钟 is a length.
+
+A time block lies inside one day: a time that would run past midnight keeps
+its start and ends at midnight ("Party 10pm to 1am" plans 10 PM to midnight).
+
 A time range plans the task from its start for as long as the range lasts,
 unless the line also names a length: "3-4pm" plans an hour from 3 PM. A side
 written without AM, PM, or a part of the day follows the other side, so
@@ -293,7 +367,8 @@ repeat moves with its time, so 每周五晚上12点 repeats on Saturdays at 00:0
 A repeating task is due on its first occurrence: the next of the weekdays or
 the day of the month it names (today counts), else the day you wrote, else
 today. "Weekly review" and other titles that open with a cadence word keep it;
-daily, weekly, monthly, and yearly repeat only at the end of the line.
+daily, weekly, monthly, yearly and annually work at the end of the line or
+before a recognized end date.
 
 When a line names two days, two times, or two lengths, the first one counts
 and the later one stays in the title: "明天准备周五的汇报" plans "准备周五的汇报"
@@ -414,7 +489,7 @@ mayo" is planned for May 20).
 A weekday alone is the coming one ("el lunes", "lunedì"), while the plural or
 the name after an article is a habit: "los lunes", "cada lunes", "il lunedì",
 "ogni lunedì", and "tutti i lunedì" repeat. A habit written with an article
-repeats only at the end of the line, so "los lunes de agosto" and "la riunione
+repeats at the end of the line or before an end date, so "los lunes de agosto" and "la riunione
 del lunedì" stay in the title, a weekday after "de" or "del" ("reunión de
 lunes") is never a day, and neither is a capitalized "Domingo" or "Domenica"
 in the middle of a line, which is a name. "Mañana" is tomorrow on its own,
@@ -3078,6 +3153,11 @@ you save, and a line that names no day stays undated. Under it, **Today** shows 
 the main window: an event of today opens beside Today, one of a later day on
 its day in the Calendar.
 
+The menu and Tasks table show **With assistant** or **Assistant replied**.
+A task the assistant holds keeps its time on the schedule.
+In the menu, click its sparkles or title to open the task. The completion
+circle returns when the assistant replies or you take the task back.
+
 ### From Home Screen Shortcuts (iOS/iPadOS)
 
 On iPhone and iPad, long-press the Lorvex icon and choose **Quick Capture** from
@@ -3168,8 +3248,11 @@ above.
 The **Today** workspace is your day in one list, read top to bottom, with the
 day's schedule beside it where the window has room:
 
-- The date, one line of facts (tasks left, meetings, planned time, and what is
-  done), and the assistant's briefing when it wrote one
+- The date, remaining tasks and timed events, and the assistant's briefing
+  when it wrote one. Choose the task count below the date to see how much
+  time each task contributes. For a 9–10 AM task at 9:40 AM, that is 20
+  minutes. Tasks without an estimate or a time still appear. Choose any
+  row to open the task and adjust its plan.
 - When today holds more estimated work than the free working time you have
   left, one line says so and offers to move the least urgent tasks that do not
   fit to tomorrow
@@ -3186,17 +3269,45 @@ task to a later day: it leaves Today and comes back on that day. Deferring a
 started task pauses it. The due date does not change, so a task that is past
 due still shows its date in red when it returns.
 
+### Working with your assistant
+
+A task marked **With assistant** keeps its place in the schedule. Today
+can still offer **Continue** on work you started yourself. Open the
+handed-off task to see any instructions and choose **Take Back** to
+remove the handoff. This leaves the task's status and notes unchanged.
+On Mac, **Defer** stays in the More menu during the handoff.
+
+When a task marked **Assistant replied** is the current task, choose
+**Open Details** to inspect it. Opening a reply leaves it flagged.
+Choose **Mark as Read** to remove the reply badge and end this handoff,
+including its instructions. The task stays open and keeps its notes.
+Choose **Hand to Assistant** instead to ask a follow-up. These choices
+are also in the task row’s context menu.
+
+Assistant Context appears near the top of the detail when available.
+An assistant can return a task without changing these notes, so older
+context may still be there. If another device changed the handoff while
+the menu was open, reopen the task to check the latest reply.
+
+### Schedule and tasks
+
 On iPhone or in a narrow iPad window, Today shows the current meeting or the
 next one with its time. Tap it to open the event, or tap **Schedule** for the
 full day. When only all-day events remain, Today shows the first one. A wide
 iPad window puts the full schedule beside the tasks.
 
-When no tasks are planned on iPhone or iPad, Today can show **Select a Task**.
-Tap it to search unscheduled work by title and choose one task for today.
+On iPhone and iPad, if your tasks are all planned for other days or still
+unscheduled, tap **New Task for Today** to start with today selected. This
+sets the planned day and leaves the deadline open. You can change or clear
+the day before saving. To jot something down without a date, use the **+**
+in the tab bar.
+
+When unscheduled tasks are available, **Choose Existing Task** also appears.
+Tap it to search by title and pick a task for today.
 Each row shows its list and any deadline. Choosing keeps both, and **Undo**
 returns the task to its previous plan. Tap **Cancel** to leave the day free.
 
-On Mac a quick-add field sits under the tasks. On iPhone and iPad the day's
+On Mac the quick-add field stays at the bottom as you scroll. On iPhone and iPad the day's
 unassigned habits appear as rings. A task's hide-until date controls when it appears.
 
 To check off a morning or evening routine, open **Today → Set up routines**.
@@ -3212,12 +3323,83 @@ excuses that day's step. A habit in both routines carries its count from the
 morning into the evening. Habits and Daily Review read those same check-ins.
 The order and start times follow you when iCloud sync is enabled.
 
+On Mac, open **Assistant suggestions** in **All Tasks** or below your work
+in **Today**. Both open the same drafts from your connected assistant. The
+entry appears only when there is something to consider. A suggestion shows
+the reason, destination list and timing. **No Date** keeps it off Today.
+
+**Add** saves a simple task as shown. Use the pencil to change it first.
+**Review** opens a more detailed proposal, including any notes or checklist.
+For example, uncheck a weekly repeat to take the first occurrence just once.
+You can change the list, edit the title, remove reminders or clear an
+unwanted date. **Add** saves your changes. If you close with unsaved
+edits, Lorvex asks before discarding them.
+
+On Mac, **Dismiss** crosses out a suggestion. If a similar task exists,
+**Keep existing** does the same. Choose **Undo** beside a title to bring
+it back. **Cancel** at the top or Esc clears all the marks. Tasks you
+already added stay saved. To remove the marked suggestions, choose
+**Dismiss** with the count at the top. If the assistant replaces a
+suggestion before you confirm, the new version stays available for review.
+
+A suggestion can wait up to 30 days. It adds no work or reminders while
+you decide. Only tasks you add can sync with iCloud.
+
+For an existing task, the assistant can suggest a new due date. The
+comparison shows the current and proposed deadlines and any work block
+you already planned. Check the warning if the new deadline would arrive
+before you plan to start. **Update due date** changes the deadline only.
+The scheduled block, reminders, notes and checklist stay in place.
+**Dismiss** leaves the task as it was. Only active tasks outside a
+repeating series can receive these changes.
+
+A pending suggestion can change. For example, if the workshop moves
+online, the assistant can replace “Reserve a room” with “Send the call
+link”. Look for **Updated** beside the reason. A cancelled workshop can
+make the suggestion disappear altogether. Neither action changes a task
+you already saved. If the suggestion expires while you edit it, you can
+select and copy your title and notes in the sheet before closing.
+Lorvex never adds an expired draft.
+
+If the assistant updates a suggestion while you edit it, **Your edits**
+shows what you can keep. **Keep my edits** applies your changes to the
+new version. **Use update only** opens the new version on its own.
+Review the result and choose **Add** to create the task. If the update
+already includes all your edits, you can review it without choosing.
+
+If a task changed unexpectedly on Mac, open its **More** menu and choose
+**Assistant Task Edits**. The latest recorded edit opens first. For changes
+across tasks, open **Settings → Assistant → Assistant Task Edits**. Expand
+a row to compare **Before** with **Assistant**. When several fields can
+be restored, clear the checkboxes for changes you want to keep. The
+number on **Undo** counts the fields you’ll restore. A planned day and
+its times count as one field. A deferral, including its history, is a
+single action.
+
+For example, an assistant moved Wednesday’s work to Thursday and changed
+its priority. You then set a different priority. **Undo** can put the work
+back on Wednesday. The lock marks your current priority, which stays put.
+If the task changes while you read, refresh and review the edit again.
+A moved reminder or paused task may also stay as it is if it can no longer
+be restored safely. Check the locked values after undo.
+
+This view shows up to 30 recent single-task updates and deferrals with
+recorded snapshots on this Mac. List moves stay in place. Other actions,
+including creating a task, are outside this view. Incomplete records can
+appear as unavailable. **Settings → Diagnostics** controls how long the
+local log is kept. Restored task data follows your normal sync settings.
+
 When you return to **Today** on Mac after a meeting, look under the briefing.
 A task scheduled for the current time offers **Start**. An already-started
 task shows its first unfinished checklist item and offers **Continue**, which
-opens its notes and checklist. The row shows
-the time until your next calendar event when one is scheduled. If a meeting
-occupies the current time, the task stays in the list. An overlapping
+opens its notes and checklist.
+
+On Mac, iPhone and iPad, the countdown shows your next scheduled task or
+calendar event. If they overlap, the event takes priority. Tasks waiting
+on a dependency or assigned to the assistant stay out of the countdown.
+Open the countdown to see details without starting the next task.
+
+If a meeting occupies the current time, the task stays in the list. An overlapping
 upcoming task names the conflicting event and offers **Open Details**.
 Starting work or continuing it keeps its planned time and deadline.
 
@@ -3240,8 +3422,13 @@ an event that runs past midnight shows its start on the day it begins and
 "Until" its end at the top of the next day; a day it fills completely shows
 it as all day. Widen the window to bring the grid back. Today opened in its own window (⌥⌘1) always lists the schedule this way. When the iPad window has room, the schedule stands beside the task list.
 In narrower windows, on iPhone, or at accessibility text sizes, tap **Schedule**
-under the briefing to open it. At accessibility text sizes, tasks appear before
-the habit routine and the briefing opens on two lines. Tap **Show more** to read it all.
+under the briefing to open it. Open a timed task and tap **Back** to return
+to the same schedule. If you’re comparing suggested times, expand **Current
+Schedule** to check a task. Going back keeps your preview. Closing the
+schedule discards any times you haven’t applied.
+
+At accessibility text sizes, tasks appear before the habit routine and the
+briefing opens on two lines. Tap **Show more** to read it all.
 
 Open Today from the sidebar, by pressing **⌘1**, or by tapping the Today tab
 on iPhone/iPad.
@@ -3256,19 +3443,51 @@ and **⌘,** Settings, the same numbers the Mac uses.
 Lorvex can lay today's tasks into a time-blocked schedule, interleaved with
 your real calendar events. Ask your AI client to "suggest times for today" (or
 use **Suggest Times** on Today or in Shortcuts), review the suggestion, and
-accept or dismiss it. A suggestion for today starts from the current time:
-meetings that already ended are left out, a task you are in the middle of
-keeps its place, and tasks that no longer fit before your day hours end
-are listed as not scheduled, with **Move to Tomorrow** beside them. Day hours
-(Settings; 09:00–18:00 after Mac setup, 08:00–23:00 when none is set) are the part of the day Lorvex
-plans into. Tasks are placed in Today's order, each at the
+accept or dismiss it. A suggestion for today starts from the current time.
+Meetings that already ended are left out. A task you are in the middle of
+keeps its place. Lorvex uses your day hours in Settings (09:00–18:00 after
+Mac setup, 08:00–23:00 when none are set).
+
+When you have both scheduled work and tasks to fit in, Today first looks
+for gaps around your existing times. For example, a 3–4 PM task keeps the
+full hour even if its estimate is only 20 minutes. An unfinished task whose
+time has passed can get a new slot. If rearranging the day would give a
+different result, turn off **Keep upcoming times** to compare. Switching
+previews saves nothing. Shortcuts and AI clients still use the flexible plan.
+
+**With assistant** means the task stays on your list while the assistant
+works on it. If you reserved a time, Lorvex keeps it and plans around it.
+Without a time, the task adds no work to your day and stays out of the
+suggestion to move extra work to tomorrow. After **Assistant replied** or
+**Take Back**, the planner includes the task again.
+
+Tasks are placed in Today's order, each at the
 earliest free time long enough for it, so a short task can fill the gap before
 a meeting that a longer one did not fit, and a ten-minute break follows each
-task when there is room. The suggestion stands above Today's task list on
-Mac and beside Today on iPad, headed "Suggested Times", until you
-accept it with **Use These Times** or dismiss it. On iPhone the schedule opens
-as a sheet from the day strip. **Clear Times** removes the day's times without
-taking any task off Today; on iPhone it asks you to confirm first.
+task when there is room. On iPhone, tap **Schedule** on Today, then **Suggest Times** to
+open the full preview. On iPad and Mac, look for **Suggested Times** in
+Today's schedule.
+
+**Use These Times** applies the preview. **Dismiss** discards the suggested
+times. If some tasks don't fit, expand **Won’t fit** on iPhone or iPad to see
+them. Choose **Plan Tomorrow** to check tomorrow's schedule and select what
+to move. Tasks due today or earlier, tasks in progress and tasks with a set
+time start unchecked. Cancel to leave everything as it was.
+
+Once you confirm, only the selected tasks move. The rest keep their times,
+even if you then use the suggested times for other tasks. Dismissing the
+remaining suggestions doesn't undo the move. To reverse it, tap **Undo** on
+iPhone or iPad, or press ⌘Z on Mac.
+
+**Clear Times** removes the day's times and leaves the tasks on Today.
+On iPhone, close the preview to find this command in the Schedule menu.
+
+After applying or clearing times, tap **Undo** in the confirmation on
+iPhone or iPad. On Mac, use **Edit > Undo** (⌘Z) and **Edit > Redo** (⇧⌘Z).
+Undo restores the previous planned dates and times of the tasks that changed.
+Tasks you scheduled separately afterwards keep their new times. For example,
+if a task only had a deadline before accepting the suggestion, undo removes
+the new time and planned date and keeps the deadline.
 
 ### Focus Filter for iOS Focus Modes
 
@@ -3286,20 +3505,61 @@ list.
 
 ### Habits
 
+On iPhone or iPad, open a habit and choose today or one of the previous six
+days. On a narrow screen or with large text, open the date menu. Selecting
+a date leaves your records unchanged. Choose **Complete** or **Reset** for
+a single check-in. For a counted habit, tap **+** or **−** to change one
+entry at a time. Lowering the goal preserves counts you already recorded.
+
+Choose **Skip** on an empty day to set it aside. **Undo Skip** restores
+the empty day. Recording a check-in also clears that day's skip. The
+**Progress** section measures through today, even when you select another
+date. On the first day of a daily habit, the next milestone appears below
+the check-in controls. The charts appear once you record a check-in or
+skip a day. Tap **Add Reminder** to choose a time.
+
+Tap **Edit** beside the habit name to change its schedule. Open **More**
+(…) to archive the habit or delete it. Deleting a habit also removes its
+history. Lorvex asks you to confirm before deleting.
+
+On Mac, iPhone and iPad, **Last 30 Days** shows how many scheduled
+check-ins you made out of those due. For example, if you create a daily
+habit today and log yesterday, the reading is **50%** (1 of 2). Checking
+in today brings it to **100%** (2 of 2). A new habit normally starts on
+its creation day. A check-in on an earlier scheduled day extends the
+calculation back to that day, up to 30 days including today.
+
+Each day earns up to its target. Extra units and check-ins on unplanned
+weekdays stay in the lifetime total. Skipping a scheduled daily or pinned
+weekday removes it from the number due. A dash means nothing is due in
+the window. Weekly quotas and monthly goals still use their own schedules.
+A habit set to a number of times a week is measured in whole weeks from
+Monday, so its reading can begin up to six days before the 30-day window.
+
 Open **Habits** from the sidebar or press ⌘5. The macOS workspace can create,
 edit, delete, complete, and reset habits against the shared Lorvex core.
 
-Each habit is a card. A daily habit's card shows the last seven days as
-marks over their weekdays, today's in the habit's color, then the current
-streak ("12-day streak"), the share of the last 30 days you kept it, and, when
-the habit has milestones, how close it is to the next one ("Next at 14 days").
-Click the ring to check it in; click the card to open the habit in the
-inspector. A card's **Edit** opens the inspector with the name ready to type.
+Click a habit’s ring to check in today. Click the name to open the inspector,
+or choose **Edit** from the shortcut menu to rename it.
 
-On a day you cannot do a habit, choose **Skip Today** from its card's context
+Read down a date column to see which habits you kept. A check means you met
+the goal, a dash marks a skipped day, and a dot means the goal is still open.
+Daily habits show the last seven days, weekly habits the last eight weeks
+labelled by their Monday, and monthly habits the last six months. Hover over
+a mark for the full date or period. In a very narrow window, the history
+moves below the name.
+
+To correct a check-in, click the mark for a day in a daily habit’s row. For any habit,
+click a square in **History** in the inspector or choose **Edit** beside
+**History**. Use the date field or arrows to move between days. Selecting
+a date leaves the record untouched. Choose **Complete**, **Undo**, **Skip**,
+or **Undo Skip** to change it. For a habit you count several times a day,
+**+** and **−** adjust the count one step at a time. Changes save immediately.
+
+On a day you cannot do a habit, choose **Skip Today** from its context
 menu or from the inspector. A skipped day is neither done nor missed: it keeps
 a daily or weekly streak alive, it leaves the 30-day share, and no reminder
-fires that day. The card draws the ring as dots with a skip mark and says
+fires that day. The row draws the ring as dots with a skip mark and says
 "Skipped today". **Undo Skip** takes it back, and checking the habit in on a
 skipped day lifts the skip. A day that already has a check-in cannot be
 skipped. On a weekly habit kept on chosen weekdays, a skipped weekday also
@@ -3319,7 +3579,7 @@ The inspector edits a habit in place, the way the task inspector edits a task:
   (days or weeks) or a number of completions, depending on how the habit
   repeats.
 - **Progress:** the current and best streaks, the check-ins logged in all,
-  the share of the last 30 days kept, and the next milestone.
+  the share of scheduled check-ins completed and the next milestone.
 - **History:** recent weeks as a grid of days, Monday to Sunday, shaded by how
   much of the day's count you did. Hover a day for its date and count. A day
   you skipped has a dashed outline and no shade.
@@ -3339,7 +3599,9 @@ through the same core list catalog used by MCP and mobile. Drag task rows onto a
 list card to move them; lists with assigned tasks must be emptied before deletion.
 
 **Archive** a list you have finished with to take it out of the active lists
-while keeping every task and its history. On the Mac, right-click the list in
+while keeping every task and its history. Open tasks from an archived list
+keep their status and can still appear in your working queues. On Mac, their list labels
+show that the source list is archived. Right-click the list in
 the sidebar or its card in the Lists catalog and choose **Archive List**; an
 **Archived** section keeps it, and **Unarchive List** brings it back. On iPhone
 and iPad, swipe the list's row on the Tasks tab and tap **Archive**, or open the
@@ -3372,9 +3634,9 @@ than normal after the task's title.
 ### Creating Tasks
 
 - **Quick Capture:** ⌘N, type, **Return**.
-- **Inline quick-add:** Type in the quick-add field (under today's tasks on
-  Today, at the top of the Tasks list) and press **Return**. Tasks land in the scoped list (when a list is
-  selected), the inbox (all-tasks Tasks), or today's plan (Today).
+- **Inline quick-add** lets you add tasks in place with **Return** or **Add**.
+  Today plans them for today. An open list files them in that list. All Tasks
+  uses the default list. A day or list in your text overrides the default.
 - **Full details:** ⌘N, **File → New Task**, and the toolbar **+** all focus the
   same inline quick-add — there is no separate new-task sheet. To set notes, due
   date, tags, recurrence, and checklist items, open the task and edit it in Task
@@ -3385,15 +3647,21 @@ than normal after the task's title.
   sidebar returns when you close it. Showing the sidebar (**⌃⌘S**) while Task
   Detail is open closes Task Detail instead. Habit and event details work the
   same way.
-- **Mobile Task Detail:** On iPhone and iPad, a task's set fields are rows —
+- **Mobile Task Detail.** On iPhone and iPad, open a task and look under its
+  title to start or pause it, defer it, or move it to Someday. The actions
+  depend on the task's status. If **Start** is unavailable, check **Waits On**
+  below the actions. You can finish a prerequisite right there.
+  A task's set fields are rows —
   When, How long, Due, List, Priority, Repeat, Tags, Hide until — each with its
   value; tap a row to change only that field. For an open task, choose **When → Set Date** to pick a work day. The deadline stays on its own **Due** row. **Add Detail** lists the other fields
   the task does not have yet, plus a checklist and a reminder when it has
-  none. Tap **Edit** to change the title and notes. Swipe a checklist item or
+  none. Choosing either brings the input or reminder times into view.
+  Tap **Edit** to change the title and notes. Swipe a checklist item or
   a reminder to delete it, or tap a checklist item's circle to mark it
   complete. **More → Share** sends the task as plain text in your language: its
   title, its status unless it is open, the notes, one line per field with
-  days written as dates, the assistant context, and the checklist.
+  days written as dates, and the checklist. To include the assistant's
+  notes too, choose **Share with Assistant Context** in the same menu.
 - **Plans that miss a deadline:** When a task's When day falls after its Due
   day and that deadline is still ahead, the When row in Task Detail says so in
   orange ("Tomorrow · after the deadline") on the Mac, iPhone, and iPad, since
@@ -3404,8 +3672,13 @@ than normal after the task's title.
   gives the deadline. A shared day reads **Planned and due**. A deadline
   can turn orange or red as it approaches or passes. An earlier work day
   alone carries no overdue warning. On Today, the heading and timeline
-  already give today's date and time. The Mac tasks table keeps the work
-  day under the title and the deadline in the Due column.
+  already give today's date and time.
+- **Comparing tasks on Mac.** In All Tasks or a list, choose **View Options → Audit**.
+  Click a heading to sort, then click it again to reverse the order. The
+  work day sits under the title. As the window narrows, the list name,
+  status, priority and finally the deadline move under the title too.
+  **View Options** still lets you sort by any of those fields. Hover over
+  a shortened task title to see it in full.
 - **Scheduled on iPhone and iPad.** In Tasks, open **Scheduled** to find
   open and in-progress tasks with either date, including a next step
   created from Weekly Review. The count covers the whole collection, and
@@ -3437,14 +3710,24 @@ than normal after the task's title.
   Tasks home lists them as rows below the smart collections; tap one to open its
   task list, which shows the list's description under its name. Edit or delete
   a list from the **⋯** menu on its screen, or swipe its row on the Tasks home.
-  Only an empty list can be deleted, and the Inbox never can. Tap **New List**
-  (the row after your lists) to create one; its screen opens right away. On
-  the Mac, choose **New List** at the bottom of the sidebar’s Lists section.
+  You can only delete an empty list, and the Inbox is permanent.
+  To add a task without opening the list, swipe right on its row or touch and
+  hold it, then choose **Capture task**. The list is already selected. If you
+  have an unfinished draft, use **Capture** to finish or discard it first.
+  Tap **New List** beside **Lists** to create a list. It opens immediately.
+  On the Mac, choose **New List** at the bottom of the sidebar’s Lists section.
   After you choose **Create**, the new list opens. Enter its first task in the field at the top and press Return.
   Links, Handoff, and system `openList` activities open the same screen.
 - **Mobile Habit Creation:** Open **Habits** from its row on the **Tasks** tab,
   below the lists, then tap the **+** in its toolbar to create a core-backed
   daily habit with a cue and target count.
+- **Mobile Habit Progress** — Open **Tasks → Habits** to see how many habits
+  you've completed today, this week and this month. Each habit counts once
+  under its own period. Skipping a daily habit takes it out of today's total.
+  Search and selection hide the totals. For a weekly goal, a check inside a
+  partly filled ring means you logged today and still have days to go.
+  Selecting several habits and tapping **Complete** skips any whose goal
+  was already met earlier this week or month.
 - **Mobile Habit Check-In:** On the **Habits** screen a habit's ring shows where
   it stands for its period, as on the Mac: today for a daily habit or one
   counted several times a day, this week for a habit kept a number of times a
@@ -3518,6 +3801,28 @@ triage.
 
 ### Searching Tasks
 
+On iPhone and iPad, open **Tasks** and tap Search to find a list or a
+task. Matching lists appear first, even when empty. Search by name or
+description. Tap a list to open it, or touch and hold it to add a task
+directly. **Show more** reveals the remaining lists when more than two
+match.
+
+Below the lists, tasks are grouped by status, including Someday, Completed
+and Cancelled. The folder beside a task names its list. Tags start with
+**#**. **Load More** fetches the next page. Archived items stay out of these
+results.
+
+Searching inside a list or collection checks only that view. For example,
+**All** shows open tasks. If nothing matches, tap **Search All Lists and
+History** to keep your words and look across lists and statuses. Finish
+selecting tasks first if you're making a batch edit.
+
+On Mac, press **⌘F** in a list to search its tasks. If nothing matches,
+choose **Search All Tasks** to keep the same words and look across lists.
+With a priority filter on, choose **Show All Priorities** to try the current
+list first. **Clear Search** removes just the words. If you started writing a
+task in the list, its draft stays there when you widen the search.
+
 The search field in All Tasks (⌘F on the Mac), the command palette, and the
 assistant's `search_tasks` tool share one search. It ignores capitals and
 accents, lets the last word be a start of a word, and needs every word to
@@ -3580,7 +3885,14 @@ clipboard (⌘C does the same for the highlighted tasks, one after another), or 
 iPhone and iPad, open **More → Share** in the task's detail. The text is laid out the
 same on every device and written in your language: the title, the status
 unless the task is open, the notes, one line per field with days written as
-dates, the assistant context, and the checklist.
+dates, and the checklist.
+
+**Share** and **Copy as Text** leave out assistant notes, even after you
+mark a reply as read. To include those notes for one task, choose
+**Share with Assistant Context**. This option appears only on tasks with
+assistant notes. Neither share option includes your handoff instructions.
+Your own task notes, list name and tags are included, so check them before
+sending.
 
 ---
 
@@ -3612,6 +3924,18 @@ Tap a row to open it. Use the arrows to change weeks or the calendar button to
 return to the time grid for the same week. Lorvex remembers your choice
 separately for standard and accessibility text sizes.
 
+In a narrow **Week** grid, two or more tasks without a time share a
+checklist button at the top of their day. The number includes finished tasks.
+Tap it to read the full titles. Tap a circle to finish or reopen a task,
+or tap the title to open its details. **Done** returns to the same week.
+A single task opens directly. Tasks with a time stay on the timeline.
+
+When appointments or timed tasks overlap in a narrow **Week** grid, the
+stack shows how many plans share that stretch of time. Tap anywhere on it
+to see the full titles and times in order. Tap a meeting to open it, or
+tap a task's circle to finish or reopen it. To drag an editable event to a
+different time, open its day. Back-to-back appointments stay separate.
+
 **Copy or share an event** as plain text. On the Mac, right-click the event (on
 the calendar, in search results, or on Today's schedule) or open its inspector's
 **More** menu, and choose **Copy as Text** or **Share**. On iPhone and iPad, tap
@@ -3626,11 +3950,21 @@ All-day dates and floating times have no added time zone.
 
 On iPhone and iPad, the control at the top of the **Calendar** tab switches
 between **Day**, **Week**, and **Month**, and keeps the day you were looking
-at. The calendar opens in the view you used last. Month view shows six weeks of days: on iPhone each day carries a dot for
-each event and a ring for each task, and on iPad the days name them. Tap a
-day to list its events and tasks under or beside the month, swipe to change
-months, and tap **Today** to come back. To move a task to another day, drag it
-from that list onto the day.
+at. The calendar opens in the view you used last. In **Month**, a dot marks an
+event and a ring marks a task. Larger cells show titles. Tap a day to see its
+agenda, swipe across the dates to change months, or tap **Today** to return.
+Drag a task from the agenda onto another date to move it.
+
+On an upright iPhone, tap the month name to make more room for the agenda.
+The selected week stays visible. Swipe across the dates to change weeks or
+tap the month name again to see the full month. With accessibility text
+sizes, the calendar starts with a single week visible.
+
+On Mac, click a date with a chevron in Week or Day to read the whole day's
+schedule without leaving the grid. Timed tasks and meetings appear together in
+start order, followed by all-day items. Click a row to see its details, even
+for a read-only calendar. In a crowded time slot, **+N** lists the hidden
+items. In Month, **+N** shows the whole day.
 
 On the Mac, the week and day grids show a task planned for a day as a pill in
 the all-day row, or as a block at its time. Drag a pill onto a time in any
@@ -3643,6 +3977,13 @@ go. Drop a task on the all-day row to plan it for that day without a time.
 Right-click a task for **Plan a Day Later** and **Plan a Week Later**. Every one
 of these changes can be undone with ⌘Z (**Plan Task**), and a finished task
 stays where it is.
+
+The all-day row shows up to three items a day; a day with more shows two and a
+**+N** pill that lists the rest. To see more of them at once, drag the line under
+the all-day row down, a row at a time, or drag it up to give the hours more room.
+The row grows only as far as the busiest day needs and always leaves three hours
+of the grid in view. Lorvex keeps the size on this Mac for both the day and week
+grids; double-click the line to go back to three.
 
 Month view takes the same drops: drag a task chip onto another day and the task
 moves there, keeping its time if it has one. Right-click a day for **Create
@@ -3680,10 +4021,16 @@ To find an event, search the Calendar: on the Mac, press ⌘F or click the searc
 field in the toolbar; on iPhone and iPad, tap the search button in the
 **Calendar** tab. The search looks through every date, not only the days on
 screen, and matches the start of a word in an event's title, notes, or
-location. The matches list by day over the calendar: today and later days come
+location. Results emphasize matching words in the title and place. When a
+word matches only a note or a person's name, a short excerpt under the
+event shows where it matched. If the search fails, choose **Try Again**
+to keep the same query.
+
+The matches list by day over the calendar: today and later days come
 first, earliest first, and earlier days follow, most recent first, faded. A
-repeating event is listed once, on its first day. On the Mac, click a result to
-open its details and move the calendar to that day, or right-click it for
+repeating event is listed once, on its next occurrence from today (on its
+first day when it has none left), and a Mac row says how it repeats. On the
+Mac, click a result to open its details and move the calendar to that day, or right-click it for
 **Open Details**, **Edit**, and **Delete**; on iPhone and iPad, tap a result to
 edit it, or touch and hold it for **Edit** and **Delete**. Clear the search to
 return to the calendar as you left it. Changing the view or the period with the
@@ -3695,6 +4042,15 @@ and time; press Return on one, or click it, to open the Calendar on that day wit
 the event's details beside the grid. The palette likewise lists up to three
 habits whose name or cue holds the word, under **Habits**; choosing one opens it
 in the Habits workspace.
+
+### Scheduling an Existing Task on iPhone and iPad
+
+Tap a gap in Day or Week view and choose **Task**. Tasks already planned for
+that day without a time come first, followed by tasks with no planned date.
+Search or tap a task, check the start and end, then tap **Plan**. The task
+appears on the calendar. Tap **Undo** to restore its previous schedule.
+You can also choose **Task** from **New Event** or after pressing and
+holding a date in Month view.
 
 ### Creating and Editing Events
 
@@ -3708,9 +4064,15 @@ starts at that time, and a drag covers the time you dragged across.
 
 **Start** and **End** each have a day and, unless the event is all day, a
 time, so an event can run overnight, such as from 10 PM to 1 AM, or across
-several days. A timed event can also have no end: choose **Add end time** to
-give it one, or the clear button beside **End** to remove it. Changing the start
-moves an existing end with it, so the event keeps its length. Moving an event
+several days. On iPhone and iPad, tap the duration below **End** to choose a
+length from 15 minutes to two hours without moving the start. For any other
+length, edit **End** directly. The menu omits lengths that a repeated clock
+time would make ambiguous in the saved event.
+
+A timed event can also have no end. Choose **Remove end time** from the
+duration menu on iPhone or iPad, or use the clear button beside **End** on
+Mac. Choose **Add end time** to restore it. Changing the start moves an
+existing end with it, so the event keeps its length. Moving an event
 with no end keeps it that way. Picking an end time earlier than the start time
 ends the event the next day. To mark a single moment, such as doors opening
 at 9 AM, set both times to 9 AM on the same day. You can rename or move
@@ -3815,19 +4177,28 @@ The **Review** workspace opens on today's review, one page per day:
   you skipped that day is left out of the list and of the count of habits you
   kept.
 - On iPhone and iPad, **How did it feel?** and **Energy** sit below the note.
-  Tap either one to choose a rating. Its menu also offers **Clear** once rated.
-  On Mac, select a word on either scale, or select it again to clear it.
+  Tap a face for your mood or a battery for your energy. Tap a different
+  picture to change your answer, or the same one to clear it. For the names
+  of all five choices, tap **Select** or your answer. The menu also offers
+  **Clear** once rated. On Mac, select a word on either scale, or select it
+  again to clear it.
 - **Tomorrow** shows the next day while you review today. All-day events
   come first. Timed work and meetings follow in clock order, with untimed
-  tasks at the end. On Mac, this preview appears when tomorrow has plans. Expand it to see more than three rows.
+  tasks at the end. On Mac, the preview shows up to three rows. Expand it
+  to see the rest. **Nothing planned yet** means the next day is clear.
 - Under **Note** on iPhone and iPad, tap **+ Wins**, **+ Blockers**, or
   **+ Learnings** to start writing in that section. Sections you fill in stay
-  visible when you return. On Mac, expand **Wins, blockers, learnings** in the editor.
+  visible when you return.
+- On Mac, select **+ Wins**, **+ Blockers**, or **+ Learnings** under
+  **Reflection** to write in that section. Select the same heading again
+  to fold it away. Your writing stays in the entry. Select **Done** to read
+  the entry or **Edit** to keep writing.
 
 On iPhone and iPad, tap the date at the top of **Review → Day** to choose
 **Yesterday** or another of the previous seven dates. You can start an entry
 there even if that day was blank. Pause while writing to see **Saved** beside
-**Note**. **Return to Today** brings back today’s entry. Tasks and habits in an
+**Note**. If midnight passes while you’re typing, the entry keeps its date
+and you can finish writing. **Return to Today** brings back today’s entry. Tasks and habits in an
 earlier mobile review show the day’s context while you write.
 
 Select a date in the weekly journal to read its writing and ratings. On mobile,
@@ -3846,6 +4217,23 @@ devices and MCP tools. If a change to a different field has already reached
 this device while the editor is open, saving keeps it. For example, you can
 change the note and keep a newly saved energy rating.
 
+### Turn a blocker into a task
+
+In Daily Review, finish writing and choose **Plan a next step** under
+**Blockers**. If several lines need action, choose one. Give the task a
+title and check the planned date. Daily Review starts with tomorrow, even
+when you’re reading an older entry. You can change the date before you
+choose **Add a task**.
+
+The task goes into your default list. Its notes include the review date
+and only the line you chose. Open it from the day or week, or find it on
+the planned day in Calendar. A checkmark indicates a finished task.
+
+Lorvex matches the date and the exact text of the blocker. Identical lines
+on the same day share a link. To keep it, leave that line in the journal
+and keep the dated heading and excerpt at the top of the task notes.
+You can add your own notes below.
+
 ### Weekly Review
 
 Switch the review to **Weekly** (macOS toolbar) or **Week** (iPhone and iPad)
@@ -3859,24 +4247,19 @@ On a wide window, the journal and completed tasks sit alongside the decisions,
 overdue work and upcoming plans. With several days of entries, use the filter beside **Weekly journal** to read just the wins, blockers or
 learnings across the week.
 
-Beside a blocker, choose **Plan a next step**. Name the action and choose a
-planned date. The picker starts on the next Monday after today, including
-when you revisit an older week. **Add a task** creates a task in your default
-list. Its notes keep the date and the blocker you selected. Tap the new task
-beside the blocker to open it, or find it on the planned day in Calendar.
-When you revisit the week on Mac, each blocker shows its follow-up tasks with
-their current titles and planned dates. A checkmark marks a finished task.
-Keep the dated heading and quoted blocker at the top of the task notes to
-preserve the link. You can add your own notes below.
+You can also [turn a blocker into a task](#turn-a-blocker-into-a-task)
+from the week. Here the date starts on the next Monday after today. If
+you’ve already created a task for that line, select its title to open it.
 
 The rest of the page covers the week's activity.
 
 - One sentence summarizes how many tasks you finished, how many new ones came in, and
   how many are overdue.
-- Under it, a bar for each of the week's seven days, as tall as the number
-  of tasks you finished that day. It appears once you finished anything that
-  week. Select any day in the chart to open its daily review, including days
-  with zero completions or no journal entry.
+- Select any of the seven dates to open that day's review, even in a week
+  with no completed tasks. A dot marks each day with a journal entry.
+  When you finish tasks, the green bars above the dates show how many you
+  finished each day. At accessibility text sizes, expand **Finished each day**
+  or **The days** to browse the dates as a list.
 - **What moved forward** shows five finished tasks from the week. Select the
   remaining count to expand the list or **Show less** to fold it again.
 - A question about the task pushed off most often, once it has been pushed
@@ -3906,15 +4289,20 @@ Someday line. Dates are written out, so the text still reads right later.
 
 ### Memory
 
-Lorvex keeps a memory store — AI-managed notes, observations, and context
-snapshots the assistant remembers about you as a key→value store with last-write
-semantics. On macOS, open **Memory** from the sidebar's footer, beside
-Settings, or press **⌘6**. You can browse, search, write, and delete entries; edits
-are synced across your devices.
+Open **Memory** at the foot of the Mac sidebar (⌘6) or from **Tasks** on
+iPhone and iPad. These notes give your assistant context, like the hours you
+prefer for meetings. The title identifies the note. Changing it renames the
+same entry. With iCloud sync enabled, entries sync across your devices.
 
-On iPhone and iPad, Memory is its own row on the **Tasks** tab, below the
-lists. Use it to review recent context entries or write a compact key/content
-memory update through the same core path used by macOS and MCP tools.
+If a change arrives while you edit, Lorvex shows the saved text alongside
+your draft. **Use saved text** replaces the text in the editor and keeps any
+title you typed. **Keep my edits** lets you continue with your own words.
+You can copy parts from the saved version before choosing. Neither choice
+writes anything until you save. If the original was deleted or renamed, you
+can create a new entry from your draft.
+
+This comparison checks changes already on this device. Two devices editing
+offline still sync using the last write when they reconnect.
 
 ## MCP & AI Integration
 
@@ -3938,7 +4326,7 @@ The MCP host exposes tools across these domains:
 | **System / Overview** | `get_overview`, `get_setup_status`, `get_session_context`, `get_sync_status` |
 | **Tasks** | `create_task`, `update_task`, `get_task`, `list_tasks`, `search_tasks`, `complete_task`, `cancel_task`, `reopen_task`, `defer_task`, `move_task_to_list`, `append_to_task_body`, `get_deferred_tasks`, `archive_task`, `unarchive_task`, `permanent_delete_task`, `set_task_someday` |
 | **Batch tasks** | `batch_create_tasks`, `batch_update_tasks`, `batch_defer_tasks`, `batch_complete_tasks`, `batch_reopen_tasks`, `batch_move_tasks`, `batch_cancel_tasks`, `batch_cancel_tasks_in_list` |
-| **Day planning** | `start_task`, `pause_task`, `propose_daily_schedule`, `save_daily_schedule`, `get_daily_schedule`, `set_daily_briefing` |
+| **Day planning** | `start_task`, `pause_task`, `propose_task`, `propose_task_deadline`, `withdraw_task_proposal`, `propose_daily_schedule`, `save_daily_schedule`, `get_daily_schedule`, `set_daily_briefing` |
 | **Lists & tags** | `create_list`, `update_list`, `delete_list`, `archive_list`, `unarchive_list`, `get_lists`, `get_list`, `get_list_health_snapshot`, `reorder_lists`, `list_all_tags`, `rename_tag`, `merge_tags`, `delete_tag` |
 | **Calendar** | `create_calendar_event`, `update_calendar_event`, `delete_calendar_event`, `get_calendar_timeline`, `search_calendar_events`, `batch_create_calendar_events`, `edit_scoped_calendar_event`, `delete_scoped_calendar_event`, `export_calendar_ics`, `add_calendar_event_exception`, `remove_calendar_event_exception`, `link_task_to_event`, `unlink_task_from_event`, `link_task_to_provider_event`, `unlink_task_from_provider_event`, `get_linked_events_for_task`, `get_linked_tasks_for_event` |
 | **ICS export** | `export_calendar_ics` |
@@ -4013,8 +4401,10 @@ Mac, Control-click the desktop and choose **Edit Widgets**.
 Tapping a task's circle completes it, and tapping a habit's ring checks the
 habit in, without opening the app. Those are the only controls on a widget,
 which deliberately leaves out destructive actions. Tapping a task's title
-opens that task; tapping anywhere else opens Today, or Habits from the Habits
-widget.
+opens that task. To see just one list's tasks for today, edit the Today widget
+and choose a list. Tap the background to open that list, even when it has
+nothing left today. Without a list selected, the background opens Today.
+The Habits widget opens Habits.
 
 Widgets refresh from a shared App Group snapshot the main app publishes. If the
 App Group entitlement is not configured for your build, widgets show preview
@@ -4036,10 +4426,15 @@ there.
 
 ### Watch App
 
-The `LorvexWatchApp` companion shows Today's list on Apple Watch, led by the
-task at its top with a ring while its saved time runs. The iPhone projects the
-bounded task, habit, briefing, and aggregate subset the Watch actually consumes
-into a versioned, workspace-fenced replica. WatchConnectivity carries that
+The Apple Watch app shows a progress ring while your scheduled task is
+under way. **With assistant** keeps its place in the schedule without taking
+over the ring. Tap that row to see its actions, including **Complete**.
+**Assistant replied** brings back the completion circle and swipe actions.
+Open the task on your iPhone or Mac to read the reply.
+
+The iPhone sends a limited set of tasks, habits and counts in a versioned
+replica tied to your workspace. It includes the hand-off state but leaves
+out your instructions, the reply and the daily briefing. WatchConnectivity carries that
 latest-state replica,
 and the Watch atomically stores it as `watch_replica_v1.json` in its own App
 Group container. The iPhone's fuller `widget_snapshot.json` remains local to
@@ -4238,7 +4633,7 @@ re-index, use **Task → Refresh (⌘R)** on macOS.
 | ⌘N | New task (focuses the quick-add field) |
 | ⌥⌘N | Quick Capture: the small capture window over the current app |
 | ⌘K | Command Palette: find a task, a habit, or an event, go somewhere, or capture |
-| ⌘F | Find: focus the search field in All Tasks, Memory, or Calendar; from any other workspace, open All Tasks and focus its search field |
+| ⌘F | Find: focus the search field in Tasks, Memory, Calendar, or the Review journal. From other workspaces, open All Tasks and focus its search field |
 | ⌘1 | Today |
 | ⌘2 | Calendar |
 | ⌘3 | All Tasks |
@@ -4284,8 +4679,12 @@ Complete and Cancel (for a task that does not repeat) can be undone with ⌘Z,
 **Edit → Undo Complete Task** or **Undo Cancel Task**, however you started them:
 from the task's circle, from these shortcuts or the **Task** menu, or from a
 selection menu. Completing several selected tasks at once is one step to undo.
+Defer and Move to Someday can be undone the same way (**Edit → Undo Plan
+Task**). The task gets its day, time and reminders back, unless you planned it
+again in the meantime. On iPhone and iPad, tap **Undo** in the message that
+appears after any of these actions.
 
-A calendar event, a Memory entry, or a habit card that holds the keyboard focus
+A calendar event, a Memory entry, or a habit row that holds the keyboard focus
 (Tab reaches them with Full Keyboard Access) asks to delete itself on ⌫, with
 the same question as its context menu's Delete.
 
@@ -4298,8 +4697,8 @@ between rows, and Return or Space opens the focused one.
 
 ### Quick-Add Field (macOS)
 
-The inline quick-add sits under today's tasks on Today and at the top of the
-Tasks list; ⌘N (or File → New Task) focuses it.
+Press **⌘N** to focus the field at the bottom of Today or the top of Tasks
+and individual lists. The field stays in place while the tasks scroll.
 
 | Shortcut | Action |
 |---|---|
@@ -4309,8 +4708,8 @@ Text pasted over several lines becomes one task: each line break reads as a
 space. The menu bar field, the command palette, and the Quick Capture window do
 the same.
 
-On iPhone and iPad, the **+** opens a capture sheet instead: fill in the title
-(and optional notes) and tap **Capture**, or tap **Cancel** to dismiss.
+On iPhone and iPad, tap **+** to open Capture. Enter a title and optional
+notes, then tap **Add**. Tap **Cancel** to dismiss the sheet.
 
 ---
 

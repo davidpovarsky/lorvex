@@ -1,6 +1,1494 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "memory.review.changed": {
+      "comment": "Introduce the other saved text while retaining a personal draft.",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تغيّرت هذه الذاكرة. إليك النص المحفوظ."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "এই স্মৃতিটি বদলেছে। সংরক্ষিত লেখাটি দেখুন।"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Eintrag hat sich geändert. Hier ist der gespeicherte Text."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Η μνήμη άλλαξε. Δες το αποθηκευμένο κείμενο."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This memory changed. Here’s the saved text."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta memoria ha cambiado. Este es el texto guardado."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "این حافظه تغییر کرده است. متن ذخیره‌شده را ببینید."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette mémoire a changé. Voici le texte enregistré."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הזיכרון השתנה. זה הטקסט השמור."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "यह मेमोरी बदल गई है। सहेजा गया टेक्स्ट देखें।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memori ini berubah. Berikut teks yang tersimpan."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questa memoria è cambiata. Ecco il testo salvato."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このメモリは変更されました。保存済みの内容を確認してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 메모리가 변경되었습니다. 저장된 내용을 확인하세요."
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ही मेमरी बदलली आहे. सेव्ह केलेला मजकूर पहा."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memori ini berubah. Berikut ialah teks yang disimpan."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dit geheugenitem is gewijzigd. Dit is de opgeslagen tekst."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ten wpis się zmienił. Oto zapisany tekst."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta memória mudou. Veja o texto salvo."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Această memorie s-a schimbat. Iată textul salvat."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запись изменилась. Вот сохранённый текст."
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "இந்த நினைவகம் மாறியுள்ளது. சேமித்த உரையைப் பார்க்கவும்."
+          }
+        },
+        "te": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ఈ మెమరీ మారింది. సేవ్ చేసిన వచనాన్ని చూడండి."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ความจำนี้มีการเปลี่ยนแปลง นี่คือข้อความที่บันทึกไว้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu bellek değişti. Kayıtlı metni inceleyin."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Цей запис змінився. Ось збережений текст."
+          }
+        },
+        "ur": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "یہ میموری بدل گئی ہے۔ محفوظ متن دیکھیں۔"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bộ nhớ này đã thay đổi. Đây là nội dung đã lưu."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这条记忆有更新。以下是已保存的内容。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這則記憶有更新。以下是已儲存的內容。"
+          }
+        }
+      }
+    },
+    "memory.review.load": {
+      "comment": "Load the other saved text into the editor without changing the draft name.",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "استخدام النص المحفوظ"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সংরক্ষিত লেখা ব্যবহার করুন"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeicherten Text übernehmen"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Χρήση αποθηκευμένου κειμένου"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use saved text"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar el texto guardado"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "استفاده از متن ذخیره‌شده"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utiliser le texte enregistré"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שימוש בטקסט השמור"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "सहेजा गया टेक्स्ट इस्तेमाल करें"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gunakan teks tersimpan"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa il testo salvato"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存済みの内容を使う"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장된 내용 사용"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "सेव्ह केलेला मजकूर वापरा"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gunakan teks yang disimpan"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opgeslagen tekst gebruiken"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Użyj zapisanego tekstu"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar texto salvo"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folosește textul salvat"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Использовать сохранённый текст"
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "சேமித்த உரையைப் பயன்படுத்து"
+          }
+        },
+        "te": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "సేవ్ చేసిన వచనాన్ని వాడండి"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ใช้ข้อความที่บันทึกไว้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kayıtlı metni kullan"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Використати збережений текст"
+          }
+        },
+        "ur": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "محفوظ متن استعمال کریں"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dùng nội dung đã lưu"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用已保存的内容"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用已儲存的內容"
+          }
+        }
+      }
+    },
+    "memory.review.gone": {
+      "comment": "The original memory no longer exists under the edited name.",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تغيّر اسم الأصل أو حُذف. يمكنك حفظ مسودتك كذاكرة جديدة."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "মূল স্মৃতির নাম বদলেছে বা সেটি মুছে ফেলা হয়েছে। খসড়াটি নতুন স্মৃতি হিসেবে সংরক্ষণ করতে পারেন।"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Original wurde umbenannt oder gelöscht. Du kannst den Entwurf als neuen Eintrag sichern."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Το πρωτότυπο μετονομάστηκε ή διαγράφηκε. Μπορείς να αποθηκεύσεις το πρόχειρο ως νέα μνήμη."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The original was renamed or deleted. You can save your draft as a new memory."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se cambió el nombre del original o se eliminó. Puedes guardar tu borrador como una memoria nueva."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نسخهٔ اصلی تغییر نام یافته یا حذف شده است. می‌توانید پیش‌نویس را به‌عنوان حافظه‌ای جدید ذخیره کنید."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’original a été renommé ou supprimé. Vous pouvez enregistrer votre brouillon comme nouvelle mémoire."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שם המקור השתנה או שהמקור נמחק. אפשר לשמור את הטיוטה כזיכרון חדש."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "मूल मेमोरी का नाम बदल गया है या उसे हटा दिया गया है। आप ड्राफ़्ट को नई मेमोरी के रूप में सहेज सकते हैं।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memori asli telah diganti namanya atau dihapus. Anda dapat menyimpan draf sebagai memori baru."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’originale è stato rinominato o eliminato. Puoi salvare la bozza come nuova memoria."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "元のメモリは名前が変更されたか、削除されました。下書きは新しいメモリとして保存できます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "원본의 이름이 변경되었거나 원본이 삭제되었습니다. 초안을 새 메모리로 저장할 수 있습니다."
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "मूळ मेमरीचे नाव बदलले आहे किंवा ती हटवली आहे. मसुदा नवीन मेमरी म्हणून सेव्ह करू शकता."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memori asal telah dinamakan semula atau dipadam. Anda boleh menyimpan draf sebagai memori baharu."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het origineel is hernoemd of verwijderd. Je kunt je concept als nieuw geheugenitem bewaren."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zmieniono nazwę oryginału lub go usunięto. Możesz zapisać wersję roboczą jako nowy wpis."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O original foi renomeado ou apagado. Você pode salvar o rascunho como uma nova memória."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Originalul a fost redenumit sau șters. Poți salva ciorna ca memorie nouă."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Исходную запись переименовали или удалили. Черновик можно сохранить как новую запись."
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "அசல் பதிவின் பெயர் மாற்றப்பட்டது அல்லது அது நீக்கப்பட்டது. வரைவைப் புதிய நினைவகமாகச் சேமிக்கலாம்."
+          }
+        },
+        "te": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "అసలు మెమరీ పేరు మార్చారు లేదా దాన్ని తొలగించారు. డ్రాఫ్ట్‌ను కొత్త మెమరీగా సేవ్ చేయవచ్చు."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ต้นฉบับถูกเปลี่ยนชื่อหรือลบไปแล้ว คุณบันทึกร่างเป็นความจำใหม่ได้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Özgün kayıt yeniden adlandırıldı veya silindi. Taslağınızı yeni bir bellek olarak kaydedebilirsiniz."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Початковий запис перейменовано або видалено. Чернетку можна зберегти як новий запис."
+          }
+        },
+        "ur": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اصل میموری کا نام بدل گیا ہے یا اسے حذف کر دیا گیا ہے۔ آپ مسودے کو نئی میموری کے طور پر محفوظ کر سکتے ہیں۔"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bản gốc đã được đổi tên hoặc xóa. Bạn có thể lưu bản nháp thành một mục bộ nhớ mới."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原记忆已改名或删除。你可以将草稿另存为新记忆。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原記憶已改名或刪除。你可以將草稿另存為新記憶。"
+          }
+        }
+      }
+    },
+    "schedule.keep_times": {
+      "comment": "Switch in a draft day plan. Keep the time of ongoing and upcoming tasks. Missed tasks can be rescheduled.",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الاحتفاظ بالمواعيد القادمة"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সামনের সময়গুলো রাখুন"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anstehende Zeiten beibehalten"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Διατήρηση των επόμενων ωρών"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep upcoming times"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantener los próximos horarios"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حفظ زمان‌های پیش رو"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Garder les horaires à venir"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "שמירה על השעות הקרובות"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "आगे के तय समय बनाए रखें"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pertahankan jadwal berikutnya"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantieni i prossimi orari"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この後の予定時刻を維持"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이후 일정 시간 유지"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "पुढील ठरलेल्या वेळा कायम ठेवा"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kekalkan waktu akan datang"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Komende tijden behouden"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zachowaj nadchodzące terminy"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manter os próximos horários"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Păstrează orele următoare"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить время предстоящих задач"
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "வரவிருக்கும் நேரங்களை வைத்திரு"
+          }
+        },
+        "te": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "రాబోయే సమయాలను ఉంచండి"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "คงเวลาเดิมของงานที่กำลังจะมาถึง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yaklaşan saatleri koru"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Зберегти час майбутніх завдань"
+          }
+        },
+        "ur": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "آنے والے اوقات برقرار رکھیں"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giữ giờ các việc sắp tới"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留接下来的时间安排"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留接下來的時間安排"
+          }
+        }
+      }
+    },
+    "sync.incoming.rejected": {
+      "comment": "Settings warning when a received record version was quarantined. Other changes can still sync.",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر تطبيق بعض تغييرات iCloud. إذا كان هناك شيء مفقود، فتحقق من الجهاز الذي أجريت عليه آخر تعديل."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud-এর কিছু পরিবর্তন প্রয়োগ করা যায়নি। কিছু খুঁজে না পেলে যে ডিভাইসে শেষবার সম্পাদনা করেছিলেন সেখানে দেখুন।"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige iCloud-Änderungen konnten nicht übernommen werden. Fehlt etwas? Sieh auf dem Gerät nach, auf dem du es zuletzt bearbeitet hast."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Δεν ήταν δυνατή η εφαρμογή ορισμένων αλλαγών από το iCloud. Αν λείπει κάτι, ελέγξτε τη συσκευή όπου το επεξεργαστήκατε τελευταία φορά."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some iCloud changes couldn’t be applied. If something is missing, check the device where you last edited it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudieron aplicar algunos cambios de iCloud. Si falta algo, revisa el dispositivo en el que lo editaste por última vez."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "برخی تغییرات iCloud اعمال نشدند. اگر چیزی را پیدا نمی‌کنید، دستگاهی را که آخرین بار در آن ویرایشش کردید بررسی کنید."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certaines modifications iCloud n’ont pas pu être appliquées. S’il manque un élément, vérifiez l’appareil sur lequel vous l’avez modifié pour la dernière fois."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן היה להחיל חלק מהשינויים מ‑iCloud. אם פריט חסר, כדאי לבדוק במכשיר שבו הוא נערך לאחרונה."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud के कुछ बदलाव लागू नहीं हो सके। अगर कुछ नहीं मिल रहा है, तो उस डिवाइस पर देखें जहाँ आपने आखिरी बार उसमें बदलाव किया था।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beberapa perubahan dari iCloud tidak dapat diterapkan. Jika ada yang hilang, periksa perangkat tempat Anda terakhir mengeditnya."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Non è stato possibile applicare alcune modifiche di iCloud. Se manca qualcosa, controlla il dispositivo su cui hai apportato le ultime modifiche."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud からの変更の一部を反映できませんでした。見当たらない項目がある場合は、最後に編集したデバイスで確認してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud의 일부 변경 사항을 적용할 수 없습니다. 누락된 항목이 있다면 마지막으로 편집한 기기에서 확인하세요."
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud मधील काही बदल लागू करता आले नाहीत. काही सापडत नसल्यास, तुम्ही शेवटचे संपादन केलेल्या डिव्हाइसवर तपासा."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sesetengah perubahan daripada iCloud tidak dapat digunakan. Jika ada yang hilang, semak peranti tempat anda terakhir mengeditnya."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sommige wijzigingen uit iCloud konden niet worden toegepast. Mis je iets? Kijk dan op het apparaat waarop je het laatst hebt bewerkt."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie udało się zastosować części zmian z iCloud. Jeśli czegoś brakuje, sprawdź urządzenie, na którym wprowadzono ostatnie zmiany."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível aplicar algumas alterações do iCloud. Se algo estiver faltando, confira o dispositivo em que você fez a última edição."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unele modificări din iCloud nu au putut fi aplicate. Dacă lipsește ceva, verifică dispozitivul pe care ai făcut ultima modificare."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось применить часть изменений из iCloud. Если чего-то не хватает, проверьте устройство, на котором вы в последний раз редактировали этот объект."
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud மாற்றங்களில் சிலவற்றைப் பயன்படுத்த முடியவில்லை. ஏதேனும் காணவில்லை என்றால், கடைசியாக அதைத் திருத்திய சாதனத்தில் பார்க்கவும்."
+          }
+        },
+        "te": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloudలోని కొన్ని మార్పులను వర్తింపజేయలేకపోయాం. ఏదైనా కనిపించకపోతే, మీరు చివరిసారి దాన్ని సవరించిన పరికరంలో చూడండి."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ไม่สามารถใช้การเปลี่ยนแปลงบางอย่างจาก iCloud ได้ หากมีรายการหายไป ให้ตรวจสอบอุปกรณ์ที่คุณแก้ไขรายการนั้นครั้งล่าสุด"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bazı iCloud değişiklikleri uygulanamadı. Eksik bir öğe varsa onu en son düzenlediğiniz aygıtı kontrol edin."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не вдалося застосувати деякі зміни з iCloud. Якщо чогось бракує, перевірте пристрій, на якому ви востаннє редагували цей елемент."
+          }
+        },
+        "ur": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud کی کچھ تبدیلیاں لاگو نہیں ہو سکیں۔ اگر کوئی چیز نہیں مل رہی تو اس ڈیوائس پر دیکھیں جہاں آپ نے آخری بار اس میں ترمیم کی تھی۔"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thể áp dụng một số thay đổi từ iCloud. Nếu thiếu mục nào, hãy kiểm tra thiết bị bạn đã dùng để chỉnh sửa mục đó lần cuối."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分 iCloud 更改未能应用到这台设备。如果发现内容缺失，请在上次编辑它的设备上查看。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分 iCloud 更動未能套用到這部裝置。如果發現內容缺漏，請在上次編輯該項目的裝置上查看。"
+          }
+        }
+      }
+    },
+    "suggestion.reminder.expired": {
+      "comment": "Shown beside a reminder that must be corrected before accepting a task suggestion.",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اختر وقتًا لاحقًا أو أزل هذا التذكير."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ভবিষ্যতের সময় বেছে নিন বা এই রিমাইন্ডারটি সরান।"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle einen Zeitpunkt in der Zukunft oder entferne diese Erinnerung."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Επίλεξε μελλοντική ώρα ή αφαίρεσε την υπενθύμιση."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a future time or remove this reminder."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige una hora futura o elimina este recordatorio."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "زمانی در آینده انتخاب کنید یا این یادآور را بردارید."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisissez une date à venir ou supprimez ce rappel."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "יש לבחור זמן עתידי או להסיר את התזכורת."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "आगे का समय चुनें या यह रिमाइंडर हटाएँ।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pilih waktu mendatang atau hapus pengingat ini."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scegli un momento futuro o rimuovi questo promemoria."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今より後の日時を選ぶか、このリマインダーを削除してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "미래 시간을 선택하거나 이 미리 알림을 삭제하세요."
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "पुढील वेळ निवडा किंवा हे स्मरणपत्र काढा."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pilih masa akan datang atau alih keluar peringatan ini."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies een tijdstip in de toekomst of verwijder deze herinnering."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wybierz przyszły termin lub usuń to przypomnienie."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escolha um horário futuro ou remova este lembrete."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alege o oră în viitor sau elimină acest memento."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выберите время в будущем или удалите это напоминание."
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "எதிர்கால நேரத்தைத் தேர்வு செய்யவும் அல்லது இந்த நினைவூட்டலை அகற்றவும்."
+          }
+        },
+        "te": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "భవిష్యత్తులోని సమయాన్ని ఎంచుకోండి లేదా ఈ రిమైండర్‌ను తీసివేయండి."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เลือกเวลาในอนาคตหรือลบรายการเตือนนี้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İleri bir saat seçin veya bu anımsatıcıyı kaldırın."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Виберіть час у майбутньому або вилучіть це нагадування."
+          }
+        },
+        "ur": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مستقبل کا وقت منتخب کریں یا یہ یاد دہانی ہٹا دیں۔"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chọn thời gian trong tương lai hoặc xóa lời nhắc này."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提醒时间已过，请改到稍后或移除提醒。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提醒時間已過，請改到稍後或移除提醒。"
+          }
+        }
+      }
+    },
+    "suggestion.reminder.duplicate": {
+      "comment": "Shown beside a reminder that must be corrected before accepting a task suggestion.",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يوجد تذكير آخر في هذا الوقت."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "এই সময়ে আরেকটি রিমাইন্ডার আছে।"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für diese Zeit gibt es schon eine Erinnerung."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Υπάρχει ήδη υπενθύμιση αυτή την ώρα."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another reminder is set for this time."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya hay un recordatorio a esa hora."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "یادآور دیگری برای این زمان تنظیم شده است."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un autre rappel est prévu à cette heure."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "כבר יש תזכורת אחרת בזמן הזה."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "इस समय के लिए एक और रिमाइंडर सेट है।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ada pengingat lain pada waktu ini."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C’è già un promemoria per questo orario."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同じ日時に別のリマインダーがあります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "같은 시간에 다른 미리 알림이 있습니다."
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "या वेळेसाठी दुसरे स्मरणपत्र आहे."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peringatan lain telah ditetapkan pada masa ini."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er staat al een herinnering op dit tijdstip."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Na ten termin ustawiono już inne przypomnienie."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Já existe outro lembrete para esse horário."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Există deja un memento la această oră."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На это время уже есть другое напоминание."
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "இதே நேரத்தில் மற்றொரு நினைவூட்டல் உள்ளது."
+          }
+        },
+        "te": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ఈ సమయానికి మరో రిమైండర్ ఉంది."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "มีรายการเตือนอื่นในเวลานี้แล้ว"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu saatte başka bir anımsatıcı var."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На цей час уже є інше нагадування."
+          }
+        },
+        "ur": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اس وقت کے لیے ایک اور یاد دہانی موجود ہے۔"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã có lời nhắc khác vào lúc này."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个时间已有其他提醒。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這個時間已有其他提醒。"
+          }
+        }
+      }
+    },
+    "suggestion.reminder.limit": {
+      "comment": "Shown beside a reminder that must be corrected before accepting a task suggestion.",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يمكنك الاحتفاظ بما يصل إلى 50 تذكيرًا."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "সর্বাধিক 50টি রিমাইন্ডার রাখুন।"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Behalte höchstens 50 Erinnerungen."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Κράτησε έως 50 υπενθυμίσεις."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep up to 50 reminders."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puedes conservar hasta 50 recordatorios."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حداکثر 50 یادآور نگه دارید."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gardez au maximum 50 rappels."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "אפשר להשאיר עד 50 תזכורות."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "अधिकतम 50 रिमाइंडर रखें।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simpan maksimal 50 pengingat."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantieni al massimo 50 promemoria."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "リマインダーは50件までにしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "미리 알림을 50개 이하로 줄이세요."
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "जास्तीत जास्त 50 स्मरणपत्रे ठेवा."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simpan sehingga 50 peringatan."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Behoud maximaal 50 herinneringen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zostaw najwyżej 50 przypomnień."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantenha no máximo 50 lembretes."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Păstrează cel mult 50 de mementouri."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Оставьте не более 50 напоминаний."
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "அதிகபட்சம் 50 நினைவூட்டல்களை வைத்திருக்கவும்."
+          }
+        },
+        "te": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "గరిష్ఠంగా 50 రిమైండర్‌లు ఉంచండి."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เก็บรายการเตือนไว้ไม่เกิน 50 รายการ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En fazla 50 anımsatıcı bırakın."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Залиште не більше 50 нагадувань."
+          }
+        },
+        "ur": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "زیادہ سے زیادہ 50 یاد دہانیاں رکھیں۔"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giữ tối đa 50 lời nhắc."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最多可保留 50 个提醒。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最多可保留 50 個提醒。"
+          }
+        }
+      }
+    },
     "a11y.task.due_format": {
       "comment": "VoiceOver fact for a task's due day (\"due tomorrow\"). %@ is a relative day (\"today\", \"tomorrow\", \"in 3 days\").",
       "extractionState": "manual",
@@ -39991,6 +41479,191 @@
         }
       }
     },
+    "calendar.event.join_meeting": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "انضم إلى الاجتماع"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "মিটিংয়ে যোগ দিন"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An Besprechung teilnehmen"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Συμμετοχή στη σύσκεψη"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Join Meeting"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unirse a la reunión"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "پیوستن به جلسه"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rejoindre la réunion"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הצטרפות לפגישה"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "मीटिंग में शामिल हों"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gabung Rapat"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partecipa alla riunione"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会議に参加"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "회의 참여"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "बैठकीत सामील व्हा"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sertai Mesyuarat"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deelnemen aan vergadering"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dołącz do spotkania"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entrar na reunião"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alătură-te întâlnirii"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Присоединиться к встрече"
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "கூட்டத்தில் சேரவும்"
+          }
+        },
+        "te": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "సమావేశంలో చేరండి"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เข้าร่วมการประชุม"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toplantıya Katıl"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Приєднатися до зустрічі"
+          }
+        },
+        "ur": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "میٹنگ میں شامل ہوں"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tham gia cuộc họp"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加入会议"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加入會議"
+          }
+        }
+      }
+    },
     "calendar.block.until": {
       "comment": "On the calendar grids and in Today's schedule, the time an event that started on an earlier day shows on the day it ends: when it ends. %@ is a clock time (\"1:00 AM\").",
       "extractionState": "manual",
@@ -72477,6 +74150,192 @@
         }
       }
     },
+    "settings.daily_backups.restore_guide": {
+      "comment": "How to recover tasks individually or import other categories from a daily backup.",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تشمل النسخ الاحتياطية كل فئات التصدير. ينسخ استرداد المهام مهمة مفقودة واحدة. لاسترداد العادات والأحداث والمراجعات وغيرها، افتح ملف ZIP الاحتياطي في استيراد البيانات. يحافظ الاستيراد على السجلات الموجودة ويتخطى السجلات المعلَّمة كمحذوفة. ويمكن أن تستبدل الإعدادات المضمّنة في النسخة الاحتياطية إعداداتك الحالية."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ব্যাকআপে রপ্তানির সব বিভাগ থাকে। টাস্ক পুনরুদ্ধার একটি অনুপস্থিত টাস্কের কপি তৈরি করে। অভ্যাস, ইভেন্ট, পর্যালোচনা ও অন্য তথ্যের জন্য ডেটা আমদানি থেকে ব্যাকআপ ZIP খুলুন। আমদানি বিদ্যমান রেকর্ড বজায় রাখে এবং মুছে ফেলা হিসেবে চিহ্নিত রেকর্ড এড়িয়ে যায়। ব্যাকআপে থাকা সেটিংস আপনার বর্তমান সেটিংস প্রতিস্থাপন করতে পারে।"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sicherungen enthalten alle Exportkategorien. „Aufgaben wiederherstellen“ kopiert eine fehlende Aufgabe. Für Gewohnheiten, Termine, Rückblicke und andere Daten öffne die ZIP-Sicherung unter „Daten importieren“. Der Import behält vorhandene Einträge bei und überspringt als gelöscht markierte Einträge. In der Sicherung enthaltene Einstellungen können deine aktuellen Einstellungen ersetzen."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Τα αντίγραφα περιέχουν όλες τις κατηγορίες εξαγωγής. Η ανάκτηση εργασιών δημιουργεί αντίγραφο μιας εργασίας που λείπει. Για συνήθειες, γεγονότα, ανασκοπήσεις και άλλα δεδομένα, ανοίξτε το ZIP στην εισαγωγή δεδομένων. Η εισαγωγή διατηρεί τις υπάρχουσες εγγραφές και παραλείπει όσες έχουν επισημανθεί ως διαγραμμένες. Οι ρυθμίσεις του αντιγράφου ασφαλείας ενδέχεται να αντικαταστήσουν τις τρέχουσες ρυθμίσεις."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backups include every export category. Recover Tasks copies one missing task. For habits, events, reviews, and other data, open the backup ZIP in Import Data. Import keeps existing records and skips records marked as deleted. Settings included in the backup can replace your current settings."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Las copias de seguridad incluyen todas las categorías de exportación. Recuperar tareas crea una copia de una tarea que falta. Para recuperar hábitos, eventos, revisiones y otros datos, abre el ZIP en Importar datos. La importación conserva los registros existentes y omite los marcados como eliminados. Los ajustes incluidos en la copia pueden reemplazar tus ajustes actuales."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نسخه‌های پشتیبان همه دسته‌های برون‌بری را شامل می‌شوند. بازیابی کارها یک کپی از یک کار ناموجود می‌سازد. برای عادت‌ها، رویدادها، مرورها و سایر داده‌ها، فایل ZIP پشتیبان را در بخش ورود داده باز کنید. ورود داده رکوردهای موجود را حفظ می‌کند و از رکوردهای علامت‌خورده به‌عنوان حذف‌شده می‌گذرد. تنظیمات موجود در نسخهٔ پشتیبان ممکن است جایگزین تنظیمات فعلی شوند."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les sauvegardes contiennent toutes les catégories d’exportation. Récupérer des tâches crée une copie d’une tâche manquante. Pour les habitudes, les événements, les bilans et d’autres données, ouvrez le ZIP dans Importer des données. L’importation conserve les éléments existants et ignore ceux marqués comme supprimés. Les réglages inclus dans la sauvegarde peuvent remplacer vos réglages actuels."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "גיבויים כוללים את כל קטגוריות הייצוא. שחזור משימות מעתיק משימה חסרה אחת. כדי לשחזר הרגלים, אירועים, סקירות ונתונים נוספים, יש לפתוח את קובץ ה-ZIP בייבוא נתונים. הייבוא שומר רשומות קיימות ומדלג על רשומות שסומנו כמחוקות. הגדרות הכלולות בגיבוי עשויות להחליף את ההגדרות הנוכחיות."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "बैकअप में निर्यात की सभी श्रेणियाँ होती हैं। टास्क वापस पाएँ एक गुम टास्क की कॉपी बनाता है। आदतें, इवेंट, समीक्षाएँ और अन्य डेटा पाने के लिए डेटा आयात में बैकअप ZIP खोलें। आयात मौजूदा रिकॉर्ड रखता है और हटाए गए चिह्नित रिकॉर्ड छोड़ देता है। बैकअप में शामिल सेटिंग आपकी मौजूदा सेटिंग की जगह ले सकती हैं।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cadangan mencakup semua kategori ekspor. Pulihkan Tugas menyalin satu tugas yang hilang. Untuk kebiasaan, acara, ulasan, dan data lainnya, buka ZIP cadangan di Impor Data. Impor mempertahankan catatan yang ada dan melewati catatan yang ditandai telah dihapus. Pengaturan dalam cadangan dapat menggantikan pengaturan Anda saat ini."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I backup includono tutte le categorie di esportazione. Recupera attività crea una copia di un’attività mancante. Per abitudini, eventi, resoconti e altri dati, apri lo ZIP del backup in Importa dati. L’importazione conserva gli elementi esistenti e ignora quelli contrassegnati come eliminati. Le impostazioni incluse nel backup possono sostituire quelle attuali."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バックアップにはすべての書き出し項目が含まれます。「タスクを復元」では見つからないタスクを1件コピーできます。習慣、予定、レビューなどは「データを読み込む」でバックアップのZIPを開いてください。既存のレコードは保持され、削除済みのレコードは読み込まれません。バックアップに含まれる設定は、現在の設定を上書きすることがあります。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "백업에는 모든 내보내기 범주가 포함됩니다. 작업 복구는 누락된 작업 하나를 복사합니다. 습관, 일정, 리뷰 및 기타 데이터는 데이터 가져오기에서 백업 ZIP을 여세요. 가져오기는 기존 항목을 유지하고 삭제 표시된 항목은 건너뜁니다. 백업에 포함된 설정은 현재 설정을 바꿀 수 있습니다."
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "बॅकअपमध्ये निर्यातीच्या सर्व श्रेणी असतात. कामे परत मिळवताना एका नसलेल्या कामाची प्रत तयार होते. सवयी, कार्यक्रम, आढावा व इतर डेटासाठी डेटा आयातीत बॅकअप ZIP उघडा. आयात विद्यमान नोंदी ठेवते आणि हटवलेल्या म्हणून चिन्हांकित नोंदी वगळते. बॅकअपमधील सेटिंग्ज तुमच्या सध्याच्या सेटिंग्जची जागा घेऊ शकतात."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sandaran mengandungi semua kategori eksport. Pulihkan Tugas menyalin satu tugas yang tiada. Untuk tabiat, acara, ulasan dan data lain, buka ZIP sandaran dalam Import Data. Import mengekalkan rekod sedia ada dan melangkau rekod yang ditandakan telah dipadam. Tetapan dalam sandaran boleh menggantikan tetapan semasa anda."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back-ups bevatten alle exportcategorieën. Met Taken herstellen maak je een kopie van één ontbrekende taak. Open voor gewoonten, activiteiten, terugblikken en andere gegevens het ZIP-bestand via Gegevens importeren. Importeren behoudt bestaande items en slaat als verwijderd gemarkeerde items over. Instellingen in de back-up kunnen je huidige instellingen vervangen."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopie zapasowe zawierają wszystkie kategorie eksportu. Odzyskiwanie zadań kopiuje jedno brakujące zadanie. Aby odzyskać nawyki, wydarzenia, przeglądy i inne dane, otwórz plik ZIP w sekcji Importuj dane. Import zachowuje istniejące rekordy i pomija rekordy oznaczone jako usunięte. Ustawienia z kopii zapasowej mogą zastąpić bieżące ustawienia."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os backups incluem todas as categorias de exportação. Recuperar tarefas cria uma cópia de uma tarefa ausente. Para hábitos, eventos, revisões e outros dados, abra o ZIP do backup em Importar dados. A importação mantém os registros existentes e ignora os marcados como excluídos. Os ajustes incluídos no backup podem substituir seus ajustes atuais."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiile de siguranță includ toate categoriile de export. Recuperarea sarcinilor copiază o singură sarcină lipsă. Pentru obiceiuri, evenimente, retrospective și alte date, deschide arhiva ZIP în Importă date. Importul păstrează înregistrările existente și le omite pe cele marcate ca șterse. Setările din copia de siguranță le pot înlocui pe cele actuale."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Резервные копии содержат все категории экспорта. Восстановление задач создаёт копию одной отсутствующей задачи. Для восстановления привычек, событий, обзоров и других данных откройте ZIP-архив в разделе импорта. Импорт сохраняет существующие записи и пропускает записи, отмеченные как удалённые. Настройки из резервной копии могут заменить текущие настройки."
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "காப்புப்பிரதிகளில் ஏற்றுமதியின் அனைத்துப் பிரிவுகளும் இருக்கும். பணிகளை மீட்டல், இல்லாத ஒரு பணியின் நகலை உருவாக்கும். பழக்கங்கள், நிகழ்வுகள், மீளாய்வுகள் மற்றும் பிற தரவுகளுக்காகத் தரவை இறக்குமதி செய்வதில் காப்புப்பிரதி ZIP கோப்பைத் திறக்கவும். இறக்குமதி ஏற்கெனவே உள்ள பதிவுகளைத் தக்கவைத்து, நீக்கப்பட்டதாகக் குறிக்கப்பட்ட பதிவுகளைத் தவிர்க்கும். காப்புப்பிரதியில் உள்ள அமைப்புகள் தற்போதைய அமைப்புகளை மாற்றக்கூடும்."
+          }
+        },
+        "te": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "బ్యాకప్‌లో అన్ని ఎగుమతి విభాగాలు ఉంటాయి. పనుల పునరుద్ధరణలో లేని ఒక పని కాపీ అవుతుంది. అలవాట్లు, ఈవెంట్‌లు, సమీక్షలు, ఇతర డేటా కోసం డేటా దిగుమతిలో బ్యాకప్ ZIP తెరవండి. దిగుమతి ఉన్న రికార్డులను ఉంచి, తొలగించినట్లు గుర్తించిన వాటిని దాటవేస్తుంది. బ్యాకప్‌లోని సెట్టింగ్‌లు మీ ప్రస్తుత సెట్టింగ్‌లను భర్తీ చేయవచ్చు."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ข้อมูลสำรองมีทุกหมวดหมู่การส่งออก กู้คืนงานจะคัดลอกงานที่หายไปครั้งละหนึ่งงาน สำหรับนิสัย กิจกรรม บททบทวน และข้อมูลอื่น ๆ ให้เปิด ZIP สำรองในนำเข้าข้อมูล การนำเข้าจะเก็บรายการเดิมและข้ามรายการที่ทำเครื่องหมายว่าลบแล้ว การตั้งค่าในข้อมูลสำรองอาจแทนที่การตั้งค่าปัจจุบันของคุณ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yedekler tüm dışa aktarma kategorilerini içerir. Görevleri Kurtar, eksik bir görevin kopyasını oluşturur. Alışkanlıklar, etkinlikler, değerlendirmeler ve diğer veriler için yedek ZIP dosyasını Verileri İçe Aktar’da açın. İçe aktarma mevcut kayıtları korur ve silinmiş olarak işaretlenenleri atlar. Yedekteki ayarlar mevcut ayarlarınızın yerini alabilir."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Резервні копії містять усі категорії експорту. Відновлення завдань створює копію одного відсутнього завдання. Для звичок, подій, оглядів та інших даних відкрийте ZIP-архів у розділі імпорту. Імпорт зберігає наявні записи й пропускає записи, позначені як видалені. Налаштування з резервної копії можуть замінити поточні."
+          }
+        },
+        "ur": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بیک اپ میں برآمد کی سب اقسام شامل ہیں۔ ٹاسک بحال کریں ایک گم شدہ ٹاسک کی نقل بناتا ہے۔ عادات، ایونٹس، جائزوں اور دوسرے ڈیٹا کے لیے ڈیٹا درآمد میں بیک اپ ZIP کھولیں۔ درآمد موجودہ ریکارڈ برقرار رکھتی ہے اور حذف شدہ نشان والے ریکارڈ چھوڑ دیتی ہے۔ بیک اپ کی ترتیبات آپ کی موجودہ ترتیبات بدل سکتی ہیں۔"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bản sao lưu chứa mọi danh mục xuất. Khôi phục công việc tạo bản sao của một công việc bị thiếu. Để lấy lại thói quen, sự kiện, đánh giá và dữ liệu khác, hãy mở tệp ZIP trong Nhập dữ liệu. Tính năng nhập giữ lại các bản ghi hiện có và bỏ qua các bản ghi đã đánh dấu xóa. Cài đặt trong bản sao lưu có thể thay thế cài đặt hiện tại."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "备份包含所有导出类别。「恢复任务」每次复制一个缺失的任务。若要恢复习惯、日程、回顾或其他数据，请在「导入数据」中打开备份 ZIP。导入会保留现有记录，并跳过已标记为删除的记录。备份中的设置可能会覆盖你当前的设置。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "備份包含所有匯出類別。「復原任務」每次複製一個缺少的任務。若要復原習慣、行事曆事件、回顧及其他資料，請在「匯入資料」中開啟備份 ZIP。匯入會保留現有記錄，並略過已標記為刪除的記錄。備份中的設定可能會覆蓋你目前的設定。"
+          }
+        }
+      }
+    },
     "settings.daily_backups.show_in_finder": {
       "comment": "Mac button that opens Finder at the newest daily backup file.",
       "extractionState": "manual",
@@ -81015,6 +82874,192 @@
         }
       }
     },
+    "review.week.entry": {
+      "comment": "Legend and VoiceOver value for a day with a journal entry in Weekly Review.",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تدوينة"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "জার্নাল এন্ট্রি"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tagebucheintrag"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Καταχώριση ημερολογίου"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Journal entry"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entrada de diario"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "یادداشت روزانه"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entrée du journal"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "רשומת יומן"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "डायरी प्रविष्टि"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entri jurnal"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voce del diario"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "日記あり"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일기 있음"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "डायरी नोंद"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entri jurnal"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dagboeknotitie"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wpis w dzienniku"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Registro no diário"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Însemnare"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запись в дневнике"
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "நாட்குறிப்புப் பதிவு"
+          }
+        },
+        "te": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "డైరీ నమోదు"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "บันทึกประจำวัน"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Günlük kaydı"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Запис у щоденнику"
+          }
+        },
+        "ur": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ڈائری کا اندراج"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mục nhật ký"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有日记"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有日記"
+          }
+        }
+      }
+    },
     "review.week.journal": {
       "extractionState": "manual",
       "localizations": {
@@ -83974,6 +86019,936 @@
           "stringUnit": {
             "state": "translated",
             "value": "保留原文作為標題"
+          }
+        }
+      }
+    },
+    "handoff.changed": {
+      "comment": "The task or handoff changed after a menu was opened.",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تغيّرت المهمة. أعد فتحها للتحقق من آخر إحالة."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "কাজটি বদলেছে। সর্বশেষ হস্তান্তর দেখতে এটি আবার খুলুন।"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Aufgabe hat sich geändert. Öffne sie erneut, um die letzte Übergabe zu prüfen."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Η εργασία άλλαξε. Ανοίξτε την ξανά για να ελέγξετε την τελευταία ανάθεση."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The task changed. Reopen it to check the latest handoff."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La tarea cambió. Vuelve a abrirla para revisar la última asignación."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "کار تغییر کرده است. برای بررسی آخرین واگذاری، آن را دوباره باز کنید."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La tâche a changé. Rouvrez-la pour vérifier la dernière délégation."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "המשימה השתנתה. יש לפתוח אותה מחדש כדי לבדוק את ההעברה האחרונה."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "काम बदल गया है। पिछला हस्तांतरण देखने के लिए इसे फिर से खोलें।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tugas berubah. Buka kembali untuk memeriksa penyerahan terbaru."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’attività è cambiata. Riaprila per controllare l’ultima delega."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タスクが変更されました。もう一度開いて最新の引き継ぎを確認してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업이 변경되었습니다. 다시 열어 최근 인계 내용을 확인하세요."
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "काम बदलले आहे. नवीनतम हस्तांतरण तपासण्यासाठी ते पुन्हा उघडा."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tugas telah berubah. Buka semula untuk menyemak penyerahan terkini."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De taak is gewijzigd. Open de taak opnieuw om de laatste overdracht te bekijken."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zadanie się zmieniło. Otwórz je ponownie, aby sprawdzić ostatnie przekazanie."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A tarefa mudou. Abra-a novamente para conferir a última atribuição."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sarcina s-a schimbat. Redeschide-o pentru a verifica ultima delegare."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Задача изменилась. Откройте её снова, чтобы проверить последнюю передачу."
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "பணி மாறிவிட்டது. சமீபத்திய ஒப்படைப்பைப் பார்க்க மீண்டும் திறக்கவும்."
+          }
+        },
+        "te": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "పని మారింది. తాజా అప్పగింతను చూసేందుకు మళ్లీ తెరవండి."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "งานมีการเปลี่ยนแปลง เปิดอีกครั้งเพื่อตรวจสอบการส่งมอบล่าสุด"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Görev değişti. Son devri kontrol etmek için görevi yeniden açın."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Завдання змінилося. Відкрийте його знову, щоб перевірити останнє передавання."
+          }
+        },
+        "ur": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "کام بدل گیا ہے۔ تازہ ترین حوالگی دیکھنے کے لیے اسے دوبارہ کھولیں۔"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Công việc đã thay đổi. Hãy mở lại để kiểm tra lần bàn giao mới nhất."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务有变动。请重新打开，查看最新交接情况。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任務有變動。請重新打開，查看最新交接情況。"
+          }
+        }
+      }
+    },
+    "handoff.delivery": {
+      "comment": "The assistant reads tasks on its own schedule. Lorvex does not wake it.",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يمكن لمساعدك رؤية هذه المهمة في المرة القادمة التي يتحقق فيها من Lorvex."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "আপনার সহকারী পরের বার Lorvex দেখার সময় এই কাজটি দেখতে পাবে।"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Assistent sieht diese Aufgabe, wenn er das nächste Mal in Lorvex nachsieht."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ο βοηθός σας μπορεί να δει αυτή την εργασία την επόμενη φορά που θα ελέγξει το Lorvex."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your assistant can see this task the next time it checks Lorvex."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu asistente podrá ver esta tarea la próxima vez que consulte Lorvex."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "دستیار شما دفعهٔ بعد که Lorvex را بررسی کند می‌تواند این کار را ببیند."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre assistant pourra voir cette tâche la prochaine fois qu’il consultera Lorvex."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "בפעם הבאה שהעוזר שלך יבדוק את Lorvex, הוא יוכל לראות את המשימה הזו."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "अगली बार जब आपका सहायक Lorvex देखेगा, तो उसे यह काम दिखाई देगा।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asisten Anda dapat melihat tugas ini saat memeriksa Lorvex lagi."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il tuo assistente potrà vedere questa attività la prossima volta che consulterà Lorvex."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アシスタントが次にLorvexを確認すると、このタスクが表示されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "어시스턴트가 다음에 Lorvex를 확인할 때 이 작업을 볼 수 있습니다."
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "तुमचा सहायक पुढच्या वेळी Lorvex तपासेल तेव्हा त्याला हे काम दिसेल."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pembantu anda boleh melihat tugas ini apabila menyemak Lorvex lagi."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je assistent kan deze taak zien zodra die weer in Lorvex kijkt."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Twój asystent zobaczy to zadanie, gdy następnym razem sprawdzi Lorvex."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seu assistente poderá ver esta tarefa na próxima vez que consultar o Lorvex."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asistentul tău va putea vedea această sarcină data viitoare când verifică Lorvex."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ваш помощник увидит эту задачу, когда в следующий раз проверит Lorvex."
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "உங்கள் உதவியாளர் அடுத்த முறை Lorvexஐப் பார்க்கும்போது இந்தப் பணியைக் காண முடியும்."
+          }
+        },
+        "te": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "మీ సహాయకుడు తదుపరిసారి Lorvexని చూసినప్పుడు ఈ పని కనిపిస్తుంది."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ผู้ช่วยของคุณจะเห็นงานนี้เมื่อตรวจดู Lorvex ครั้งถัดไป"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asistanınız bir sonraki Lorvex kontrolünde bu görevi görebilir."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ваш помічник побачить це завдання, коли наступного разу перевірить Lorvex."
+          }
+        },
+        "ur": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "اگلی بار جب آپ کا معاون Lorvex دیکھے گا تو اسے یہ کام نظر آئے گا۔"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trợ lý của bạn có thể thấy công việc này trong lần kiểm tra Lorvex tiếp theo."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "助理下次查看 Lorvex 时就能看到这项任务。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "助理下次查看 Lorvex 時就能看到這項任務。"
+          }
+        }
+      }
+    },
+    "handoff.mark_read": {
+      "comment": "Acknowledge the assistant’s reply without completing the task.",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تحديد كمقروء"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "পঠিত হিসেবে চিহ্নিত করুন"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als gelesen markieren"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Σήμανση ως αναγνωσμένου"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark as Read"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcar como leído"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "علامت‌گذاری به‌عنوان خوانده‌شده"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marquer comme lu"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "סימון כנקרא"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "पढ़ा हुआ चिह्नित करें"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tandai Sudah Dibaca"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Segna come letto"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "既読にする"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "읽음으로 표시"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "वाचले म्हणून चिन्हांकित करा"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tandakan sebagai Dibaca"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Markeer als gelezen"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oznacz jako przeczytane"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcar como lido"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marchează ca citit"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отметить как прочитанное"
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "படித்ததாகக் குறி"
+          }
+        },
+        "te": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "చదివినట్లు గుర్తించండి"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ทำเครื่องหมายว่าอ่านแล้ว"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Okundu İşaretle"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Позначити як прочитане"
+          }
+        },
+        "ur": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "پڑھا ہوا نشان لگائیں"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đánh dấu đã đọc"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标为已读"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "標為已讀"
+          }
+        }
+      }
+    },
+    "handoff.instructions": {
+      "comment": "Optional instruction for a personal assistant taking over a task.",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعليمات (اختيارية)"
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "নির্দেশনা (ঐচ্ছিক)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anweisungen (optional)"
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Οδηγίες (προαιρετικά)"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instructions (optional)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instrucciones (opcional)"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "دستورالعمل‌ها (اختیاری)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consignes (facultatif)"
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "הנחיות (לא חובה)"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "निर्देश (वैकल्पिक)"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Petunjuk (opsional)"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Istruzioni (facoltative)"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指示（任意）"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "요청 사항(선택 사항)"
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "सूचना (ऐच्छिक)"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arahan (pilihan)"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instructies (optioneel)"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instrukcje (opcjonalne)"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instruções (opcional)"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instrucțiuni (opțional)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Указания (необязательно)"
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "வழிமுறைகள் (விருப்பத்தேர்வு)"
+          }
+        },
+        "te": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "సూచనలు (ఐచ్ఛికం)"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "คำแนะนำ (ไม่บังคับ)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Talimatlar (isteğe bağlı)"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вказівки (необов’язково)"
+          }
+        },
+        "ur": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ہدایات (اختیاری)"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hướng dẫn (không bắt buộc)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "给助理的说明（可选）"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "給助理的說明（選填）"
+          }
+        }
+      }
+    },
+    "handoff.failed": {
+      "comment": "The instructions are still editable after a failed handoff.",
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعذّر تسليم المهمة. افتحها من جديد للتحقق من التغييرات."
+          }
+        },
+        "bn": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "কাজটি হস্তান্তর করা যায়নি। কোনো পরিবর্তন হয়েছে কি না দেখতে কাজটি আবার খুলুন।"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Aufgabe konnte nicht übergeben werden. Öffne sie erneut, um nach Änderungen zu sehen."
+          }
+        },
+        "el": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Η ανάθεση απέτυχε. Ανοίξτε ξανά την εργασία για να ελέγξετε αν υπάρχουν αλλαγές."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t hand over this task. Reopen it to check for changes."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo delegar la tarea. Vuelve a abrirla para ver si hay cambios."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "واگذاری کار انجام نشد. برای بررسی تغییرات آن را دوباره باز کنید."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de confier cette tâche. Rouvrez-la pour vérifier si elle a changé."
+          }
+        },
+        "he": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "לא ניתן היה להעביר את המשימה. יש לפתוח אותה מחדש כדי לבדוק אם חלו שינויים."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "काम नहीं सौंपा जा सका। बदलाव देखने के लिए इसे फिर से खोलें।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tugas ini tidak dapat diserahkan. Buka kembali untuk memeriksa perubahan."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossibile delegare questa attività. Riaprila per verificare se ci sono modifiche."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タスクを引き渡せませんでした。開き直して変更がないか確認してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "작업을 넘길 수 없습니다. 작업을 다시 열어 변경 사항을 확인하세요."
+          }
+        },
+        "mr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "काम सोपवता आले नाही. बदल तपासण्यासाठी ते पुन्हा उघडा."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tugas ini tidak dapat diserahkan. Buka semula untuk menyemak perubahan."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De taak kon niet worden overgedragen. Open de taak opnieuw om te kijken of er iets is gewijzigd."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie udało się przekazać zadania. Otwórz je ponownie, aby sprawdzić zmiany."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível delegar a tarefa. Abra-a novamente para verificar se houve alterações."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sarcina nu a putut fi delegată. Redeschide-o pentru a verifica modificările."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось передать задачу. Откройте её снова, чтобы проверить изменения."
+          }
+        },
+        "ta": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "பணியை ஒப்படைக்க முடியவில்லை. மாற்றங்களைச் சரிபார்க்க மீண்டும் திறக்கவும்."
+          }
+        },
+        "te": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "పనిని అప్పగించలేకపోయాం. మార్పులను చూడటానికి దాన్ని మళ్లీ తెరవండి."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ส่งต่องานไม่สำเร็จ เปิดงานอีกครั้งเพื่อตรวจสอบการเปลี่ยนแปลง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Görev devredilemedi. Değişiklikleri kontrol etmek için görevi yeniden açın."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не вдалося передати завдання. Відкрийте його знову, щоб перевірити зміни."
+          }
+        },
+        "ur": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "کام نہیں سونپا جا سکا۔ تبدیلیاں دیکھنے کے لیے اسے دوبارہ کھولیں۔"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thể giao việc này. Hãy mở lại để kiểm tra các thay đổi."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未能交给助理。请重新打开任务，查看是否有变化。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法交給助理。請重新開啟任務，查看是否有變更。"
           }
         }
       }

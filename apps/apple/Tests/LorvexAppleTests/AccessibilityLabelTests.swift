@@ -152,7 +152,8 @@ func tasksTableMutesASomedayTitleLikeTheListRows() throws {
       .appending(path: "Sources/LorvexApple/Views/TasksTableWorkspaceView.swift"),
     encoding: .utf8)
   let cell = try #require(source.range(of: "private struct TaskTableTitleCell: View"))
-  let body = String(source[cell.lowerBound...].prefix(2_200))
+  let end = try #require(source[cell.upperBound...].range(of: "\n}"))
+  let body = String(source[cell.lowerBound..<end.upperBound])
   #expect(body.contains("private var isDormant: Bool { isInactive || task.status == .someday }"))
   #expect(body.contains(".foregroundStyle(isDormant ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))"))
   #expect(body.contains(".strikethrough(isInactive, color: .secondary)"))
@@ -167,7 +168,7 @@ func macTaskRowMarksARepeatingTask() throws {
       .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
       .appending(path: "Sources/LorvexApple/Views/LorvexTaskRow.swift"),
     encoding: .utf8)
-  let line = try #require(source.range(of: "private var metadataLine: some View"))
+  let line = try #require(source.range(of: "private func metadataLine("))
   let body = String(source[line.lowerBound...].prefix(5_500))
   #expect(body.contains("let repeats = task.recurrence != nil"))
   #expect(body.contains("Image(systemName: \"repeat\").foregroundStyle(.secondary).accessibilityHidden(true)"))

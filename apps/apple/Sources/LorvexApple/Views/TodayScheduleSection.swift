@@ -26,7 +26,7 @@ struct TodayScheduleSection: View {
   /// Today's list entries by task id, for the chips a row carries.
   let items: [LorvexTask.ID: LorvexCalmToday.Item]
   @Environment(\.undoManager) private var undoManager
-  @Environment(\.todayEventActions) private var eventActions
+  @Environment(\.mainCalendarEventActions) private var eventActions
 
   @State private var showsPast = false
 
@@ -67,7 +67,7 @@ struct TodayScheduleSection: View {
     case .task(let task):
       let isRunning = task.status.isActionable && Self.contains(row, nowMinutes)
       TodayTaskRow(
-        task: task, store: store, isBlocked: store.isBlocked(task),
+        task: task, store: store, isBlocked: task.status.isActive && store.isBlocked(task),
         timeLabel: timeLabel(row, isRunning: isRunning),
         timeIsRunning: isRunning,
         chips: items[task.id].map(TodayColumn.chips(for:)) ?? [],
@@ -80,7 +80,7 @@ struct TodayScheduleSection: View {
         timeLabel: Self.eventTimeLabel(row),
         isPast: row.isPast,
         isSelected: event.containsDisplayCopy(id: store.selectedCalendarEventID),
-        open: { store.toggleTodayEventSelection(event) }
+        open: { store.toggleEventInspector(event) }
       )
       // The arrow keys scroll to a row by the id of the task or event it shows.
       .id(event.id)
@@ -122,7 +122,10 @@ struct TodayScheduleSection: View {
   /// day's share of the event.
   private static func eventTimeLabel(_ row: LorvexTodayTimelineItem) -> String {
     if case .event(let event) = row.kind, row.eventPart == .whole,
-      let label = event.offsetClockRangeLabel() { return label }
+      let label = event.offsetClockRangeLabel()
+    {
+      return label
+    }
     guard let start = row.startMinutes else { return TodayCalmCopy.allDay }
     guard row.eventPart == .whole else { return row.timeLabel }
     return TodayCalmCopy.timeRange(start: start, end: row.endMinutes)
@@ -179,9 +182,11 @@ struct TodayEventRow: View {
   var isSelected = false
   /// The row's accessibility identifier; Today's schedule row by default.
   var identifier: String?
+  var searchQuery = ""
   var open: () -> Void = {}
 
   var body: some View {
+    let match = event.searchExcerpt(for: searchQuery)
     HStack(alignment: .top, spacing: LorvexDesign.Spacing.m) {
       Capsule()
         .fill(LorvexDesign.Palette.eventTint(event.color))
@@ -190,7 +195,7 @@ struct TodayEventRow: View {
         .frame(width: 24, height: 24)
         .accessibilityHidden(true)
       VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xxs) {
-        Text(userContent: event.title)
+        Text(userContent: event.title, matching: searchQuery)
           .font(LorvexDesign.Typography.primaryText)
           .foregroundStyle(isPast ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
           .lineLimit(2)
@@ -204,11 +209,12 @@ struct TodayEventRow: View {
             !location.isEmpty
           {
             Text("·").foregroundStyle(.tertiary)
-            Text(location).lineLimit(1)
+            Text(userContent: location, matching: searchQuery).lineLimit(1)
           }
         }
         .font(LorvexDesign.Typography.secondaryText)
         .foregroundStyle(.secondary)
+        if let match { LorvexSearchExcerptLine(match: match) }
       }
       Spacer(minLength: LorvexDesign.Spacing.s)
     }
@@ -222,11 +228,14 @@ struct TodayEventRow: View {
     }
     .contentShape(Rectangle())
     .onTapGesture(perform: open)
-    .lorvexKeyboardActivation(open)
+    .lorvexKeyboardActivation(focusRingCornerRadius: LorvexDesign.Radius.s, open)
     .workspaceTaskRowFocusTarget(event.id)
     .reduceMotionAnimation(LorvexDesign.Motion.quick, value: isSelected)
     .accessibilityElement(children: .combine)
-    .accessibilityLabel(Text(verbatim: calendarEventAccessibilityLabel(event)), isEnabled: !event.allDay)
+    .accessibilityLabel(
+      Text(verbatim: calendarEventAccessibilityLabel(event) + (match.map { ", " + $0.text } ?? "")),
+      isEnabled: !event.allDay
+    )
     .accessibilityAddTraits(.isButton)
     .accessibilityAddTraits(isSelected ? .isSelected : [])
     .accessibilityAction(.default, open)
@@ -260,7 +269,8 @@ struct TodayNowLine: View {
     .accessibilityLabel(
       String(
         localized: "today.schedule.now.a11y", defaultValue: "Current time", table: "Localizable",
-        bundle: LorvexL10n.bundle))
+        bundle: LorvexL10n.bundle)
+    )
     .accessibilityValue(lorvexClockTimeLabel(minutes: minutes))
     .accessibilityIdentifier("today.schedule.now")
   }

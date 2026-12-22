@@ -4,6 +4,9 @@ import LorvexDomain
 public protocol LorvexHabitServicing: Sendable {
   func loadHabits(date: String) async throws -> HabitCatalogSnapshot
 
+  /// Read just the active habit being inspected on a given date.
+  func loadActiveHabit(id: LorvexHabit.ID, date: String) async throws -> LorvexHabit?
+
   /// The archived habits (hidden from `loadHabits`), for the restore surface.
   /// Defaults to empty so non-storage backends need not implement it.
   func loadArchivedHabits(date: String) async throws -> HabitCatalogSnapshot
@@ -38,8 +41,8 @@ public protocol LorvexHabitServicing: Sendable {
   /// existing value in place, so a milestone that arrived via sync is never
   /// clobbered by a milestone-less re-import. `createdAt` restores the habit's
   /// original creation instant; a nil (an archive written before the field
-  /// existed) falls back to the import instant, which shortens the habit's
-  /// adherence window to the restore day.
+  /// existed) falls back to the import instant. Earlier check-ins can still
+  /// extend the adherence window.
   func importHabit(
     id: LorvexHabit.ID,
     name: String,
@@ -72,8 +75,9 @@ public protocol LorvexHabitServicing: Sendable {
   /// that holds no skip is a no-op. Returns a fresh catalog snapshot.
   func unskipHabit(id: LorvexHabit.ID, date: String) async throws -> HabitCatalogSnapshot
 
-  /// Adjust a habit's completion `value` for `date` by `delta`, clamped to
-  /// `[0, target_count]`. `delta == 0` toggles the day (a met day clears to 0, an
+  /// Add up to the target or subtract down to zero. An existing count above
+  /// a lowered goal can still be reduced one at a time. A zero delta toggles
+  /// the day (a met day clears to 0, an
   /// unmet day jumps straight to `target_count`); a non-zero delta is a relative
   /// bump. This gives accumulative habits (target_count > 1) a true per-step
   /// decrement that `completeHabit` (+1 only) and `uncompleteHabit` (clear to 0)
@@ -197,6 +201,10 @@ public protocol LorvexHabitServicing: Sendable {
 }
 
 extension LorvexHabitServicing {
+  public func loadActiveHabit(id: LorvexHabit.ID, date: String) async throws -> LorvexHabit? {
+    try await loadHabits(date: date).habits.first { $0.id == id && !$0.archived }
+  }
+
   /// Compatibility default for simple/test backends. Non-empty reminders require
   /// an implementation that can honor the protocol's atomicity contract.
   public func createHabit(
@@ -239,8 +247,7 @@ extension LorvexHabitServicing {
 
   /// Convenience for callers that don't set appearance: creates with the
   /// default icon and auto color, daily cadence.
-  public func createHabit(name: String, cue: String?, targetCount: Int) async throws -> LorvexHabit
-  {
+  public func createHabit(name: String, cue: String?, targetCount: Int) async throws -> LorvexHabit {
     try await createHabit(
       name: name, cue: cue, icon: nil, color: nil, targetCount: targetCount,
       cadence: .daily, milestoneTarget: nil)

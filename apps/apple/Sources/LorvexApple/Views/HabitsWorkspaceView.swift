@@ -3,90 +3,102 @@ import SwiftUI
 
 struct HabitsWorkspaceView: View {
   @Bindable var store: AppStore
-  @State private var isShowingCreateHabit = false
+  /// The form of the New Habit sheet this workspace shows, if any.
+  @State private var habitSheet: HabitDraft?
   // Non-private so the archived-section view, split into
   // `HabitsWorkspaceArchivedSection.swift`, can drive the same confirmation.
   @State var archivedHabitPendingDeletion: LorvexHabit?
 
-  /// The board's empty state. It carries no create action: the toolbar's add
-  /// button is the one way to start a habit.
-  private var habitsEmptyState: LorvexEmptyStateModel? {
-    if store.habits?.habits.isEmpty == true {
-      return LorvexEmptyStateModel(
-        title: String(localized: "habits.empty.no_habits_title", defaultValue: "No Habits", table: "Localizable", bundle: LorvexL10n.bundle),
-        message: String(
-          localized: "habits.empty.no_habits_description",
-          defaultValue: "Click ＋ to start a habit you want to build.",
-          table: "Localizable",
-          bundle: LorvexL10n.bundle
-        ),
-        systemImage: "repeat.circle",
-        tint: .accentColor
-      )
-    }
-
-    return nil
+  var invitesFirstHabit: Bool {
+    store.habits?.habits.isEmpty == true && store.habitsStorage.archivedHabitsLoaded && store.archivedHabits.isEmpty
   }
 
+  private var createTitle: String {
+    String(
+      localized: "habits.workspace.create_a11y", defaultValue: "Create Habit", table: "Localizable",
+      bundle: LorvexL10n.bundle)
+  }
+
+  private func newHabit() { habitSheet = HabitDraft() }
+
   var body: some View {
-    // Group once per render: the header and the grid both read the grouping,
-    // so deriving it twice would repeat that work for nothing.
     let habits = store.orderedHabits
     let groups = habitGroups(habits)
     return VStack(spacing: 0) {
-      HabitsWorkspaceHeader(
-        stats: HabitsWorkspaceStats(habits: habits, onTrack: onTrackByHabitID(habits)))
+      HabitsWorkspaceHeader(stats: HabitCatalogProgress(habits: habits))
       Divider()
 
-      ScrollView {
-        WorkspaceDashboardLane {
-          // Group the board by cadence (Daily / Weekly / Monthly) once more than
-          // one cadence is present, so it scans by rhythm; a single-cadence board
-          // stays a flat grid with no redundant header.
-          if groups.count > 1 {
-            VStack(alignment: .leading, spacing: LorvexDesign.Spacing.l) {
+      GeometryReader { area in
+        let width = min(area.size.width, WorkspaceDashboardLaneMetrics.maxWidth) - 2 * LorvexDesign.Spacing.l
+        LorvexScrollView {
+          WorkspaceDashboardLane {
+            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
               ForEach(groups, id: \.bucket) { group in
-                VStack(alignment: .leading, spacing: LorvexDesign.Spacing.s) {
-                  habitGroupHeader(group.bucket)
-                  habitGrid(group.habits)
+                let board = group.habits.first.flatMap {
+                  HabitBoardLayout(width: width, habit: $0, day: store.logicalTodayDateString)
+                }
+                Section {
+                  habitGrid(group.habits, board: board)
+                    .padding(.bottom, LorvexDesign.Spacing.m)
+                } header: {
+                  if let board {
+                    HStack {
+                      habitGroupHeader(group.bucket)
+                      Spacer(minLength: 0)
+                      HabitBoardDates(board: board)
+                    }
+                    .padding(.horizontal, LorvexDesign.Spacing.m)
+                    .padding(.vertical, LorvexDesign.Spacing.s)
+                    .background(LorvexDesign.Palette.groupedBackground)
+                  } else if groups.count > 1 {
+                    habitGroupHeader(group.bucket)
+                      .frame(maxWidth: .infinity, alignment: .leading)
+                      .padding(.vertical, LorvexDesign.Spacing.s)
+                      .background(LorvexDesign.Palette.groupedBackground)
+                  }
                 }
               }
             }
             .padding(.horizontal, LorvexDesign.Spacing.l)
-            .padding(.vertical, LorvexDesign.Spacing.m)
-          } else {
-            habitGrid(groups.first?.habits ?? [])
-              .padding(.horizontal, LorvexDesign.Spacing.l)
-              .padding(.vertical, LorvexDesign.Spacing.m)
+            .padding(.top, LorvexDesign.Spacing.sm)
           }
-        }
 
-        archivedSection
+          archivedSection
+        }
       }
+      .background(LorvexDesign.Palette.groupedBackground)
       .overlay {
-        // Suppress the "No Habits" empty state while archived habits remain, so
-        // the restore section below stays reachable when every habit is archived.
-        if let habitsEmptyState, store.archivedHabits.isEmpty {
-          LorvexEmptyStatePanel(model: habitsEmptyState)
+        if invitesFirstHabit {
+          WorkspaceInvitation(
+            minutes: store.nowMinutesInProductDay ?? 720,
+            context: String(
+              localized: "habits.empty.no_habits_title", defaultValue: "No Habits", table: "Localizable",
+              bundle: LorvexL10n.bundle),
+            line: String(
+              localized: "habits.empty.no_habits_description", defaultValue: "What would you like to do regularly?",
+              table: "Localizable", bundle: LorvexL10n.bundle),
+            actionTitle: createTitle, symbol: "plus", identifier: "habits.create", action: newHabit)
         }
       }
     }
-    .navigationTitle(String(localized: "sidebar.item.habits", defaultValue: "Habits", table: "Localizable", bundle: LorvexL10n.bundle))
+    .navigationTitle(
+      String(localized: "sidebar.item.habits", defaultValue: "Habits", table: "Localizable", bundle: LorvexL10n.bundle)
+    )
     .toolbar {
       if #available(macOS 26, *) {
         ToolbarSpacer(.flexible)
       }
 
-      ToolbarItem(placement: .primaryAction) {
-        Button {
-          isShowingCreateHabit = true
-        } label: {
-          Label(
-            String(localized: "habits.workspace.create_a11y", defaultValue: "Create Habit", table: "Localizable", bundle: LorvexL10n.bundle),
-            systemImage: "plus")
+      if !invitesFirstHabit {
+        ToolbarItem(placement: .primaryAction) {
+          Button(action: newHabit) { Label(createTitle, systemImage: "plus") }
+            .help(
+              String(
+                localized: "habits.workspace.create_help", defaultValue: "Create Habit", table: "Localizable",
+                bundle: LorvexL10n.bundle)
+            )
+            .accessibilityIdentifier("habits.create")
         }
-        .help(String(localized: "habits.workspace.create_help", defaultValue: "Create Habit", table: "Localizable", bundle: LorvexL10n.bundle))
-        .accessibilityIdentifier("habits.create")
       }
     }
     .lorvexOpenDestinationActivity(selection: .habits, isActive: store.selection == .habits)
@@ -94,28 +106,17 @@ struct HabitsWorkspaceView: View {
       await store.loadAllHabitStats()
       await store.loadArchivedHabits()
     }
-    .sheet(isPresented: $isShowingCreateHabit) {
-      CreateHabitSheet(store: store, isPresented: $isShowingCreateHabit)
+    .sheet(item: $habitSheet) { draft in
+      CreateHabitSheet(
+        store: store,
+        draft: draft,
+        isPresented: Binding(get: { habitSheet != nil }, set: { if !$0 { habitSheet = nil } }))
     }
   }
 
-  /// Whether each visible habit meets its current period's plan, keyed by id,
-  /// so the header summary and per-cadence stats share this one pass.
-  ///
-  /// "On track" means meeting the current period's plan (today for daily, this
-  /// week / month for weekly / monthly), so the figure is honest across cadences
-  /// rather than treating every habit as a daily task.
-  private func onTrackByHabitID(_ habits: [LorvexHabit]) -> [LorvexHabit.ID: Bool] {
-    Dictionary(uniqueKeysWithValues: habits.map { ($0.id, HabitPeriodProgress.current(habit: $0).isComplete) })
-  }
-
   @ViewBuilder
-  private func habitGrid(_ habits: [LorvexHabit]) -> some View {
-    LazyVGrid(
-      columns: [GridItem(.adaptive(minimum: 220, maximum: 320), spacing: LorvexDesign.Spacing.m)],
-      alignment: .leading,
-      spacing: LorvexDesign.Spacing.m
-    ) {
+  private func habitGrid(_ habits: [LorvexHabit], board: HabitBoardLayout?) -> some View {
+    LazyVStack(spacing: board == nil ? LorvexDesign.Spacing.m : 0) {
       ForEach(Array(habits.enumerated()), id: \.element.id) { position, habit in
         HabitMomentumCard(
           habit: habit,
@@ -124,9 +125,7 @@ struct HabitsWorkspaceView: View {
           adjust: { delta in Task { await store.adjustHabitCompletion(habit, delta: delta) } },
           reset: { Task { await store.uncompleteHabit(habit) } },
           toggleSkip: { Task { await store.toggleHabitSkip(habit) } },
-          // Re-clicking the open habit collapses its detail (toggle), matching
-          // the inspector's ✕.
-          select: { store.selectedHabitID = store.selectedHabitID == habit.id ? nil : habit.id },
+          select: { store.toggleHabitInspector(habit.id) },
           // A habit is edited in its inspector; Edit opens it with the
           // name ready to type.
           edit: {
@@ -138,8 +137,19 @@ struct HabitsWorkspaceView: View {
           canMoveUp: position > 0,
           canMoveDown: position < habits.count - 1,
           moveUp: { moveHabitWithinGroup(habit.id, by: -1) },
-          moveDown: { moveHabitWithinGroup(habit.id, by: 1) }
+          moveDown: { moveHabitWithinGroup(habit.id, by: 1) },
+          historyStore: store,
+          board: board
         )
+        if board != nil, position < habits.count - 1 {
+          Divider().padding(.horizontal, LorvexDesign.Spacing.m)
+        }
+      }
+    }
+    .background {
+      if board != nil {
+        RoundedRectangle(cornerRadius: LorvexDesign.Radius.m, style: .continuous)
+          .fill(LorvexDesign.Palette.card)
       }
     }
   }

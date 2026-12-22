@@ -139,7 +139,11 @@ func mobileDayEditorMarksNoDayWhileTheFieldIsEmpty() throws {
   // hide-until field would look set and ignore a tap on today. The iOS editor
   // draws its month in a multiple-selection calendar that can show no day, and
   // reads every change through the shared single-day rules.
-  let source = try mobileSourceFile("Sources/LorvexMobile/MobileTaskFieldEditor.swift")
+  let editor = try mobileSourceFile("Sources/LorvexMobile/MobileTaskFieldEditor.swift")
+  let capture = try mobileSourceFile("Sources/LorvexMobile/MobileCaptureDayButton.swift")
+  #expect(editor.contains("MobileOptionalDayGrid("))
+  #expect(capture.contains("MobileOptionalDayGrid("))
+  let source = try mobileSourceFile("Sources/LorvexMobile/MobileOptionalDayGrid.swift")
   #expect(source.contains("MultiDatePicker("))
   #expect(source.contains("LorvexTaskFieldChoices.calendarSelection("))
   #expect(source.contains("LorvexTaskFieldChoices.day("))
@@ -254,8 +258,8 @@ func theBatchActionBarDimsADisabledActionOnlyOnce() throws {
   // dimming drew the labels at about 1.7:1 on the dark bar; one dimming leaves
   // them at about 2.5:1 beside the 8:1 or better of the enabled actions.
   let source = try mobileSourceFile("Sources/LorvexMobile/MobileTaskBatchActionBar.swift")
-  #expect(source.contains("enabled ? Color.accentColor : Color.secondary)"))
-  #expect(source.contains("enabled && !isMutating ? tint : Color.secondary)"))
+  #expect(source.contains("enabled ? LorvexDesign.Palette.taskMetadataTint(.accentColor) : Color.secondary)"))
+  #expect(source.contains("enabled && !isMutating ? LorvexDesign.Palette.taskMetadataTint(tint) : Color.secondary)"))
   #expect(!source.contains("Color.secondary.opacity"))
 }
 
@@ -269,9 +273,12 @@ func mobileNameAndTitleFieldsWrapInsteadOfTruncating() throws {
     ("MobileListSheetHeader", 2),
     ("MobileHabitSheetHeader", 2),
     ("MobileTaskEditSheet", 1),
-    ("MobileStoreCreateCalendarEventSheet", 2),
-    ("MobileStoreEditCalendarEventSheet", 2),
+    ("MobileCalendarEventFields", 2),
   ]
+  for sheet in ["MobileStoreCreateCalendarEventSheet", "MobileStoreEditCalendarEventSheet"] {
+    let source = try mobileSourceFile("Sources/LorvexMobile/\(sheet).swift")
+    #expect(source.contains("MobileCalendarEventFields("), "\(sheet) uses the wrapping event fields")
+  }
   for (name, count) in expectedAxes {
     let source = try mobileSourceFile("Sources/LorvexMobile/\(name).swift")
     let axes = source.components(separatedBy: "axis: .vertical").count - 1
@@ -286,14 +293,10 @@ func mobileTodayShowsHabitsAndEventsOnlyWhenLoaded() throws {
   let page = try mobileSourceFile("Sources/LorvexMobile/MobileTodayPage.swift")
   let schedule = try mobileSourceFile("Sources/LorvexMobile/MobileTodayScheduleSheet.swift")
 
-  // Today never fabricates empty arrays: habits render only when their data is
-  // loaded and, once the habits resting today are left out, non-empty, so a
-  // clear day reads as one calm composed state rather than a stack of empty
-  // sections.
-  #expect(!page.contains("store.habits?.habits ?? []"))
-  #expect(
-    page.contains(
-      "!catalog.habits.listed(on: store.logicalTodayString).isEmpty"))
+  // Keep configured routines available for editing even on a rest day.
+  // Otherwise the section needs a loaded catalog and at least one listed habit.
+  #expect(page.contains("catalog?.unassignedHabits(on: store.logicalTodayString)"))
+  #expect(page.contains("if let catalog, catalog.hasConfiguredRoutine || !habits.isEmpty"))
   // The schedule list draws today's events and timed tasks as one timeline
   // (events filtered to the logical day, not the raw multi-day window), and
   // its empty line only when that timeline has nothing to draw.
@@ -320,7 +323,7 @@ func mobileTodayUsesPullToRefreshAndLeavesCaptureToTheTabBar() throws {
   #expect(!source.contains(#""today.refresh""#))
   let root = try mobileSourceFile("Sources/LorvexMobile/LorvexMobileStoreRootView.swift")
   #expect(root.contains("Tab(value: MobileTabBarItem.capture, role: .search)"))
-  #expect(root.contains("case .capture: store.isPresentingCapture = true"))
+  #expect(root.contains("case .capture: store.openCaptureFromCurrentScope()"))
   #expect(root.contains(#""today.capture""#))
 }
 

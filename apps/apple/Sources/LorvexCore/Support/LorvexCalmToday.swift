@@ -51,6 +51,13 @@ public struct LorvexCalmToday: Equatable, Sendable {
     /// time that passed unfinished still needs its work, so it counts its
     /// estimate, else its length). Nil when the task has neither.
     func workMinutes(nowMinutes: Int?) -> Int? {
+      // A saved block still reserves time after a handoff. An estimate or
+      // a missed block no longer asks the person to make room for it.
+      if task.delegation?.state == .assistant {
+        guard let time else { return nil }
+        let start = max(time.lowerBound, nowMinutes ?? time.lowerBound)
+        return start < time.upperBound ? time.upperBound - start : nil
+      }
       let estimate = task.estimatedMinutes.flatMap { $0 > 0 ? $0 : nil }
       guard let time else { return estimate }
       guard let nowMinutes else { return time.count }
@@ -109,6 +116,13 @@ public struct LorvexCalmToday: Equatable, Sendable {
   /// (``CalendarTimelineEvent/clockSpan(on:)``). All-day events, and days that
   /// longer events fill, read as all day there and are not counted.
   public var remainingMeetings: Int
+
+  /// A block supplies a duration even without an estimate. An assistant's
+  /// unreserved work doesn't ask for any of the person's time.
+  var unestimatedCount: Int {
+    items.count { $0.task.delegation?.state != .assistant && $0.workMinutes(nowMinutes: nil) == nil }
+  }
+
   /// Minutes of estimated work left, summed over the tasks that carry an
   /// estimate or a time (``Item/workMinutes(nowMinutes:)``); nil when none does.
   public var workMinutes: Int?
@@ -130,6 +144,17 @@ public struct LorvexCalmToday: Equatable, Sendable {
 
   /// The lead task's item.
   public var lead: Item? { items.first { $0.id == leadID } }
+
+  /// A saved hand-off still holds its time on the calendar, but the task
+  /// someone can act on next may be different from the one on the clock.
+  public func personalLead(nowMinutes: Int?) -> Item? {
+    let candidate = lead
+    guard candidate?.task.delegation?.state == .assistant else { return candidate }
+    return TodayLead.lead(
+      in: items, nowMinutes: nowMinutes, canLead: { $0.task.delegation?.state != .assistant },
+      time: \.time, isStarted: { $0.task.status == .inProgress }
+    ).map { items[$0.index] }
+  }
 
   public var facts: Facts {
     if items.isEmpty && remainingMeetings == 0 {
@@ -186,7 +211,7 @@ public struct LorvexCalmToday: Equatable, Sendable {
     let work = items.compactMap { $0.workMinutes(nowMinutes: nowMinutes) }
     let workMinutes = work.isEmpty ? nil : work.reduce(0, +)
     let remainingMeetings = events.filter { event in
-      guard event.clockSpan(on: logicalDay) != nil else { return false }
+      guard event.occurrenceState != .cancelled, event.clockSpan(on: logicalDay) != nil else { return false }
       return !event.hasPassed(on: logicalDay, nowMinutes: nowMinutes, now: now, includingPointEvents: true)
     }.count
     return LorvexCalmToday(
@@ -220,7 +245,9 @@ public struct LorvexCalmToday: Equatable, Sendable {
 
     let eligible = items.filter { item in
       let task = item.task
-      guard task.status != .inProgress, item.time == nil, (task.estimatedMinutes ?? 0) > 0 else { return false }
+      guard task.delegation?.state != .assistant, task.status != .inProgress, item.time == nil,
+        (task.estimatedMinutes ?? 0) > 0
+      else { return false }
       return task.dueDate.map { LorvexDateFormatters.ymdUTC.string(from: $0) > logicalDay } ?? true
     }.map(\.task)
     var firstSuggested = eligible.endIndex
@@ -229,7 +256,8 @@ public struct LorvexCalmToday: Equatable, Sendable {
       firstSuggested -= 1
       moved += eligible[firstSuggested].estimatedMinutes ?? 0
     }
-    return Overbooked(workMinutes: workMinutes, freeMinutes: freeMinutes,
+    return Overbooked(
+      workMinutes: workMinutes, freeMinutes: freeMinutes,
       candidates: Array(eligible[firstSuggested...]), alternatives: Array(eligible[..<firstSuggested]))
   }
 }

@@ -34,13 +34,13 @@ func editSheetMacListSaveKeepsAnotherWritersDescription() async throws {
   let store = AppStore(core: core, defaults: defaults)
   await store.refresh()
   let list = try #require(store.lists?.lists.first { $0.id == LorvexPreviewSeedID.appleNativeList })
-  store.prepareListDraft(for: list)
+  let draft = ListDraft(editing: list)
 
   _ = try await core.updateList(
     id: list.id, name: nil, description: .set(assistantSummary), color: nil, icon: nil)
   await store.refresh()
-  store.draftListName = "Apple Platform"
-  await store.updateList(list)
+  draft.name = "Apple Platform"
+  await store.updateList(from: draft)
 
   #expect(store.errorMessage == nil)
   let saved = try await core.getList(id: list.id)
@@ -48,9 +48,9 @@ func editSheetMacListSaveKeepsAnotherWritersDescription() async throws {
   #expect(saved.description == assistantSummary)
 
   // Emptying the description in the editor still clears it.
-  store.prepareListDraft(for: saved)
-  store.draftListDescription = "  "
-  await store.updateList(saved)
+  let clearing = ListDraft(editing: saved)
+  clearing.description = "  "
+  await store.updateList(from: clearing)
 
   #expect(store.errorMessage == nil)
   let cleared = try await core.getList(id: list.id)
@@ -151,14 +151,14 @@ func editSheetMacEventSaveKeepsAnotherWritersTimesAndNotes() async throws {
   let store = AppStore(core: core, eventKitCoordinator: makeEditSheetCoordinator(access: access))
   await store.refresh()
   let event = try #require(store.calendarTimeline?.events.first { $0.eventID == seeded.eventID })
-  store.prepareCalendarDraft(for: event)
+  let draft = store.calendarEventDraft(editing: event)
 
   _ = try await core.updateCalendarEvent(
     id: event.eventID, title: nil, startDate: nil, endDate: nil, startTime: "16:00",
     endTime: "17:00", allDay: nil, location: nil, notes: "The assistant's agenda")
   await store.refresh()
-  store.draftCalendarTitle = "Window review, revised"
-  await store.updateCalendarEvent(event)
+  draft.title = "Window review, revised"
+  await store.updateCalendarEvent(from: draft)
 
   #expect(store.errorMessage == nil)
   let saved = try #require(await core.getCalendarEvent(id: event.eventID))
@@ -171,9 +171,9 @@ func editSheetMacEventSaveKeepsAnotherWritersTimesAndNotes() async throws {
   #expect(await access.recordedWriteNotesPatches().last == .replace("The assistant's agenda"))
 
   // Emptying the location in the form still clears it.
-  store.prepareCalendarDraft(for: saved)
-  store.draftCalendarLocation = "  "
-  await store.updateCalendarEvent(saved)
+  let clearing = store.calendarEventDraft(editing: saved)
+  clearing.location = "  "
+  await store.updateCalendarEvent(from: clearing)
   #expect(store.errorMessage == nil)
   let cleared = try #require(await core.getCalendarEvent(id: event.eventID))
   #expect((cleared.location ?? "").isEmpty)
@@ -181,8 +181,7 @@ func editSheetMacEventSaveKeepsAnotherWritersTimesAndNotes() async throws {
   #expect(cleared.notes == "The assistant's agenda")
 
   // A save with nothing changed succeeds and leaves the event as it was.
-  store.prepareCalendarDraft(for: cleared)
-  await store.updateCalendarEvent(cleared)
+  await store.updateCalendarEvent(from: store.calendarEventDraft(editing: cleared))
   #expect(store.errorMessage == nil)
   let untouched = try #require(await core.getCalendarEvent(id: event.eventID))
   #expect(untouched.title == "Window review, revised")

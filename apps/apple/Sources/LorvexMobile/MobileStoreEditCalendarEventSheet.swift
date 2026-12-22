@@ -9,68 +9,16 @@ struct MobileStoreEditCalendarEventSheet: View {
   @State private var isConfirmingDelete = false
   @State private var isShowingSaveScope = false
   @State private var isShowingDeleteScope = false
-  @FocusState private var focusedField: Field?
-
-  private enum Field {
-    case title
-    case location
-    case notes
-  }
+  /// Set when a save or a delete succeeds, so the sheet keeps its spinner and
+  /// its disabled buttons while it slides away instead of offering them again.
+  @State private var saved = false
 
   var body: some View {
     NavigationStack {
       Form {
-        Section(
-          String(
-            localized: "calendar.section.event", defaultValue: "Event", table: "Localizable",
-            bundle: MobileL10n.bundle)
-        ) {
-          TextField(
-            String(
-              localized: "calendar.field.title", defaultValue: "Title", table: "Localizable",
-              bundle: MobileL10n.bundle), text: $store.calendarDraft.title, axis: .vertical
-          )
-          .lineLimit(1...)
-          .focused($focusedField, equals: .title)
-          .submitLabel(.next)
-          .onSubmit { focusedField = .location }
-          .accessibilityIdentifier("mobileEditCalendarEvent.title")
-          MobileCalendarEventTimingRows(
-            timing: $store.calendarDraft.timing, idPrefix: "mobileEditCalendarEvent")
-          TextField(
-            String(
-              localized: "calendar.field.location", defaultValue: "Location", table: "Localizable",
-              bundle: MobileL10n.bundle), text: $store.calendarDraft.location
-          )
-          .focused($focusedField, equals: .location)
-          .submitLabel(.next)
-          .onSubmit { focusedField = .notes }
-          .accessibilityIdentifier("mobileEditCalendarEvent.location")
-        }
-
-        if event.hasRecurrenceRow {
-          Section(MobileCalendarEventCopy.repeats) {
-            MobileCalendarRecurrenceSummary(event: event)
-          }
-        }
-
-        Section(
-          String(
-            localized: "calendar.section.notes", defaultValue: "Notes", table: "Localizable",
-            bundle: MobileL10n.bundle)
-        ) {
-          TextField(
-            String(
-              localized: "calendar.field.notes", defaultValue: "Notes", table: "Localizable",
-              bundle: MobileL10n.bundle), text: $store.calendarDraft.notes, axis: .vertical
-          )
-          .lineLimit(3...6)
-          .focused($focusedField, equals: .notes)
-          .submitLabel(.done)
-          .onSubmit { attemptSave() }
-          .accessibilityIdentifier("mobileEditCalendarEvent.notes")
-        }
-
+        MobileCalendarEventFields(
+          draft: $store.calendarDraft, idPrefix: "mobileEditCalendarEvent",
+          event: event, submit: attemptSave)
         // A block on the grid deletes from its context menu, but a tap lands
         // here, so the sheet carries its own Delete. Confirm-gated because
         // deletion is irreversible.
@@ -117,7 +65,7 @@ struct MobileStoreEditCalendarEventSheet: View {
           bundle: MobileL10n.bundle), systemImage: "trash")
     }
     .mobileDestructiveRowStyle()
-    .disabled(store.isMutatingCalendarEvent)
+    .disabled(store.isMutatingCalendarEvent || saved)
     .accessibilityIdentifier("mobileEditCalendarEvent.delete")
     .mobileDeleteConfirmation(
       isPresented: $isConfirmingDelete,
@@ -130,7 +78,7 @@ struct MobileStoreEditCalendarEventSheet: View {
     ) {
       Task {
         let deleted = await store.deleteCalendarEvent(event)
-        if deleted { isPresented = false }
+        if deleted { close() }
       }
     }
     .confirmationDialog(
@@ -155,7 +103,7 @@ struct MobileStoreEditCalendarEventSheet: View {
     Button {
       attemptSave()
     } label: {
-      if store.isMutatingCalendarEvent {
+      if store.isMutatingCalendarEvent || saved {
         ProgressView().tint(.white)
       } else {
         Text(
@@ -165,7 +113,7 @@ struct MobileStoreEditCalendarEventSheet: View {
       }
     }
     .mobileProminentToolbarButtonStyle()
-    .disabled(!store.canUpdateCalendarDraft)
+    .disabled(!store.canUpdateCalendarDraft || saved)
     .accessibilityIdentifier("mobileEditCalendarEvent.confirm")
     .confirmationDialog(
       String(
@@ -255,12 +203,13 @@ struct MobileStoreEditCalendarEventSheet: View {
   }
 
   private func attemptSave() {
+    guard !saved else { return }
     if event.supportsScopedMutation {
       isShowingSaveScope = true
     } else {
       Task {
         let updated = await store.updateCalendarEvent(event)
-        if updated { isPresented = false }
+        if updated { close() }
       }
     }
   }
@@ -279,7 +228,12 @@ struct MobileStoreEditCalendarEventSheet: View {
         isDelete
         ? await store.deleteScopedCalendarEvent(event, scope: scope)
         : await store.saveScopedCalendarEvent(event, scope: scope)
-      if succeeded { isPresented = false }
+      if succeeded { close() }
     }
+  }
+
+  private func close() {
+    saved = true
+    isPresented = false
   }
 }

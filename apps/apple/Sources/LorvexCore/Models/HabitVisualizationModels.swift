@@ -241,26 +241,48 @@ public enum HabitRhythmStrip {
   ) -> [Cell] {
     let calendar = habitCalendar(timeZone)
     let granularity = granularity(forFrequencyType: habit.frequencyType)
-    let requiredMetDays = requiredMetDaysPerPeriod(habit: habit)
-    let count: Int
-    switch granularity {
-    case .day: count = 7
-    case .week: count = 8
-    case .month: count = 6
-    }
+    let count = periodCount(granularity)
     return (0..<count).map { index in
       let periodsAgo = count - 1 - index
-      let filled =
-        completionCount(
-          completions: completions, granularity: granularity, periodsAgo: periodsAgo,
-          today: today, calendar: calendar) >= requiredMetDays
-      var skipped = false
-      if !filled, granularity == .day,
-        let day = calendar.date(byAdding: .day, value: -periodsAgo, to: today)
-      {
-        skipped = skips.contains(ymd(day, calendar))
+      let current = periodsAgo == 0
+      switch granularity {
+      case .day:
+        guard let day = calendar.date(byAdding: .day, value: -periodsAgo, to: today) else {
+          return Cell(filled: false, isCurrent: current)
+        }
+        let key = ymd(day, calendar)
+        let filled = completions.contains(key)
+        return Cell(filled: filled, isCurrent: current, isSkipped: !filled && skips.contains(key))
+      case .week:
+        guard let monday = weekStart(periodsAgo, today: today, calendar: calendar) else {
+          return Cell(filled: false, isCurrent: current)
+        }
+        // Walk just this week's seven civil dates. DateInterval.contains
+        // includes its end, so it also counts the following Monday at midnight.
+        let scheduled = habit.frequencyType == "weekly"
+        let weekdays = habit.weekdays ?? []
+        var met = 0
+        var excused = 0
+        for offset in 0..<7 {
+          if scheduled && !weekdays.isEmpty && !weekdays.contains(offset) { continue }
+          guard let day = calendar.date(byAdding: .day, value: offset, to: monday) else { continue }
+          let key = ymd(day, calendar)
+          if completions.contains(key) {
+            met += 1
+          } else if scheduled && skips.contains(key) {
+            excused += 1
+          }
+        }
+        let required = requiredMetDaysPerPeriod(habit: habit, excused: excused)
+        return Cell(filled: met >= required, isCurrent: current)
+      case .month:
+        guard let month = calendar.date(byAdding: .month, value: -periodsAgo, to: today) else {
+          return Cell(filled: false, isCurrent: current)
+        }
+        // Day keys are canonical YYYY-MM-DD and already meet the daily target.
+        let prefix = ymd(month, calendar).dropLast(2)
+        return Cell(filled: completions.contains { $0.hasPrefix(prefix) }, isCurrent: current)
       }
-      return Cell(filled: filled, isCurrent: periodsAgo == 0, isSkipped: skipped)
     }
   }
 
@@ -268,58 +290,72 @@ public enum HabitRhythmStrip {
   /// oldest first, ending on the day `today` falls on in `timeZone`, so the
   /// strip reads as this week rather than seven anonymous marks. Empty for a
   /// weekly or monthly strip.
-  public static func dayLabels(habit: LorvexHabit, today: Date, timeZone: TimeZone = .current) -> [String] {
+  public static func dayLabels(
+    habit: LorvexHabit, today: Date, timeZone: TimeZone = .current, spoken: Bool = false
+  ) -> [String] {
     guard granularity(forFrequencyType: habit.frequencyType) == .day else { return [] }
     let calendar = habitCalendar(timeZone)
-    var style = Date.FormatStyle().weekday(.narrow)
+    var style = spoken ? Date.FormatStyle().weekday(.wide).month(.wide).day() : Date.FormatStyle().weekday(.narrow)
     style.timeZone = timeZone
     return (0..<7).reversed().compactMap { daysAgo in
       calendar.date(byAdding: .day, value: -daysAgo, to: today)?.formatted(style)
     }
   }
 
-  private static func completionCount(
-    completions: Set<String>, granularity: Granularity, periodsAgo: Int, today: Date,
-    calendar: Calendar
-  ) -> Int {
+  private static func periodCount(_ granularity: Granularity) -> Int {
     switch granularity {
-    case .day:
-      guard let day = calendar.date(byAdding: .day, value: -periodsAgo, to: today) else {
-        return 0
-      }
-      return completions.contains(ymd(day, calendar)) ? 1 : 0
-    case .week:
-      var weekCalendar = calendar
-      weekCalendar.firstWeekday = 2
-      weekCalendar.minimumDaysInFirstWeek = 4
-      guard
-        let anchor = weekCalendar.date(
-          byAdding: .weekOfYear, value: -periodsAgo, to: today),
-        let interval = weekCalendar.dateInterval(of: .weekOfYear, for: anchor)
-      else { return 0 }
-      return completions.reduce(into: 0) { count, string in
-        guard let date = date(string, weekCalendar), interval.contains(date) else { return }
-        count += 1
-      }
-    case .month:
-      guard let monthDate = calendar.date(byAdding: .month, value: -periodsAgo, to: today) else {
-        return 0
-      }
-      let target = calendar.dateComponents([.year, .month], from: monthDate)
-      return completions.reduce(into: 0) { count, string in
-        guard let date = date(string, calendar) else { return }
-        let comps = calendar.dateComponents([.year, .month], from: date)
-        if comps.year == target.year && comps.month == target.month { count += 1 }
+    case .day: 7
+    case .week: 8
+    case .month: 6
+    }
+  }
+
+  /// Column dates for the same periods as the activity marks. A week
+  /// always begins on Monday, even if the device calendar starts on Sunday.
+  public static func periodStarts(
+    habit: LorvexHabit, today: Date, timeZone: TimeZone = .current
+  ) -> [Date] {
+    let calendar = habitCalendar(timeZone)
+    let granularity = granularity(forFrequencyType: habit.frequencyType)
+    return (0..<periodCount(granularity)).reversed().compactMap { ago in
+      switch granularity {
+      case .day: calendar.date(byAdding: .day, value: -ago, to: calendar.startOfDay(for: today))
+      case .week: weekStart(ago, today: today, calendar: calendar)
+      case .month:
+        calendar.dateInterval(of: .month, for: today).flatMap {
+          calendar.date(byAdding: .month, value: -ago, to: $0.start)
+        }
       }
     }
   }
 
-  private static func date(_ string: String, _ calendar: Calendar) -> Date? {
-    let parts = string.split(separator: "-")
-    guard parts.count == 3, let year = Int(parts[0]), let month = Int(parts[1]),
-      let day = Int(parts[2])
-    else { return nil }
-    return calendar.date(from: DateComponents(year: year, month: month, day: day))
+  /// Full period names for tooltips and VoiceOver, one per cell. The dates
+  /// follow the same product time zone and ISO boundaries as the check-ins.
+  public static func periodLabels(
+    habit: LorvexHabit, today: Date, timeZone: TimeZone = .current
+  ) -> [String] {
+    let granularity = granularity(forFrequencyType: habit.frequencyType)
+    if granularity == .day {
+      return dayLabels(habit: habit, today: today, timeZone: timeZone, spoken: true)
+    }
+    let calendar = habitCalendar(timeZone)
+    var month = Date.FormatStyle().month(.wide).year()
+    month.timeZone = timeZone
+    var week = Date.IntervalFormatStyle.interval.month(.abbreviated).day().year()
+    week.timeZone = timeZone
+    return periodStarts(habit: habit, today: today, timeZone: timeZone).map { start in
+      if granularity == .month { return start.formatted(month) }
+      guard let sunday = calendar.date(byAdding: .day, value: 6, to: start) else { return "" }
+      return week.format(start..<sunday)
+    }
+  }
+
+  private static func weekStart(_ weeksAgo: Int, today: Date, calendar: Calendar) -> Date? {
+    var iso = calendar
+    iso.firstWeekday = 2
+    iso.minimumDaysInFirstWeek = 4
+    guard let anchor = iso.date(byAdding: .weekOfYear, value: -weeksAgo, to: today) else { return nil }
+    return iso.dateInterval(of: .weekOfYear, for: anchor)?.start
   }
 
   private static func ymd(_ date: Date, _ calendar: Calendar) -> String {
@@ -372,10 +408,9 @@ public enum HabitPeriodProgress {
     case .day:
       return Value(completed: max(habit.completionsToday, 0), required: target)
     case .week:
-      let excused = habit.frequencyType == "weekly" ? habit.periodExcusedDays : 0
       return Value(
         completed: max(habit.periodMetDays, 0),
-        required: max(requiredMetDaysPerPeriod(habit: habit) - excused, 1))
+        required: requiredMetDaysPerPeriod(habit: habit, excused: habit.periodExcusedDays))
     case .month:
       return Value(completed: max(habit.periodMetDays, 0), required: target)
     }
@@ -385,11 +420,11 @@ public enum HabitPeriodProgress {
 /// The number of independently met dates that completes one displayed cadence
 /// period. `recentCompletions` already contains only dates whose per-day
 /// `target_count` was reached, so that target must not be multiplied again.
-private func requiredMetDaysPerPeriod(habit: LorvexHabit) -> Int {
+private func requiredMetDaysPerPeriod(habit: LorvexHabit, excused: Int) -> Int {
   switch habit.frequencyType {
   case "weekly":
-    guard let weekdays = habit.weekdays, !weekdays.isEmpty else { return 7 }
-    return max(Set(weekdays).count, 1)
+    let weekdays = Set(habit.weekdays ?? [])
+    return max((weekdays.isEmpty ? 7 : weekdays.count) - excused, 1)
   case "times_per_week":
     return max(habit.perPeriodTarget ?? 1, 1)
   default:

@@ -7,14 +7,15 @@ import SwiftUI
 /// month cell without leaving the calendar; planning it removes it from the
 /// rail. A row opens its task on a click, Return, or Space and carries the same
 /// context menu as every other task list. Its metadata line leaves out the
-/// owning list, so the due day and the estimate, which decide where a task goes,
-/// never get cut off in the narrow column.
+/// active list names so due days and estimates fit in the narrow column.
+/// An archived list is still named to explain where an active task came from.
 ///
 /// Search covers every eligible task. Load More extends the visible list in place.
 struct CalendarPlanRail: View {
   @Bindable var store: AppStore
   let openTask: (LorvexTask) -> Void
   var isVisible = true
+  var belowGrid = false
 
   @State private var searchText = ""
   @FocusState private var searchFocused: Bool
@@ -23,15 +24,24 @@ struct CalendarPlanRail: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      header
-      Divider()
-      if store.calendarUnplannedTasks?.isEmpty != true || !searchText.isEmpty || searchFocused {
-        searchField
+      let controls = belowGrid ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+      controls {
+        header
+        if !belowGrid { Divider() }
+        if store.calendarUnplannedTasks?.isEmpty != true || !searchText.isEmpty || searchFocused {
+          searchField
+            .frame(maxWidth: belowGrid ? 256 : .infinity)
+        }
       }
+      .background(belowGrid ? AnyShapeStyle(.bar) : AnyShapeStyle(.clear))
+      if belowGrid { Divider() }
       if store.calendarStorage.unplanned.readFailed {
-        Button(String(localized: "common.try_again", defaultValue: "Try Again", table: "Localizable",
-          bundle: LorvexL10n.bundle)) { Task { await store.reloadCalendarUnplannedTasksIfShown() } }
-          .padding(LorvexDesign.Spacing.m)
+        Button(
+          String(
+            localized: "common.try_again", defaultValue: "Try Again", table: "Localizable",
+            bundle: LorvexL10n.bundle)
+        ) { Task { await store.reloadCalendarUnplannedTasksIfShown() } }
+        .padding(LorvexDesign.Spacing.m)
       }
       if let tasks = store.calendarUnplannedTasks {
         if tasks.isEmpty {
@@ -79,13 +89,14 @@ struct CalendarPlanRail: View {
             .font(LorvexDesign.Typography.primaryEmphasis)
             .lineLimit(1)
             .accessibilityAddTraits(.isHeader)
-          Spacer(minLength: LorvexDesign.Spacing.s)
+          if !belowGrid { Spacer(minLength: LorvexDesign.Spacing.s) }
           if store.calendarUnplannedTotal > 0 {
             Text(store.calendarUnplannedTotal.formatted(.number.locale(LorvexClockFormat.displayLocale)))
               .font(LorvexDesign.Typography.secondaryText)
               .foregroundStyle(.secondary)
               .accessibilityIdentifier("calendar.planRail.count")
           }
+          if belowGrid { Spacer(minLength: 0) }
         }
       }
     }
@@ -94,18 +105,23 @@ struct CalendarPlanRail: View {
   private var searchField: some View {
     HStack(spacing: LorvexDesign.Spacing.s) {
       Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
-      TextField(String(localized: "task_detail.dependencies.search_placeholder", defaultValue: "Search tasks",
-        table: "Localizable", bundle: LorvexL10n.bundle), text: $searchText)
-        .textFieldStyle(.plain)
-        .focused($searchFocused)
-        .accessibilityIdentifier("calendar.planRail.search")
+      TextField(
+        String(
+          localized: "task_detail.dependencies.search_placeholder", defaultValue: "Search tasks",
+          table: "Localizable", bundle: LorvexL10n.bundle), text: $searchText
+      )
+      .textFieldStyle(.plain)
+      .focused($searchFocused)
+      .accessibilityIdentifier("calendar.planRail.search")
       if !searchText.isEmpty {
         Button {
           searchText = ""
           searchFocused = true
         } label: {
-          Label(String(localized: "common.clear_search", defaultValue: "Clear Search", table: "Localizable",
-            bundle: LorvexL10n.bundle), systemImage: "xmark.circle.fill")
+          Label(
+            String(
+              localized: "common.clear_search", defaultValue: "Clear Search", table: "Localizable",
+              bundle: LorvexL10n.bundle), systemImage: "xmark.circle.fill")
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.borderless)
@@ -117,11 +133,11 @@ struct CalendarPlanRail: View {
     .padding(.vertical, LorvexDesign.Spacing.s)
     .background(.quaternary, in: RoundedRectangle(cornerRadius: LorvexDesign.Radius.s))
     .padding(.horizontal, LorvexDesign.Spacing.m)
-    .padding(.top, LorvexDesign.Spacing.s)
+    .padding(.top, belowGrid ? 0 : LorvexDesign.Spacing.s)
   }
 
   private func list(_ tasks: [LorvexTask]) -> some View {
-    ScrollView {
+    LorvexScrollView {
       LazyVStack(alignment: .leading, spacing: 0) {
         Text(CalendarPlanRailCopy.hint)
           .font(LorvexDesign.Typography.tertiaryText)
@@ -150,13 +166,7 @@ struct CalendarPlanRail: View {
     TaskRowItem(store: store, task: task, isBlocked: store.isBlocked(task))
       .frame(maxWidth: .infinity, alignment: .leading)
       .contentShape(Rectangle())
-      .onTapGesture {
-        if store.selectedTaskID == task.id {
-          store.selectTaskFromList(nil)
-        } else {
-          openTask(task)
-        }
-      }
+      .onTapGesture { store.toggleTaskInspector(task.id) { openTask(task) } }
       .lorvexKeyboardActivation { openTask(task) }
       .accessibilityAction(.default) { openTask(task) }
       .contextMenu { WorkspaceTaskContextMenu(store: store, task: task) }
@@ -168,11 +178,16 @@ struct CalendarPlanRail: View {
         .font(.title2)
         .foregroundStyle(.tertiary)
         .accessibilityHidden(true)
-      Text(phrase.isEmpty ? CalendarPlanRailCopy.empty : String(localized: "tasks.empty.no_matching_title",
-        defaultValue: "No Matching Tasks", table: "Localizable", bundle: LorvexL10n.bundle))
-        .font(LorvexDesign.Typography.secondaryText)
-        .foregroundStyle(.secondary)
-        .multilineTextAlignment(.center)
+      Text(
+        phrase.isEmpty
+          ? CalendarPlanRailCopy.empty
+          : String(
+            localized: "tasks.empty.no_matching_title",
+            defaultValue: "No Matching Tasks", table: "Localizable", bundle: LorvexL10n.bundle)
+      )
+      .font(LorvexDesign.Typography.secondaryText)
+      .foregroundStyle(.secondary)
+      .multilineTextAlignment(.center)
     }
     .padding(LorvexDesign.Spacing.l)
     .frame(maxWidth: .infinity, maxHeight: .infinity)

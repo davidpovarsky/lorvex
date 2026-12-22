@@ -20,15 +20,14 @@ import SwiftUI
 ///   everything finished today.
 ///
 /// Either list puts started tasks first and the rest in the canonical order.
-/// The quick-add field and what is already done close the column; Done folds
+/// Quick Add stays in its own row below this scrolling column. Done folds
 /// on request, since it is a record rather than work.
 struct TodayColumn: View {
   @Bindable var store: AppStore
   /// The day as of this render, built once (``AppStore/todayColumnContent``).
   let content: TodayColumnContent
+  @State private var suggestionSession = SuggestionReviewSession()
   @State private var planningDay: String?
-  @State private var tomorrowAgenda: LorvexAgendaDay?
-  @State private var loadingAgenda = true
   @Environment(\.undoManager) private var undoManager
   @State private var showsFullBriefing = false
   /// Whether the three-line limit cuts the briefing at the column's current
@@ -41,13 +40,14 @@ struct TodayColumn: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
       header
-      if let item = content.featured, let cue = content.workCue {
+      if let item = content.featured {
+        // A held row in the featured place has no cue: its task is done.
         TodayTaskRow(
-          task: item.task, store: store, isBlocked: store.isBlocked(item.task),
+          task: item.task, store: store, isBlocked: item.task.status.isActive && store.isBlocked(item.task),
           timeLabel: item.time.map { TodayCalmCopy.timeRange(start: $0.lowerBound, end: $0.upperBound) },
-          timeIsRunning: item.isRunning, chips: Self.chips(for: item), workCue: cue)
-        .padding(LorvexDesign.Spacing.s)
-        .background(LorvexDesign.Palette.insetFill, in: RoundedRectangle(cornerRadius: LorvexDesign.Radius.m))
+          timeIsRunning: item.isRunning, chips: Self.chips(for: item), workCue: content.workCue,
+          isFeatured: true
+        )
         .padding(.top, LorvexDesign.Spacing.m)
         .id(item.id)
       }
@@ -61,8 +61,9 @@ struct TodayColumn: View {
       if showsSchedule {
         TodayScheduleSection(
           store: store, rows: content.schedule, nowMinutes: nowMinutes, workCue: content.workCue,
-          items: Dictionary(page.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }))
-          .padding(.top, LorvexDesign.Spacing.l)
+          items: Dictionary(page.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        )
+        .padding(.top, LorvexDesign.Spacing.l)
       } else if content.schedulePlacement == .besideColumn, let proposal = store.proposedDayTimes {
         TodaySuggestedTimesSection(
           store: store, proposal: proposal, dayRows: content.schedule, undoManager: undoManager
@@ -87,17 +88,10 @@ struct TodayColumn: View {
         .padding(.top, LorvexDesign.Spacing.l)
         .accessibilityIdentifier("today.sun")
       }
-      QuickAddRow(
-        draft: store.inlineDraft(for: .today),
-        placeholder: String(
-          localized: "today.quick_add.placeholder", defaultValue: "Add a task for today",
-          table: "Localizable", bundle: LorvexL10n.bundle),
-        focusToken: store.quickAddFocusToken,
-        preview: store.quickAddPreview
-      ) { text, keep in
-        await store.createInlineTask(text, destination: .today, keepOriginalTitle: keep)
+      if suggestionSession.presented || !suggestionSession.added.isEmpty || !store.today.suggestions.isEmpty {
+        TaskSuggestionsEntry(store: store, session: suggestionSession)
+          .padding(.top, LorvexDesign.Spacing.l)
       }
-      .padding(.top, LorvexDesign.Spacing.m)
       if !content.doneListTasks.isEmpty {
         doneSection
           .padding(.top, LorvexDesign.Spacing.l)
@@ -107,14 +101,14 @@ struct TodayColumn: View {
     .reduceMotionAnimation(LorvexDesign.Motion.standard, value: page)
     .sheet(isPresented: Binding(get: { planningDay != nil }, set: { if !$0 { planningDay = nil } })) {
       if let day = planningDay, let tomorrow = LorvexDateFormatters.ymdUTCAddingDays(day, days: 1),
-        let load = page.overbooked {
-        ReviewTomorrowPlanSheet(dayKey: tomorrow, tasks: load.planningRows,
-          agenda: tomorrowAgenda?.key == tomorrow ? tomorrowAgenda : nil, loading: loadingAgenda,
-          workday: store.workdayWindow, todayRemaining: load.freeMinutes - load.workMinutes, suggestedIDs: Set(load.candidates.map(\.id)),
-          retry: { await loadOverflowAgenda() }) { chosen, committed in
+        let load = page.overbooked
+      {
+        TodayTomorrowPlanSheet(
+          store: store, dayKey: tomorrow, tasks: load.planningRows,
+          todayRemaining: load.freeMinutes - load.workMinutes, suggestedIDs: Set(load.candidates.map(\.id))
+        ) { chosen, committed in
           await store.moveTodayOverflow(chosen, on: day, undoManager: undoManager, onCommitted: committed)
         }
-        .task(id: store.dayReviewReadKey) { await loadOverflowAgenda() }
       }
     }
     .onChange(of: store.logicalTodayDateString) { planningDay = nil }
@@ -123,17 +117,9 @@ struct TodayColumn: View {
     }
   }
 
-  private func loadOverflowAgenda() async {
-    loadingAgenda = true
-    await store.loadWorkdayWindow()
-    let day = await store.loadTomorrowAgenda()
-    guard !Task.isCancelled else { return }
-    tomorrowAgenda = day
-    loadingAgenda = false
-  }
-
   private func routine(_ catalog: HabitCatalogSnapshot) -> some View {
-    TodayHabitRoutine(catalog: catalog, day: store.logicalTodayDateString, nowMinutes: nowMinutes,
+    TodayHabitRoutine(
+      catalog: catalog, day: store.logicalTodayDateString, nowMinutes: nowMinutes,
       checkIn: { await store.checkInHabit($0, on: store.logicalTodayDateString) },
       undoOne: { await store.adjustHabitCompletion($0, delta: -1) },
       skip: { await store.toggleHabitSkip($0) }
@@ -148,15 +134,16 @@ struct TodayColumn: View {
 
   private var header: some View {
     VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xs) {
-      Text(TodayCalmCopy.dateLine(logicalDay: store.logicalTodayDateString))
-        .font(LorvexDesign.Typography.pageTitle)
-        .accessibilityAddTraits(.isHeader)
-        .accessibilityIdentifier("today.date")
-      LorvexFactsLine(TodayCalmCopy.facts(page.facts, workIsStated: page.overbooked != nil))
-        .font(LorvexDesign.Typography.secondaryText)
-        .foregroundStyle(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilityIdentifier("today.headline")
+      LorvexDayHeading(
+        date: TodayCalmCopy.dateLine(logicalDay: store.logicalTodayDateString),
+        page: page, facts: TodayCalmCopy.facts(page.facts, workIsStated: page.overbooked != nil),
+        nowMinutes: nowMinutes,
+        missingEstimate: String(
+          localized: "task_detail.picker.no_length", defaultValue: "No Estimate", table: "Localizable",
+          bundle: LorvexL10n.bundle),
+        delegated: TaskDisplayText.delegation(.withAssistant),
+        done: TodayCalmCopy.doneTitle,
+        open: { id in store.selectOnlyTodayTask(id) })
       if let briefing = LorvexCalmToday.briefing(from: store.today.briefing) {
         briefingView(briefing)
           .padding(.top, LorvexDesign.Spacing.s)
@@ -189,9 +176,8 @@ struct TodayColumn: View {
         }
       }
     }
-    .padding(LorvexDesign.Spacing.m)
+    .padding(.vertical, LorvexDesign.Spacing.xs)
     .frame(maxWidth: .infinity, alignment: .leading)
-    .background(LorvexDesign.Palette.insetFill, in: RoundedRectangle(cornerRadius: LorvexDesign.Radius.m))
     .accessibilityElement(children: .contain)
     .accessibilityLabel(TodayCalmCopy.briefingLabel)
     .accessibilityIdentifier("today.briefing")
@@ -213,18 +199,21 @@ struct TodayColumn: View {
   /// The task list, started tasks first. Under an in-column schedule its
   /// tasks have no time; beside the rail a timed task reads its time on its
   /// row, "Until 12:30 PM" while that time runs.
+  /// Defer offscreen rows on long days.
   private var taskList: some View {
-    VStack(alignment: .leading, spacing: 0) {
+    LazyVStack(alignment: .leading, spacing: 0) {
       ForEach(listItems) { item in
         TodayTaskRow(
-          task: item.task, store: store, isBlocked: store.isBlocked(item.task),
+          task: item.task, store: store,
+          isBlocked: item.task.status.isActive && store.isBlocked(item.task),
           timeLabel: item.time.map { time in
             item.isRunning
               ? TodayCalmCopy.untilLabel(end: time.upperBound)
               : TodayCalmCopy.timeRange(start: time.lowerBound, end: time.upperBound)
           },
           timeIsRunning: item.isRunning,
-          chips: Self.chips(for: item))
+          chips: Self.chips(for: item)
+        )
         .id(item.id)
       }
     }
@@ -304,10 +293,88 @@ struct TodayColumn: View {
       .accessibilityIdentifier("today.done.toggle")
       if !store.isTodayDoneCollapsed {
         ForEach(content.doneListTasks) { task in
-          TodayTaskRow(task: task, store: store)
+          // A finished task is not held up. A task just reopened stays in
+          // this list until the list is read again, and is open by then.
+          TodayTaskRow(
+            task: task, store: store, isBlocked: task.status == .open && store.isBlocked(task))
         }
       }
     }
     .accessibilityIdentifier("today.done")
+  }
+}
+
+/// Sits outside the scroller so adding several tasks keeps the current
+/// reading position. The day rail gets its full height alongside this field.
+struct TodayQuickAdd: View {
+  let store: AppStore
+  @State private var choosing = false
+  @State private var hasChoices = false
+
+  private struct Availability: Equatable {
+    let day: String
+    let revision: UInt64
+  }
+
+  var body: some View {
+    VStack(spacing: LorvexDesign.Spacing.s) {
+      if choosing {
+        TodayTaskPicker(store: store, close: { choosing = false })
+          .transition(.opacity)
+      }
+      HStack(spacing: LorvexDesign.Spacing.m) {
+        capture
+        if !choosing && hasChoices {
+          Button {
+            choosing = true
+          } label: {
+            ViewThatFits(in: .horizontal) {
+              Label(CalendarPlanRailCopy.title, systemImage: "tray.full")
+                .fixedSize()
+              Image(systemName: "tray.full")
+            }
+            .font(LorvexDesign.Typography.secondaryText.weight(.medium))
+            .frame(minWidth: 30, minHeight: 32)
+            .contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          .foregroundStyle(.secondary)
+          .help(CalendarPlanRailCopy.title)
+          .accessibilityLabel(CalendarPlanRailCopy.title)
+          .accessibilityIdentifier("today.plan.open")
+        }
+      }
+    }
+    .frame(maxWidth: TodayPageMetrics.columnMaxWidth)
+    .reduceMotionAnimation(LorvexDesign.Motion.quick, value: choosing)
+    .onChange(of: store.logicalTodayDateString) { choosing = false }
+    .task(id: Availability(day: store.logicalTodayDateString, revision: store.taskDataGeneration)) {
+      let page = try? await store.core.listTasks(query: .todayAdditions(limit: 1))
+      guard !Task.isCancelled else { return }
+      hasChoices = page?.tasks.isEmpty != true
+      if !hasChoices { choosing = false }
+      #if DEBUG
+        if hasChoices, LorvexUIPreview.isActive && CommandLine.arguments.contains("-uiPreviewTodayChoices") {
+          choosing = true
+        }
+      #endif
+    }
+  }
+
+  private var capture: some View {
+    QuickAddRow(
+      draft: store.inlineDraft(for: .today),
+      placeholder: String(
+        localized: "today.quick_add.placeholder", defaultValue: "Add a task for today",
+        table: "Localizable", bundle: LorvexL10n.bundle),
+      edge: .bottom,
+      focusToken: store.quickAddFocusToken,
+      claimFocus: store.claimQuickAddFocus,
+      openTask: store.inspectRelatedTask, store: store
+    ) { line in
+      await store.createInlineTask(
+        line.text, destination: .today, keepOriginalTitle: line.keepOriginal, corrections: line.corrections)
+    }
+    .frame(maxWidth: .infinity)
   }
 }

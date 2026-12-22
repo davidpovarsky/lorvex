@@ -41,11 +41,16 @@ enum HabitDisplayText {
   static func periodDoneLabel(_ period: HabitRhythmStrip.Granularity) -> String {
     switch period {
     case .day:
-      String(localized: "habits.meter.done.day", defaultValue: "Done today", table: "Localizable", bundle: LorvexL10n.bundle)
+      String(
+        localized: "habits.meter.done.day", defaultValue: "Done today", table: "Localizable", bundle: LorvexL10n.bundle)
     case .week:
-      String(localized: "habits.meter.done.week", defaultValue: "Done this week", table: "Localizable", bundle: LorvexL10n.bundle)
+      String(
+        localized: "habits.meter.done.week", defaultValue: "Done this week", table: "Localizable",
+        bundle: LorvexL10n.bundle)
     case .month:
-      String(localized: "habits.meter.done.month", defaultValue: "Done this month", table: "Localizable", bundle: LorvexL10n.bundle)
+      String(
+        localized: "habits.meter.done.month", defaultValue: "Done this month", table: "Localizable",
+        bundle: LorvexL10n.bundle)
     }
   }
 
@@ -55,11 +60,17 @@ enum HabitDisplayText {
   static func periodNotYetLabel(_ period: HabitRhythmStrip.Granularity) -> String {
     switch period {
     case .day:
-      String(localized: "habit_detail.status.not_yet.day", defaultValue: "Not done yet today", table: "Localizable", bundle: LorvexL10n.bundle)
+      String(
+        localized: "habit_detail.status.not_yet.day", defaultValue: "Not done yet today", table: "Localizable",
+        bundle: LorvexL10n.bundle)
     case .week:
-      String(localized: "habit_detail.status.not_yet.week", defaultValue: "Not done yet this week", table: "Localizable", bundle: LorvexL10n.bundle)
+      String(
+        localized: "habit_detail.status.not_yet.week", defaultValue: "Not done yet this week", table: "Localizable",
+        bundle: LorvexL10n.bundle)
     case .month:
-      String(localized: "habit_detail.status.not_yet.month", defaultValue: "Not done yet this month", table: "Localizable", bundle: LorvexL10n.bundle)
+      String(
+        localized: "habit_detail.status.not_yet.month", defaultValue: "Not done yet this month", table: "Localizable",
+        bundle: LorvexL10n.bundle)
     }
   }
 
@@ -85,6 +96,25 @@ enum HabitDisplayText {
         defaultValue: "\(completed) of \(required) this month",
         table: "Localizable", bundle: LorvexL10n.bundle)
     }
+  }
+
+  static func ringProgress(_ progress: HabitPeriodProgress.Value, habit: LorvexHabit) -> String {
+    if HabitPeriodProgress.isSetAside(habit) { return HabitSkipText.skippedToday }
+    let period = HabitPeriodProgress.period(for: habit)
+    let checkedToday = period != .day && HabitRingAction.action(habit: habit) == .undoToday
+    let status: String
+    if progress.isComplete && !checkedToday {
+      status = periodDoneLabel(period)
+    } else if progress.required > 1 || checkedToday {
+      status = periodCountLabel(completed: progress.completed, required: progress.required, period: period)
+    } else {
+      status = periodNotYetLabel(period)
+    }
+    // The same partial week can mean either Check In or Reset Today.
+    if checkedToday {
+      return "\(periodDoneLabel(.day)) · \(status)"
+    }
+    return habit.isSkipped ? "\(HabitSkipText.skippedToday) · \(status)" : status
   }
 
   // MARK: - Milestones
@@ -185,7 +215,8 @@ enum HabitDisplayText {
 
   private static func dailySummary(count: Int) -> String {
     guard count > 1 else {
-      return String(localized: "habits.frequency.daily", defaultValue: "Daily", table: "Localizable", bundle: LorvexL10n.bundle)
+      return String(
+        localized: "habits.frequency.daily", defaultValue: "Daily", table: "Localizable", bundle: LorvexL10n.bundle)
     }
     return String(
       localized: "habit_detail.repeat.daily_count", defaultValue: "\(count) times a day",

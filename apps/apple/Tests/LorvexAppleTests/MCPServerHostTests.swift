@@ -41,10 +41,14 @@ struct MCPServerHostTests {
         #"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_overview","arguments":{}}}"#,
       ])
     let initialized = try result(sent.response(id: 0))
-    #expect((initialized["serverInfo"] as? [String: Any])?["name"] as? String
-      == LorvexProductMetadata.mcpServerName)
+    #expect(
+      (initialized["serverInfo"] as? [String: Any])?["name"] as? String
+        == LorvexProductMetadata.mcpServerName)
     let tools = try #require(try result(sent.response(id: 1))["tools"] as? [[String: Any]])
+    #expect(initialized["instructions"] as? String == MCPHostInstructions.text)
     #expect(tools.count == ToolRegistry.listTools().count)
+    let names = Set(tools.compactMap { $0["name"] as? String })
+    #expect(names.isSuperset(of: ["propose_task", "propose_task_deadline", "create_task", "permanent_delete_task"]))
     #expect(tools.contains { $0["name"] as? String == "get_overview" })
     let overview = try result(sent.response(id: 2))
     #expect(overview["isError"] as? Bool != true)
@@ -74,8 +78,9 @@ struct MCPServerHostTests {
         #"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"_meta":\#(meta),"name":"get_overview","arguments":{}}}"#,
       ])
     #expect(try result(sent.response(id: 0))["instructions"] as? String == MCPHostInstructions.text)
-    #expect((try result(sent.response(id: 1))["tools"] as? [Any])?.count
-      == ToolRegistry.listTools().count)
+    #expect(
+      (try result(sent.response(id: 1))["tools"] as? [Any])?.count
+        == ToolRegistry.listTools().count)
     let overview = try result(sent.response(id: 2))
     #expect(overview["resultType"] as? String == "complete")
     #expect(overview["structuredContent"] is [String: Any])
@@ -86,7 +91,9 @@ struct MCPServerHostTests {
     let server = try await makeServer()
     let created = await MCPServerHarness.run(
       server,
-      [#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"create_task","arguments":{"title":"data:,hello"}}}"#])
+      [
+        #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"create_task","arguments":{"title":"data:,hello"}}}"#
+      ])
     let task = try #require(try result(created.response(id: 1))["structuredContent"] as? [String: Any])
     #expect((task["title"] as? String)?.contains("data:,hello") == true, "\(task)")
     let id = try #require(task["id"] as? String)

@@ -52,6 +52,8 @@ extension TaskRepo {
     case priorityDue
     case dueDate
     case plannedDate
+    case scheduledDate
+    case listSchedule
     case updatedAt
     case createdAt
     case title
@@ -166,6 +168,8 @@ extension TaskRepo {
     /// set; otherwise no `available_from` visibility predicate is emitted.
     public var availability: TaskAvailabilityFilter
     public var excludesDeferred = false
+    /// If provided, only personal candidates for adding to this logical day.
+    public var addingToToday: String?
     /// Canonical `YYYY-MM-DD` reference for ``availability``. `nil` disables the
     /// visibility predicate (the lane is never silently truncated).
     public var today: String?
@@ -312,6 +316,11 @@ extension TaskRepo.Read {
       }
     }
 
+    if let day = query.addingToToday {
+      out += " AND " + TaskReadBuckets.todayAdditionPredicate
+      values.append(day)
+      values.append(day)
+    }
     if query.excludesDeferred {
       out += " AND defer_count = 0"
     }
@@ -360,13 +369,15 @@ extension TaskRepo.Read {
       case .all:
         break
       case .visible:
-        out += " AND "
+        out +=
+          " AND "
           + TaskReadBuckets.availableVisibilityPredicate(
             taskAlias: "tasks", datePlaceholder: "?")
         values.append(today)
         values.append(today)
       case .hidden:
-        out += " AND "
+        out +=
+          " AND "
           + TaskReadBuckets.hiddenScheduledPredicate(
             taskAlias: "tasks", datePlaceholder: "?")
         values.append(today)
@@ -511,6 +522,15 @@ extension TaskRepo.Read {
         + "NULLIF(priority_effective, 4) ASC NULLS LAST, id ASC"
     case .plannedDate:
       return "planned_date \(dir) NULLS LAST, "
+        + "NULLIF(priority_effective, 4) ASC NULLS LAST, id ASC"
+    case .listSchedule:
+      // Time blocks first on each day, then flexible work. Priority breaks
+      // ties at a given time, among flexible tasks, and among undated tasks.
+      return "COALESCE(planned_date, due_date) \(dir) NULLS LAST, "
+        + "planned_start_minutes \(dir) NULLS LAST, "
+        + "NULLIF(priority_effective, 4) ASC NULLS LAST, id ASC"
+    case .scheduledDate:
+      return "COALESCE(planned_date, due_date) \(dir) NULLS LAST, "
         + "NULLIF(priority_effective, 4) ASC NULLS LAST, id ASC"
     case .updatedAt:
       return "updated_at \(dir), id ASC"

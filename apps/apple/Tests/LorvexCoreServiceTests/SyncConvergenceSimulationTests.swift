@@ -742,7 +742,7 @@ private final class SimulationRun {
       guard let item = pick(items) else { return }
       let completed = chance(50)
       await attempt(replica, "checklist toggle \(item.prefix(8)) \(completed)") {
-        try await service.toggleTaskChecklistItem(itemID: item, completed: completed)
+        _ = try await service.toggleTaskChecklistItem(itemID: item, completed: completed)
       }
     default:
       guard let item = pick(items) else { return }
@@ -770,7 +770,9 @@ private final class SimulationRun {
           id: id, name: name, description: .unset, color: nil, icon: nil)
       }
     case 2:
-      guard let id = pick(ids(replica, "SELECT id FROM lists WHERE archived_at IS NULL AND id != 'inbox' ORDER BY name, id"))
+      guard
+        let id = pick(
+          ids(replica, "SELECT id FROM lists WHERE archived_at IS NULL AND id != 'inbox' ORDER BY name, id"))
       else { return }
       await attempt(replica, "archive list \(id.prefix(8))") { _ = try await service.archiveList(id: id) }
     case 3:

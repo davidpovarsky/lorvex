@@ -8,7 +8,13 @@
     let feeling: (Int) -> String
     let energy: (Int) -> String
 
-    public init(review: DailyReviewEntry, feeling: @escaping (Int) -> String, energy: @escaping (Int) -> String) {
+    let actions: DailyJournalActions?
+
+    public init(
+      review: DailyReviewEntry, feeling: @escaping (Int) -> String, energy: @escaping (Int) -> String,
+      actions: DailyJournalActions? = nil
+    ) {
+      self.actions = actions
       self.review = review
       self.feeling = feeling
       self.energy = energy
@@ -16,18 +22,34 @@
 
     public var body: some View {
       VStack(alignment: .leading, spacing: LorvexDesign.Spacing.l) {
-        written(String(localized: "review.calm.note", defaultValue: "Note", bundle: CoreL10n.bundle), review.summary)
+        #if os(macOS)
+          if review.summary.trimmedNilIfEmpty != nil {
+            Text(userContent: review.summary)
+              .font(LorvexDesign.Typography.primaryText)
+              .lineSpacing(LorvexDesign.Spacing.xs)
+              .fixedSize(horizontal: false, vertical: true)
+              .textSelection(.enabled)
+          }
+        #else
+          written(String(localized: "review.calm.note", defaultValue: "Note", bundle: CoreL10n.bundle), review.summary)
+        #endif
         written(WeekJournalCopy.wins, review.wins)
-        written(WeekJournalCopy.blockers, review.blockers)
+        if review.blockers.trimmedNilIfEmpty != nil {
+          VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xs) {
+            written(WeekJournalCopy.blockers, review.blockers)
+            actions
+          }
+        }
         written(WeekJournalCopy.learnings, review.learnings)
-        if let mood = review.mood {
-          rating(String(localized: "review.calm.feel", defaultValue: "How did it feel?", bundle: CoreL10n.bundle),
-            word: feeling(mood), value: WeekJournalCopy.mood(mood), id: "reviews.readonly.mood")
-        }
-        if let level = review.energyLevel {
-          rating(String(localized: "review.field.energy", defaultValue: "Energy", bundle: CoreL10n.bundle),
-            word: energy(level), value: WeekJournalCopy.energy(level), id: "reviews.readonly.energy")
-        }
+        #if os(macOS)
+          if review.mood != nil || review.energyLevel != nil {
+            LorvexFlowLayout(spacing: LorvexDesign.Spacing.xl, lineSpacing: LorvexDesign.Spacing.m, fillsWidth: true) {
+              ratings
+            }
+          }
+        #else
+          ratings
+        #endif
       }
       .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -44,11 +66,55 @@
       }
     }
 
-    private func rating(_ label: String, word: String, value: String, id: String) -> some View {
+    @ViewBuilder private var ratings: some View {
+      if let mood = review.mood {
+        rating(
+          String(localized: "review.calm.feel", defaultValue: "How did it feel?", bundle: CoreL10n.bundle),
+          mark: .mood, level: mood, word: feeling(mood), value: WeekJournalCopy.mood(mood), id: "reviews.readonly.mood")
+      }
+      if let level = review.energyLevel {
+        rating(
+          String(localized: "review.field.energy", defaultValue: "Energy", bundle: CoreL10n.bundle),
+          mark: .energy, level: level, word: energy(level), value: WeekJournalCopy.energy(level),
+          id: "reviews.readonly.energy")
+      }
+    }
+
+    private func rating(
+      _ label: String, mark: LorvexRatingScale.Illustration, level: Int, word: String, value: String, id: String
+    ) -> some View {
       LabeledContent(label, value: word)
         .font(LorvexDesign.Typography.primaryText)
+        #if os(macOS)
+          .labeledContentStyle(ReadingRating(mark: mark, level: level))
+        #endif
         .accessibilityValue("\(word), \(value)")
         .accessibilityIdentifier(id)
     }
   }
+
+  #if os(macOS)
+    /// Keep the same face and battery as the writing scale, without
+    /// turning a saved rating into another control.
+    private struct ReadingRating: LabeledContentStyle {
+      let mark: LorvexRatingScale.Illustration
+      let level: Int
+
+      func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: LorvexDesign.Spacing.s) {
+          LorvexRatingMark(kind: mark, level: level, selected: true)
+            .frame(width: 26, height: 26)
+            .accessibilityHidden(true)
+          VStack(alignment: .leading, spacing: LorvexDesign.Spacing.xxs) {
+            configuration.label
+              .font(LorvexDesign.Typography.secondaryText)
+              .foregroundStyle(.secondary)
+            configuration.content.font(LorvexDesign.Typography.primaryEmphasis)
+          }
+          .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+      }
+    }
+  #endif
 #endif

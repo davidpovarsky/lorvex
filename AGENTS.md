@@ -20,3 +20,9 @@
    - Before starting work and before opening/updating a PR, run `git fetch origin` and merge the active canonical integration base (`git merge --no-edit origin/<base>`) so branches never drift.
    - Never delete a worktree unless `git status --porcelain` is clean AND exact `HEAD` SHA is verified on GitHub (otherwise preserve to `sync/<host>-preserve-<date>/<slug>`). Never force-push shared branches; merges to `main`/release and signing require explicit owner approval.
 <!-- /itorah-hygiene-and-catalog-policy-20261221 -->
+
+# Working on Lorvex
+
+Read [the project guide](CLAUDE.md) and, for the app, [the Apple guide](apps/apple/CLAUDE.md).
+Start open-ended work and session handoffs at [Choosing the next change](ROADMAP.md#choosing-the-next-change).
+Follow a specific current request first.

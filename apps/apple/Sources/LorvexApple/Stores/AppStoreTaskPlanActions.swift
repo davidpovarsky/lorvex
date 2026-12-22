@@ -118,7 +118,7 @@ extension AppStore {
   /// registers the opposite pair synchronously, while the manager is still
   /// undoing, which is what makes it a redo rather than a new undo; the writes
   /// run afterwards on the main actor.
-  private func registerPlanUndo(
+  func registerPlanUndo(
     undo: [TaskPlanSnapshot], redo: [TaskPlanSnapshot], undoManager: UndoManager?
   ) {
     guard let undoManager else { return }
@@ -152,8 +152,12 @@ extension AppStore {
     if let selectedID = selectedTaskID, !detailHasEdits, plans.contains(where: { $0.id == selectedID }) {
       syncSelectedTaskDraft(force: true)
     }
-    today = try await core.loadToday()
-    try await refreshCurrentCalendarTimeline()
-    try await afterSelectedTaskMutation()
+    await reconcileAfterCommittedMutation(source: "macos.task.plan.today.reconcile") {
+      today = try await core.loadToday()
+    }
+    await reconcileAfterCommittedMutation(source: "macos.task.plan.calendar.reconcile") {
+      try await refreshCurrentCalendarTimeline()
+    }
+    await afterSelectedTaskMutation()
   }
 }

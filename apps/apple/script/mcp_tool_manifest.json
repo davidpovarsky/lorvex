@@ -941,6 +941,54 @@
     },
     "required": []
   },
+  "propose_task": {
+    "advertises_idempotency_key": true,
+    "properties": {
+      "available_from": "string",
+      "checklist": "array<string>",
+      "depends_on": "array<string>",
+      "due_date": "string",
+      "estimated_minutes": "integer",
+      "idempotency_key": "string",
+      "list_id": "string",
+      "notes": "string",
+      "planned_date": "string",
+      "planned_end_time": "string",
+      "planned_start_time": "string",
+      "priority": "enum[1,2,3]",
+      "reason": "string",
+      "recurrence": "object{anchor:enum[completion,schedule],byday:array<string>,bymonth:array<integer>,bymonthday:array<integer>,bysetpos:array<integer>,count:integer,freq:enum[DAILY,MONTHLY,WEEKLY,YEARLY],interval:integer,until:string,wkst:enum[FR,MO,SA,SU,TH,TU,WE]}required[freq]",
+      "reference": "string",
+      "reminders": "array<string>",
+      "replaces_token": "string",
+      "tags": "array<string>",
+      "title": "string"
+    },
+    "required": [
+      "reason",
+      "reference",
+      "title"
+    ]
+  },
+  "propose_task_deadline": {
+    "advertises_idempotency_key": true,
+    "properties": {
+      "due_date": "string",
+      "expected_due_date": "string",
+      "idempotency_key": "string",
+      "reason": "string",
+      "reference": "string",
+      "replaces_token": "string",
+      "task_id": "string"
+    },
+    "required": [
+      "due_date",
+      "expected_due_date",
+      "reason",
+      "reference",
+      "task_id"
+    ]
+  },
   "read_memory": {
     "advertises_idempotency_key": false,
     "properties": {
@@ -1442,6 +1490,18 @@
     "required": [
       "habit_id",
       "reminder_time"
+    ]
+  },
+  "withdraw_task_proposal": {
+    "advertises_idempotency_key": true,
+    "properties": {
+      "idempotency_key": "string",
+      "reference": "string",
+      "revision_token": "string"
+    },
+    "required": [
+      "reference",
+      "revision_token"
     ]
   },
   "write_memory": {

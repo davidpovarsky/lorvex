@@ -1,23 +1,6 @@
 import LorvexCore
 import SwiftUI
 
-/// The Reviews surface's in-content header: the workspace identity only. The
-/// date navigation and the Daily/Weekly scope toggle ride in the window toolbar
-/// (`ReviewsWorkspaceToolbar`), and the viewed date lives in that toolbar's
-/// chip, so the identity carries no subtitle.
-struct ReviewsWorkspaceHeader: View {
-  var body: some View {
-    WorkspacePlanHeaderChrome {
-      WorkspaceHeaderIdentity(
-        title: String(localized: SidebarSelection.reviews.macOSLocalizedTitle),
-        subtitle: "",
-        icon: SidebarSelection.reviews.systemImage,
-        accessibilityIdentifier: "reviews.header.identity"
-      )
-    }
-  }
-}
-
 /// The values the Reviews toolbar renders, read from the store once per render
 /// by the owning view so the toolbar content itself holds plain data.
 struct ReviewsNavigationState: Equatable {
@@ -34,7 +17,8 @@ struct ReviewsNavigationState: Equatable {
 
   @MainActor
   init(store: AppStore, mode: ReviewMode) {
-    let key = mode == .daily
+    let key =
+      mode == .daily
       ? store.selectedReviewDate
       : (store.weeklyReviewAnchor ?? store.logicalTodayDateString)
     chipDate = LorvexDateFormatters.ymdUTC.date(from: key)
@@ -73,7 +57,8 @@ struct ReviewDateHistory: Equatable {
     let end = min(range.upperBound, through)
     guard range.lowerBound <= end else { return [] }
     let format = LorvexDateFormatters.ymdUTC
-    let entries = try await core.getReviewHistory(from: format.string(from: range.lowerBound),
+    let entries = try await core.getReviewHistory(
+      from: format.string(from: range.lowerBound),
       to: format.string(from: end), limit: 42)
     return Set(entries.lazy.filter(\.hasJournalContent).compactMap { format.date(from: $0.date) })
   }
@@ -87,15 +72,8 @@ struct ReviewDateHistory: Equatable {
   }
 }
 
-/// The Reviews toolbar: prev chevron · date chip · next chevron · a
-/// "Today / This Week" jump (only while not viewing the current period) in the
-/// navigation slot, and the Daily/Weekly scope toggle in the principal slot.
-/// Daily scope picks/steps a single day; Weekly scope shows the viewed week's
-/// range on the same single-day chip (picking any day jumps to its week) and
-/// steps week-to-week. Reuses the Calendar nav localization keys.
-///
-/// `store` is used for the mutations only; everything rendered comes from
-/// `state`, which the owning view derives on each render.
+/// Review shares the Calendar's period navigator. A day picked in Weekly
+/// mode selects the review week ending on that day.
 struct ReviewsWorkspaceToolbar: ToolbarContent {
   let store: AppStore
   let state: ReviewsNavigationState
@@ -105,59 +83,52 @@ struct ReviewsWorkspaceToolbar: ToolbarContent {
   /// (``View/lorvexStepShortcut(_:isEnabled:)``), unless the daily editor
   /// holds keyboard focus.
   var dayStepShortcutsEnabled = true
+  var toolbarLayout: WorkspaceToolbarLayout? = nil
+  var showsModePicker = true
 
   var body: some ToolbarContent {
-    ToolbarItemGroup(placement: .navigation) {
-      Button {
-        Task { await step(-1) }
-      } label: {
-        Label(previousLabel, systemImage: "chevron.backward")
-      }
-      .help(previousLabel)
-      .accessibilityIdentifier("reviews.nav.prev")
-      .lorvexStepShortcut(.backward, isEnabled: dayStepShortcutsEnabled)
-
-      LorvexDateChip(
-        date: state.chipDate,
-        placeholder: String(localized: "calendar.field.date", defaultValue: "Date", table: "Localizable", bundle: LorvexL10n.bundle),
-        displayTextOverride: mode == .weekly ? state.weekRangeTitle : nil,
-        style: .toolbar,
-        history: state.history,
-        onSet: { picked in
-          let day = LorvexDateFormatters.ymdUTC.string(from: picked)
-          Task {
-            switch mode {
-            case .daily: await store.selectReviewDay(day)
-            case .weekly: await store.selectReviewWeek(of: day)
+    ToolbarItem(id: "reviews.periodNavigation", placement: .navigation) {
+      WorkspacePeriodNavigation(
+        availableWidth: toolbarLayout?.navigationWidth,
+        previousTitle: previousLabel,
+        nextTitle: nextLabel,
+        currentTitle: mode.currentPeriodLabel,
+        identifierPrefix: "reviews.nav",
+        currentIdentifier: "reviews.nav.current",
+        isViewingCurrent: state.isViewingCurrent,
+        canStepForward: !state.isViewingCurrent,
+        shortcutsEnabled: dayStepShortcutsEnabled,
+        step: { delta in Task { await step(delta) } },
+        jumpToCurrent: { Task { await jumpToCurrent() } }
+      ) { style in
+        LorvexDateChip(
+          date: state.chipDate,
+          placeholder: String(
+            localized: "calendar.field.date", defaultValue: "Date", table: "Localizable", bundle: LorvexL10n.bundle),
+          displayTextOverride: mode == .weekly ? state.weekRangeTitle : nil,
+          style: style,
+          history: state.history,
+          onSet: { picked in
+            let day = LorvexDateFormatters.ymdUTC.string(from: picked)
+            Task {
+              switch mode {
+              case .daily: await store.selectReviewDay(day)
+              case .weekly: await store.selectReviewWeek(of: day)
+              }
             }
           }
-        }
-      )
-      .environment(store)
-      .environment(\.timeZone, .gmt)
-      .accessibilityIdentifier("reviews.nav.datepicker")
-
-      Button {
-        Task { await step(1) }
-      } label: {
-        Label(nextLabel, systemImage: "chevron.forward")
-      }
-      .help(nextLabel)
-      .accessibilityIdentifier("reviews.nav.next")
-      .lorvexStepShortcut(.forward, isEnabled: dayStepShortcutsEnabled)
-      // Both scopes clamp forward at the current period: Daily can't step past
-      // today, Weekly can't step past the current week (this also disables the
-      // forward shortcut).
-      .disabled(state.isViewingCurrent)
-
-      if !state.isViewingCurrent {
-        Button(mode.currentPeriodLabel) { Task { await jumpToCurrent() } }
-          .accessibilityIdentifier("reviews.nav.current")
+        )
+        .environment(store)
+        .environment(\.timeZone, .gmt)
       }
     }
+    .workspaceControlBackground()
 
-    ToolbarItem(placement: .principal) {
-      ReviewModePicker(mode: $mode)
+    if showsModePicker {
+      ToolbarItem(placement: .principal) {
+        WorkspaceCenteredToolbarContent(layout: toolbarLayout) { ReviewModePicker(mode: $mode) }
+      }
+      .workspaceControlBackground()
     }
   }
 
@@ -177,14 +148,20 @@ struct ReviewsWorkspaceToolbar: ToolbarContent {
 
   private var previousLabel: String {
     mode == .daily
-      ? String(localized: "calendar.nav.previous_day", defaultValue: "Previous day", table: "Localizable", bundle: LorvexL10n.bundle)
-      : String(localized: "calendar.nav.previous_week", defaultValue: "Previous week", table: "Localizable", bundle: LorvexL10n.bundle)
+      ? String(
+        localized: "calendar.nav.previous_day", defaultValue: "Previous day", table: "Localizable",
+        bundle: LorvexL10n.bundle)
+      : String(
+        localized: "calendar.nav.previous_week", defaultValue: "Previous week", table: "Localizable",
+        bundle: LorvexL10n.bundle)
   }
 
   private var nextLabel: String {
     mode == .daily
-      ? String(localized: "calendar.nav.next_day", defaultValue: "Next day", table: "Localizable", bundle: LorvexL10n.bundle)
-      : String(localized: "calendar.nav.next_week", defaultValue: "Next week", table: "Localizable", bundle: LorvexL10n.bundle)
+      ? String(
+        localized: "calendar.nav.next_day", defaultValue: "Next day", table: "Localizable", bundle: LorvexL10n.bundle)
+      : String(
+        localized: "calendar.nav.next_week", defaultValue: "Next week", table: "Localizable", bundle: LorvexL10n.bundle)
   }
 }
 
@@ -192,7 +169,8 @@ extension ReviewMode {
   var currentPeriodLabel: String {
     self == .daily
       ? String(localized: "calendar.nav.today", defaultValue: "Today", table: "Localizable", bundle: LorvexL10n.bundle)
-      : String(localized: "calendar.nav.this_week", defaultValue: "This Week", table: "Localizable", bundle: LorvexL10n.bundle)
+      : String(
+        localized: "calendar.nav.this_week", defaultValue: "This Week", table: "Localizable", bundle: LorvexL10n.bundle)
   }
 }
 
@@ -202,16 +180,20 @@ struct ReviewModePicker: View {
   @Binding var mode: ReviewMode
 
   var body: some View {
-    Picker(selection: $mode) {
-      Text(String(localized: "reviews.mode.daily", defaultValue: "Daily", table: "Localizable", bundle: LorvexL10n.bundle))
-        .tag(ReviewMode.daily)
-      Text(String(localized: "reviews.mode.weekly", defaultValue: "Weekly", table: "Localizable", bundle: LorvexL10n.bundle))
-        .tag(ReviewMode.weekly)
-    } label: {
-      Text(String(localized: "reviews.mode.picker", defaultValue: "Review", table: "Localizable", bundle: LorvexL10n.bundle))
+    WorkspaceModeControl(
+      selection: $mode, options: ReviewMode.allCases,
+      label: String(
+        localized: "reviews.mode.picker", defaultValue: "Review",
+        table: "Localizable", bundle: LorvexL10n.bundle)
+    ) { option in
+      switch option {
+      case .daily:
+        String(localized: "reviews.mode.daily", defaultValue: "Daily", table: "Localizable", bundle: LorvexL10n.bundle)
+      case .weekly:
+        String(
+          localized: "reviews.mode.weekly", defaultValue: "Weekly", table: "Localizable", bundle: LorvexL10n.bundle)
+      }
     }
-    .pickerStyle(.segmented)
-    .labelsHidden()
     .accessibilityIdentifier("reviews.mode.picker")
   }
 }

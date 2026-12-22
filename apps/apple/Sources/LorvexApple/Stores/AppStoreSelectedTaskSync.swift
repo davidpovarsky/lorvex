@@ -2,10 +2,27 @@ import Foundation
 import LorvexCore
 
 extension AppStore {
+  /// A dependency or a freshly captured task can be outside the visible
+  /// results. Open its inspector in place and only select rows that exist.
+  func inspectRelatedTask(_ task: LorvexTask) {
+    let id = task.id
+    if taskDetailStorage.loadedTasksByID[id] == nil { taskDetailStorage.loadedTasksByID[id] = task }
+    todayStorage.selectedTaskIDs = todayOrderedTasks.contains { $0.id == id } ? [id] : []
+    taskWorkspaceStorage.selectedTaskIDs = taskWorkspaceTask(id: id) == nil ? [] : [id]
+    selectedTaskID = id
+    relatedInspectionTaskID = id
+    inspectorDidOpen(.task(id))
+  }
+
   func selectTaskFromList(_ id: LorvexTask.ID?) {
-    guard selectedTaskID != id else { syncSelectedTaskDraft(); return }
+    guard selectedTaskID != id else {
+      if let id { inspectorDidOpen(.task(id)) }
+      syncSelectedTaskDraft()
+      return
+    }
     navigateAfterSavingRichContent { [self] in
       selectedTaskID = id
+      if let id { inspectorDidOpen(.task(id)) }
       syncSelectedTaskDraft()
     }
   }
@@ -69,6 +86,13 @@ extension AppStore {
     }
     let isNewTask = taskDetailDraftTaskID != task.id
     guard force || isNewTask else { return }
+    // A date temporarily switched off can be restored within this task.
+    // Never use it to seed a different task's empty picker.
+    if taskDetailStorage.taskDetailDraftSource?.id != task.id {
+      taskDetailStorage.taskDetailPlannedDayStash = nil
+      taskDetailStorage.taskDetailDueDayStash = nil
+      taskDetailStorage.taskDetailAvailableFromDayStash = nil
+    }
     taskDetailDraftTaskID = task.id
     taskDetailStorage.taskDetailDraftSource = task
     taskDetailTitle = task.title

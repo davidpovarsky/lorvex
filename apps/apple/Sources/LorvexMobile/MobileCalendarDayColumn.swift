@@ -29,9 +29,11 @@ struct MobileCalendarDayColumn: View {
   /// Deletes the events the column draws, asking first: each block and pill
   /// carries the question (``MobileCalendarEventDeletion``).
   let deletion: MobileCalendarEventDeletion
+  var onOpenWeekTasks: ((MobileCalendarWeekTasks) -> Void)? = nil
+  var onOpenOverlap: ((MobileCalendarWeekOverlap) -> Void)? = nil
   let onTapTask: (LorvexTask) -> Void
   let onDropTask: (LorvexTaskRef, Date) -> Void
-  let onTapEmpty: (Date, Int) -> Void
+  let onTapEmpty: (Date, Range<Int>) -> Void
   /// Drag-to-reschedule commit callback. Called with the event, the target
   /// day (one of the visible columns; same as the source day on 1-day or
   /// pure-vertical drags), and the new start-minute-of-day.
@@ -51,6 +53,13 @@ struct MobileCalendarDayColumn: View {
   var pageWidth: CGFloat = 0
 
   let hourHeight: CGFloat = 56
+
+  /// A quarter hour gives a compact title 14 points per line. Reserve all
+  /// of that space for its first three lines before adding vertical padding.
+  func compactTitleNeedsFullHeight(_ height: CGFloat) -> Bool {
+    height <= hourHeight * 0.75
+  }
+
   /// Widens with the footnote style of the hour labels, so "10 AM" and the
   /// all-day label stay on one line at every size the grid draws.
   /// Scales the hour gutter with the footnote style, as its labels scale.
@@ -109,8 +118,10 @@ struct MobileCalendarDayColumn: View {
     let columns = days
     let anchorHour = CalendarGridModel.initialScrollAnchorHour(
       for: columns, todayKey: productClock.logicalDay, nowMinute: productClock.nowMinutes())
-    let scrollSignature = scrollAnchorSignature(columns: columns, anchorHour: anchorHour)
+    let scrollSignature = scrollAnchorSignature(
+      columns: columns, anchorHour: CalendarGridModel.initialScrollAnchorHour(for: columns))
     let gutter = gutterWidth
+    let liveClock = columns.contains { $0.dayKey == productClock.logicalDay } ? productClock : nil
     VStack(spacing: 0) {
       if dayCount > 1 && showsHeaders {
         MobileCalendarColumnHeaders(
@@ -129,10 +140,12 @@ struct MobileCalendarDayColumn: View {
           columns: columns,
           logicalDay: productClock.logicalDay,
           gutterWidth: gutter,
+          pageWidth: pageWidth,
           isCompact: hasNarrowColumns(gutter: gutter),
           eventColor: eventColor,
           onTapEvent: onTapEvent,
           deletion: deletion,
+          onOpenWeekTasks: onOpenWeekTasks,
           onTapTask: onTapTask,
           onToggleTask: onToggleTask,
           onDropTask: onDropTask
@@ -147,29 +160,34 @@ struct MobileCalendarDayColumn: View {
             MobileCalendarHourGutter(
               calendar: calendar,
               gutterWidth: gutter,
+              clock: liveClock,
               hourHeight: hourHeight,
               anchorHour: anchorHour
             )
             .accessibilityHidden(true)
             ForEach(Array(columns.enumerated()), id: \.element.id) { index, day in
               timeColumn(day, dayIndex: index, allDays: columns)
-              if index < columns.count - 1 { Divider() }
+                .overlay(alignment: .trailing) {
+                  if index < columns.count - 1 {
+                    Rectangle().fill(.separator).frame(width: 1 / displayScale).allowsHitTesting(false)
+                  }
+                }
             }
           }
           .frame(height: totalHeight)
         }
         // A scroll to the anchor hour stops this far below the divider.
-        .contentMargins(.top, MobileDayScrollAnchor.topClearance, for: .scrollContent)
+        .contentMargins(.top, LorvexCalendarHourScale.topClearance(hourHeight: hourHeight), for: .scrollContent)
         .onScrollPhaseChange { _, phase in
           if phase == .interacting { userHasScrolledTimeAxis = true }
         }
-        .onAppear { proxy.scrollTo(MobileDayScrollAnchor.hour(anchorHour), anchor: .top) }
+        .onAppear { proxy.scrollTo(LorvexCalendarHourAnchor.hour(anchorHour), anchor: .top) }
         .onChange(of: startDate) { _, _ in userHasScrolledTimeAxis = false }
         .onChange(of: dayCount) { _, _ in userHasScrolledTimeAxis = false }
         .onChange(of: scrollSignature) { _, _ in
           if !userHasScrolledTimeAxis {
             lorvexAnimated(LorvexDesign.Motion.quick) {
-              proxy.scrollTo(MobileDayScrollAnchor.hour(anchorHour), anchor: .top)
+              proxy.scrollTo(LorvexCalendarHourAnchor.hour(anchorHour), anchor: .top)
             }
           }
         }
@@ -185,22 +203,30 @@ struct MobileCalendarDayColumn: View {
   ) -> some View {
     GeometryReader { geo in
       let width = geo.size.width
+      let layout = MobileCalendarWeekLayout(
+        day: day, dayCount: dayCount, width: width, canOpen: onOpenOverlap != nil)
       ZStack(alignment: .topLeading) {
-        hourLines(tapping: day.date)
+        hourLines(tapping: day)
         if day.dayKey == productClock.logicalDay {
           // Under the blocks (their zIndex lifts them above it), which are
           // opaque, so the line runs through the free time and never across a
           // block's title. Scoped to the now-line only: the per-minute tick
           // rebuilds this thin overlay without re-running the lane-packer or
           // re-laying-out the day.
-          TimelineView(.periodic(from: .now, by: 60)) { context in
+          TimelineView(.everyMinute) { context in
             if let minutes = productClock.nowMinutes(at: context.date) {
               nowLine(minutes: minutes)
             }
           }
           .allowsHitTesting(false)
         }
-        ForEach(day.timedBlocks) { block in
+        if let onOpenOverlap {
+          ForEach(layout.overlaps) { group in
+            MobileCalendarWeekOverlapButton(
+              group: group, calendar: calendar, width: width, hourHeight: hourHeight, open: onOpenOverlap)
+          }
+        }
+        ForEach(layout.events) { block in
           eventBlock(
             block,
             day: day,
@@ -208,14 +234,14 @@ struct MobileCalendarDayColumn: View {
             allDays: allDays,
             columnWidth: width)
         }
-        ForEach(day.taskBlocks) { block in
+        ForEach(layout.tasks) { block in
           taskBlock(block, day: day, columnWidth: width)
         }
         if day.dayKey == productClock.logicalDay {
           // The dot draws above the blocks, which sit at zIndex 1, so one that
           // spans the current time never covers it; the line itself runs under
           // them.
-          TimelineView(.periodic(from: .now, by: 60)) { context in
+          TimelineView(.everyMinute) { context in
             if let minutes = productClock.nowMinutes(at: context.date) {
               nowDot(minutes: minutes)
             }
@@ -237,24 +263,18 @@ struct MobileCalendarDayColumn: View {
   /// ahead of the swipe that shows it, and a seven-day page would otherwise
   /// hold 168 of each. Not a `Canvas`: it draws the same lines but made the
   /// swipe that first shows its page measurably slower.
-  private func hourLines(tapping date: Date) -> some View {
+  private func hourLines(tapping day: CalendarGridDay) -> some View {
     MobileHourLinesShape(hourHeight: hourHeight, thickness: 1 / displayScale)
       .fill(.separator.opacity(0.5))
       .contentShape(Rectangle())
       .onTapGesture { point in
-        onTapEmpty(date, Self.hour(atY: point.y, hourHeight: hourHeight) * 60)
+        onTapEmpty(day.date, CalendarGridMove.draftWindow(atY: point.y, hourHeight: hourHeight, day: day))
       }
       // Tap-an-empty-hour to create is a pointer/touch shortcut only. Exposing
       // 24 blank slots per day as VoiceOver create-actions would bury the real
       // content (event blocks, now-line) in noise; the toolbar ＋ ("New Event")
       // is the accessible create path.
       .accessibilityHidden(true)
-  }
-
-  /// The hour whose row holds the point `y` below the top of a day column,
-  /// held to the day's 24 hours.
-  nonisolated static func hour(atY y: CGFloat, hourHeight: CGFloat) -> Int {
-    min(max(Int(y / hourHeight), 0), 23)
   }
 
   /// The now line across the column, centered on the product time of day. Drawn

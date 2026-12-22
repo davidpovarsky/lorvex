@@ -49,7 +49,10 @@ extension MobileStore {
           calendarScheduledTasks = loaded
         }
       case .reviews:
-        if let loaded = try? await core.getWeeklyReviewSnapshot(weekOf: weeklyReviewAnchor) {
+        let weeklyAnchor = weeklyReviewAnchor
+        if let loaded = try? await core.getWeeklyReviewSnapshot(weekOf: weeklyAnchor),
+          weeklyReviewAnchor == weeklyAnchor
+        {
           snapshot.weeklyReview = loaded
         }
         // Merge fresh values into the untouched fields of the daily-review draft.
@@ -84,7 +87,7 @@ extension MobileStore {
           // Keep the text the user was composing, but a remotely-deleted source
           // can no longer be renamed. Treat the preserved draft as a new entry.
           if let memoryEditingKey, !liveKeys.contains(memoryEditingKey) {
-            self.memoryEditingKey = nil
+            self.memoryDraftOriginal = nil
           }
         }
       case .diagnostics:
@@ -105,10 +108,6 @@ extension MobileStore {
     if domains.contains(.tasks) { invalidateTaskViewsAfterCanonicalReload() }
     if domains.contains(.habits) { invalidateHabitDetailViews() }
     if InboundReloadScope.refreshesReviewReads(domains) { invalidateReviewReads() }
-    // Re-seat the Today selection when a task surface reloaded, matching phase 1.
-    if !domains.isDisjoint(with: [.today, .tasks]), selectedTaskID == nil {
-      selectedTaskID = snapshot.today.tasks.first?.id
-    }
 
     // Derived surfaces, from whichever primary domains reloaded.
     if InboundReloadScope.republishesWidget(domains) {

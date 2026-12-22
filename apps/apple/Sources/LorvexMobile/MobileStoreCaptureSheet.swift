@@ -1,3 +1,4 @@
+import LorvexCore
 import SwiftUI
 
 /// The global quick-capture sheet — raised by the ＋ on Today / Tasks (and ⌘N).
@@ -13,21 +14,109 @@ struct MobileStoreCaptureSheet: View {
   /// Points the form needs as a card at the default text size: the title and a
   /// two-line preview, the notes box, and the hint under it in a script whose
   /// lines run tall, such as Telugu.
-  private static let cardHeight: CGFloat = 480
+  private static let cardHeight: CGFloat = 530
+
+  private func discard() {
+    store.closeCaptureEmptyingDraft()
+  }
+
+  /// The draft the sheet shows: the one being edited, or, while the sheet
+  /// slides away after Add or Discard, the draft as it stood then, which
+  /// nothing edits.
+  private var draft: Binding<MobileCaptureDraft> {
+    if let closing = store.closingCaptureDraft { return .constant(closing) }
+    return $store.captureDraft
+  }
+
+  private func listMenu(line: LorvexCaptureParse?, selection: String?) -> some View {
+    let lists = (store.lists?.lists ?? []).filter { !$0.isArchived && !$0.isInbox }
+    let current = lists.first { $0.id == selection }
+    let inbox = LorvexListNaming.localizedInboxName
+    let label = String(
+      localized: "task_detail.picker.list", defaultValue: "List",
+      table: "Localizable", bundle: MobileL10n.bundle)
+    return Menu {
+      Button {
+        draft.wrappedValue.chooseList(id: nil, name: inbox, for: line)
+      } label: {
+        Label(inbox, systemImage: current == nil ? "checkmark" : "tray")
+      }
+      ForEach(lists) { list in
+        Button {
+          draft.wrappedValue.chooseList(id: list.id, name: list.displayName, for: line)
+        } label: {
+          if list.id == selection {
+            Label {
+              Text(userContent: list.displayName)
+            } icon: {
+              Image(systemName: "checkmark")
+            }
+          } else {
+            MobileListMenuLabel(list: list)
+          }
+        }
+      }
+    } label: {
+      MobileCaptureOption(
+        title: current?.displayName ?? inbox,
+        icon: current?.icon, fallback: "tray.fill",
+        tint: current.flatMap { Color(lorvexHex: $0.color) } ?? LorvexDesign.Palette.accent)
+    }
+    .buttonStyle(.plain)
+    .disabled(store.isCapturing)
+    .accessibilityLabel(label)
+    .accessibilityValue(current?.displayName ?? inbox)
+    .accessibilityIdentifier("mobileCapture.list")
+  }
 
   var body: some View {
+    let draft = self.draft
+    let lines = draft.wrappedValue.parsedTitles
+    let line =
+      lines.count == 1 && !draft.wrappedValue.keepsOriginalTitle
+      ? lines.first.map(store.captureParse) : nil
+    let today = store.logicalTodayString
+    let resolved = line.map { draft.wrappedValue.resolved($0, logicalDay: today) }
+    let showDay = line?.recurrence == nil
+    let day = Binding<Date?>(
+      get: {
+        guard let resolved else { return draft.wrappedValue.defaultPlannedDate }
+        return resolved.resolvedPlannedDayOffset.flatMap {
+          PlannedDayBridge.storageDate(forLogicalDay: today, addingDays: $0)
+        }
+      },
+      set: { draft.wrappedValue.chooseDay($0, for: line, logicalDay: today) })
     NavigationStack {
-      Form {
+      ScrollView {
         MobileCaptureSections(
-          draft: $store.captureDraft,
+          draft: draft,
           isCapturing: store.isCapturing,
-          preview: store.capturePreview
+          preview: resolved.map { LorvexCapturePreview(parse: $0, logicalDay: today) } ?? .empty,
+          lines: lines,
+          previewLine: { store.batchPreview($0, draft: draft.wrappedValue) },
+          showsDayPicker: showDay,
+          destinations: {
+            LorvexFlowLayout(
+              spacing: LorvexDesign.Spacing.s,
+              lineSpacing: LorvexDesign.Spacing.xs, fillsWidth: true
+            ) {
+              listMenu(line: line, selection: resolved?.listID ?? draft.wrappedValue.defaultListID)
+              if showDay {
+                MobileCaptureDayButton(
+                  selection: day, logicalDay: today,
+                  hasTime: line?.startMinutes != nil, replacesDay: line?.plannedDayOffset != nil)
+              }
+            }
+          }
         ) {
           await store.submitCaptureDraft()
         }
       }
-      // Long capture form with multi-line notes: let the user swipe the scroll to
-      // dismiss the keyboard.
+      .onChange(of: lines) {
+        guard !draft.wrappedValue.keepsOriginalTitle, draft.wrappedValue.corrections != .init() else { return }
+        draft.wrappedValue.corrections.retainMatches(in: line)
+      }
+      .scrollBounceBehavior(.basedOnSize)
       .scrollDismissesKeyboard(.interactively)
       .mobileSheetTitle(
         String(
@@ -36,13 +125,10 @@ struct MobileStoreCaptureSheet: View {
       )
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
-          Button(
-            String(
-              localized: "common.cancel", defaultValue: "Cancel", table: "Localizable",
-              bundle: MobileL10n.bundle)
-          ) {
-            store.isPresentingCapture = false
-          }
+          MobileDraftCancelButton(
+            requiresConfirmation: { draft.wrappedValue.requiresDiscardConfirmation },
+            discard: discard
+          )
           .disabled(store.isCapturing)
           .accessibilityIdentifier("mobileCapture.cancel")
         }
@@ -60,7 +146,7 @@ struct MobileStoreCaptureSheet: View {
             }
           }
           .mobileProminentToolbarButtonStyle()
-          .disabled(!store.captureDraft.canSubmit || store.isCapturing)
+          .disabled(!draft.wrappedValue.canSubmit || store.isCapturing)
           .accessibilityLabel(
             store.isCapturing
               ? String(
@@ -74,7 +160,7 @@ struct MobileStoreCaptureSheet: View {
         }
       }
     }
-    .interactiveDismissDisabled(store.isCapturing)
+    .interactiveDismissDisabled(store.isCapturing || store.captureDraft.requiresDiscardConfirmation)
     .mobileCompactEditorSheetPresentation(cardHeight: showsAsCard ? Self.cardHeight : nil)
   }
 }

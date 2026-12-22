@@ -98,30 +98,48 @@ extension TasksView {
       && visibleHistoryTaskPool.isEmpty
   }
 
-  var tasksEmptyState: LorvexEmptyStateModel? {
-    if store.hasActiveSearch {
-      return LorvexEmptyStateModel(
-        title: String(localized: "tasks.empty.search_title", defaultValue: "No Search Results", table: "Localizable", bundle: LorvexL10n.bundle),
-        message: String(
-          localized: "tasks.empty.search_description",
-          defaultValue: "No tasks match your search. Try different words or clear the search.",
-          table: "Localizable",
-          bundle: LorvexL10n.bundle
-        ),
-        systemImage: "magnifyingglass",
-        tint: .secondary,
-        action: LorvexEmptyStateAction(
-          title: String(localized: "common.clear_search", defaultValue: "Clear Search", table: "Localizable", bundle: LorvexL10n.bundle),
-          systemImage: "xmark.circle"
-        ) {
-          store.searchText = ""
-        }
-      )
+  var searchMiss: WorkspaceSearchMiss? {
+    guard store.hasActiveSearch, store.taskWorkspaceResultQuery == store.trimmedSearchText,
+      store.taskWorkspaceLoadFailureMessage == nil, allSectionsEmpty
+    else { return nil }
+    let filter = store.taskWorkspaceLoadSignature
+    let broaden: LorvexEmptyStateAction?
+    if store.taskWorkspacePriorityFilter != nil {
+      broaden = showAllPriorities
+    } else if store.taskWorkspaceListScopeID != nil {
+      broaden = LorvexEmptyStateAction(
+        title: String(
+          localized: "tasks.search.prompt", defaultValue: "Search All Tasks", table: "Localizable",
+          bundle: LorvexL10n.bundle),
+        systemImage: "magnifyingglass"
+      ) {
+        guard store.taskWorkspaceLoadSignature == filter else { return }
+        store.setTaskWorkspaceListScope(nil, preservingSearch: true)
+      }
+    } else {
+      broaden = nil
     }
+    return WorkspaceSearchMiss(query: store.trimmedSearchText, broaden: broaden) { store.searchText = "" }
+  }
 
+  private var showAllPriorities: LorvexEmptyStateAction {
+    LorvexEmptyStateAction(
+      title: String(
+        localized: "tasks.empty.show_all_priorities", defaultValue: "Show All Priorities",
+        table: "Localizable", bundle: LorvexL10n.bundle),
+      systemImage: "line.3.horizontal.decrease.circle"
+    ) {
+      store.taskWorkspacePriorityFilter = nil
+    }
+  }
+
+  var priorityEmptyState: LorvexEmptyStateModel? {
+    guard !store.hasActiveSearch, store.taskWorkspaceResultQuery == "" else { return nil }
     if !isTableMode, let priorityFilter = store.taskWorkspacePriorityFilter {
       return LorvexEmptyStateModel(
-        title: String(localized: "tasks.empty.no_matching_title", defaultValue: "No Matching Tasks", table: "Localizable", bundle: LorvexL10n.bundle),
+        title: String(
+          localized: "tasks.empty.no_matching_title", defaultValue: "No Matching Tasks", table: "Localizable",
+          bundle: LorvexL10n.bundle),
         message: String(
           localized: "tasks.empty.no_matching_description",
           defaultValue: "No tasks match the selected priority filter.",
@@ -137,53 +155,38 @@ extension TasksView {
             tint: priorityFilter.priorityTint
           )
         ],
-        action: LorvexEmptyStateAction(
-          title: String(
-            localized: "tasks.empty.show_all_priorities",
-            defaultValue: "Show All Priorities",
-            table: "Localizable",
-            bundle: LorvexL10n.bundle
-          ),
-          systemImage: "line.3.horizontal.decrease.circle"
-        ) {
-          store.taskWorkspacePriorityFilter = nil
-        }
+        action: showAllPriorities
       )
     }
 
-    // The list's name is the page title and the sidebar leaves the list in
-    // one click, so the empty panel names neither: it points at the
-    // quick-add row above it, where a task for this list is typed.
-    if store.taskWorkspaceListScopeID != nil {
-      let tint = Color(lorvexHex: selectedListScope?.color) ?? .accentColor
-      let icon = LorvexSymbol.name(for: selectedListScope?.icon, fallback: "folder")
-      return LorvexEmptyStateModel(
-        title: String(localized: "tasks.empty.list_title", defaultValue: "No Tasks in This List", table: "Localizable", bundle: LorvexL10n.bundle),
-        message: String(
-          localized: "tasks.empty.list_description",
-          defaultValue: "Type a task in the field above to add it to this list.",
-          table: "Localizable",
-          bundle: LorvexL10n.bundle
-        ),
-        systemImage: icon,
-        tint: tint
-      )
-    }
+    return nil
+  }
 
-    guard !store.taskWorkspaceIsLoading else { return nil }
-    // No capture action: the quick-add row above the empty panel is where a
-    // task is typed, and ⌘N focuses it.
-    return LorvexEmptyStateModel(
-      title: String(localized: "tasks.empty.no_tasks_title", defaultValue: "No Tasks", table: "Localizable", bundle: LorvexL10n.bundle),
-      message: String(
-        localized: "tasks.empty.no_tasks_description",
-        defaultValue: "Type a task in the field above — or ask your assistant to add some.",
-        table: "Localizable",
-        bundle: LorvexL10n.bundle
-      ),
-      systemImage: "checklist",
-      tint: .accentColor
-    )
+  var captureDestination: InlineCaptureDestination {
+    store.taskWorkspaceListScopeID.map(InlineCaptureDestination.list) ?? .inbox
+  }
+
+  /// Never replace even a partially typed line. After the first submission
+  /// in this scope, do not flash the example while the new row is loading.
+  var exampleDestination: InlineCaptureDestination? {
+    guard allSectionsEmpty, !store.taskWorkspaceIsLoading, !store.hasActiveSearch,
+      store.taskWorkspaceResultQuery?.isEmpty != false,
+      isTableMode || store.taskWorkspacePriorityFilter == nil
+    else { return nil }
+    let draft = store.inlineDraft(for: captureDestination)
+    return draft.canTryExample ? captureDestination : nil
+  }
+
+  var exampleLine: String {
+    String(
+      localized: "tasks.empty.example", defaultValue: "Read tomorrow 20 min", table: "Localizable",
+      bundle: LorvexL10n.bundle)
+  }
+
+  func tryExample(in destination: InlineCaptureDestination) {
+    guard store.selection == .tasks, exampleDestination == destination else { return }
+    store.inlineDraft(for: destination).title = exampleLine
+    store.requestQuickAddFocus()
   }
 
   var taskSelection: Binding<Set<LorvexTask.ID>> {
@@ -193,49 +196,32 @@ extension TasksView {
     )
   }
 
+  /// Keep the layout and keyboard order of the rows still on screen.
+  /// The field can be several keystrokes ahead of the loaded snapshot.
+  var showsSearchResults: Bool {
+    store.taskWorkspaceResultQuery.map { !$0.isEmpty } ?? store.hasActiveSearch
+  }
+
   var isDefaultTaskReviewHeader: Bool {
     !isTableMode
-      && !store.hasActiveSearch
+      && !showsSearchResults
       && store.taskWorkspacePriorityFilter == nil
       && store.taskWorkspaceListScopeID == nil
   }
 
-  /// One line under the title saying what narrows the rows: the active search
-  /// and priority filter; otherwise the scoped list's description. All Tasks
-  /// itself, and a list without a description, show no line, since the title
-  /// already names the rows. The Queue/Audit mode is not named either (the
-  /// rows show it), and the first load shows its progress where the rows will
-  /// be (`TasksInitialLoadingState`).
+  // Keep a list's description in place while its search field changes.
   var headerSubtitle: String {
-    var parts: [String] = []
-    if store.hasActiveSearch {
-      parts.append(
-        String(
-          format: String(
-            localized: "tasks.header.searching",
-            defaultValue: "Searching “%@”",
-            table: "Localizable",
-            bundle: LorvexL10n.bundle
-          ),
-          store.searchText
-        )
-      )
-    }
-    if let priorityFilter = store.taskWorkspacePriorityFilter {
-      parts.append(priorityFilter.localizedPhrase)
-    }
-    if !parts.isEmpty {
-      return parts.joined(separator: " · ")
-    }
     return selectedListScope?.description.trimmedNilIfEmpty ?? ""
   }
 
   var headerTitle: String {
     if let selectedListScope { return selectedListScope.displayName }
     if store.taskWorkspaceListScopeID != nil {
-      return String(localized: "tasks.column.list", defaultValue: "List", table: "Localizable", bundle: LorvexL10n.bundle)
+      return String(
+        localized: "tasks.column.list", defaultValue: "List", table: "Localizable", bundle: LorvexL10n.bundle)
     }
-    return String(localized: "sidebar.item.tasks", defaultValue: "All Tasks", table: "Localizable", bundle: LorvexL10n.bundle)
+    return String(
+      localized: "sidebar.item.tasks", defaultValue: "All Tasks", table: "Localizable", bundle: LorvexL10n.bundle)
   }
 
   /// The scoped list's own icon — an SF Symbol name or an emoji, "folder" when
