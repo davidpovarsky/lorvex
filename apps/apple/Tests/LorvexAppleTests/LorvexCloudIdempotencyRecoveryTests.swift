@@ -250,8 +250,10 @@ private func prepareRecoveryAccount(_ core: any CloudSyncEngineStore) throws {
 }
 
 private func recoveryPending(_ core: any CloudSyncEngineStore) throws -> [PendingOutboundEnvelope] {
-  try core.pendingOutboundPage(afterOutboxId: nil, now: "2099-01-01T00:00:00.000Z")
-    .envelopes.filter { $0.envelope.entityType != .aiChangelog }
+  try core.pendingOutboundPage(
+    afterOutboxId: nil, now: "2099-01-01T00:00:00.000Z", limit: Outbox.maxPendingFetch
+  )
+  .envelopes.filter { $0.envelope.entityType != .aiChangelog }
 }
 
 @MainActor
