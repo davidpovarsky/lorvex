@@ -157,18 +157,14 @@ public final class NativeHabitCommandTests: XCTestCase {
     }
   }
 
-  public func testAtTargetNoopKeepsSkipButAboveTargetUsesOriginalNormalization() throws {
-    let atTarget = try NativeExecutor.executeHabit(request(snapshot(fixture(value: 3))))
-    XCTAssertFalse(atTarget.changed)
-    XCTAssertTrue(atTarget.envelopes.isEmpty)
-    let aboveTarget = try NativeExecutor.executeHabit(request(snapshot(fixture(value: 5))))
-    let completion = try XCTUnwrap(aboveTarget.envelopes.first { $0.entityType == .habitCompletion })
-    XCTAssertEqual(try object(completion)["value"], .int(3))
-    XCTAssertEqual(try object(completion)["note"], .string(note))
-    XCTAssertEqual(try object(completion)["created_at"], .string(created))
-    XCTAssertTrue(aboveTarget.envelopes.contains {
-      $0.entityType == .habitSkip && $0.operation == .delete
-    })
+  public func testAtAndAboveTargetCompletionsAreNoopsThatKeepEarnedCreditAndSkip() throws {
+    // A lowered goal does not rewrite history, so a tally above it is as
+    // complete as one that meets it: nothing is trimmed and nothing is sent.
+    for value in [3, 5] {
+      let result = try NativeExecutor.executeHabit(request(snapshot(fixture(value: value))))
+      XCTAssertFalse(result.changed)
+      XCTAssertTrue(result.envelopes.isEmpty)
+    }
   }
 
   public func testWholeDayUncompleteRetainsFullPriorPayloadAndDoesNotDeleteSkip() throws {

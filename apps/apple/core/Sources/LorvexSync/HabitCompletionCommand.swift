@@ -60,10 +60,9 @@ public struct HabitCompletionCommand: Sendable {
         + "WHERE habit_id = ? AND completed_date = ?",
       arguments: [id, date])
     let current: Int = existing?["value"] ?? 0
-    // The deployed account server runs this same command and brings a value
-    // above the target down to it, so the app must agree with it.
-    let next = min(current + 1, targetCount)
-    guard next != current else { return Outcome(changed: false, justReached: nil) }
+    // A lower goal does not rewrite history: earned credit above it stays.
+    guard current < targetCount else { return Outcome(changed: false, justReached: nil) }
+    let next = current + 1
 
     let totalBefore = try HabitCompletionQueries.habitTotalCompletions(db, id: id)
     let prevMetric = try HabitCompletionQueries.habitMilestoneMetricValue(

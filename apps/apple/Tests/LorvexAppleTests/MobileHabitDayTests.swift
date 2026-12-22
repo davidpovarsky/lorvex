@@ -77,7 +77,7 @@ struct MobileHabitDayTests {
         == [prior: 2, today: 1])
   }
 
-  @Test("A lower goal trims a larger tally to the goal on the next check-in")
+  @Test("A lower goal preserves a larger tally, including batch actions and one-step corrections")
   func lowerTarget() async throws {
     let core = try await makeSeededInMemoryCore()
     let habit = try await core.createHabit(
@@ -93,9 +93,9 @@ struct MobileHabitDayTests {
     await store.refresh()
     #expect(await store.loadHabitDetail(id: habit.id))
     let previous = try #require(days(store, habit.id).first { $0.id == date })
-    #expect(previous.count == 1 && previous.target == 1 && !previous.canAdd)
+    #expect(previous.count == 5 && previous.target == 1 && !previous.canAdd)
     #expect(await store.changeHabitDay(previous, by: .remove))
-    #expect(try days(store, habit.id).first { $0.id == date }?.count == 0)
+    #expect(try days(store, habit.id).first { $0.id == date }?.count == 4)
     let cleared = try await core.adjustHabitCompletion(id: habit.id, date: date, delta: .min)
     #expect(cleared.habits.first { $0.id == habit.id }?.completionsToday == 0)
   }
