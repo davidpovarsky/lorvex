@@ -72,9 +72,15 @@ public enum UnicodeHygiene {
 
   /// Treat pasted Unicode line and paragraph separators as LF in prose.
   /// The raw separators never reach storage. Keys and tokens retain the
-  /// stricter stripping behavior of sanitizeUserText.
+  /// stricter stripping behavior of sanitizeUserText. Text that holds nothing
+  /// but separators and invisible scalars stays empty: a lone LF made from it
+  /// would be refused as blank instead of clearing an optional field.
   public static func sanitizeMultilineText(_ input: String) -> String {
-    sanitize(input, preserveBreaks: true)
+    let text = sanitize(input, preserveBreaks: true)
+    guard text.unicodeScalars.allSatisfy({ $0 == "\n" }), sanitizeUserText(input).isEmpty else {
+      return text
+    }
+    return ""
   }
 
   private static func sanitize(_ input: String, preserveBreaks: Bool) -> String {
